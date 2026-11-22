@@ -878,22 +878,20 @@ def _randomize_wild(g, rng, opts, pool, bst, log, places, names):
                         continue
                     new = old
                     if mode != "off":
-                        cands = src
-                        if opts["catchEmAll"]:
-                            cands = [x for x in src if x not in seen_all] or src
+                        cands = (lambda src=src: [x for x in src if x not in seen_all] or src) if opts["catchEmAll"] else (lambda src=src: src)
                         key = (old, water)
                         if mode == "global":
                             if key not in global_map:
-                                global_map[key] = _pick(rng, cands, bst, old, opts["wildSimilar"], set(global_map.values()),
+                                global_map[key] = _pick(rng, cands(), bst, old, opts["wildSimilar"], set(global_map.values()),
                                                         opts["sameStage"])
                             new = global_map[key]
                         elif mode == "zone":
                             if key not in zone_map:
-                                zone_map[key] = _pick(rng, cands, bst, old, opts["wildSimilar"], set(zone_map.values()),
+                                zone_map[key] = _pick(rng, cands(), bst, old, opts["wildSimilar"], set(zone_map.values()),
                                                       opts["sameStage"])
                             new = zone_map[key]
                         else:
-                            new = _pick(rng, cands, bst, old, opts["wildSimilar"], (), opts["sameStage"])
+                            new = _pick(rng, cands(), bst, old, opts["wildSimilar"], (), opts["sameStage"])
                         seen_all.add(new)
                         struct.pack_into("<H", g.rom, p, new)
                     if opts["wildLevels"]:

@@ -3,7 +3,6 @@ import re
 import shutil
 import struct
 import subprocess
-import tempfile
 import sys
 import time
 
@@ -84,7 +83,8 @@ def _fuse2():
 _HAS_FUSE2 = _fuse2()
 
 
-EMU_LOG_PATH = os.path.join(tempfile.gettempdir(), f"pklab_emulator_{os.getuid() if hasattr(os, 'getuid') else 0}.log")
+def _emu_log_path():
+    return os.path.join(os.environ.get("PKLAB_BASE_DIR") or os.path.expanduser("~"), "pklab_emulator.log")
 
 
 def popen_emulator(args, cwd=None):
@@ -92,7 +92,7 @@ def popen_emulator(args, cwd=None):
         return subprocess.Popen(args, creationflags=NO_WINDOW, cwd=cwd)
     env = _emu_env()
     try:
-        log = open(EMU_LOG_PATH, "wb")
+        log = open(_emu_log_path(), "wb")
     except OSError:
         log = subprocess.DEVNULL
     try:
@@ -105,7 +105,7 @@ def popen_emulator(args, cwd=None):
 
 def emulator_failure():
     try:
-        with open(EMU_LOG_PATH, "rb") as f:
+        with open(_emu_log_path(), "rb") as f:
             lines = [l.strip() for l in f.read()[-4000:].decode("utf-8", "replace").splitlines() if l.strip()]
     except OSError:
         lines = []
@@ -239,6 +239,16 @@ def _trash_linux(paths):
         return True
     except OSError:
         return False
+
+
+def copy_file(src, dst):
+    if IS_WIN:
+        import ctypes
+        import stat
+        if ctypes.windll.kernel32.CopyFileW(str(src), str(dst), False):
+            os.chmod(dst, os.stat(dst).st_mode | stat.S_IWRITE)
+            return
+    shutil.copyfile(src, dst)
 
 
 def to_trash(paths):

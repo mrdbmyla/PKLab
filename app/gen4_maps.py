@@ -202,8 +202,16 @@ def _cache_dir(repo):
     return os.path.join(CACHE_DIR_ROOT, repo)
 
 
+def _in_cache(path):
+    root = os.path.normcase(os.path.abspath(CACHE_DIR_ROOT))
+    full = os.path.abspath(path)
+    if os.path.commonpath([root, os.path.normcase(full)]) != root:
+        raise ValueError("chemin hors du cache des cartes : " + str(path))
+    return full
+
+
 def _fetch_cached(repo, rel_path, local_name):
-    local = os.path.join(_cache_dir(repo), local_name)
+    local = _in_cache(os.path.join(_cache_dir(repo), local_name))
     if os.path.exists(local):
         with open(local, "rb") as f:
             return f.read()

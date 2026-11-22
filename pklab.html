@@ -1394,7 +1394,7 @@ if (I18N) {
     .minimap-hint { margin-top: 6px; font-size: 10.5px; color: var(--text-dim); }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 
 <style id="themeCombat">
     :root {
@@ -2088,6 +2088,486 @@ if (I18N) {
     #resumeCard .rc-when, #resumeCard .rc-msg { font-size: 12px; color: var(--text-dim); }
     #resumeCard .rc-go { flex: none; font: italic 800 17px var(--cond); text-transform: uppercase; color: #fff; background: var(--accent);
         padding: 7px 24px 7px 14px; clip-path: var(--slant); }
+    #toolModal:has(#randoPanel) .tm-head { --pk-peek: url("/data/sprites/263.png"); --pk-filter: none;
+        --pk-scene: radial-gradient(ellipse 6px 20px at 50% 100%, #56b84f 62%, transparent 64%) 0 100% / 11px 34px repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.16' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 48px, linear-gradient(180deg, #24527a, #3b8f6b 60%, #2f7d3c); }
+    #toolModal:has(#shinyPanel) .tm-head { --pk-peek: url("/data/sprites/129.png"); --pk-filter: hue-rotate(160deg) saturate(1.6);
+        --pk-scene: radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 75% 15%, #ffe58a, transparent), radial-gradient(2px 2px at 60% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 35% 80%, #ffe58a, transparent), radial-gradient(1.5px 1.5px at 88% 55%, #fff, transparent), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.16' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 48px, radial-gradient(circle at 70% 20%, #3a2c6e, #141432 70%); }
+    #toolModal:has(#savePanel) .tm-head { --pk-peek: url("/data/sprites/143.png"); --pk-filter: none;
+        --pk-scene: linear-gradient(#1b355e, #1b355e) 0 0 / 100% 9px no-repeat, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.16' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 48px, conic-gradient(#2f5a9c 25%, #264b84 0 50%, #2f5a9c 0 75%, #264b84 0) 0 0 / 22px 22px; }
+    #toolModal .tm-head { position: relative; isolation: isolate; overflow: hidden; }
+    #toolModal:has(.rando-panel) .tm-head::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 62%; z-index: -1; pointer-events: none;
+        background: var(--pk-scene); opacity: .75; -webkit-mask-image: linear-gradient(90deg, transparent, #000 45%); mask-image: linear-gradient(90deg, transparent, #000 45%); animation: pk-scene 2.6s ease-in-out infinite alternate; }
+    #toolModal:has(.rando-panel) .tm-head::before { content: ""; position: absolute; right: 6px; bottom: 2px; width: 42px; height: 42px; z-index: -1; pointer-events: none;
+        background: var(--pk-peek) center / contain no-repeat; image-rendering: pixelated; filter: var(--pk-filter); opacity: .8; animation: pk-bob 1.8s ease-in-out infinite; }
+    #toolModal:has(.rando-panel) .tm-head::after { width: 55%; opacity: .7; }
+    #toolModal:has(.rando-panel) .tm-head::before { right: 64px; bottom: 2px; width: 60px; height: 60px; opacity: .9; }
+    html[data-fond="clair"] #toolModal .tm-head::after { opacity: .3; }
+    @keyframes pk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes pk-scene { from { background-position-x: 0; } to { background-position-x: 5px; } }
+    @media (prefers-reduced-motion: reduce) { #toolModal .tm-head::before, #toolModal .tm-head::after { animation: none; } }
+</style>
+
+<style id="labTheme">
+    :root {
+        --bg: #11151b; --bg-grad: radial-gradient(circle at 20% 0, rgba(255,176,32,.09), transparent 45%);
+        --card-bg: #181e26; --card-bg-hover: #1c232d; --card-border: #2e3946; --text: #eef2f6; --text-dim: #9aa7b5;
+        --accent: #ffb020; --accent-rgb: 255, 176, 32; --accent-dim: #4a3410; --accent-tx: #1a1200; --acc2: #3dd6c6;
+        --plate: #1c232d; --plate-hover: #232c38; --window: #181e26; --bar: #11151b; --panel-deep: #151b23;
+        --cond: "Space Grotesk", "Segoe UI", system-ui, sans-serif; --mono: "IBM Plex Mono", Consolas, monospace;
+        --cut: inset(0 round 14px); --slant: inset(0 round 10px); --lab-shadow: 0 12px 30px rgba(0,0,0,.35);
+        --lab-grid: rgba(255,255,255,.025);
+    }
+    html[data-fond="noir"] { --accent: #ffb020; --accent-rgb: 255, 176, 32; --accent-dim: #4a3410; --lab-grid: rgba(255,255,255,.02); }
+    html[data-fond="clair"] {
+        --bg: #e4e7ec; --card-bg: #ffffff; --card-bg-hover: #f6f7f9; --card-border: #d3d8df; --text: #141a22; --text-dim: #56606c;
+        --accent: #b86e00; --accent-rgb: 184, 110, 0; --accent-dim: #f3dcb6; --accent-tx: #ffffff; --acc2: #0e8f84;
+        --plate: #f2f4f7; --plate-hover: #e9ecf0; --window: #ffffff; --bar: #e4e7ec; --panel-deep: #f6f7f9;
+        --lab-shadow: 0 12px 30px rgba(20,26,34,.08); --lab-grid: rgba(0,0,0,.035);
+    }
+    html { font-synthesis: none; }
+    html, body { font-family: Inter, "Segoe UI", system-ui, sans-serif;
+        background: var(--bg-grad), linear-gradient(var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, linear-gradient(90deg, var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, var(--bg); }
+    * { text-transform: none !important; }
+    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .lang-list, .lang-list button, .tool-dock-area, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .evo-mon, .empty-col, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 12px; }
+    .cat-icon { clip-path: inset(0 round 10px); }
+    #shinyGo,
+    .rando-mode button.active,
+    #randoGo,
+    .lx-btn,
+    .lx-filt button.on,
+    .lt-bar em,
+    #titleblock h1,
+    #pickRomBtn, #welcomeOkBtn, #randoGo, #shinyGo, #saOk,
+    #libBar .lb-views button.on,
+    #resumeCard .rc-go { color: var(--accent-tx) !important; }
+
+    html #libraryScreen { display: grid !important; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 24px; padding: 0 22px !important; }
+    html #libraryScreen[hidden] { display: none !important; }
+    html #libraryScreen > #libRail { grid-column: 1 / -1; grid-row: 1; width: auto; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 14px 96px 12px 0; background: none; border: 0; }
+    #libRail .lr-logo { order: 0; width: 60px; height: 60px; margin: 0; padding: 4px; border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); filter: drop-shadow(0 0 10px rgba(255,176,32,.3)); transition: transform .3s; }
+    #libRail .lr-logo:hover { transform: rotate(-10deg) scale(1.06); }
+    #libRail .lr-sp { order: 1; }
+    #libRail #aboutBtn { order: 2; } #libRail #majBtn { order: 3; } #libRail #setBtn { order: 4; } #libRail #helpBtn { order: 5; }
+    html #libraryScreen #libRail :is(#majBtn, #aboutBtn, #helpBtn, #setBtn) { width: auto; min-width: 42px; height: 42px; padding: 0 14px; display: inline-flex; align-items: center; gap: 8px;
+        border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); box-shadow: none; color: var(--text); font: 500 14px Inter, "Segoe UI", sans-serif; }
+    html #libraryScreen #libRail :is(#helpBtn, #setBtn) { padding: 0; width: 42px; justify-content: center; }
+    html #libraryScreen #libRail :is(#aboutBtn, #majBtn) :is(.ab-txt, .mb-txt) { display: inline; }
+    html #libraryScreen #libRail #majBtn .mb-ver { display: inline; font: 12px var(--mono); color: var(--text-dim); }
+    html #libraryScreen #libRail #majBtn #majDot:not([hidden]) { display: block; position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: #3fbf6a; box-shadow: 0 0 8px #3fbf6a; }
+    html #libraryScreen #libRail :is(#aboutBtn, #majBtn, #setBtn, #helpBtn) :is(.hb-ic, svg) { color: var(--hc); }
+    html #libraryScreen #libRail .hb-ic svg, html #libraryScreen #libRail :is(#setBtn, #helpBtn) svg { width: 18px; height: 18px; }
+    html #libraryScreen #libRail :is(#aboutBtn, #majBtn, #setBtn, #helpBtn):hover:not(:disabled) { background: var(--plate); border-color: var(--hc); box-shadow: none; color: var(--text); }
+    html #libraryScreen #libRail #majBtn.hot { background: #3fbf6a; border-color: #3fbf6a; color: #0b1a10; }
+    html #libraryScreen #libRail #majBtn.hot .mb-ver { color: #0b1a10; }
+    #libRail [data-tip]::after { left: 50%; top: calc(100% + 8px); transform: translate(-50%, -4px); font: 600 13px Inter, sans-serif; border-radius: 8px; }
+    #libRail [data-tip]:hover::after { transform: translate(-50%, 0); }
+    #libRail :is(#aboutBtn, #majBtn)[data-tip]::after { display: none; }
+    #libraryScreen > #alphaRibbon { z-index: 6; }
+
+    html #libraryScreen > #libSide { grid-column: 1; grid-row: 2; width: auto; background: none; border: 0; padding: 4px 4px 18px; gap: 16px; }
+    .lab-panel { background: var(--window); border: 1px solid var(--card-border); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--lab-shadow); flex: none; }
+    #libSide .ls-h { gap: 10px; }
+    #libSide .ls-h svg { display: none; }
+    #libSide .ls-h b { font: 700 24px var(--cond); letter-spacing: -.5px; }
+    html #libraryScreen #libSide #toolRow { gap: 10px; }
+    html #libraryScreen #libSide .tool-toggle { position: relative; grid-template-columns: 104px minmax(0, 1fr) auto; grid-template-areas: "app t a" "app g g"; grid-template-rows: auto 1fr; column-gap: 12px;
+        padding: 10px; border-radius: 14px; clip-path: none; background: var(--plate); border: 1px solid var(--card-border); box-shadow: none; transition: transform .2s, border-color .2s, box-shadow .2s; }
+    html #libraryScreen #libSide .tool-toggle:hover { transform: translateY(-3px); background: var(--plate); border-color: var(--c); box-shadow: 0 10px 24px color-mix(in srgb, var(--c) 25%, transparent); }
+    html #libraryScreen #libSide .tool-dock.expanded .tool-toggle { background: color-mix(in srgb, var(--c) 10%, var(--plate)); border-color: var(--c); box-shadow: none; }
+    html #libraryScreen #libSide .tool-toggle::before { content: ""; position: absolute; top: 10px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc2); box-shadow: 0 0 10px var(--acc2); animation: lab-blink 2s steps(2) infinite; }
+    #libSide .tool-toggle .cat-icon { display: none; }
+    #libSide .tool-toggle-title { font: 700 18px var(--cond); align-self: end; padding-right: 14px; }
+    html #libraryScreen #libSide .tool-toggle-arrow { align-self: end; margin-right: 4px; }
+    html #libraryScreen #libSide #randoDock .tool-toggle-arrow { margin-right: 4px; }
+    html #libraryScreen #libSide .tool-toggle-desc { display: none; }
+    #libSide .tt-tags { align-self: start; padding: 6px 0 0; gap: 3px; }
+    #libSide .tt-tags i { font-size: 12px; }
+    .lab-app { grid-area: app; position: relative; width: 104px; height: 104px; border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .lab-inst { transform: scale(.55); position: relative; z-index: 1; flex: none; }
+    .lab-scene { position: absolute; inset: 0; overflow: hidden; }
+    .lab-scene::before { content: ""; position: absolute; inset: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.12' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 56px 56px; animation: lab-drift 20s linear infinite; }
+    .lab-peek { position: absolute; width: 44px; opacity: .85; image-rendering: pixelated; z-index: 0; }
+    .sc-grass { background: linear-gradient(180deg, #24527a 0%, #3b8f6b 58%, #2f7d3c 100%); }
+    .sc-grass::after { content: ""; position: absolute; left: -20px; right: -20px; bottom: 0; height: 38%; background: radial-gradient(ellipse 7px 24px at 50% 100%, #56b84f 62%, transparent 64%) 0 0 / 12px 100% repeat-x; animation: lab-grass 2.6s ease-in-out infinite alternate; z-index: 2; pointer-events: none; }
+    .sc-night { background: radial-gradient(circle at 70% 20%, #3a2c6e, #141432 70%); }
+    .sc-night::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 75% 15%, #ffe58a, transparent), radial-gradient(2px 2px at 60% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 30% 80%, #ffe58a, transparent), radial-gradient(1.5px 1.5px at 88% 55%, #fff, transparent); animation: lab-twinkle 2.4s ease-in-out infinite; }
+    .sc-pc { background: conic-gradient(#2f5a9c 25%, #264b84 0 50%, #2f5a9c 0 75%, #264b84 0) 0 0 / 26px 26px, #2a4f8a; }
+    .sc-pc::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 16%; background: #1b355e; border-bottom: 2px solid #6e9be0; }
+    .sc-ball { background: linear-gradient(160deg, #7a1e1e, #3a1212); }
+    .lab-flask { width: 120px; height: 150px; }
+    .lab-flask svg { display: block; }
+    .fl-bg { fill: rgba(255,255,255,.18); }
+    .fl-liq { fill: var(--c); opacity: .9; }
+    .fl-glass { fill: none; stroke: #e6eef6; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+    .lab-wave { animation: lab-wave 2.2s linear infinite; }
+    .lab-bb { fill: rgba(255,255,255,.75); animation: lab-bb 2.6s ease-in infinite; }
+    .lab-bb:nth-of-type(2) { animation-delay: -.7s; } .lab-bb:nth-of-type(3) { animation-delay: -1.4s; } .lab-bb:nth-of-type(4) { animation-delay: -2s; }
+    .lab-swap { position: absolute; left: 50%; bottom: 10px; width: 62px; margin-left: -31px; image-rendering: pixelated; animation: lab-bob 1.6s ease-in-out infinite; transition: opacity .25s; }
+    .lab-lens { width: 126px; height: 126px; border-radius: 50%; border: 6px solid #e6eef6; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.5), rgba(255,255,255,.08) 62%); display: flex; align-items: center; justify-content: center; margin: -10px 18px 0 0; }
+    .lab-lens::after { content: ""; position: absolute; right: -34px; bottom: -14px; width: 50px; height: 13px; border-radius: 7px; background: #e6eef6; transform: rotate(45deg); }
+    .lab-lens img { width: 98px; image-rendering: pixelated; animation: lab-shiny 3.2s ease-in-out infinite; }
+    .lab-lens i { position: absolute; font-style: normal; color: #ffd54a; font-size: 18px; line-height: 1; animation: lab-twinkle 1.6s ease-in-out infinite; }
+    .lab-lens i:nth-of-type(1) { left: 8px; top: 14px; } .lab-lens i:nth-of-type(2) { right: 6px; top: 30px; animation-delay: -.5s; font-size: 13px; } .lab-lens i:nth-of-type(3) { left: 22px; bottom: 8px; animation-delay: -1s; font-size: 14px; }
+    .lab-monitor { display: flex; flex-direction: column; align-items: center; }
+    .lab-monitor .scr { width: 172px; height: 116px; border-radius: 10px; border: 6px solid #e6eef6; background: #0f1a2e; display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 2px; }
+    .lab-monitor img { width: 62px; image-rendering: pixelated; animation: lab-breathe 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
+    .lab-monitor .bars { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+    .lab-monitor .bars > span { display: flex; align-items: center; gap: 4px; font: 9px var(--mono); color: #9fb3c8; }
+    .lab-monitor .bars em { font-style: normal; width: 20px; }
+    .lab-monitor .bars i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+    .lab-monitor .bars b { display: block; height: 100%; width: 50%; border-radius: 3px; background: #4ade80; transition: width .9s ease; }
+    .lab-monitor .bars > span:nth-child(2) b { background: #f59e0b; } .lab-monitor .bars > span:nth-child(3) b { background: #60a5fa; } .lab-monitor .bars > span:nth-child(4) b { background: #f472b6; }
+    .lab-monitor .foot { width: 46px; height: 16px; background: #e6eef6; clip-path: polygon(25% 0, 75% 0, 100% 100%, 0 100%); }
+
+    html #sideRoms { background: var(--window); border: 1px solid var(--card-border); border-radius: 20px; padding: 16px; gap: 10px; box-shadow: var(--lab-shadow); min-height: 220px; }
+    #sideRoms .ls-h { position: relative; height: 70px; border-radius: 12px; overflow: hidden; padding: 0 14px; isolation: isolate;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.12' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 56px 56px, linear-gradient(160deg, #7a1e1e, #3a1212); }
+    #sideRoms .ls-h::after { content: ""; position: absolute; right: 12px; bottom: 4px; width: 56px; height: 56px; background: url("/data/sprites/137.png") center / contain no-repeat; image-rendering: pixelated; z-index: -1; animation: lab-bob 1.8s ease-in-out infinite; }
+    #sideRoms .ls-h b { color: #fff; }
+    #libSide #sideRoms .ls-h button { margin-left: auto; margin-right: 64px; color: #ffd27a; }
+    #sideRomList .sr { padding: 8px; margin-bottom: 8px; border: 1px solid var(--card-border); border-radius: 10px; background: var(--plate); transition: border-color .2s, transform .2s; }
+    #sideRomList .sr:last-child { border-bottom: 1px solid var(--card-border); }
+    #sideRomList .sr:hover { border-color: #d8392b; transform: translateX(3px); }
+    #sideRomList img { width: 42px; height: 42px; border-radius: 6px; }
+    #sideRomList button { border-radius: 8px; }
+
+    html #libraryScreen > #libMain { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px); align-content: start; row-gap: 16px; padding: 4px 4px 22px; }
+    #libMain > * { grid-column: 1 / -1; min-width: 0; }
+    html #libraryScreen #libraryHeader { grid-row: 1; position: relative; display: flex; align-items: center; gap: 20px; min-height: 160px; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--card-border);
+        background: radial-gradient(circle at 10% 50%, rgba(var(--accent-rgb), .16), transparent 45%), var(--window); }
+    #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 480px; }
+    #libraryHeader::before { content: ""; flex: none; width: 116px; height: 116px; background: url("/favicon.png") center / contain no-repeat; filter: drop-shadow(0 0 26px rgba(255,176,32,.45)); animation: lab-floaty 5s ease-in-out infinite; }
+    #libraryHeader h1 { font: 700 38px var(--cond); letter-spacing: -.5px; margin: 0 0 8px; }
+    #libraryHeader h1 #gameCount { font: 600 15px var(--mono); color: var(--accent); padding: 2px 9px; border: 1px solid var(--card-border); border-radius: 999px; }
+    #libraryHeader p { color: var(--text-dim); font-size: 14px; line-height: 1.6; }
+    html #libraryScreen #libraryHeader .lib-right { display: block; position: absolute; right: 22px; bottom: 12px; }
+    html #libraryScreen #libraryHeader .lib-right .fond-pick { display: none; }
+    html #pickRomBtn { color: var(--accent) !important; background: none; text-decoration: underline; text-underline-offset: 3px; }
+    #skipLibraryBtn { background: none; border: 0; clip-path: none; box-shadow: none; color: var(--text-dim); font: 13px Inter, sans-serif; padding: 0; cursor: pointer; }
+    #skipLibraryBtn:hover { color: var(--text); }
+    html #resumeCard { grid-row: 1; grid-column: 2; align-self: center; margin: -22px 22px 0 0; z-index: 1; padding: 12px 14px 12px 12px; gap: 14px; border-radius: 16px; clip-path: none; background: var(--plate-hover); border: 1px solid var(--card-border); transition: border-color .2s; }
+    html #resumeCard:hover { border-color: var(--accent); }
+    #resumeCard #rcArt { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
+    #resumeCard .rc-k { font: 600 12px var(--mono) !important; letter-spacing: .06em; text-transform: uppercase !important; }
+    #resumeCard .rc-t b { font: 700 19px var(--cond); }
+    html #resumeCard .rc-go { font: 700 15px Inter, sans-serif; border-radius: 999px; clip-path: none; padding: 10px 18px; color: var(--accent-tx); }
+
+    #libBar { height: 44px; }
+    html #libBar :is(.lb-search, .lb-sel, .lb-views) { border-radius: 999px; clip-path: none; background: var(--plate); border: 1px solid var(--card-border); }
+    #libBar .lb-sel select { background: transparent; }
+    #libBar .lb-views { padding: 4px; gap: 2px; }
+    #libBar .lb-views button { width: 42px; border-radius: 999px; }
+    #libBar .lb-views button.on { color: var(--accent-tx); }
+    html #libraryScreen #libraryGrid { gap: 14px; }
+    html #libraryScreen #libraryGrid:not(.lib-list) { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+    html #libSide { scrollbar-width: thin; }
+    html #sideRoms { min-height: 170px; }
+    html .lib-card { clip-path: none; border-radius: 14px; border: 1px solid var(--card-border); background: var(--plate); padding: 6px 6px 10px; gap: 8px; transition: transform .2s, border-color .15s, box-shadow .2s; animation: lab-rise .45s both; }
+    html .lib-card:hover { transform: translateY(-4px); border-color: var(--accent); background: var(--plate); box-shadow: 0 12px 26px rgba(var(--accent-rgb), .15); }
+    .lib-card .lib-art { border-radius: 10px; }
+    .lib-card .lib-info { padding: 4px 6px 0; }
+    .lib-card .lib-title { font: 600 14px Inter, sans-serif; overflow-wrap: anywhere; }
+    html .lib-card .lib-platform-badge { border: 0; border-radius: 5px; padding: 2px 6px; font: 600 10px var(--mono); color: #111; background: #c9cdd8; }
+    .lib-card[data-plat="GBC"] .lib-platform-badge { background: #9fd3e8; } .lib-card[data-plat="GBA"] .lib-platform-badge { background: #c9a4f0; }
+    .lib-card[data-plat="NDS"] .lib-platform-badge { background: #c9cdd8; } .lib-card[data-plat="3DS"] .lib-platform-badge { background: #ffd27a; }
+    #libraryGrid.lib-list .lib-card { padding: 6px; }
+    #libraryManualWrap { border: 1px dashed var(--card-border); border-radius: 14px; padding: 12px 14px; }
+    html #romsBack { border-radius: 999px; clip-path: none; font: 600 14px Inter, sans-serif; padding: 9px 16px; border: 1px solid var(--card-border); }
+    #libRomsView h1, .lx-head b { font-family: var(--cond); font-weight: 700; }
+    html .lx-pn { border-radius: 20px; clip-path: none; border: 1px solid var(--card-border); }
+
+    #topbar { background: var(--window); border-bottom: 1px solid var(--card-border); }
+    #titleblock h1, .tm-title, .welcome-card h1, .welcome-card h2 { font-family: var(--cond); font-weight: 700; letter-spacing: -.3px; }
+    html .tm-card { border-radius: 20px; clip-path: none; border: 1px solid var(--card-border); border-left: 4px solid var(--c, var(--accent)); overflow: hidden; }
+    html .welcome-card { border-radius: 20px; overflow: hidden; }
+
+    @keyframes lab-blink { 50% { opacity: .2; } }
+    @keyframes lab-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    @keyframes lab-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.04, .96); } }
+    @keyframes lab-floaty { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-8px) rotate(-2deg); } }
+    @keyframes lab-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    @keyframes lab-wave { to { transform: translateX(-60px); } }
+    @keyframes lab-bb { 0% { transform: translateY(0); opacity: 0; } 20% { opacity: 1; } 100% { transform: translateY(-58px); opacity: 0; } }
+    @keyframes lab-shiny { 0%, 55%, 100% { filter: none; } 65%, 85% { filter: hue-rotate(150deg) saturate(1.5) brightness(1.15); } }
+    @keyframes lab-twinkle { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
+    @keyframes lab-drift { to { background-position: 56px 56px; } }
+    @keyframes lab-grass { from { background-position: 0 0; } to { background-position: 6px 0; } }
+    @media (max-width: 1100px) {
+        html #libraryScreen #libSide .tool-toggle { grid-template-columns: 72px minmax(0, 1fr) auto; grid-template-areas: "app t a" "app d d"; }
+        html #libraryScreen #libSide .tool-toggle-desc { display: block; align-self: start; padding: 4px 0 0; }
+        #libSide .tt-tags { display: none; }
+        .lab-app { width: 72px; height: 72px; }
+        .lab-inst { transform: scale(.38); }
+        #libSide .tool-toggle-title { font-size: 16px; }
+        #sideRoms .ls-h::after { display: none; }
+        #libSide #sideRoms .ls-h button { margin-right: 0; }
+    }
+    #sideRoms .ls-h b, #libSide #sideRoms .ls-h button { white-space: nowrap; }
+    @media (max-width: 1100px) { html #libraryScreen { grid-template-columns: 280px minmax(0, 1fr); } #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 22px; } html #resumeCard { grid-row: 2; grid-column: 1 / -1; margin: 0; } }
+    @media (prefers-reduced-motion: reduce) { .lab-app *, .lab-app *::before, .lab-app *::after, #libraryHeader::before, #sideRoms .ls-h::after, .lib-card { animation: none !important; } }
+    html .lx-btn,
+    html #titleblock h1,
+    html #pickRomBtn,
+    html #welcomeOkBtn,
+    html #randoGo,
+    html #shinyGo,
+    html #saOk,
+    html #shinyBanner { clip-path: inset(0 round 12px) !important; }
+    html :is(#randoGo, #shinyGo) { clip-path: none !important; border-radius: 999px; }
+    html .rando-mode { border-radius: 999px; padding: 4px; }
+    html .rando-mode button { border-radius: 999px; clip-path: none !important; }
+    html .rando-level { position: relative; padding-top: 86px !important; overflow: hidden; border-radius: 14px; transition: transform .2s, border-color .2s; }
+    html .rando-level:hover { transform: translateY(-3px); }
+    html .rando-level::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 74px; background: var(--lv-sp) center / 60px no-repeat, var(--lv-bg); image-rendering: pixelated; }
+    .rando-level[data-level="decouverte"] { --lv-sp: url("/data/sprites/1.png"); --lv-bg: #d7f0d2; }
+    .rando-level[data-level="aventure"] { --lv-sp: url("/data/sprites/4.png"); --lv-bg: #ffe1cc; }
+    .rando-level[data-level="chaos"] { --lv-sp: url("/data/sprites/94.png"); --lv-bg: #e5d6f7; }
+    .rando-level[data-level="nuzlocke"] { --lv-sp: url("/data/sprites/133.png"); --lv-bg: #f7e6cf; }
+    html #toolModal:has(.rando-panel) .tm-head { min-height: 96px; padding: 20px 22px; }
+    html #toolModal:has(.rando-panel) .tm-head::after { width: 70%; opacity: .85; }
+    html #toolModal:has(.rando-panel) .tm-head::before { right: 70px; bottom: 6px; width: 84px; height: 84px; opacity: 1; }
+    html #toolModal:has(.rando-panel) .tm-title { font-size: 30px; }
+    html #toolModal .tm-close { position: relative; z-index: 1; }
+    html #titleblock h1 { background: none !important; color: var(--text) !important; clip-path: none !important; padding: 0 4px; font: 700 18px var(--cond); }
+    html #topbar { gap: 8px; padding: 8px 12px; }
+    html #topbar .bar-btn { border-radius: 10px; clip-path: none; border: 1px solid var(--card-border); background: var(--plate); }
+    html #topbar .bar-btn:hover { border-color: var(--accent); }
+    html #hackToggle { border-radius: 999px; clip-path: none; }
+    html #speedWrap { border: 1px solid var(--card-border); border-radius: 10px; background: var(--plate); padding: 4px 10px; }
+    html #columns { padding: 12px; gap: 10px; }
+    html #columns .accordion-section { background: var(--window); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; clip-path: none; }
+    html #columns .accordion-header { padding: 12px 14px; font: 700 16px var(--cond); }
+    html #columns .accordion-header .cat-icon-sm { width: 28px; height: 28px; border-radius: 8px; background: var(--plate-hover); display: inline-grid; place-items: center; color: var(--accent); }
+    html #columns .accordion-body { padding: 0 14px 14px; }
+    html #columns .col-title { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase !important; }
+    html #vsDivider { color: var(--accent); font-family: var(--cond); letter-spacing: .2em; }
+    html .mons-col > * { border-radius: 12px; }
+    html #libraryScreen #libRail .lr-logo { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 0 8px rgba(255,176,32,.35)); }
+    html #libraryScreen { grid-template-columns: 320px minmax(0, 1fr); column-gap: 18px; }
+    html #libraryScreen > #libRail { padding-top: 10px; padding-bottom: 8px; }
+    html #libraryScreen #libRail :is(#majBtn, #aboutBtn, #helpBtn, #setBtn) { height: 36px; min-width: 36px; font-size: 13px; }
+    html #libraryScreen #libRail :is(#helpBtn, #setBtn) { width: 36px; }
+    html #libraryScreen #libraryHeader { min-height: 118px; padding: 14px 18px; gap: 16px; }
+    #libraryHeader::before { width: 84px; height: 84px; }
+    #libraryHeader h1 { font-size: 30px; margin-bottom: 4px; }
+    #libraryHeader p { font-size: 13px; line-height: 1.5; }
+    #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 430px; }
+    html #resumeCard { margin-top: -14px; padding: 9px 12px 9px 9px; }
+    #resumeCard #rcArt { width: 58px; height: 58px; }
+    html #libraryScreen #libraryGrid { gap: 12px; }
+    html #libraryScreen #libraryGrid:not(.lib-list) { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+    .lab-panel { padding: 13px; gap: 10px; }
+    #libSide .ls-h b { font-size: 20px; }
+    html #libraryScreen #libSide .tool-toggle { grid-template-columns: 84px minmax(0, 1fr) auto; padding: 8px; }
+    .lab-app { width: 84px; height: 84px; }
+    .lab-inst { transform: scale(.45); }
+    #libSide .tool-toggle-title { font-size: 16px; }
+    .lab-app .sc-grass { background: url("/data/ui/rando.png") 50% 40% / cover no-repeat; }
+    .lab-app .sc-night { background: url("/data/ui/shiny.png") 50% 45% / cover no-repeat; }
+    .lab-app .sc-pc { background: url("/data/ui/save.png") 70% 50% / cover no-repeat; }
+    .lab-app .lab-scene { image-rendering: pixelated; }
+    .lab-app .lab-scene::before, .lab-app .lab-scene::after, .lab-app .lab-peek { display: none; }
+    .lab-app .lab-inst { opacity: .9; transform: scale(.36) translate(62%, 62%); }
+    html #toolModal:has(#randoPanel) .tm-head { --pk-scene: url("/data/ui/rando.png") 50% 42% / cover no-repeat; }
+    html #toolModal:has(#shinyPanel) .tm-head { --pk-scene: url("/data/ui/shiny.png") 50% 48% / cover no-repeat; }
+    html #toolModal:has(#savePanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
+    html #toolModal .tm-head::after { image-rendering: pixelated; animation: none; opacity: .95; }
+    html #toolModal .tm-head::before { display: none; }
+    html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 92%, transparent) 0%, color-mix(in srgb, var(--window) 62%, transparent) 45%, color-mix(in srgb, var(--window) 15%, transparent) 100%), var(--last-shot) center 40% / cover no-repeat; image-rendering: pixelated; }
+    html #libraryScreen #libraryHeader.has-shot :is(h1, p) { text-shadow: 0 1px 6px color-mix(in srgb, var(--window) 90%, transparent); }
+    .rando-level[data-level="decouverte"] { --lv-img: url("/data/snaps/POKEMON_S.png"); }
+    .rando-level[data-level="aventure"] { --lv-img: url("/data/snaps/POKEMON_X.png"); }
+    .rando-level[data-level="chaos"] { --lv-img: url("/data/snaps/POKEMON_US.png"); }
+    .rando-level[data-level="nuzlocke"] { --lv-img: url("/data/snaps/POKEMON_Y.png"); }
+    html .rando-level::before { background: linear-gradient(180deg, rgba(0,0,0,.05) 40%, rgba(0,0,0,.45)), var(--lv-img) 0% 40% / 150% auto no-repeat; animation: lv-pan 14s ease-in-out infinite alternate; }
+    html .rando-level::after { content: ""; position: absolute; left: 50%; top: -20px; width: 104px; height: 104px; margin-left: -52px; background: var(--lv-sp) center / contain no-repeat; image-rendering: pixelated; filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 4px 4px rgba(0,0,0,.7)); animation: lv-bob 2.4s ease-in-out infinite; pointer-events: none; }
+    html .rando-level:nth-child(2)::after { animation-delay: -.6s; } html .rando-level:nth-child(3)::after { animation-delay: -1.2s; } html .rando-level:nth-child(4)::after { animation-delay: -1.8s; }
+    html .rando-level:hover::before { animation-duration: 4s; }
+    html .rando-level:hover::after { animation: lv-hop .55s ease-in-out infinite; }
+    html .rando-level[data-level="chaos"]:hover::before { animation: lv-pan 4s ease-in-out infinite alternate, lv-chaos 1.4s linear infinite; }
+    html .rando-level[data-level="chaos"]:hover::after { animation: lv-shake .35s linear infinite; }
+    html .rando-level[data-level="nuzlocke"]::before { filter: saturate(.55) brightness(.85); transition: filter .4s; }
+    html .rando-level[data-level="nuzlocke"]:hover::before { filter: none; }
+    html .rando-level.active { animation: lv-glow 2.2s ease-in-out infinite; }
+    html #toolModal:has(#randoPanel) .tm-head::after { animation: lv-headpan 16s ease-in-out infinite alternate; }
+    html #randoGo { position: relative; overflow: hidden; isolation: isolate; }
+    html #randoGo::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.5) 50%, transparent 65%); transform: translateX(-120%); animation: lv-shine 3.2s ease-in-out infinite; pointer-events: none; }
+    html #randoGo:disabled::after { animation-duration: 1s; }
+    html #randoPanel .rando-box, html #randoPanel .rando-level { animation-name: lv-in; animation-duration: .45s; animation-fill-mode: backwards; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+    html #randoPanel .rando-level.active { animation: lv-in .45s cubic-bezier(.2,.8,.2,1) backwards, lv-glow 2.2s ease-in-out .45s infinite; }
+    html #randoPanel .rando-box:nth-of-type(2), html #randoPanel .rando-level:nth-child(2) { animation-delay: .06s; }
+    html #randoPanel .rando-box:nth-of-type(3), html #randoPanel .rando-level:nth-child(3) { animation-delay: .12s; }
+    html #randoPanel .rando-box:nth-of-type(4), html #randoPanel .rando-level:nth-child(4) { animation-delay: .18s; }
+    html #randoPanel .rando-box:nth-of-type(5) { animation-delay: .24s; }
+    html #randoPanel .rando-box:nth-of-type(6) { animation-delay: .3s; }
+    @keyframes lv-pan { from { background-position: 0 0, 0% 30%; } to { background-position: 0 0, 100% 60%; } }
+    @keyframes lv-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes lv-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-12px) scale(1.06); } 70% { transform: translateY(0) scale(1.08, .94); } }
+    @keyframes lv-chaos { from { filter: hue-rotate(0deg) saturate(1.4); } to { filter: hue-rotate(360deg) saturate(1.4); } }
+    @keyframes lv-shake { 0%, 100% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(-3px, 1px) rotate(-6deg); } 50% { transform: translate(2px, -2px) rotate(5deg); } 75% { transform: translate(-1px, 2px) rotate(-3deg); } }
+    @keyframes lv-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), .0); } 50% { box-shadow: 0 0 0 4px rgba(var(--accent-rgb), .28), 0 8px 24px rgba(var(--accent-rgb), .25); } }
+    @keyframes lv-headpan { from { background-position: 50% 30%; } to { background-position: 50% 62%; } }
+    @keyframes lv-shine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+    @keyframes lv-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { html #randoPanel *, html #randoPanel *::before, html #randoPanel *::after, html #toolModal .tm-head::after { animation: none !important; } }
+    .lab-app .lab-stars { position: absolute; inset: 0; width: auto; height: auto; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; opacity: 1; z-index: 1; }
+    .lab-app .lab-stars::after { display: none; }
+    .lab-app .lab-stars i { font-size: 15px; text-shadow: 0 0 6px #fff3a0, 0 0 2px #fff; }
+    .lab-app .lab-stars i:nth-of-type(1) { left: 12%; top: 14%; } .lab-app .lab-stars i:nth-of-type(2) { right: 14%; top: 26%; font-size: 12px; } .lab-app .lab-stars i:nth-of-type(3) { left: 46%; bottom: 14%; top: auto; font-size: 13px; }
+    html #toolModal:has(#shinyPanel) .tm-head::after { animation: sh-headpan 18s ease-in-out infinite alternate, sh-glint 5s ease-in-out infinite; }
+    html #toolModal:has(#shinyPanel) .tm-head::before { display: block; content: "✦ ✧ ✦"; position: absolute; left: auto; right: 24%; top: 14%; bottom: auto; width: auto; height: auto; z-index: 0; background: none; filter: none; opacity: 1;
+        font: 22px/1 sans-serif; letter-spacing: 18px; color: #ffe27a; text-shadow: 0 0 10px #fff3a0, 0 0 3px #fff; pointer-events: none; animation: sh-twinkle 1.7s ease-in-out infinite alternate; }
+    html #toolModal:has(#shinyPanel) .tm-head.sh-burst::before { animation: sh-burst .9s ease-out; }
+    html #toolModal:has(#shinyValue option[value="always"]:checked) .tm-head::before { content: "✦ ✧ ✦ ✧ ✦"; animation-duration: .8s; color: #fff1a8; }
+    html #toolModal:has(#shinyPanel) .tm-title { text-shadow: 0 0 12px rgba(255,214,90,.35); }
+    html #shinyGo { position: relative; overflow: hidden; isolation: isolate; }
+    html #shinyGo::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%); transform: translateX(-120%); animation: lv-shine 2.6s ease-in-out infinite; pointer-events: none; }
+    html #shinyGo::before { content: "✦"; margin-right: 7px; display: inline-block; animation: sh-spin 2.4s linear infinite; }
+    html #shinyPanel .rando-row, html #shinyPanel .rando-actions { animation: lv-in .45s cubic-bezier(.2,.8,.2,1) backwards; }
+    html #shinyPanel .rando-row:nth-child(2) { animation-delay: .06s; } html #shinyPanel .rando-row:nth-child(3) { animation-delay: .12s; } html #shinyPanel .rando-row:nth-child(4) { animation-delay: .18s; }
+    html #shinyPanel .rando-row:nth-child(5) { animation-delay: .24s; } html #shinyPanel .rando-row:nth-child(6) { animation-delay: .3s; } html #shinyPanel .rando-actions { animation-delay: .36s; }
+    html #shinyPanel #shinyValue { transition: box-shadow .3s, border-color .3s; }
+    html #shinyPanel #shinyValue:focus, html #shinyPanel:has(#shinyValue option[value="always"]:checked) #shinyValue { border-color: #ffd54a; box-shadow: 0 0 0 3px rgba(255,213,74,.25); }
+    @keyframes sh-headpan { from { background-position: 45% 40%; } to { background-position: 55% 58%; } }
+    @keyframes sh-glint { 0%, 70%, 100% { filter: none; } 80% { filter: brightness(1.25) saturate(1.3); } }
+    @keyframes sh-twinkle { from { opacity: .35; transform: scale(.85) rotate(-6deg); } to { opacity: 1; transform: scale(1.1) rotate(6deg); } }
+    @keyframes sh-burst { 0% { opacity: 1; transform: scale(1); } 40% { opacity: 1; transform: scale(1.8); text-shadow: 0 0 18px #fff3a0, 0 0 6px #fff; } 100% { opacity: .6; transform: scale(1); } }
+    @keyframes sh-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+    html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 90%, transparent) 0%, color-mix(in srgb, var(--window) 55%, transparent) 42%, color-mix(in srgb, var(--window) 8%, transparent) 100%), var(--last-shot) 50% 40% / cover no-repeat; animation: shot-pan 22s ease-in-out infinite alternate; }
+    #libMain:has(#libraryHeader.has-shot) #resumeCard { background: color-mix(in srgb, var(--plate-hover) 55%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+    @keyframes shot-pan { from { background-position: 0 0, 50% 25%; } to { background-position: 0 0, 50% 65%; } }
+    @media (prefers-reduced-motion: reduce) { html #shinyPanel *, html #shinyPanel *::before, html #shinyPanel *::after, html #toolModal .tm-head::before, #libraryHeader.has-shot, .lab-app .lab-stars i { animation: none !important; } }
+    #libRail .lr-bar { order: 2; position: relative; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px;
+        background: color-mix(in srgb, var(--window) 78%, transparent); border: 1px solid var(--card-border);
+        box-shadow: 0 6px 22px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.06); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+    #libRail .lr-bar::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+        background: linear-gradient(90deg, transparent, rgba(var(--accent-rgb), .55), transparent) 0 0 / 40% 100% no-repeat;
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: bar-run 6s linear infinite; }
+    html #libraryScreen #libRail .lr-bar :is(#majBtn, #aboutBtn, #helpBtn, #setBtn) { position: relative; height: 38px; min-width: 38px; padding: 0 14px 0 5px; gap: 9px; border: 0; border-radius: 999px;
+        background: transparent; color: var(--text); font: 600 13px Inter, "Segoe UI", sans-serif; transition: background .2s, transform .2s, color .2s; }
+    html #libraryScreen #libRail .lr-bar :is(#helpBtn, #setBtn) { width: 38px; padding: 0; justify-content: center; }
+    html #libraryScreen #libRail .lr-bar :is(#majBtn, #aboutBtn) .hb-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--hc) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc) 45%, transparent); }
+    html #libraryScreen #libRail .lr-bar :is(#majBtn, #aboutBtn) .hb-ic svg { width: 15px; height: 15px; }
+    html #libraryScreen #libRail .lr-bar :is(#setBtn, #helpBtn) svg { width: 19px; height: 19px; transition: transform .5s cubic-bezier(.3,1.6,.5,1); }
+    html #libraryScreen #libRail .lr-bar :is(#majBtn, #aboutBtn, #helpBtn, #setBtn):hover:not(:disabled) { background: color-mix(in srgb, var(--hc) 16%, transparent); border: 0; color: var(--text); box-shadow: none; transform: translateY(-1px); }
+    html #libraryScreen #libRail .lr-bar #setBtn:hover svg { transform: rotate(90deg); }
+    html #libraryScreen #libRail .lr-bar #helpBtn:hover svg { transform: scale(1.18) rotate(-8deg); }
+    html #libraryScreen #libRail .lr-bar #aboutBtn:hover .hb-ic { animation: bar-pop .5s ease; }
+    html #libraryScreen #libRail .lr-bar #majBtn:hover .hb-ic svg { animation: bar-spin .7s ease; }
+    html #libraryScreen #libRail .lr-bar #majBtn .mb-ver { padding: 2px 7px; border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); font: 600 11px var(--mono); color: var(--text-dim); }
+    html #libraryScreen #libRail .lr-bar #setBtn { margin-left: 6px; }
+    html #libraryScreen #libRail .lr-bar #setBtn::before { content: ""; position: absolute; left: -5px; top: 9px; bottom: 9px; width: 1px; background: var(--card-border); }
+    html #libraryScreen #libRail .lr-bar #majBtn.hot { background: linear-gradient(135deg, #3fbf6a, #2a9d55); color: #08170d; animation: bar-ring 1.8s ease-out infinite; }
+    html #libraryScreen #libRail .lr-bar #majBtn.hot .hb-ic { background: rgba(255,255,255,.3); box-shadow: none; }
+    html #libraryScreen #libRail .lr-bar #majBtn.hot .hb-ic svg { color: #08170d; }
+    html #libraryScreen #libRail .lr-bar #majBtn.hot .mb-ver { background: rgba(255,255,255,.35); color: #08170d; border-color: transparent; }
+    html #libraryScreen #libRail .lr-bar #majBtn #majDot:not([hidden]) { top: 4px; right: 4px; animation: bar-blink 1.4s ease-in-out infinite; }
+    @keyframes bar-run { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+    @keyframes bar-pop { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.25); } 70% { transform: scale(.92); } }
+    @keyframes bar-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+    @keyframes bar-ring { 0% { box-shadow: 0 0 0 0 rgba(63,191,106,.55); } 100% { box-shadow: 0 0 0 10px rgba(63,191,106,0); } }
+    @keyframes bar-blink { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+
+    html #toolModal:has(#savePanel) .tm-head::after { animation: se-headpan 20s ease-in-out infinite alternate; }
+    html #toolModal:has(#savePanel) .tm-head::before { display: block; content: ""; position: absolute; left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 34%; z-index: 0; opacity: 1; filter: none;
+        background: linear-gradient(180deg, transparent, rgba(140,200,255,.22), transparent); pointer-events: none; animation: se-scan 3.6s linear infinite; }
+    html #savePanel .se-tabs button { position: relative; transition: color .2s, border-color .2s, transform .2s, background .2s; }
+    html #savePanel .se-tabs button:hover { transform: translateY(-2px); }
+    html #savePanel .se-tabs button.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+    html #savePanel .se-tabs button.sel::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: -4px; height: 3px; border-radius: 3px; background: var(--accent); animation: se-tab .3s ease-out; }
+    html #savePanel .se-slot { transition: transform .18s, border-color .2s, background .2s; animation: lv-in .35s cubic-bezier(.2,.8,.2,1) backwards; }
+    html #savePanel .se-slot:nth-child(2) { animation-delay: .03s; } html #savePanel .se-slot:nth-child(3) { animation-delay: .06s; } html #savePanel .se-slot:nth-child(4) { animation-delay: .09s; }
+    html #savePanel .se-slot:nth-child(5) { animation-delay: .12s; } html #savePanel .se-slot:nth-child(6) { animation-delay: .15s; } html #savePanel .se-slot:nth-child(n+7) { animation-delay: .18s; }
+    html #savePanel .se-slot:not(.empty):hover { transform: translateY(-3px); border-color: var(--accent); }
+    html #savePanel .se-slot:not(.empty):hover img { animation: lv-hop .55s ease-in-out infinite; }
+    html #savePanel .se-slot.sel { animation: lv-glow 2.2s ease-in-out infinite; }
+    html #savePanel .se-slot.sel img { animation: lv-bob 1.6s ease-in-out infinite; }
+    html #savePanel .se-slot.changed { animation: se-changed 1.8s ease-in-out infinite; }
+    html #savePanel .se-mon > * { animation: lv-in .4s cubic-bezier(.2,.8,.2,1) backwards; }
+    html #savePanel .se-mon > :nth-child(2) { animation-delay: .05s; } html #savePanel .se-mon > :nth-child(3) { animation-delay: .1s; } html #savePanel .se-mon > :nth-child(n+4) { animation-delay: .15s; }
+    html #savePanel .se-head img { animation: se-enter .5s cubic-bezier(.3,1.5,.5,1) backwards, lv-bob 2.2s ease-in-out .5s infinite; }
+    html #savePanel .se-bagrow { animation: lv-in .3s ease-out backwards; }
+    html #savePanel .se-dx { transition: transform .15s, opacity .2s, border-color .2s; }
+    html #savePanel .se-dx:hover { transform: scale(1.08); opacity: 1; z-index: 1; }
+    html #savePanel .se-dx.c img { animation: se-caught .4s ease-out; }
+    html #savePanel #seSave:not(:disabled) { position: relative; overflow: hidden; isolation: isolate; animation: se-ready 1.8s ease-in-out infinite; }
+    html #savePanel #seSave:not(:disabled)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.5) 50%, transparent 65%); transform: translateX(-120%); animation: lv-shine 2.4s ease-in-out infinite; pointer-events: none; }
+    html #savePanel .se-card { position: relative; overflow: hidden; }
+    html #savePanel .se-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 40%, rgba(255,255,255,.06) 50%, transparent 60%); transform: translateX(-100%); animation: lv-shine 6s ease-in-out infinite; pointer-events: none; }
+    @keyframes se-headpan { from { background-position: 40% 35%; } to { background-position: 60% 60%; } }
+    @keyframes se-scan { from { transform: translateY(-110%); } to { transform: translateY(310%); } }
+    @keyframes se-tab { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @keyframes se-changed { 0%, 100% { box-shadow: inset 0 0 0 2px #e0a030; } 50% { box-shadow: inset 0 0 0 2px #e0a030, 0 0 12px rgba(224,160,48,.55); } }
+    @keyframes se-enter { from { opacity: 0; transform: scale(.4) rotate(-20deg); } to { opacity: 1; transform: none; } }
+    @keyframes se-caught { 0% { transform: scale(.6); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
+    @keyframes se-ready { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), .0); } 50% { box-shadow: 0 0 0 5px rgba(var(--accent-rgb), .25); } }
+    @media (prefers-reduced-motion: reduce) { html #savePanel *, html #savePanel *::before, html #savePanel *::after, #libRail .lr-bar *, #libRail .lr-bar::before { animation: none !important; } }
+    html #cheatButtons { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+    html #cheatButtons .cheat-btn { position: relative; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 10px 40px 10px 10px; border: 1px solid var(--card-border); border-left: 1px solid var(--card-border);
+        border-radius: 14px; clip-path: none; background: var(--plate); color: var(--text); font: 700 15px var(--cond); text-transform: none; letter-spacing: 0; overflow: hidden; isolation: isolate;
+        transition: transform .2s, border-color .2s, box-shadow .2s, background .2s; animation: lv-in .4s cubic-bezier(.2,.8,.2,1) backwards; }
+    html #cheatButtons .cheat-btn:nth-child(2) { animation-delay: .06s; } html #cheatButtons .cheat-btn:nth-child(3) { animation-delay: .12s; }
+    html #cheatButtons .cheat-btn::before { content: ""; flex: none; width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 3px 8px rgba(0,0,0,.35), inset 0 -3px 0 rgba(0,0,0,.18); transition: transform .4s cubic-bezier(.3,1.6,.5,1); }
+    html #cheatButtons .cheat-btn::after { content: "+"; position: absolute; right: 12px; top: 50%; width: 22px; height: 22px; margin-top: -11px; display: grid; place-items: center; border-radius: 50%;
+        background: color-mix(in srgb, var(--c, var(--accent)) 20%, transparent); color: var(--c, var(--accent)); font: 800 15px/1 Inter, sans-serif; transition: transform .2s, background .2s; }
+    html #cheatButtons .cheat-btn[data-cheat="master_ball"] { --c: #b36bff; }
+    html #cheatButtons .cheat-btn[data-cheat="master_ball"]::before { background: radial-gradient(circle at 50% 50%, #fff 0 3px, #2a2a2a 3px 5.5px, transparent 6px), radial-gradient(circle at 30% 26%, #ff6fb5 0 3px, transparent 3.5px), radial-gradient(circle at 70% 26%, #ff6fb5 0 3px, transparent 3.5px), linear-gradient(#8a3fd6 0 45%, #2a2a2a 45% 55%, #f2f2f2 55%); }
+    html #cheatButtons .cheat-btn[data-cheat="rare_candy"] { --c: #4aa8ff; }
+    html #cheatButtons .cheat-btn[data-cheat="rare_candy"]::before { border-radius: 10px; background: radial-gradient(circle at 50% 50%, #9ad8ff 0 5px, #2f7ad8 5.5px 10px, transparent 10.5px), linear-gradient(90deg, #cfeeff 0 22%, transparent 22% 78%, #cfeeff 78%) center / 100% 40% no-repeat, #e8f6ff; }
+    html #cheatButtons .cheat-btn[data-cheat="money"] { --c: #f2b22e; }
+    html #cheatButtons .cheat-btn[data-cheat="money"]::before { content: "₽"; display: grid; place-items: center; color: #7a4d00; font: 800 17px/1 Inter, sans-serif; background: radial-gradient(circle at 35% 30%, #fff3b0, #f5c542 45%, #c98a12); }
+    html #cheatButtons .cheat-btn:hover:not(:disabled) { transform: translateY(-3px); border-color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 10%, var(--plate)); color: var(--text); box-shadow: 0 10px 24px color-mix(in srgb, var(--c, var(--accent)) 25%, transparent); }
+    html #cheatButtons .cheat-btn:hover:not(:disabled)::before { transform: rotate(-18deg) scale(1.12); }
+    html #cheatButtons .cheat-btn:hover:not(:disabled)::after { transform: rotate(90deg); background: var(--c, var(--accent)); color: #fff; }
+    html #cheatButtons .cheat-btn:active:not(:disabled) { transform: translateY(0) scale(.97); }
+    html #cheatButtons .cheat-btn.ok { border-color: var(--ok); color: var(--ok); animation: cheat-ok .6s ease-out; }
+    html #cheatButtons .cheat-btn.ok::after { content: "✓"; background: var(--ok); color: #fff; }
+    html #cheatButtons .cheat-btn.error { border-color: var(--bad); color: var(--bad); animation: lv-shake .35s linear 2; }
+    html #cheatButtons .cheat-btn.error::after { content: "!"; background: var(--bad); color: #fff; }
+    html #cheatButtons .cheat-btn:disabled { opacity: .6; }
+    @keyframes cheat-ok { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+    @media (prefers-reduced-motion: reduce) { html #cheatButtons .cheat-btn { animation: none !important; } }
+    html #columns > * { flex: none; }
+    html #columns .accordion-section + .accordion-section { margin-top: 0; }
+    html #columns .accordion-header { margin: 0; border-bottom: 0; text-transform: none; font-style: normal; letter-spacing: 0; color: var(--text); }
+    html #columns .accordion-header::after, html #columns .col-title::after { display: none; }
+    html #columns .accordion-section:not(.collapsed) .accordion-header { border-bottom: 1px solid var(--card-border); margin-bottom: 12px; }
+    html #columns .accordion-chevron { order: 9; margin-left: auto; color: var(--text-dim); }
+    html #columns .col-title { display: inline-flex; gap: 7px; margin: 2px 0 8px; padding: 4px 10px; border: 0; border-radius: 999px; font-style: normal; font-size: 11px;
+        background: color-mix(in srgb, currentColor 12%, transparent); }
+    html #columns .col-title .swatch { width: 7px; height: 7px; border-radius: 50%; transform: none; box-shadow: 0 0 6px currentColor; }
+    html #columns .col-title.col-player { color: var(--acc2); } html #columns .col-title.col-player .swatch { background: var(--acc2); }
+    html #columns .col-title.col-opponent { color: #ff5f57; } html #columns .col-title.col-opponent .swatch { background: #ff5f57; }
+    html #columns #combatSection .accordion-body > div + div { margin-top: 12px; }
+    html #columns .mons-col { grid-template-columns: 1fr; gap: 8px; }
+    html #columns .mon-card { --card-bg: var(--plate); --card-bg-hover: var(--plate-hover); --card-border: inherit; --text: inherit; --text-dim: inherit; --accent: inherit; --accent-rgb: inherit; --accent-dim: inherit;
+        --side: var(--acc2); padding: 10px 12px 10px 14px; border-radius: 14px; isolation: isolate;
+        background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 9%, transparent), transparent 60%), var(--card-bg);
+        box-shadow: inset 3px 0 0 var(--side), 0 4px 14px rgba(0,0,0,.18); transition: transform .18s, border-color .18s, background .18s, box-shadow .18s; }
+    html #columns .mon-card[data-card-side="opponent"] { --side: #ff5f57; }
+    html #columns .mon-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--side) 55%, var(--card-border));
+        background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 14%, transparent), transparent 60%), var(--card-bg-hover); box-shadow: inset 3px 0 0 var(--side), 0 8px 20px rgba(0,0,0,.25); }
+    html #columns .mon-card .glow { display: none; }
+    html #columns .mon-card .mon-sprite { width: 48px; height: 48px; padding: 2px; border-radius: 50%;
+        background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--side) 22%, transparent) 0 44%, color-mix(in srgb, var(--text) 5%, transparent) 46% 70%, transparent 72%); }
+    html #columns .mon-card .mon-level { color: var(--side); background: color-mix(in srgb, var(--side) 14%, transparent); border: 0; border-radius: 999px; padding: 1px 7px; font-family: var(--mono); }
+    html #columns .mon-card.shiny { --side: #ffd54a; border-color: #a87f1a; }
+    html #columns #cheatButtons { grid-template-columns: 1fr; gap: 8px; }
+    html #columns #cheatButtons .cheat-btn { min-height: 50px; padding: 8px 40px 8px 10px; font-size: 14px; }
+    html #columns #cheatButtons .cheat-btn::before { width: 30px; height: 30px; }
+    html #columns .minimap-name { font-style: normal; text-transform: none; font: 700 15px var(--cond); color: var(--accent); }
+    html #columns .minimap-wrap { border-radius: 12px; overflow: hidden; border: 1px solid var(--card-border); }
+    html #libraryScreen #sideRoms .ls-h { image-rendering: pixelated; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+        background: linear-gradient(90deg, rgba(10,14,20,.88) 0%, rgba(10,14,20,.55) 55%, rgba(10,14,20,.2) 100%), var(--roms-bg, linear-gradient(160deg, var(--plate-hover), var(--bar))) 50% 30% / cover no-repeat;
+        animation: roms-pan 24s ease-in-out infinite alternate; }
+    html #libraryScreen #sideRoms .ls-h b { text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+    html #libSide #sideRoms .ls-h button { color: var(--accent); text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+    @keyframes roms-pan { from { background-position: 0 0, 50% 20%; } to { background-position: 0 0, 50% 55%; } }
+    @media (prefers-reduced-motion: reduce) { html #libraryScreen #sideRoms .ls-h { animation: none !important; } }
+    html #libraryScreen #libSide .tool-toggle::before { display: none; }
+    html #cheatButtons .cheat-btn::after { content: "›"; width: 26px; height: 26px; margin-top: -13px; border-radius: 8px; font: 700 20px/1 Inter, sans-serif; padding-bottom: 2px; box-sizing: border-box; }
+    html #cheatButtons .cheat-btn:hover:not(:disabled)::after { transform: translateX(3px); }
+    html #cheatButtons .cheat-btn:is(.ok, .error)::after { font-size: 14px; padding-bottom: 0; }
 </style>
 </head>
 <body>
@@ -2229,11 +2709,13 @@ if (I18N) {
         <div id="alphaRibbon" translate="no"><button type="button"></button></div>
         <aside id="libRail" translate="no">
             <img class="lr-logo" src="favicon.png" alt="PKLab">
-            <button id="aboutBtn" class="bar-btn" type="button" translate="no"></button>
             <span class="lr-sp"></span>
+            <div class="lr-bar">
+            <button id="aboutBtn" class="bar-btn" type="button" translate="no"></button>
             <button id="majBtn" class="bar-btn" type="button" translate="no"><span class="mb-txt"></span><span class="mb-ver" id="majBtnVer">-</span><em id="majDot" hidden></em></button>
             <button id="setBtn" class="bar-btn" type="button" translate="no"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
             <button id="helpBtn" class="bar-btn" type="button" aria-label="Aide"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></button>
+            </div>
         </aside>
         <div id="libMain">
         <div id="libraryHeader">
@@ -2248,7 +2730,7 @@ if (I18N) {
                 <button id="skipLibraryBtn" type="button">Passer, l'émulateur tourne déjà &rarr;</button>
                 <div class="fond-pick" role="group" aria-label="Couleur du fond">
                     <span class="fond-pick-label">Changement de couleur <span class="fond-pick-arrow">&rarr;</span></span>
-                    <button type="button" data-fond="bleu" title="Fond bleu nuit" aria-label="Fond bleu nuit" style="background:#0b1220"></button>
+                    <button type="button" data-fond="bleu" title="Fond bleu nuit" aria-label="Fond bleu nuit" style="background:#11151b"></button>
                     <button type="button" data-fond="noir" title="Fond noir" aria-label="Fond noir" style="background:#0a0a0c"></button>
                     <button type="button" data-fond="clair" title="Fond clair" aria-label="Fond clair" style="background:#cfd3da"></button>
                 </div>
@@ -2304,10 +2786,12 @@ if (I18N) {
         </div>
         </div>
         <aside id="libSide">
+        <section class="lab-panel" id="labTools">
         <div class="ls-h" translate="no"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></svg><b id="sideToolsTitle"></b></div>
         <div id="toolRow">
         <div id="randoDock" class="tool-dock">
             <button id="randoToggle" class="tool-toggle" type="button">
+                <span class="lab-app"><span class="lab-scene sc-grass"><img class="lab-peek" src="/data/sprites/263.png" alt="" style="left:-6px;bottom:2px"><img class="lab-peek" src="/data/sprites/265.png" alt="" style="right:-8px;bottom:6px;width:36px"></span><span class="lab-inst lab-flask"><svg viewBox="0 0 120 150" width="120" height="150" aria-hidden="true"><defs><clipPath id="labfc"><path d="M48 8h24v42l38 84a10 10 0 0 1-9 14H19a10 10 0 0 1-9-14l38-84z"/></clipPath></defs><g clip-path="url(#labfc)"><rect class="fl-bg" width="120" height="150"/><g class="lab-wave"><path class="fl-liq" d="M0 84q15-8 30 0t30 0t30 0t30 0t30 0t30 0V150H0z"/></g><circle class="lab-bb" cx="38" cy="140" r="4"/><circle class="lab-bb" cx="62" cy="144" r="3"/><circle class="lab-bb" cx="80" cy="138" r="5"/><circle class="lab-bb" cx="52" cy="146" r="3"/></g><path class="fl-glass" d="M48 8h24v42l38 84a10 10 0 0 1-9 14H19a10 10 0 0 1-9-14l38-84z"/><path class="fl-glass" d="M42 8h36" stroke-width="6"/></svg><img class="lab-swap" id="labSwap" src="/data/sprites/25.png" alt=""></span></span>
                 <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/></svg></span>
                 <div class="tool-toggle-text">
                     <span class="tool-toggle-title">Randomizer</span>
@@ -2485,6 +2969,7 @@ if (I18N) {
         </div>
         <div id="shinyDock" class="tool-dock">
             <button id="shinyToggle" class="tool-toggle" type="button">
+                <span class="lab-app"><span class="lab-scene sc-night"><img class="lab-peek" src="/data/sprites/129.png" alt="" style="left:-4px;bottom:0;filter:hue-rotate(160deg) saturate(1.6)"></span><span class="lab-inst lab-lens lab-stars"><i>✦</i><i>✦</i><i>✦</i></span></span>
                 <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z"/><path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></span>
                 <div class="tool-toggle-text">
                     <span class="tool-toggle-title">Chance de shiny</span>
@@ -2511,6 +2996,7 @@ if (I18N) {
         </div>
         <div id="saveDock" class="tool-dock">
             <button id="saveToggle" class="tool-toggle" type="button">
+                <span class="lab-app"><span class="lab-scene sc-pc"></span><span class="lab-inst lab-monitor"><span class="scr"><img src="/data/sprites/143.png" alt=""><span class="bars" id="labBars"><span><em>PV</em><i><b></b></i></span><span><em>Atq</em><i><b></b></i></span><span><em>Déf</em><i><b></b></i></span><span><em>Vit</em><i><b></b></i></span></span></span><span class="foot"></span></span></span>
                 <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="5"/></svg></span>
                 <div class="tool-toggle-text">
                     <span class="tool-toggle-title">Éditeur de sauvegarde</span>
@@ -2566,6 +3052,7 @@ if (I18N) {
             </div>
         </div>
         </div>
+        </section>
         <div id="sideRoms" translate="no">
             <div class="ls-h"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 3v4h8V3"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg><b id="sideRomsTitle"></b><button id="sideRomsAll" type="button"></button></div>
             <div id="sideRomList"></div>
@@ -2692,6 +3179,24 @@ const GAMES = [
     { value: "POKEMON UM", label: "Pokémon Ultra-Lune" },
 ];
 const GAME_LABELS = Object.fromEntries(GAMES.map(g => [g.value, g.label]));
+const GEN_ORDER = ["GOLD", "SILVER", "CRYSTAL", "RUBY", "SAPPHIRE", "FIRERED", "LEAFGREEN", "EMERALD",
+    "POKEMON D", "POKEMON P", "POKEMON PL", "POKEMON HG", "POKEMON SS", "POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2",
+    "POKEMON X", "POKEMON Y", "POKEMON OR", "POKEMON AS", "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM"];
+const GEN_SPLIT = [3, 8, 13, 17, 21, 25];
+function genRank(key) { const i = GEN_ORDER.indexOf(key); return i < 0 ? 999 : i; }
+function genOf(key) { const i = genRank(key); const k = GEN_SPLIT.findIndex(n => i < n); return k < 0 ? 0 : k + 2; }
+function genOptions(roms, fmt) {
+    const word = { fr: "Génération", en: "Generation", es: "Generación" }[PKLAB_LANG] || "Generation";
+    const list = [...roms].sort((a, b) => genRank(a.game) - genRank(b.game));
+    let html = "", cur = null;
+    for (const r of list) {
+        const g = genOf(r.game);
+        if (g !== cur) { if (cur !== null) html += "</optgroup>"; html += `<optgroup label="${g ? word + " " + g : "?"}">`; cur = g; }
+        html += fmt(r);
+    }
+    return html + (cur !== null ? "</optgroup>" : "");
+}
+function snapUrl(key) { return `/data/snaps/${encodeURIComponent(String(key).replace(/ /g, "_"))}.png`; }
 
 function gameLabel(key) {
     return GAME_LABELS[key] || key || "?";
@@ -2700,7 +3205,7 @@ function gameLabel(key) {
 const BASE_STATS_GEN5 = [[45,49,49,65,65,45],[60,62,63,80,80,60],[80,82,83,100,100,80],[39,52,43,60,50,65],[58,64,58,80,65,80],[78,84,78,109,85,100],[44,48,65,50,64,43],[59,63,80,65,80,58],[79,83,100,85,105,78],[45,30,35,20,20,45],[50,20,55,25,25,30],[60,45,50,80,80,70],[40,35,30,20,20,50],[45,25,50,25,25,35],[65,80,40,45,80,75],[40,45,40,35,35,56],[63,60,55,50,50,71],[83,80,75,70,70,91],[30,56,35,25,35,72],[55,81,60,50,70,97],[40,60,30,31,31,70],[65,90,65,61,61,100],[35,60,44,40,54,55],[60,85,69,65,79,80],[35,55,30,50,40,90],[60,90,55,90,80,100],[50,75,85,20,30,40],[75,100,110,45,55,65],[55,47,52,40,40,41],[70,62,67,55,55,56],[90,82,87,75,85,76],[46,57,40,40,40,50],[61,72,57,55,55,65],[81,92,77,85,75,85],[70,45,48,60,65,35],[95,70,73,85,90,60],[38,41,40,50,65,65],[73,76,75,81,100,100],[115,45,20,45,25,20],[140,70,45,75,50,45],[40,45,35,30,40,55],[75,80,70,65,75,90],[45,50,55,75,65,30],[60,65,70,85,75,40],[75,80,85,100,90,50],[35,70,55,45,55,25],[60,95,80,60,80,30],[60,55,50,40,55,45],[70,65,60,90,75,90],[10,55,25,35,45,95],[35,80,50,50,70,120],[40,45,35,40,40,90],[65,70,60,65,65,115],[50,52,48,65,50,55],[80,82,78,95,80,85],[40,80,35,35,45,70],[65,105,60,60,70,95],[55,70,45,70,50,60],[90,110,80,100,80,95],[40,50,40,40,40,90],[65,65,65,50,50,90],[90,85,95,70,90,70],[25,20,15,105,55,90],[40,35,30,120,70,105],[55,50,45,135,85,120],[70,80,50,35,35,35],[80,100,70,50,60,45],[90,130,80,65,85,55],[50,75,35,70,30,40],[65,90,50,85,45,55],[80,105,65,100,60,70],[40,40,35,50,100,70],[80,70,65,80,120,100],[40,80,100,30,30,20],[55,95,115,45,45,35],[80,110,130,55,65,45],[50,85,55,65,65,90],[65,100,70,80,80,105],[90,65,65,40,40,15],[95,75,110,100,80,30],[25,35,70,95,55,45],[50,60,95,120,70,70],[52,65,55,58,62,60],[35,85,45,35,35,75],[60,110,70,60,60,100],[65,45,55,45,70,45],[90,70,80,70,95,70],[80,80,50,40,50,25],[105,105,75,65,100,50],[30,65,100,45,25,40],[50,95,180,85,45,70],[30,35,30,100,35,80],[45,50,45,115,55,95],[60,65,60,130,75,110],[35,45,160,30,45,70],[60,48,45,43,90,42],[85,73,70,73,115,67],[30,105,90,25,25,50],[55,130,115,50,50,75],[40,30,50,55,55,100],[60,50,70,80,80,140],[60,40,80,60,45,40],[95,95,85,125,65,55],[50,50,95,40,50,35],[60,80,110,50,80,45],[50,120,53,35,110,87],[50,105,79,35,110,76],[90,55,75,60,75,30],[40,65,95,60,45,35],[65,90,120,85,70,60],[80,85,95,30,30,25],[105,130,120,45,45,40],[250,5,5,35,105,50],[65,55,115,100,40,60],[105,95,80,40,80,90],[30,40,70,70,25,60],[55,65,95,95,45,85],[45,67,60,35,50,63],[80,92,65,65,80,68],[30,45,55,70,55,85],[60,75,85,100,85,115],[40,45,65,100,120,90],[70,110,80,55,80,105],[65,50,35,115,95,95],[65,83,57,95,85,105],[65,95,57,100,85,93],[65,125,100,55,70,85],[75,100,95,40,70,110],[20,10,55,15,20,80],[95,125,79,60,100,81],[130,85,80,85,95,60],[48,48,48,48,48,48],[55,55,50,45,65,55],[130,65,60,110,95,65],[65,65,60,110,95,130],[65,130,60,95,110,65],[65,60,70,85,75,40],[35,40,100,90,55,35],[70,60,125,115,70,55],[30,80,90,55,45,55],[60,115,105,65,70,80],[80,105,65,60,75,130],[160,110,65,65,110,30],[90,85,100,95,125,85],[90,90,85,125,90,100],[90,100,90,125,85,90],[41,64,45,50,50,50],[61,84,65,70,70,70],[91,134,95,100,100,80],[106,110,90,154,90,130],[100,100,100,100,100,100],[45,49,65,49,65,45],[60,62,80,63,80,60],[80,82,100,83,100,80],[39,52,43,60,50,65],[58,64,58,80,65,80],[78,84,78,109,85,100],[50,65,64,44,48,43],[65,80,80,59,63,58],[85,105,100,79,83,78],[35,46,34,35,45,20],[85,76,64,45,55,90],[60,30,30,36,56,50],[100,50,50,76,96,70],[40,20,30,40,80,55],[55,35,50,55,110,85],[40,60,40,40,40,30],[70,90,70,60,60,40],[85,90,80,70,80,130],[75,38,38,56,56,67],[125,58,58,76,76,67],[20,40,15,35,35,60],[50,25,28,45,55,15],[90,30,15,40,20,15],[35,20,65,40,65,20],[55,40,85,80,105,40],[40,50,45,70,45,70],[65,75,70,95,70,95],[55,40,40,65,45,35],[70,55,55,80,60,45],[90,75,75,115,90,55],[75,80,85,90,100,50],[70,20,50,20,50,40],[100,50,80,50,80,50],[70,100,115,30,65,30],[90,75,75,90,100,70],[35,35,40,35,55,50],[55,45,50,45,65,80],[75,55,70,55,85,110],[55,70,55,40,55,85],[30,30,30,30,30,30],[75,75,55,105,85,30],[65,65,45,75,45,95],[55,45,45,25,25,15],[95,85,85,65,65,35],[65,65,60,130,95,110],[95,65,110,60,130,65],[60,85,42,85,42,91],[95,75,80,100,110,30],[60,60,60,85,85,85],[48,72,48,72,48,48],[190,33,58,33,58,33],[70,80,65,90,65,85],[50,65,90,35,35,15],[75,90,140,60,60,40],[100,70,70,65,65,45],[65,75,105,35,65,85],[75,85,200,55,65,30],[60,80,50,40,40,30],[90,120,75,60,60,45],[65,95,75,55,55,85],[70,130,100,55,80,65],[20,10,230,10,230,5],[80,125,75,40,95,85],[55,95,55,35,75,115],[60,80,50,50,50,40],[90,130,75,75,75,55],[40,40,40,70,40,20],[50,50,120,80,80,30],[50,50,40,30,30,50],[100,100,80,60,60,50],[55,55,85,65,85,35],[35,65,35,65,35,65],[75,105,75,105,75,45],[45,55,45,65,45,75],[65,40,70,80,140,70],[65,80,140,40,70,70],[45,60,30,80,50,65],[75,90,50,110,80,95],[75,95,95,95,95,85],[90,60,60,40,40,40],[90,120,120,60,60,50],[85,80,90,105,95,60],[73,95,62,85,65,85],[55,20,35,20,45,75],[35,35,35,35,35,35],[50,95,95,35,110,70],[45,30,15,85,65,65],[45,63,37,65,55,95],[45,75,37,70,55,83],[95,80,105,40,70,100],[255,10,10,75,135,55],[90,85,75,115,100,115],[115,115,85,90,75,100],[100,75,115,90,115,85],[50,64,50,45,50,41],[70,84,70,65,70,51],[100,134,110,95,100,61],[106,90,130,90,154,110],[106,130,90,110,154,90],[100,100,100,100,100,100],[40,45,35,65,55,70],[50,65,45,85,65,95],[70,85,65,105,85,120],[45,60,40,70,50,45],[60,85,60,85,60,55],[80,120,70,110,70,80],[50,70,50,50,50,40],[70,85,70,60,70,50],[100,110,90,85,90,60],[35,55,35,30,30,35],[70,90,70,60,60,70],[38,30,41,30,41,60],[78,70,61,50,61,100],[45,45,35,20,30,20],[50,35,55,25,25,15],[60,70,50,90,50,65],[50,35,55,25,25,15],[60,50,70,50,90,65],[40,30,30,40,50,30],[60,50,50,60,70,50],[80,70,70,90,100,70],[40,40,50,30,30,30],[70,70,40,60,40,60],[90,100,60,90,60,80],[40,55,30,30,30,85],[60,85,60,50,50,125],[40,30,30,55,30,85],[60,50,100,85,70,65],[28,25,25,45,35,40],[38,35,35,65,55,50],[68,65,65,125,115,80],[40,30,32,50,52,65],[70,60,62,80,82,60],[60,40,60,40,60,35],[60,130,80,60,60,70],[60,60,60,35,35,30],[80,80,80,55,55,90],[150,160,100,95,65,100],[31,45,90,30,30,40],[61,90,45,50,50,160],[1,90,45,30,30,40],[64,51,23,51,23,28],[84,71,43,71,43,48],[104,91,63,91,63,68],[72,60,30,20,30,25],[144,120,60,40,60,50],[50,20,40,20,40,20],[30,45,135,45,90,30],[50,45,45,35,35,50],[70,65,65,55,55,70],[50,75,75,65,65,50],[50,85,85,55,55,50],[50,70,100,40,40,30],[60,90,140,50,50,40],[70,110,180,60,60,50],[30,40,55,40,55,60],[60,60,75,60,75,80],[40,45,40,65,40,65],[70,75,60,105,60,105],[60,50,40,85,75,95],[60,40,50,75,85,95],[65,73,55,47,75,85],[65,47,55,73,75,85],[50,60,45,100,80,65],[70,43,53,43,53,40],[100,73,83,73,83,55],[45,90,20,65,20,65],[70,120,40,95,40,95],[130,70,35,70,35,60],[170,90,45,90,45,60],[60,60,40,65,45,35],[70,100,70,105,75,40],[70,85,140,85,70,20],[60,25,35,70,80,60],[80,45,65,90,110,80],[60,60,60,60,60,60],[45,100,45,45,45,10],[50,70,50,50,50,70],[80,100,80,80,80,100],[50,85,40,85,40,35],[70,115,60,115,60,55],[45,40,60,40,75,50],[75,70,90,70,105,80],[73,115,60,60,60,90],[73,100,60,100,60,65],[70,55,65,95,85,70],[70,95,85,55,65,70],[50,48,43,46,41,60],[110,78,73,76,71,60],[43,80,65,50,35,35],[63,120,85,90,55,55],[40,40,55,40,70,55],[60,70,105,70,120,75],[66,41,77,61,87,23],[86,81,97,81,107,43],[45,95,50,40,50,75],[75,125,100,70,80,45],[20,15,20,10,55,80],[95,60,79,100,125,81],[70,70,70,70,70,70],[60,90,70,60,120,40],[44,75,35,63,33,45],[64,115,65,83,63,65],[20,40,90,30,90,25],[40,70,130,60,130,25],[99,68,83,72,87,51],[65,50,70,95,80,65],[65,130,60,75,60,75],[95,23,48,23,48,23],[50,50,50,50,50,50],[80,80,80,80,80,80],[70,40,50,55,50,25],[90,60,70,75,70,45],[110,80,90,95,90,65],[35,64,85,74,55,32],[55,104,105,94,75,52],[55,84,105,114,75,52],[100,90,130,45,65,55],[43,30,55,40,65,97],[45,75,60,40,30,50],[65,95,100,60,50,50],[95,135,80,110,80,100],[40,55,80,35,60,30],[60,75,100,55,80,50],[80,135,130,95,90,70],[80,100,200,50,100,50],[80,50,100,100,200,50],[80,75,150,75,150,50],[80,80,90,110,130,110],[80,90,80,130,110,110],[100,100,90,150,140,90],[100,150,140,100,90,90],[105,150,90,150,90,95],[100,100,100,100,100,100],[50,150,50,150,50,150],[55,68,64,45,55,31],[75,89,85,55,65,36],[95,109,105,75,85,56],[44,58,44,58,44,61],[64,78,52,78,52,81],[76,104,71,104,71,108],[53,51,53,61,56,40],[64,66,68,81,76,50],[84,86,88,111,101,60],[40,55,30,30,30,60],[55,75,50,40,40,80],[85,120,70,50,50,100],[59,45,40,35,40,31],[79,85,60,55,60,71],[37,25,41,25,41,25],[77,85,51,55,51,65],[45,65,34,40,34,45],[60,85,49,60,49,60],[80,120,79,95,79,70],[40,30,35,50,70,55],[60,70,55,125,105,90],[67,125,40,30,30,58],[97,165,60,65,50,58],[30,42,118,42,88,30],[60,52,168,47,138,30],[40,29,45,29,45,36],[60,59,85,79,105,36],[70,94,50,94,50,66],[30,30,42,30,42,70],[70,80,102,80,102,40],[60,45,70,45,90,95],[55,65,35,60,30,85],[85,105,55,85,50,115],[45,35,45,62,53,35],[70,60,70,87,78,85],[76,48,48,57,62,34],[111,83,68,92,82,39],[75,100,66,60,66,115],[90,50,34,60,44,70],[150,80,44,90,54,80],[55,66,44,44,56,85],[65,76,84,54,96,105],[60,60,60,105,105,105],[100,125,52,105,52,71],[49,55,42,42,37,85],[71,82,64,64,59,112],[45,30,50,65,50,45],[63,63,47,41,41,74],[103,93,67,71,61,84],[57,24,86,24,86,23],[67,89,116,79,116,33],[50,80,95,10,45,10],[20,25,45,70,90,60],[100,5,5,15,65,30],[76,65,45,92,42,91],[50,92,108,92,108,35],[58,70,45,40,45,42],[68,90,65,50,55,82],[108,130,95,80,85,102],[135,85,40,40,85,5],[40,70,40,35,40,60],[70,110,70,115,70,90],[68,72,78,38,42,32],[108,112,118,68,72,47],[40,50,90,30,55,65],[70,90,110,60,75,95],[48,61,40,61,40,50],[83,106,65,86,65,85],[74,100,72,90,72,46],[49,49,56,49,61,66],[69,69,76,69,86,91],[45,20,50,60,120,50],[60,62,50,62,60,40],[90,92,75,92,85,60],[70,120,65,45,85,125],[70,70,115,130,90,60],[110,85,95,80,95,50],[115,140,130,55,55,40],[100,100,125,110,50,50],[75,123,67,95,85,95],[75,95,67,125,95,83],[85,50,95,120,115,80],[86,76,86,116,56,95],[65,110,130,60,65,95],[65,60,110,130,95,65],[75,95,125,45,75,95],[110,130,80,70,60,80],[85,80,70,135,75,90],[68,125,65,65,115,80],[60,55,145,75,150,40],[45,100,135,65,135,45],[70,80,70,80,70,110],[50,50,77,95,77,91],[75,75,130,75,130,95],[80,105,105,105,105,80],[75,125,70,125,70,115],[100,120,120,150,100,90],[90,120,100,150,120,100],[91,90,106,130,106,77],[110,160,110,80,110,100],[150,100,120,100,120,90],[120,70,120,75,130,85],[80,80,80,80,80,80],[100,100,100,100,100,100],[70,90,90,135,90,125],[100,100,100,100,100,100],[120,120,120,120,120,120],[100,100,100,100,100,100],[45,45,55,45,55,63],[60,60,75,60,75,83],[75,75,95,75,95,113],[65,63,45,45,45,45],[90,93,55,70,55,55],[110,123,65,100,65,65],[55,55,45,63,45,45],[75,75,60,83,60,60],[95,100,85,108,70,70],[45,55,39,35,39,42],[60,85,69,60,69,77],[45,60,45,25,45,55],[65,80,65,35,65,60],[85,100,90,45,90,80],[41,50,37,50,37,66],[64,88,50,88,50,106],[50,53,48,53,48,64],[75,98,63,98,63,101],[50,53,48,53,48,64],[75,98,63,98,63,101],[50,53,48,53,48,64],[75,98,63,98,63,101],[76,25,45,67,55,24],[116,55,85,107,95,29],[50,55,50,36,30,43],[62,77,62,50,42,65],[80,105,80,65,55,93],[45,60,32,50,32,76],[75,100,63,80,63,116],[55,75,85,25,25,15],[70,105,105,50,40,20],[85,135,130,60,70,25],[55,45,43,55,43,72],[67,57,55,77,55,114],[60,85,40,30,45,68],[110,135,60,50,65,88],[103,60,86,60,86,50],[75,80,55,25,35,35],[85,105,85,40,50,40],[105,140,95,55,65,45],[50,50,40,50,40,64],[75,65,55,65,55,69],[105,85,75,85,75,74],[120,100,85,30,85,45],[75,125,75,30,75,85],[45,53,70,40,60,42],[55,63,90,50,80,42],[75,103,80,70,70,92],[30,45,59,30,39,57],[40,55,99,40,79,47],[60,90,89,55,69,112],[40,27,60,37,50,66],[60,67,85,77,75,116],[45,35,50,70,50,30],[70,60,75,110,75,90],[70,92,65,80,55,98],[50,72,35,35,35,65],[60,82,45,45,45,74],[95,117,70,65,70,92],[70,90,45,15,45,50],[105,140,55,30,55,95],[75,86,67,106,67,60],[50,65,85,35,35,55],[70,95,125,65,75,45],[50,75,70,35,70,48],[65,90,115,45,115,58],[72,58,80,103,80,97],[38,30,85,55,65,30],[58,50,145,95,105,30],[54,78,103,53,45,22],[74,108,133,83,65,32],[55,112,45,74,45,70],[75,140,65,112,65,110],[50,50,62,40,62,65],[80,95,82,60,82,75],[40,65,40,80,40,65],[60,105,60,120,60,105],[55,50,40,40,40,75],[75,95,60,65,60,115],[45,30,50,55,65,45],[60,45,70,75,85,55],[70,55,95,95,110,65],[45,30,40,105,50,20],[65,40,50,125,60,30],[110,65,75,125,85,30],[62,44,50,44,50,55],[75,87,63,87,63,98],[36,50,50,65,60,44],[51,65,65,80,75,59],[71,95,85,110,95,79],[60,60,50,40,50,75],[80,100,70,60,70,95],[55,75,60,75,60,103],[50,75,45,40,45,60],[70,135,105,60,105,20],[69,55,45,55,55,15],[114,85,70,85,80,30],[55,40,50,65,85,40],[100,60,70,85,105,60],[165,75,80,40,45,65],[50,47,50,57,50,65],[70,77,60,97,60,108],[44,50,91,24,86,10],[74,94,131,54,116,20],[40,55,70,45,60,30],[60,80,95,70,85,50],[60,100,115,70,85,90],[35,55,40,45,40,60],[65,85,70,75,70,40],[85,115,80,105,80,50],[55,55,55,85,55,30],[75,75,75,125,95,40],[50,30,55,65,55,20],[60,40,60,95,60,55],[60,55,90,145,90,80],[46,87,60,30,40,57],[66,117,70,40,50,67],[76,147,90,60,70,97],[55,70,40,60,40,40],[95,110,80,70,80,50],[70,30,50,95,135,105],[50,40,85,40,65,25],[80,70,40,100,60,145],[109,66,84,81,99,32],[45,85,50,55,50,65],[65,125,60,95,60,105],[77,120,90,60,90,48],[59,74,50,35,50,35],[89,124,80,55,80,55],[45,85,70,40,40,60],[65,125,100,60,70,70],[95,110,95,40,95,55],[70,83,50,37,50,60],[100,123,75,57,75,80],[70,55,75,45,65,60],[110,65,105,55,95,80],[85,97,66,105,66,65],[58,109,112,48,48,109],[52,65,50,45,50,38],[72,85,70,65,70,58],[92,105,90,125,90,98],[55,85,55,50,55,60],[85,60,65,135,105,100],[91,90,129,90,72,108],[91,129,90,72,90,108],[91,90,72,90,129,108],[79,115,70,125,80,111],[79,115,70,125,80,111],[100,120,100,150,120,90],[100,150,120,120,100,90],[89,125,90,115,80,101],[125,130,90,130,90,95],[91,72,90,129,90,108],[100,77,77,128,128,90],[71,120,95,120,95,99]];
 
 function escapeAttr(s) {
-    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function typeBadge(name) {
@@ -3175,6 +3680,7 @@ function renderLibrary() {
         card.className = "lib-card";
         card.type = "button";
         card.dataset.game = g.value;
+        card.dataset.plat = platform;
         card.innerHTML = `
             <div class="lib-art"${art ? "" : ` style="background:${fallbackBg}"`}>${artHtml}</div>
             <div class="lib-info">
@@ -3510,9 +4016,26 @@ function resumeWhen(ts) {
     if (days === 1) return RC_T.yest + " " + hm;
     return RC_T.on + " " + d.toLocaleDateString(lang, { day: "numeric", month: "long" });
 }
+function showLastShot(last) {
+    const head = document.getElementById("libraryHeader");
+    if (!head) return;
+    if (!last || (!last.rom && !last.game)) { head.classList.remove("has-shot"); return; }
+    let url = `/api/last-screen?rom=${encodeURIComponent(last.rom)}&t=${Date.now()}`;
+    const im = new Image();
+    im.onload = () => { head.style.setProperty("--last-shot", `url("${url}")`); head.classList.add("has-shot"); };
+    im.onerror = () => {
+        if (last.game && !im.dataset.snap) {
+            im.dataset.snap = "1";
+            url = snapUrl(last.game);
+            im.src = url;
+        } else head.classList.remove("has-shot");
+    };
+    im.src = url;
+}
 function renderResumeBanner() {
     const last = loadLastLaunch();
     resumeCard.hidden = !last;
+    showLastShot(last);
     document.getElementById("rcMsg").textContent = "";
     if (!last) return;
     const art = document.getElementById("rcArt"), src = last.game && GAME_BOXART[last.game];
@@ -3658,36 +4181,9 @@ const randoGo = document.getElementById("randoGo");
 function pklabFit() {
     if (libraryScreen.hidden) return;
     pklabZoom();
-    const grid = document.getElementById("libraryGrid"), main = document.getElementById("libMain");
-    if (libraryScreen.dataset.view === "roms") return;
-    const cards = [...grid.children].filter(c => !c.hidden), n = cards.length;
-    if (!n || grid.classList.contains("lib-list")) { grid.style.gridTemplateColumns = ""; return; }
-    const GAP = 12, W = grid.clientWidth;
-    const man = document.getElementById("libraryManualWrap");
-    const avail = main.clientHeight - grid.offsetTop - parseFloat(getComputedStyle(main).paddingBottom)
-        - (man.classList.contains("shown") ? man.offsetHeight + 12 : 0);
-    const card = cards[0], art = card.querySelector(".lib-art");
-    const infoH = card.offsetHeight - art.offsetHeight;
-    let best = null;
-    for (let rows = 1; rows <= 8; rows++) {
-        const cols = Math.ceil(n / rows);
-        const byWidth = (W - (cols - 1) * GAP) / cols;
-        const byHeight = ((avail - (rows - 1) * GAP) / rows - infoH) * 150 / 170;
-        const cw = Math.min(byWidth, byHeight);
-        if (!best || cw > best.cw) best = { cols, cw };
-    }
-    let cw = Math.floor(Math.max(58, Math.min(best.cw, 280)));
-    grid.style.gridTemplateColumns = `repeat(${best.cols}, ${cw}px)`;
-    grid.classList.toggle("small", cw < 92);
-    for (let i = 0; i < 24 && main.scrollHeight > main.clientHeight && cw > 58; i++) {
-        cw -= 1;
-        grid.style.gridTemplateColumns = `repeat(${best.cols}, ${cw}px)`;
-    }
-    let z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-zoom")) || 1;
-    for (let i = 0; i < 10 && main.scrollHeight > main.clientHeight && z > 0.7; i++) {
-        z *= 0.95;
-        document.documentElement.style.setProperty("--ui-zoom", z.toFixed(3));
-    }
+    const grid = document.getElementById("libraryGrid");
+    grid.style.gridTemplateColumns = "";
+    grid.classList.remove("small");
 }
 function fitWelcome() {
     const w = document.getElementById("welcomeScreen");
@@ -3756,7 +4252,8 @@ function renderCreatedRoms() {
 
 async function loadCreatedRoms() {
     try {
-        createdRoms = (await (await fetch("/api/created-roms", { cache: "no-store" })).json()).roms || [];
+        createdRoms = ((await (await fetch("/api/created-roms", { cache: "no-store" })).json()).roms || [])
+            .sort((a, b) => genRank(a.game) - genRank(b.game) || (b.date || 0) - (a.date || 0));
     } catch (e) { createdRoms = []; }
     renderCreatedRoms();
     pklabFitSoon();
@@ -3868,7 +4365,7 @@ async function loadRandoRoms() {
         const data = await (await fetch("/api/rando-roms")).json();
         const keep = randoRom.value;
         randoRom.innerHTML = data.roms.length
-            ? data.roms.map(r => `<option value="${escapeAttr(r.path)}">${r.name} (${gameLabel(r.game)})</option>`).join("")
+            ? genOptions(data.roms, r => `<option value="${escapeAttr(r.path)}">${escapeAttr(r.name)} (${escapeAttr(gameLabel(r.game))})</option>`)
             : `<option value="">Aucune ROM 2G à 7G dans Téléchargements ou Bureau</option>`;
         if (keep && data.roms.some(r => r.path === keep)) randoRom.value = keep;
     } catch (e) {  }
@@ -4158,13 +4655,24 @@ async function loadShinyRoms() {
         const data = await (await fetch("/api/shiny-roms")).json();
         const keep = shinyRom.value;
         shinyRom.innerHTML = data.roms.length
-            ? data.roms.map(r => `<option value="${escapeAttr(r.path)}">${escapeAttr(r.name)} (${gameLabel(r.game)}${r.odds !== "1 / 8192" && r.odds !== "1 / 4096" ? " - shiny " + r.odds : ""})</option>`).join("")
+            ? genOptions(data.roms, r => `<option value="${escapeAttr(r.path)}">${escapeAttr(r.name)} (${gameLabel(r.game)}${r.odds !== "1 / 8192" && r.odds !== "1 / 4096" ? " - shiny " + r.odds : ""})</option>`)
             : `<option value="">Aucune ROM 2G à 7G dans Téléchargements ou Bureau</option>`;
         if (keep && data.roms.some(r => r.path === keep)) shinyRom.value = keep;
     } catch (e) {  }
 }
 
 const shinyValueSel = document.getElementById("shinyValue");
+function shinyBurst() {
+    const head = document.querySelector("#toolModal .tm-head");
+    if (!head) return;
+    head.classList.remove("sh-burst");
+    void head.offsetWidth;
+    head.classList.add("sh-burst");
+    clearTimeout(shinyBurst.t);
+    shinyBurst.t = setTimeout(() => head.classList.remove("sh-burst"), 900);
+}
+shinyValueSel.addEventListener("change", shinyBurst);
+document.getElementById("shinyCustomOn").addEventListener("change", shinyBurst);
 const shinyCustom = document.getElementById("shinyCustom");
 function shinyCustomCheck() {
     const info = document.getElementById("shinyCustomInfo");
@@ -5881,6 +6389,8 @@ try {
 (() => {
     const N = {
       fr: { h: "Dernières nouveautés", items: [
+        ["v1.2.1", "new", "Nouveau look", "Nouvelle interface « labo » : outils à gauche avec de vraies scènes des jeux et des animations, image de ta dernière partie derrière « Choisis un jeu », jeux et ROMs triés par génération, nouvelle barre du haut, triches redessinées, coins arrondis et nouvelles couleurs (bleu nuit, noir ou clair)."],
+        ["v1.2.1", "fix", "Sécurité et corrections", "La page de PKLab ne peut plus être affichée par un autre site, requêtes invalides mieux gérées, journal limité à 2 Mo, import .pk7 refusé en 6G, tirage des sauvages 3G à 7G plus rapide."],
         ["v1.2.0", "new", "Randomizer complet 2G, 6G et 7G", "Types, talents, stats, attaques, CT, évolutions, objets au sol, magasins, échanges, fixes, œufs, objets et Pokémon en plus pour les dresseurs… et les dialogues des starters (Prof. Orme, Prof. Chen, écrans 3DS) mis à jour."],
         ["v1.2.0", "new", "Version Linux (essai)", "PKLab existe en AppImage pour Linux (Steam Deck en mode Bureau compris) avec mGBA et melonDS inclus. Premier essai : vos retours sont les bienvenus."],
         ["v1.2.0", "fix", "Corrections", "Adversaires 7G n° 722 à 807 affichés, starters toujours capables d'attaquer, Échap ne déplace plus Azahar, fenêtres des outils stables, éditeur 7G (objets rares, cristaux Z tenus). Licence GPL v3."],
@@ -5922,6 +6432,8 @@ try {
         ["12 nov. 2026", "new", "Chance de shiny", "Copie d'un jeu avec des chromatiques plus fréquents, de 1 / 4096 à 100 %."],
         ["12 nov. 2026", "new", "Randomizer", "Notre propre randomizer 3G, 4G et 5G : Pokémon, dresseurs, objets, magasins, CT..."]] },
       en: { h: "Latest changes", items: [
+        ["v1.2.1", "new", "New look", "New \"lab\" interface: tools on the left with real game scenes and animations, a picture of your last game behind \"Choose a game\", games and ROMs sorted by generation, new top bar, redesigned cheats, rounded corners and new colors (night blue, black or light)."],
+        ["v1.2.1", "fix", "Security and fixes", "PKLab's page can no longer be shown by another website, invalid requests handled better, log capped at 2 MB, .pk7 import refused in Gen 6, faster wild Pokémon randomizing for Gen 3 to 7."],
         ["v1.2.0", "new", "Full randomizer for Gen 2, 6 and 7", "Types, abilities, stats, moves, TMs, evolutions, field items, shops, trades, static encounters, eggs, extra items and Pokémon for trainers… and the starter dialogues (Prof. Elm, Prof. Oak, 3DS screens) updated."],
         ["v1.2.0", "new", "Linux version (preview)", "PKLab is available as an AppImage for Linux (Steam Deck desktop mode included) with mGBA and melonDS bundled. First release: feedback welcome."],
         ["v1.2.0", "fix", "Fixes", "Gen 7 opponents #722 to #807 shown, starters can always attack, Esc no longer moves Azahar, steady tool windows, Gen 7 editor (key items, held Z-Crystals). GPL v3 license."],
@@ -5963,6 +6475,8 @@ try {
         ["Nov 12, 2026", "new", "Shiny odds", "A copy of a game with more frequent shinies, from 1 / 4096 to 100%."],
         ["Nov 12, 2026", "new", "Randomizer", "Our own Gen 3, 4 and 5 randomizer: Pokémon, trainers, items, shops, TMs..."]] },
       es: { h: "Últimas novedades", items: [
+        ["v1.2.1", "new", "Nuevo aspecto", "Nueva interfaz «laboratorio»: herramientas a la izquierda con escenas reales de los juegos y animaciones, imagen de tu última partida detrás de «Elige un juego», juegos y ROM ordenados por generación, nueva barra superior, trucos rediseñados, esquinas redondeadas y nuevos colores (azul noche, negro o claro)."],
+        ["v1.2.1", "fix", "Seguridad y correcciones", "La página de PKLab ya no puede mostrarse en otro sitio web, peticiones no válidas mejor gestionadas, registro limitado a 2 MB, importación .pk7 rechazada en 6.ª gen., salvajes de 3.ª a 7.ª gen. aleatorizados más rápido."],
         ["v1.2.0", "new", "Randomizer completo 2.ª, 6.ª y 7.ª gen.", "Tipos, habilidades, estadísticas, movimientos, MT, evoluciones, objetos del suelo, tiendas, intercambios, encuentros fijos, huevos, objetos y Pokémon extra para los entrenadores… y los diálogos de los iniciales (Prof. Elm, Prof. Oak, pantallas 3DS) actualizados."],
         ["v1.2.0", "new", "Versión Linux (prueba)", "PKLab existe como AppImage para Linux (Steam Deck en modo escritorio incluido) con mGBA y melonDS incluidos. Primera versión: se agradecen comentarios."],
         ["v1.2.0", "fix", "Correcciones", "Rivales de 7.ª gen. n.º 722 a 807 mostrados, iniciales siempre capaces de atacar, Esc ya no mueve Azahar, ventanas de herramientas estables, editor 7.ª gen. (objetos clave, cristales Z equipados). Licencia GPL v3."],
@@ -6158,6 +6672,8 @@ function renderSideRoms() {
     all.textContent = `${libT("seeAll")} (${createdRoms.length}) →`;
     all.hidden = !createdRoms.length;
     const esc = x => String(x).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const latest = createdRoms.reduce((m, r) => (!m || (r.date || 0) > (m.date || 0)) ? r : m, null);
+    document.getElementById("sideRoms").style.setProperty("--roms-bg", `url("${snapUrl(latest && genRank(latest.game) < 999 ? latest.game : "POKEMON PL")}")`);
     list.innerHTML = createdRoms.slice(0, 12).map((r, i) => `<div class="sr k-${r.kind === "shiny" ? "shiny" : "rando"}">`
         + (GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "")
         + `<div class="sr-t"><b title="${esc(r.name)}">${esc(r.name)}</b><span><i>${r.kind === "shiny" ? tr("Chances de shiny") : "Randomizer"}</i> · ${esc(createdDate(r.date))}</span></div>`
@@ -6207,7 +6723,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
         if (b && createdRoms[+b.dataset.i]) playCreatedRom(createdRoms[+b.dataset.i], $("sideRomHint"));
     });
     const norm = x => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const order = c => GAMES.findIndex(g => g.value === c.dataset.game);
+    const order = c => genRank(c.dataset.game);
     function apply() {
         const t = norm(search.value.trim()), pf = plat.value;
         const cards = [...grid.children];
@@ -6256,6 +6772,22 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
 
 poll();
 setInterval(poll, 1000);
+</script>
+<script>
+(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const SWAP = [25, 1, 4, 7, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501, 650, 653, 656, 722, 725, 728];
+    const im = document.getElementById("labSwap"), bars = document.querySelectorAll("#labBars b");
+    let k = 0;
+    const roll = () => bars.forEach(b => b.style.width = (25 + Math.random() * 75) + "%");
+    roll();
+    setInterval(() => { if (!document.hidden) roll(); }, 1800);
+    setInterval(() => {
+        if (document.hidden || !im) return;
+        im.style.opacity = 0;
+        setTimeout(() => { k = (k + 1) % SWAP.length; im.src = "/data/sprites/" + SWAP[k] + ".png"; im.style.opacity = 1; }, 250);
+    }, 1600);
+})();
 </script>
 </body>
 </html>

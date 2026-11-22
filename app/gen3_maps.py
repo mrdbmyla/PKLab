@@ -47,7 +47,16 @@ def _fetch(url):
         return r.read()
 
 
+def _in_cache(path):
+    root = os.path.normcase(os.path.abspath(CACHE_DIR_ROOT))
+    full = os.path.abspath(path)
+    if os.path.commonpath([root, os.path.normcase(full)]) != root:
+        raise ValueError("chemin hors du cache des cartes : " + str(path))
+    return full
+
+
 def _fetch_cached(url, local_path):
+    local_path = _in_cache(local_path)
     if os.path.exists(local_path):
         with open(local_path, "rb") as f:
             return f.read()
@@ -222,8 +231,8 @@ def _metatile_image(metatile_id, primary, secondary):
 
 def get_map_image(repo, map_name, progress=None):
     img_dir = _img_dir(repo)
-    out_path = os.path.join(img_dir, f"{map_name}.png")
-    meta_path = os.path.join(img_dir, f"{map_name}.json")
+    out_path = _in_cache(os.path.join(img_dir, f"{map_name}.png"))
+    meta_path = _in_cache(os.path.join(img_dir, f"{map_name}.json"))
     if os.path.exists(out_path) and os.path.exists(meta_path):
         with open(meta_path, "r", encoding="utf-8") as f:
             meta = json.load(f)
