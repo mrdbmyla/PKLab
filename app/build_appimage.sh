@@ -8,6 +8,8 @@ PY_URL="https://github.com/astral-sh/python-build-standalone/releases/download/2
 PY_SHA="c2f87d4b4e8db3abddb0f116c6ccfc503d0cbdbb9ee8faacddad1b679ec12e99"
 TOOL_URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
 RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64"
+TOOL_SHA="e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
+RUNTIME_SHA="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
 DEBS="libnss3 libnspr4 libxcb-cursor0 libxkbfile1"
 PIP="numpy==2.5.5 pywebview==6.2.1 bottle==0.13.4 proxy_tools==0.1.0 qtpy==2.4.3 PyQt6==6.12.1 PyQt6-Qt6==6.12.0 PyQt6-sip==13.13.1 PyQt6-WebEngine==6.140.1 PyQt6-WebEngine-Qt6==6.140.0"
 KEEP_PYQT="QtCore QtGui QtWidgets QtNetwork QtWebChannel QtWebEngineCore QtWebEngineWidgets QtPrintSupport QtOpenGL QtOpenGLWidgets QtDBus QtPositioning QtQml QtQuick QtQuickWidgets"
@@ -20,6 +22,8 @@ mkdir -p "$DL"
 echo "$PY_SHA  $DL/python.tar.gz" | sha256sum -c -
 [ -x "$DL/appimagetool" ] || { curl -fsSL -o "$DL/appimagetool" "$TOOL_URL"; chmod +x "$DL/appimagetool"; }
 [ -f "$DL/runtime-x86_64" ] || curl -fsSL -o "$DL/runtime-x86_64" "$RUNTIME_URL"
+echo "$TOOL_SHA  $DL/appimagetool" | sha256sum -c -
+echo "$RUNTIME_SHA  $DL/runtime-x86_64" | sha256sum -c -
 
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/share/pklab"

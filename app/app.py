@@ -43,6 +43,7 @@ import rom_finder
 import azahar_reader
 import azahar_setup
 import ctr_maps
+import ui_backgrounds
 
 from paths import BASE_DIR, res
 HACKMODE_OVERRIDE_PATH = os.path.join(BASE_DIR, "hackmode_override.txt")
@@ -1034,8 +1035,8 @@ def save_import_mon(data):
         src = data.get("file") or _file_dialog("open", ext)
         if not src:
             return {"ok": False, "error": "annulé"}
-        if not src.lower().endswith((".pk2", ".pk3", ".pk4", ".pk5", ".pk6")):
-            return {"ok": False, "error": "choisis un fichier .pk2, .pk3, .pk4, .pk5 ou .pk6"}
+        if not src.lower().endswith(tuple(save_editor.MON_EXT.values())):
+            return {"ok": False, "error": "choisis un fichier .pk2, .pk3, .pk4, .pk5, .pk6 ou .pk7"}
         if not src.lower().endswith(ext):
             return {"ok": False, "error": f"cette sauvegarde prend les fichiers {ext} (Pokémon de la même génération)"}
         with open(src, "rb") as f:
@@ -2459,6 +2460,9 @@ class State:
             try:
                 with open(DETECTION_LOG_PATH, "a", encoding="utf-8") as f:
                     f.write(f"[{time.strftime('%H:%M:%S')}] {msg}\n")
+                    big = f.tell() > 2_000_000
+                if big:
+                    os.replace(DETECTION_LOG_PATH, DETECTION_LOG_PATH + ".old")
             except Exception:
                 pass
 
@@ -2751,6 +2755,32 @@ def finalize_gen2_mon(r):
             "shiny": df == 10 and spe == 10 and spc == 10 and atk in SHINY_ATK_DV}
 
 
+def _ui_assets_loop(state):
+    last_shot = 0.0
+    while True:
+        time.sleep(5)
+        if not IS_WIN or time.time() - last_shot < 20:
+            continue
+        hwnd, rom = CURRENT_CANVAS_HWND, CURRENT_ROM_PATH
+        if not hwnd or not rom or not state.last_player_entries:
+            continue
+        try:
+            if not ctypes.windll.user32.IsWindowVisible(hwnd):
+                continue
+            img = ui_backgrounds.capture_hwnd(hwnd)
+            data = ui_backgrounds.screen_png(img) if img is not None else None
+            if data:
+                out = ui_backgrounds.screen_path(BASE_DIR, rom)
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(out + ".tmp", out)
+                last_shot = time.time()
+        except Exception as e:
+            state.log(f"[Capture] {e!r}")
+            last_shot = time.time()
+
+
 def poll_loop(state):
     while True:
         delay = POLL_INTERVAL
@@ -2804,12 +2834,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _local(self):
         hosts = (f"localhost:{PORT}", f"127.0.0.1:{PORT}")
         origin = self.headers.get("Origin")
-        if self.headers.get("Host", "") in hosts and (origin is None or origin in tuple("http://" + h for h in hosts)):
+        site = self.headers.get("Sec-Fetch-Site")
+        if (self.headers.get("Host", "") in hosts and (origin is None or origin in tuple("http://" + h for h in hosts))
+                and site in (None, "same-origin", "none")):
             return True
         self.send_response(403)
         self.send_header("Content-Length", "0")
         self.end_headers()
         return False
+
+    def end_headers(self):
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super().end_headers()
+
+    def _send_png(self, path):
+        try:
+            with open(path, "rb") as f:
+                body = f.read()
+        except OSError:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _send_json(self, obj):
         body = json.dumps(obj).encode("utf-8")
@@ -2819,9 +2871,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
+    def _guarded(self, fn):
         if not self._local():
             return
+        try:
+            fn()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        except Exception as e:
+            print(f"Erreur {self.command} {self.path.split('?')[0]} : {e!r}")
+            try:
+                body = json.dumps({"ok": False, "error": "Requête invalide"}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception:
+                pass
+
+    def do_GET(self):
+        self._guarded(self._get)
+
+    def _get(self):
         if self.path.split("?")[0] == "/pokemon_battle_data.json":
             body = (STATE.last_output_json if STATE and STATE.last_output_json is not None
                     else b'{"game":null,"tick":0,"battleType":null,"mons":[],"playerMons":[]}')
@@ -2855,6 +2927,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             qs = parse_qs(urlparse(self.path).query)
             st = state1_path((qs.get("engine") or [""])[0], (qs.get("rom") or [""])[0])
             self._send_json({"exists": bool(st and os.path.isfile(st))})
+            return
+        if self.path.startswith("/api/last-screen"):
+            from urllib.parse import urlparse, parse_qs
+            rom = (parse_qs(urlparse(self.path).query).get("rom") or [""])[0]
+            if not rom:
+                self.send_error(404)
+                return
+            self._send_png(ui_backgrounds.screen_path(BASE_DIR, rom))
             return
         if self.path == "/api/rom-fiche":
             side = ROM_SIDE_PATH
@@ -2972,7 +3052,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0) or 0)
         body = self.rfile.read(length) if length else b""
         try:
-            return json.loads(body.decode("utf-8")) if body else {}
+            data = json.loads(body.decode("utf-8")) if body else {}
+            return data if isinstance(data, dict) else {}
         except Exception:
             return {}
 
@@ -2981,8 +3062,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_HEAD()
 
     def do_POST(self):
-        if not self._local():
-            return
+        self._guarded(self._post)
+
+    def _post(self):
         if self.path == "/api/hackmode":
             data = self._read_json_body()
             hack = "on" if data.get("hackMode") else "off"
@@ -3236,6 +3318,7 @@ def main():
     state = State()
     STATE = state
     threading.Thread(target=poll_loop, args=(state,), daemon=True).start()
+    threading.Thread(target=_ui_assets_loop, args=(state,), daemon=True).start()
     threading.Thread(target=run_server, args=(httpd,), daemon=True).start()
     threading.Thread(target=_focus_guard_loop, daemon=True).start()
     threading.Thread(target=_speed_watchdog_loop, daemon=True).start()

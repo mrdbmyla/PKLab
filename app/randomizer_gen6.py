@@ -7,6 +7,7 @@ import struct
 
 import ctr_rom
 import i18n
+import osdep
 import randomizer_ctr as RC
 import rom_finder
 
@@ -155,7 +156,7 @@ def copy_with_tid(src, dst, tid):
     if shutil.disk_usage(os.path.dirname(os.path.abspath(dst))).free < need:
         raise ValueError(f"Pas assez d'espace disque ({need >> 30} Go nécessaires)")
     try:
-        shutil.copyfile(src, dst)
+        osdep.copy_file(src, dst)
         with open(dst, "r+b") as f:
             h = f.read(0x200)
             if h[0x100:0x104] == b"NCSD":
@@ -367,19 +368,19 @@ def _wild(g, rng, opts, pool, bst, names, pick, R):
                 src = [x for x in pool if theme in types_of[x]] or pool
             if water and opts["wildWater"]:
                 src = [x for x in src if x in water_pool] or water_pool or src
-            cands = ([x for x in src if x not in seen_all] or src) if opts["catchEmAll"] else src
+            cands = (lambda src=src: [x for x in src if x not in seen_all] or src) if opts["catchEmAll"] else (lambda src=src: src)
             key = (old, water)
             if mode == "global":
                 if key not in global_map:
-                    global_map[key] = pick(rng, cands, bst, old, opts["wildSimilar"], set(global_map.values()))
+                    global_map[key] = pick(rng, cands(), bst, old, opts["wildSimilar"], set(global_map.values()))
                 new = global_map[key]
             elif mode == "zone":
                 zm = zone_maps.setdefault(zone, {})
                 if key not in zm:
-                    zm[key] = pick(rng, cands, bst, old, opts["wildSimilar"], set(zm.values()))
+                    zm[key] = pick(rng, cands(), bst, old, opts["wildSimilar"], set(zm.values()))
                 new = zm[key]
             else:
-                new = pick(rng, cands, bst, old, opts["wildSimilar"])
+                new = pick(rng, cands(), bst, old, opts["wildSimilar"])
             seen_all.add(new)
             v = new if new != old else v
         if opts["wildLevels"]:
