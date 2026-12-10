@@ -12,18 +12,13 @@ Téléchargement : [Releases](https://github.com/mrdbmyla/PKLab/releases) → `P
 
 ## Captures d'écran
 
-<img src="screenshots/in-game.png" alt="Équipe en direct, faiblesses et l'émulateur dans la même fenêtre" width="100%"><br>Équipe en direct, faiblesses et l'émulateur dans la même fenêtre
+<img src="screenshots/in-game.png" alt="Combat en direct : ton équipe, l'adversaire, les faiblesses et les triches à côté du jeu" width="100%"><br>Combat en direct : ton équipe, l'adversaire, les faiblesses et les triches à côté du jeu
 
-<img src="screenshots/battle-history.png" alt="Historique des combats : chaque tour, attaque, dégâts et changement de stats, gardé pour chaque partie" width="100%"><br>Historique des combats : chaque tour, attaque, dégâts et changement de stats, gardé pour chaque partie
-
-<img src="screenshots/library.png" alt="Bibliothèque : les jaquettes se retournent, « Jouer » ou « State 1 »" width="100%"><br>Bibliothèque : les jaquettes se retournent, « Jouer » ou « State 1 »
-
-| | |
-|---|---|
-| <img src="screenshots/map.png" alt="Carte de la zone et Pokémon qu'on y trouve" width="100%"><br>Carte de la zone et Pokémon qu'on y trouve | <img src="screenshots/info-sheet.png" alt="Fiche d'un Pokémon" width="100%"><br>Fiche d'un Pokémon |
-| <img src="screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer | <img src="screenshots/randomizer-detailed.png" alt="Randomizer, mode détaillé" width="100%"><br>Randomizer, mode détaillé |
-| <img src="screenshots/save-editor.png" alt="Éditeur de sauvegarde" width="100%"><br>Éditeur de sauvegarde | <img src="screenshots/save-editor-pokedex.png" alt="Éditeur de sauvegarde : Pokédex" width="100%"><br>Éditeur de sauvegarde : Pokédex |
-| <img src="screenshots/shiny-odds.png" alt="Chance de shiny" width="100%"><br>Chance de shiny | <img src="screenshots/cheats.png" alt="Triches : Multi Exp, soin, Repousse, objets" width="100%"><br>Triches : Multi Exp, soin, Repousse, objets |
+| | | |
+|---|---|---|
+| <img src="screenshots/battle-history.png" alt="Historique des combats" width="100%"><br>Historique des combats | <img src="screenshots/library.png" alt="Bibliothèque de jeux" width="100%"><br>Bibliothèque de jeux | <img src="screenshots/map.png" alt="Carte et rencontres de la zone" width="100%"><br>Carte et rencontres de la zone |
+| <img src="screenshots/info-sheet.png" alt="Fiche d'un Pokémon" width="100%"><br>Fiche d'un Pokémon | <img src="screenshots/cheats.png" alt="Triches" width="100%"><br>Triches | <img src="screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer |
+| <img src="screenshots/save-editor.png" alt="Éditeur de sauvegarde" width="100%"><br>Éditeur de sauvegarde | <img src="screenshots/save-editor-pokedex.png" alt="Éditeur : Pokédex" width="100%"><br>Éditeur : Pokédex | <img src="screenshots/shiny-odds.png" alt="Chance de shiny" width="100%"><br>Chance de shiny |
 
 ## Licence
 
