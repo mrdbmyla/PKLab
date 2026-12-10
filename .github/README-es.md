@@ -14,11 +14,16 @@ Descarga: [Releases](https://github.com/mrdbmyla/PKLab/releases) → `PKLab.exe`
 
 <img src="screenshots/in-game.png" alt="Equipo en directo, debilidades y el emulador en la misma ventana" width="100%"><br>Equipo en directo, debilidades y el emulador en la misma ventana
 
+<img src="screenshots/battle-history.png" alt="Historial de combates: cada turno, ataque, daño y cambio de estadísticas, guardado para cada partida" width="100%"><br>Historial de combates: cada turno, ataque, daño y cambio de estadísticas, guardado para cada partida
+
+<img src="screenshots/library.png" alt="Biblioteca: las carátulas se giran, «Jugar» o «State 1»" width="100%"><br>Biblioteca: las carátulas se giran, «Jugar» o «State 1»
+
 | | |
 |---|---|
 | <img src="screenshots/map.png" alt="Mapa de la zona con sus Pokémon" width="100%"><br>Mapa de la zona con sus Pokémon | <img src="screenshots/info-sheet.png" alt="Ficha de un Pokémon" width="100%"><br>Ficha de un Pokémon |
-| <img src="screenshots/library.png" alt="Biblioteca de juegos" width="100%"><br>Biblioteca de juegos | <img src="screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer |
-| <img src="screenshots/shiny-odds.png" alt="Probabilidad de shiny" width="100%"><br>Probabilidad de shiny | <img src="screenshots/save-editor.png" alt="Editor de partidas" width="100%"><br>Editor de partidas |
+| <img src="screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer | <img src="screenshots/randomizer-detailed.png" alt="Randomizer, modo detallado" width="100%"><br>Randomizer, modo detallado |
+| <img src="screenshots/save-editor.png" alt="Editor de partidas" width="100%"><br>Editor de partidas | <img src="screenshots/save-editor-pokedex.png" alt="Editor de partidas: Pokédex" width="100%"><br>Editor de partidas: Pokédex |
+| <img src="screenshots/shiny-odds.png" alt="Probabilidad de shiny" width="100%"><br>Probabilidad de shiny | <img src="screenshots/cheats.png" alt="Trucos: Repartir Exp., curar, Repelente, objetos" width="100%"><br>Trucos: Repartir Exp., curar, Repelente, objetos |
 
 ## Licencia
 
