@@ -12,18 +12,13 @@ Download: [Releases](https://github.com/mrdbmyla/PKLab/releases) → `PKLab.exe`
 
 ## Screenshots
 
-<img src=".github/screenshots/in-game.png" alt="Live party, weaknesses and the emulator in the same window" width="100%"><br>Live party, weaknesses and the emulator in the same window
+<img src=".github/screenshots/in-game.png" alt="Live battle: your team, the opponent, weaknesses and cheats next to the game" width="100%"><br>Live battle: your team, the opponent, weaknesses and cheats next to the game
 
-<img src=".github/screenshots/battle-history.png" alt="Battle history: every turn, move, damage and stat change, kept for each game" width="100%"><br>Battle history: every turn, move, damage and stat change, kept for each game
-
-<img src=".github/screenshots/library.png" alt="Game library: cards flip over to 'Play' or 'State 1'" width="100%"><br>Game library: cards flip over to 'Play' or 'State 1'
-
-| | |
-|---|---|
-| <img src=".github/screenshots/map.png" alt="Area map with the Pokémon found there" width="100%"><br>Area map with the Pokémon found there | <img src=".github/screenshots/info-sheet.png" alt="Pokémon info sheet" width="100%"><br>Pokémon info sheet |
-| <img src=".github/screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer | <img src=".github/screenshots/randomizer-detailed.png" alt="Randomizer, detailed mode" width="100%"><br>Randomizer, detailed mode |
-| <img src=".github/screenshots/save-editor.png" alt="Save editor" width="100%"><br>Save editor | <img src=".github/screenshots/save-editor-pokedex.png" alt="Save editor: Pokédex" width="100%"><br>Save editor: Pokédex |
-| <img src=".github/screenshots/shiny-odds.png" alt="Shiny odds" width="100%"><br>Shiny odds | <img src=".github/screenshots/cheats.png" alt="Cheats: Exp. Share, heal, Repel, items" width="100%"><br>Cheats: Exp. Share, heal, Repel, items |
+| | | |
+|---|---|---|
+| <img src=".github/screenshots/battle-history.png" alt="Battle history" width="100%"><br>Battle history | <img src=".github/screenshots/library.png" alt="Game library" width="100%"><br>Game library | <img src=".github/screenshots/map.png" alt="Area map and encounters" width="100%"><br>Area map and encounters |
+| <img src=".github/screenshots/info-sheet.png" alt="Pokémon info sheet" width="100%"><br>Pokémon info sheet | <img src=".github/screenshots/cheats.png" alt="Cheats" width="100%"><br>Cheats | <img src=".github/screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer |
+| <img src=".github/screenshots/save-editor.png" alt="Save editor" width="100%"><br>Save editor | <img src=".github/screenshots/save-editor-pokedex.png" alt="Save editor: Pokédex" width="100%"><br>Save editor: Pokédex | <img src=".github/screenshots/shiny-odds.png" alt="Shiny odds" width="100%"><br>Shiny odds |
 
 ## License
 
