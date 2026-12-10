@@ -20,5 +20,6 @@ def finalize_gen3_mon(raw_mon):
     return {
         "species": raw_mon["species"], "hpCur": raw_mon["hpCur"], "hpMax": raw_mon["hpMax"],
         "level": raw_mon["level"], "ability": ability, "nature": nature, "ivs": raw_mon["ivs"],
-        "pid": pid, "shiny": shiny,
+        "pid": pid, "shiny": shiny, "rawStatus": raw_mon.get("status") or 0,
+        "moves": raw_mon.get("moves"), "pp": raw_mon.get("pp"), "stages": raw_mon.get("stages"),
     }

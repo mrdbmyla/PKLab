@@ -45,6 +45,8 @@ def _decode_text_bank(data):
         for j in range(ln - 1, -1, -1):
             dec[j] = enc[j] ^ key
             key = ((key >> 3) | (key << 13)) & 0xFFFF
+        if dec and dec[0] == 0xF100:
+            dec = unpack9(dec[1:])
         s = []
         for c in dec:
             if c == 0xFFFF:
@@ -52,6 +54,65 @@ def _decode_text_bank(data):
             s.append(" " if c == 0xFFFE else ("" if c >= 0xF000 else chr(c)))
         out.append("".join(s).strip())
     return out
+
+
+def unpack9(words):
+    bits, nb, out = 0, 0, []
+    for w in words:
+        bits |= w << nb
+        nb += 16
+        while nb >= 9:
+            c = bits & 0x1FF
+            bits >>= 9
+            nb -= 9
+            if c == 0x1FF:
+                return out
+            out.append(c)
+    return out
+
+
+_TR_FILES = {"BW": ("a/0/9/2", "a/0/9/3", 190, 191), "B2W2": ("a/0/9/1", "a/0/9/2", 382, 383)}
+_tr_tables = {}
+
+
+def _trainer_table(game_key):
+    path = _ROM_PATHS.get(game_key)
+    if not path:
+        return None
+    if path in _tr_tables:
+        return _tr_tables[path]
+    table = None
+    try:
+        if gen4_maps._rom_title(path) == game_key:
+            with open(path, "rb") as f:
+                rom = f.read()
+            td_p, tp_p, nb, cb = _TR_FILES["B2W2" if game_key in ("POKEMON B2", "POKEMON W2") else "BW"]
+            text = gen4_maps._narc_files(gen4_maps._rom_file(rom, "a/0/0/2"))
+            table = {"td": gen4_maps._narc_files(gen4_maps._rom_file(rom, td_p)),
+                     "tp": gen4_maps._narc_files(gen4_maps._rom_file(rom, tp_p)),
+                     "names": _decode_text_bank(text[nb]), "classes": _decode_text_bank(text[cb])}
+    except Exception:
+        table = None
+    _tr_tables[path] = table
+    return table
+
+
+def trainer_lookup(game_key, candidates, species):
+    t = _trainer_table(game_key)
+    if not t:
+        return None
+    for tid, cls in candidates:
+        if not 0 < tid < len(t["td"]) or len(t["td"][tid]) < 4 or t["td"][tid][1] != cls:
+            continue
+        fl, n = t["td"][tid][0], t["td"][tid][3]
+        size = 8 + (8 if fl & 1 else 0) + (2 if fl & 2 else 0)
+        tp = t["tp"][tid] if tid < len(t["tp"]) else b""
+        party = {struct.unpack_from("<H", tp, k * size + 4)[0] for k in range(n) if len(tp) >= (k + 1) * size}
+        if species and not set(species) <= party:
+            continue
+        return {"id": tid, "name": t["names"][tid] if tid < len(t["names"]) else "",
+                "cls": t["classes"][cls] if cls < len(t["classes"]) else ""}
+    return None
 
 
 def _load_rom(game_key, scan_dirs):
@@ -403,7 +464,7 @@ def get_zone_bundle(game_key, zone, progress=None, scan_dirs=(), month=None):
         progress(f"[Carte N/B] zone {zone} = {display}")
     bundle = {"name": f"G5_ZONE_{zone}", "displayName": display, "image": None, "width": None, "height": None,
               "encounters": _encounters(rom, struct.unpack_from("<H", hdr, 20)[0], month),
-              "timeOfDay": SEASON_LABELS[rom["lang"]][_season(month)]}
+              "cave": hdr[30] & 0x1F == 3, "timeOfDay": SEASON_LABELS[rom["lang"]][_season(month)]}
     try:
         plan = zone_plan(game_key, zone, scan_dirs, month, progress)
     except Exception as e:

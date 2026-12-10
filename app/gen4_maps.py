@@ -294,7 +294,7 @@ def _dp_headers(repo):
                          "enc_dia": int(enc.group(1)) if enc else None,
                          "enc_pea": int(enc.group(2)) if enc else None,
                          "mapsec": mapsec.group(1) if mapsec else None,
-                         "interior": map_type == "4"}
+                         "bg": after[4].strip() if len(after) > 4 else "", "interior": map_type == "4"}
         _mem_cache[key] = out
     return _mem_cache[key]
 
@@ -664,6 +664,18 @@ def _zone_location(game_key, zone_id):
     return secs.get(mapsec), interior, mapsec or ""
 
 
+def is_cave(game_key, zone_id):
+    g = GAMES[game_key]
+    if g["kind"] == "pt":
+        bg = (_zone_header_json(game_key, zone_id) or {}).get("battleBackground")
+        return None if bg is None else "CAVE" in bg
+    if g["kind"] == "dp":
+        bg = _dp_headers(g["repo"]).get(zone_id, {}).get("bg")
+        return bg in ("9", "10", "11") if bg else None
+    bg = _hg_headers(g["repo"]).get(zone_id, {}).get("battleBg")
+    return None if bg is None else "CAVE" in bg
+
+
 def zone_display_name(game_key, zone_id, header, scan_dirs=()):
     try:
         idx, interior, loc_id = _zone_location(game_key, zone_id)
@@ -886,6 +898,7 @@ def get_zone_bundle(game_key, zone_id, progress=None, scan_dirs=()):
         "width": None,
         "height": None,
         "gen4Game": game_key,
+        "cave": is_cave(game_key, zone_id),
         "gen4Raw": _raw_encounters(game_key, zone_id, header, scan_dirs),
     }
     try:

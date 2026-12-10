@@ -44,8 +44,12 @@ import azahar_reader
 import azahar_setup
 import ctr_maps
 import ui_backgrounds
+import tracker
+import capture
 
 from paths import BASE_DIR, res
+
+TRACKER = tracker.Tracker(BASE_DIR, lambda sp: (engine.SPECIES.get(sp) or (None,))[0])
 HACKMODE_OVERRIDE_PATH = os.path.join(BASE_DIR, "hackmode_override.txt")
 DETECTION_LOG_PATH = os.path.join(BASE_DIR, "detection.log")
 PORT = int(os.environ.get("PKLAB_PORT") or 8731)
@@ -151,13 +155,27 @@ AZAHAR_DIR = os.path.join(BASE_DIR, "azahar")
 AZAHAR_SAVE_DIR = ("user", "sdmc", "Nintendo 3DS", "0" * 32, "0" * 32, "title", "00040000")
 
 
+def _ini_has(path, line):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return any(x.strip() == line for x in f)
+    except OSError:
+        return False
+
+
 def _prepare_azahar_config():
     os.makedirs(os.path.join(AZAHAR_DIR, "user", "config"), exist_ok=True)
     ini = os.path.join(AZAHAR_DIR, "user", "config", "qt-config.ini")
     _ini_set(ini, "[Debugging]", {"enable_rpc_server\\default": "false", "enable_rpc_server": "true"})
     _ini_set(ini, "[Renderer]", {"frame_limit\\default": "true", "frame_limit": "100"})
+    if IS_WIN and not _ini_has(ini, "graphics_api\\default=false"):
+        _ini_set(ini, "[Renderer]", {"graphics_api\\default": "false", "graphics_api": "2"})
+    _ini_set(ini, "[Miscellaneous]", {"check_for_update_on_start\\default": "false",
+                                      "check_for_update_on_start": "false"})
     sc = "Shortcuts\\Main%20Window\\"
     _ini_set(ini, "[UI]", {"confirmClose\\default": "false", "confirmClose": "false",
+                           "Updater\\check_for_update_on_start\\default": "false",
+                           "Updater\\check_for_update_on_start": "false",
                            "fullscreen\\default": "false", "fullscreen": "false",
                            sc + "Quick%20Save\\KeySeq\\default": "false", sc + "Quick%20Save\\KeySeq": "Shift+F1",
                            sc + "Quick%20Load\\KeySeq\\default": "false", sc + "Quick%20Load\\KeySeq": "F1",
@@ -1227,7 +1245,7 @@ SW_HIDE = 0
 SW_SHOW = 5
 TOPBAR_HEIGHT_PX = 48
 SIDEBAR_EXPANDED_PX = 320
-SIDEBAR_COLLAPSED_PX = 28
+SIDEBAR_COLLAPSED_PX = 0
 
 CURRENT_CANVAS_HWND = None
 CURRENT_EMBEDDED_HMENU = None
@@ -1436,7 +1454,7 @@ def _linux_save_state_hotkey(load):
     return False
 
 
-def send_save_state_hotkey(load=False):
+def send_save_state_hotkey(load=False, settle=None):
     if not IS_WIN:
         return _linux_save_state_hotkey(load)
     if not CURRENT_CANVAS_HWND or CURRENT_EMULATOR_PROC is None or CURRENT_EMULATOR_PROC.poll() is not None:
@@ -1470,11 +1488,19 @@ def send_save_state_hotkey(load=False):
         if attached:
             user32.AttachThreadInput(current_thread_id, foreground_thread_id, False)
     _pump_sleep(0.25)
+    if user32.GetForegroundWindow() != OWN_HWND:
+        user32.mouse_event(0x0001, 0, 0, 0, 0)
+        user32.SetForegroundWindow(OWN_HWND)
+        _pump_sleep(0.15)
+        if user32.GetForegroundWindow() != OWN_HWND:
+            return False
     user32.PostMessageW(CURRENT_CANVAS_HWND, WM_NCACTIVATE, 1, 0)
     user32.PostMessageW(CURRENT_CANVAS_HWND, WM_ACTIVATE, WA_ACTIVE, 0)
     user32.SetFocus(CURRENT_CANVAS_HWND)
     user32.PostMessageW(CURRENT_CANVAS_HWND, WM_SETFOCUS, 0, 0)
-    _pump_sleep(1.0)
+    _pump_sleep(settle if settle is not None else 0.3 if CURRENT_ENGINE_KEY == "azahar" else 1.0)
+    if user32.GetForegroundWindow() != OWN_HWND:
+        return False
     if not load:
         user32.keybd_event(VK_SHIFT, 0, 0, 0)
         _pump_sleep(0.05)
@@ -1515,6 +1541,93 @@ def state1_path(engine_key, rom_path):
     return os.path.splitext(rom_path)[0] + ext if ext and rom_path else None
 
 
+def _ml1_main_ram(path, key):
+    try:
+        with open(path, "rb") as f:
+            head = f.read(0x401000)
+    except OSError:
+        return None
+    p = head.find(key.encode() + b"\0", 0x3FFE00)
+    base = p - 0x3FFE00
+    if p < 0 or base > 0x1000 or len(head) < base + 0x400000:
+        return None
+    return head[base:base + 0x400000]
+
+
+def _ram_match(a, b, step=0x1000):
+    n = min(len(a), len(b)) // step
+    return sum(a[i * step:(i + 1) * step] == b[i * step:(i + 1) * step] for i in range(n)) / max(1, n)
+
+
+def _thumb(img, engine_key):
+    np = ui_backgrounds.np
+    img = ui_backgrounds._frame(img, engine_key)
+    h, w = img.shape[:2]
+    g = img[:, :, :3].astype(np.float32).mean(axis=2)
+    ys = (np.arange(24) * h // 24)
+    xs = (np.arange(40) * w // 40)
+    return g[np.ix_(ys, xs)]
+
+
+def _game_ready(engine_key):
+    if STATE is None:
+        return False
+    if engine_key == "melonds":
+        return STATE.mem is not None and NdsReader.find_main_ram(STATE.mem) is not None
+    if engine_key == "azahar":
+        return STATE.ctr is not None and bool(getattr(STATE.ctr, "title", None))
+    return True
+
+
+def _state_loaded_probe(engine_key, st, rom):
+    if engine_key == "melonds" and STATE is not None and STATE.mem is not None:
+        found = NdsReader.find_main_ram(STATE.mem)
+        ref = _ml1_main_ram(st, found[1]) if found else None
+        if ref is not None:
+            def ram():
+                try:
+                    return _ram_match(STATE.mem.pm.read_bytes(found[0], 0x400000), ref)
+                except Exception:
+                    return 0.0
+            return ram, 0.6
+    if engine_key == "azahar":
+        log = os.path.join(AZAHAR_DIR, "user", "log", "azahar_log.txt")
+        try:
+            start = os.path.getsize(log)
+        except OSError:
+            start = None
+        if start is not None:
+            def loaded():
+                try:
+                    with open(log, "rb") as f:
+                        f.seek(start)
+                        data = f.read()
+                    return 1.0 if b"Load completed" in data else 0.25 if b"Begin load" in data else 0.0
+                except OSError:
+                    return 0.0
+            return loaded, 0.5
+    shot = state_shot_path(rom)
+    try:
+        fresh = os.path.getmtime(shot) + 5 >= os.path.getmtime(st)
+        with open(shot, "rb") as f:
+            ref_img = ui_backgrounds.from_png(f.read()) if fresh else None
+    except OSError:
+        ref_img = None
+    if ref_img is None or not IS_WIN:
+        return None
+    ref_t = _thumb(ref_img, engine_key)
+
+    def screen():
+        img = ui_backgrounds.capture_hwnd(CURRENT_CANVAS_HWND)
+        if img is None:
+            return 0.0
+        return 1.0 - min(1.0, float(ui_backgrounds.np.abs(_thumb(img, engine_key) - ref_t).mean()) / 64.0)
+    return screen, 0.75
+
+
+_STATE1_RELAUNCH = {}
+
+
 def _load_state1_when_ready(proc):
     end = time.time() + 40
     while time.time() < end and proc.poll() is None:
@@ -1523,17 +1636,87 @@ def _load_state1_when_ready(proc):
         time.sleep(0.3)
     else:
         return
-    time.sleep(4.0)
-    if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
-        return
+    engine_key, rom = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
+    st = state1_path(engine_key, rom)
+    end = time.time() + (60 if engine_key == "azahar" else 25)
+    ready = False
+    while time.time() < end and CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+        try:
+            ready = _game_ready(engine_key)
+        except Exception:
+            ready = False
+        if ready:
+            break
+        time.sleep(0.5)
+    time.sleep(0.0 if engine_key == "azahar" else 2.0)
+    try:
+        probe = _state_loaded_probe(engine_key, st, rom)
+    except Exception:
+        probe = None
+    before = None
+    if probe:
+        try:
+            before = probe[0]()
+        except Exception:
+            probe = None
+    for attempt in range(1, 5):
+        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
+            return
+        _send_load_state1(None if attempt == 1 else 1.0)
+        sent = time.time()
+        if probe is None:
+            if attempt < (1 if engine_key == "azahar" else 3):
+                time.sleep(3.0)
+                continue
+            if STATE:
+                STATE.log(f"[State 1] chargement envoyé {attempt} fois (jeu prêt : {ready}, non vérifiable)")
+            return
+        score = 0.0
+        wait_end = time.time() + (15.0 if engine_key == "azahar" else 4.0)
+        while time.time() < wait_end and proc.poll() is None:
+            time.sleep(0.5)
+            try:
+                score = probe[0]()
+            except Exception:
+                score = 0.0
+            if score >= probe[1] and score > before + 0.05:
+                break
+            if engine_key == "azahar" and time.time() > sent + 3.0:
+                break
+        if STATE:
+            STATE.log(f"[State 1] essai {attempt} : {before:.2f} -> {score:.2f} (seuil {probe[1]:.2f})")
+        if engine_key == "azahar":
+            azahar_reader.PAUSE["until"] = 0.0
+            if proc.poll() is None and score > 0.0:
+                return
+        if score >= probe[1] and score > before + 0.05:
+            return
+        if proc.poll() is not None:
+            azahar_reader.PAUSE["until"] = 0.0
+            code = (proc.returncode or 0) & 0xFFFFFFFF
+            if CURRENT_EMULATOR_PROC is proc and 0xC0000000 <= code < 0xFFFFFFFF and time.time() - _STATE1_RELAUNCH.get(rom, 0.0) > 120:
+                _STATE1_RELAUNCH[rom] = time.time()
+                if STATE:
+                    STATE.log(f"[State 1] émulateur fermé pendant le chargement (code {proc.returncode}), relance")
+                launch_emulator(engine_key, rom, load_state=True)
+            return
+        time.sleep(1.5)
+
+
+def _send_load_state1(settle=None):
+    if CURRENT_ENGINE_KEY == "azahar":
+        azahar_reader.PAUSE["until"] = time.time() + 25.0
+        time.sleep(0.3)
     if not IS_WIN:
         send_save_state_hotkey(load=True)
+        return
+    if not CURRENT_CANVAS_HWND:
         return
     user32 = _user32()
     hidden = not user32.IsWindowVisible(CURRENT_CANVAS_HWND)
     if hidden:
         user32.ShowWindow(CURRENT_CANVAS_HWND, SW_SHOW)
-    send_save_state_hotkey(load=True)
+    send_save_state_hotkey(load=True, settle=settle)
     if hidden and not EMBED_DESIRED_VISIBLE:
         user32.ShowWindow(CURRENT_CANVAS_HWND, SW_HIDE)
 
@@ -1698,6 +1881,29 @@ def _focus_embedded(user32):
     finally:
         if attached:
             user32.AttachThreadInput(me, target, False)
+
+
+def flash_main_window():
+    if not IS_WIN or not CURRENT_CANVAS_HWND:
+        return False
+    try:
+        user32 = ctypes.WinDLL("user32")
+        user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        user32.GetAncestor.restype = ctypes.c_void_p
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        root = user32.GetAncestor(ctypes.c_void_p(CURRENT_CANVAS_HWND), 2)
+        if not root or user32.GetForegroundWindow() == root:
+            return False
+
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("hwnd", ctypes.c_void_p), ("dwFlags", ctypes.c_uint),
+                        ("uCount", ctypes.c_uint), ("dwTimeout", ctypes.c_uint)]
+
+        fi = FLASHWINFO(ctypes.sizeof(FLASHWINFO), root, 0x3 | 0xC, 0, 0)
+        user32.FlashWindowEx.argtypes = [ctypes.POINTER(FLASHWINFO)]
+        return bool(user32.FlashWindowEx(ctypes.byref(fi)) or True)
+    except Exception:
+        return False
 
 
 def _focus_guard_loop():
@@ -1928,6 +2134,142 @@ def _set_emulator_priority(fast):
         pass
 
 
+PAD_RESTART_ENGINES = ("mgba",)
+PAD_STATE = {"restarting": False, "last": 0.0}
+
+
+def _pad_api():
+    try:
+        u = ctypes.WinDLL("user32")
+        u.GetRawInputDeviceList.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint), ctypes.c_uint]
+        u.GetRawInputDeviceList.restype = ctypes.c_uint
+        u.GetRawInputDeviceInfoW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+        u.GetRawInputDeviceInfoW.restype = ctypes.c_uint
+        return {"user32": u}
+    except Exception:
+        return {}
+
+
+class _RawDev(ctypes.Structure):
+    _fields_ = [("h", ctypes.c_void_p), ("kind", ctypes.c_uint32)]
+
+
+def connected_pads(api):
+    if not IS_WIN:
+        try:
+            return frozenset(f for f in os.listdir("/dev/input") if f.startswith("js"))
+        except OSError:
+            return frozenset()
+    u = api.get("user32")
+    if not u:
+        return frozenset()
+    n = ctypes.c_uint(0)
+    size = ctypes.sizeof(_RawDev)
+    if u.GetRawInputDeviceList(None, ctypes.byref(n), size) != 0 or not n.value:
+        return frozenset()
+    devs = (_RawDev * (n.value + 8))()
+    n = ctypes.c_uint(n.value + 8)
+    got = u.GetRawInputDeviceList(devs, ctypes.byref(n), size)
+    if got in (0xFFFFFFFF, 0):
+        return frozenset()
+    found = set()
+    for d in devs[:got]:
+        if d.kind != 2:
+            continue
+        info = (ctypes.c_uint32 * 8)()
+        info[0] = 32
+        cb = ctypes.c_uint(32)
+        if u.GetRawInputDeviceInfoW(d.h, 0x2000000B, info, ctypes.byref(cb)) in (0xFFFFFFFF, 0):
+            continue
+        page, usage = info[5] & 0xFFFF, info[5] >> 16
+        if page == 1 and usage in (4, 5, 8):
+            found.add((info[2], info[3], d.h or 0))
+    return frozenset(found)
+
+
+def _restart_for_pad():
+    engine_key, rom = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
+    proc = CURRENT_EMULATOR_PROC
+    state = state1_path(engine_key, rom)
+    if not state or proc is None or proc.poll() is not None:
+        return False
+    keep = state + ".avant_manette"
+    had_old = os.path.isfile(state)
+    try:
+        before = os.path.getmtime(state) if had_old else None
+        if had_old:
+            shutil.copy2(state, keep)
+    except OSError:
+        return False
+    _speed_log("manette branchée : sauvegarde rapide puis relance")
+    if not send_save_state_hotkey(load=False):
+        return False
+    end = time.time() + 8
+    while time.time() < end:
+        try:
+            if os.path.isfile(state) and os.path.getmtime(state) != before and os.path.getsize(state) > 0:
+                break
+        except OSError:
+            pass
+        time.sleep(0.2)
+    else:
+        _speed_log("manette : sauvegarde rapide introuvable, pas de relance")
+        return False
+    time.sleep(0.8)
+    if CURRENT_EMULATOR_PROC is not proc:
+        return False
+    ok, err = launch_emulator(engine_key, rom, load_state=True)
+    if not ok:
+        _speed_log(f"manette : relance impossible ({err})")
+        return False
+    if STATE:
+        STATE.request_redetect()
+    new_proc = CURRENT_EMULATOR_PROC
+    end = time.time() + 40
+    while time.time() < end and new_proc is not None and new_proc.poll() is None:
+        if CURRENT_CANVAS_HWND or LINUX_EMU_WID:
+            break
+        time.sleep(0.3)
+    time.sleep(15)
+    try:
+        if had_old:
+            os.replace(keep, state)
+        _speed_log("manette : relance terminée, ancienne sauvegarde rapide remise")
+    except OSError:
+        pass
+    return True
+
+
+def _pad_hotplug_loop():
+    api = _pad_api() if IS_WIN else {}
+    prev = connected_pads(api)
+    while True:
+        time.sleep(1.0)
+        try:
+            now = connected_pads(api)
+        except Exception:
+            continue
+        added = now - prev
+        prev = now
+        if not added or PAD_STATE["restarting"]:
+            continue
+        proc = CURRENT_EMULATOR_PROC
+        if CURRENT_ENGINE_KEY not in PAD_RESTART_ENGINES or proc is None or proc.poll() is not None:
+            continue
+        if time.time() - PAD_STATE["last"] < 20:
+            continue
+        time.sleep(1.5)
+        PAD_STATE["restarting"] = True
+        try:
+            _restart_for_pad()
+        except Exception as e:
+            _speed_log(f"manette : erreur {e}")
+        finally:
+            PAD_STATE["last"] = time.time()
+            PAD_STATE["restarting"] = False
+            prev = connected_pads(api)
+
+
 def _speed_watchdog_loop():
     if not IS_WIN:
         return
@@ -2047,6 +2389,32 @@ def _write_emulator_pid_file(pid, exe_path):
         pass
 
 
+def _own_melon_pid():
+    proc = CURRENT_EMULATOR_PROC
+    if proc is not None and CURRENT_ENGINE_KEY == "melonds" and proc.poll() is None:
+        return proc.pid
+    try:
+        with open(EMULATOR_PID_FILE, "r") as f:
+            pid_str, exe_name = f.read().strip().split(":", 1)
+        if exe_name.lower() == "melonds.exe":
+            return int(pid_str)
+    except Exception:
+        pass
+    return None
+
+
+def _same_melon(mem):
+    if not IS_WIN:
+        return True
+    own = _own_melon_pid()
+    if own is None or own == mem.pid:
+        return True
+    try:
+        return own not in mem.candidates()
+    except Exception:
+        return True
+
+
 def _clear_emulator_pid_file():
     try:
         os.remove(EMULATOR_PID_FILE)
@@ -2069,6 +2437,10 @@ def _kill_stale_emulator():
 
 def stop_emulator():
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
+    try:
+        TRACKER.save(force=True)
+    except Exception:
+        pass
     _reset_speed_state()
     proc = CURRENT_EMULATOR_PROC
     CURRENT_EMULATOR_PROC = None
@@ -2289,6 +2661,9 @@ GEN5_CHEATS = {
     "master_ball": {"label": "Master Ball", "items": [(1, 999)]},
     "rare_candy": {"label": "Super Bonbon", "items": [(50, 999)]},
     "money": {"label": "Argent", "money": True},
+    "heal": {"label": "Soigner l'équipe", "heal": True},
+    "repel": {"label": "Repousse", "repel": True},
+    "exp_share": {"label": "Multi Exp", "toggle": True},
 }
 BAG_SLOT_SIZE = 4
 BAG_SCAN_SLOTS = 60
@@ -2300,6 +2675,9 @@ GEN3_CHEATS = {
     "master_ball": "Master Ball",
     "rare_candy": "Super Bonbon",
     "money": "Argent",
+    "heal": "Soigner l'équipe",
+    "repel": "Repousse",
+    "exp_share": "Multi Exp",
 }
 GEN3_CHEAT_REQUEST_PATH = os.path.join(BASE_DIR, "gen3_cheat_request.txt")
 GEN3_CHEAT_RESULT_PATH = os.path.join(BASE_DIR, "gen3_cheat_result.txt")
@@ -2320,7 +2698,99 @@ def give_cheat_item_gen3(cheat_key):
     return _mgba_bridge_request(cheat_key)
 
 
+EXP_ALL_PATH = os.path.join(BASE_DIR, "multi_exp.json")
+BRIDGE_LOCK = threading.Lock()
+
+
+def _exp_all_games():
+    try:
+        with open(EXP_ALL_PATH, encoding="utf-8") as f:
+            return {k for k in json.load(f) if isinstance(k, str)}
+    except Exception:
+        return set()
+
+
+def _exp_all_key():
+    raw = read_gen3_raw()
+    if raw is not None:
+        return gen3_game_key_from_code(raw.get("game"))
+    return STATE.nds_game_key if STATE and STATE.mem and STATE.nds else None
+
+
+def exp_all_on():
+    if CURRENT_ENGINE_KEY == "azahar":
+        return bool(STATE and STATE.ctr and STATE.ctr.exp_all())
+    return _exp_all_key() in _exp_all_games()
+
+
+def _remember_exp_all(key, on):
+    games = _exp_all_games()
+    games = games | {key} if on else games - {key}
+    with open(EXP_ALL_PATH, "w", encoding="utf-8") as f:
+        json.dump(sorted(games), f)
+
+
+def toggle_exp_all():
+    if CURRENT_ENGINE_KEY == "azahar":
+        reader = STATE.ctr if STATE else None
+        if reader is None or not STATE.ctr_game_key or not STATE.last_player_entries:
+            return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
+        cur = reader.exp_all()
+        if cur is None:
+            return False, "Lecture mémoire impossible"
+        ok, err = reader.set_exp_all(not cur)
+        if ok:
+            _remember_exp_all(STATE.ctr_game_key, not cur)
+        return ok, err
+    key = _exp_all_key()
+    if not key:
+        return False, "Aucun jeu détecté"
+    on = key not in _exp_all_games()
+    if read_gen3_raw() is not None:
+        ok, err = _mgba_bridge_request("expall:1" if on else "expall:0")
+        if not ok:
+            return False, err
+    _remember_exp_all(key, on)
+    return True, None
+
+
+def _exp_all_loop():
+    retry = 0
+    while True:
+        time.sleep(0.25)
+        try:
+            if CURRENT_ENGINE_KEY == "azahar":
+                reader = STATE.ctr if STATE else None
+                if (time.time() < retry or reader is None or not STATE.last_player_entries
+                        or STATE.ctr_game_key not in _exp_all_games()):
+                    continue
+                retry = time.time() + 3
+                if reader.exp_synced:
+                    reader.patch_exp_code(True)
+                else:
+                    reader.exp_synced = reader.set_exp_all(True)[0]
+                continue
+            raw = read_gen3_raw()
+            if raw is not None:
+                cur = raw.get("expAll")
+                if cur is None or time.time() < retry:
+                    continue
+                want = exp_all_on()
+                if cur != want:
+                    retry = time.time() + 3
+                    _mgba_bridge_request("expall:1" if want else "expall:0")
+            elif STATE and STATE.mem and STATE.nds and STATE.nds_party_addr:
+                STATE.nds.exp_all(exp_all_on(), STATE.nds_party_addr)
+        except Exception:
+            time.sleep(1)
+
+
 def _mgba_bridge_request(cheat_key):
+    with BRIDGE_LOCK:
+        return _mgba_bridge_send(cheat_key)
+
+
+def _mgba_bridge_send(cheat_key):
     for path in (GEN3_CHEAT_REQUEST_PATH, GEN3_CHEAT_RESULT_PATH):
         try:
             os.remove(path)
@@ -2374,6 +2844,15 @@ def give_cheat_item_nds(cheat):
     if reader is None or party_nds is None:
         return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
     pm = STATE.mem.pm
+    if cheat.get("repel"):
+        addr = reader.save_addr(party_nds, "repel")
+        if addr is None:
+            return False, "Repousse non disponible pour ce jeu"
+        try:
+            pm.write_bytes(reader.host(addr), bytes([250]), 1)
+        except Exception:
+            return False, "Écriture mémoire impossible"
+        return True, None
     if cheat.get("money"):
         addr = reader.save_addr(party_nds, "money")
         if addr is None:
@@ -2404,6 +2883,8 @@ def give_cheat_item_3ds(cheat_key):
     if not STATE.last_player_entries:
         return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
     cheat = GEN5_CHEATS[cheat_key]
+    if cheat.get("repel"):
+        return reader.set_repel()
     if cheat.get("money"):
         return reader.set_max_money()
     for item_id, qty in cheat["items"]:
@@ -2413,7 +2894,42 @@ def give_cheat_item_3ds(cheat_key):
     return True, None
 
 
+def _in_battle():
+    return bool(STATE and getattr(STATE, "cur_battle", None) and time.time() - STATE.cur_battle_t < 5)
+
+
+def heal_party():
+    import save_editor
+    if STATE is None:
+        return False, "Aucun jeu détecté"
+    if _in_battle():
+        return False, "Pas pendant un combat"
+    if CURRENT_ENGINE_KEY == "azahar":
+        reader = STATE.ctr
+        if reader is None or not STATE.ctr_game_key or not STATE.last_player_entries:
+            return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
+        gen = reader.gen()
+        return reader.heal_party(lambda mv: save_editor._move_pp(gen, mv))
+    raw = read_gen3_raw()
+    if raw is not None:
+        gen = 2 if str(raw.get("game") or "").startswith("GEN2:") else 3
+        moves = sorted({mv for m in raw.get("player") or [] for mv in (m.get("moves") or []) if mv})
+        arg = ",".join(f"{mv}={save_editor._move_pp(gen, mv)}" for mv in moves if save_editor._move_pp(gen, mv))
+        return _mgba_bridge_request("heal:" + arg)
+    if STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None:
+        return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
+    gen = STATE.nds.gen
+    try:
+        return STATE.nds.heal_party(STATE.nds_party_addr, lambda mv: save_editor._move_pp(gen, mv))
+    except Exception:
+        return False, "Écriture mémoire impossible"
+
+
 def give_cheat_item(cheat_key):
+    if cheat_key == "heal":
+        return heal_party()
+    if cheat_key == "exp_share":
+        return toggle_exp_all()
     if CURRENT_ENGINE_KEY == "azahar":
         return give_cheat_item_3ds(cheat_key)
     if read_gen3_raw() is not None:
@@ -2436,6 +2952,9 @@ class State:
         self.last_output_json = None
         self.last_player_entries = []
         self.player_empty_streak = 0
+        self.catch_ctx = None
+        self.catch_read_t = 0
+        self.catch_cache = (None, None)
         self.minimap_game_key = None
         self.minimap_map_key = None
         self.minimap_bundle = None
@@ -2456,7 +2975,7 @@ class State:
             print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
         except Exception:
             pass
-        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle")):
+        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle", "[State")):
             try:
                 with open(DETECTION_LOG_PATH, "a", encoding="utf-8") as f:
                     f.write(f"[{time.strftime('%H:%M:%S')}] {msg}\n")
@@ -2482,6 +3001,9 @@ class State:
         self.minimap_pos = None
         self.minimap_pending = None
         self.mem = None
+        self.catch_ctx = None
+        self.catch_read_t = 0
+        self.catch_cache = (None, None)
         self.nds = None
         self.nds_game_key = None
         self.nds_party_addr = None
@@ -2495,6 +3017,8 @@ class State:
         self.ctr_last_detect = 0.0
 
     def tick_once_azahar(self):
+        if time.time() < azahar_reader.PAUSE["until"]:
+            return
         if self.ctr is None:
             self.ctr = azahar_reader.AzaharReader(pid=CURRENT_EMULATOR_PROC.pid if CURRENT_EMULATOR_PROC else None)
         now = time.time()
@@ -2517,13 +3041,31 @@ class State:
                 name, t1, t2 = data
                 player_entries.append({"label": str(slot + 1), "mon": mon, "name": name, "t1": t1, "t2": t2})
         opp = self.ctr.opponents(party, now)
-        if len(opp) == 1:
+        wild = self.ctr.is_wild(opp) if opp else None
+        if len(opp) == 1 and wild is not False:
             entries, battle_type = [("Wild", opp[0])], "wild"
+        elif wild:
+            entries, battle_type = [(str(i + 1), m) for i, m in enumerate(opp)], "wild"
         elif opp:
             entries, battle_type = [(str(i + 1), m) for i, m in enumerate(opp)], "trainer"
         else:
             entries, battle_type = [], None
+        if now - getattr(self, "catch_read_t", 0) >= 1.0:
+            self.catch_read_t = now
+            try:
+                self.catch_cache = (self.ctr.balls(), self.ctr.owned())
+                shift = self.ctr.clock_shift()
+                if shift is not None:
+                    ctr_maps.clock_shift[self.ctr_game_key] = shift
+            except Exception:
+                self.catch_cache = (None, None)
+        gen = 7 if self.ctr_game_key in ("POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM") else 6
+        target = _catch_target(entries) if battle_type == "wild" else None
+        self._store_catch_ctx(gen, *getattr(self, "catch_cache", (None, None)), player_entries,
+                              entries[target][1].get("status") if target is not None else 0)
         self._write_output(self.ctr_game_key, entries, player_entries, battle_type, hack_mode=engine.GEN6)
+        if entries and self.minimap_bundle and self.minimap_game_key == self.ctr_game_key:
+            return
         pos = self.ctr.position()
         if pos is not None:
             pos = {"x": 0, "y": 0, "mapGroup": 0, "mapNum": pos["zone"]}
@@ -2533,7 +3075,7 @@ class State:
     def attach_emulator(self):
         if not IS_WIN and (CURRENT_ENGINE_KEY != "melonds" or CURRENT_EMULATOR_PROC is None):
             return False
-        mem = NdsMemory("melonDS.exe", CURRENT_EMULATOR_PROC.pid if CURRENT_EMULATOR_PROC else None)
+        mem = NdsMemory("melonDS.exe", _own_melon_pid() if IS_WIN else CURRENT_EMULATOR_PROC.pid)
         try:
             mem.attach()
         except NdsEmulatorNotFound:
@@ -2598,13 +3140,20 @@ class State:
         entries = []
         battle_type = None
         if in_battle and opponents:
-            if len(opponents) == 1:
+            wild = self.nds.is_wild(opponents, party_addr)
+            if wild if wild is not None else len(opponents) == 1:
                 entries = [("Wild", opponents[0])]
                 battle_type = "wild"
             else:
                 entries = [(str(i + 1), m) for i, m in enumerate(opponents)]
                 battle_type = "trainer"
+        self._trainer_name5(battle_type, opponents, now)
 
+        if now - getattr(self, "catch_read_t", 0) >= 1.0:
+            self.catch_read_t = now
+            self.catch_cache = self.nds.catch_info(party_addr)
+        self._store_catch_ctx(self.nds.gen, *getattr(self, "catch_cache", (None, None)), player_entries,
+                              opponents[0].get("status") if battle_type == "wild" else 0)
         self._write_output(self.nds_game_key, entries, player_entries, battle_type)
         loc = self.nds.read_location(party_addr)
         if loc is not None:
@@ -2613,6 +3162,19 @@ class State:
                              fetch_bundle=lambda key, pos: (gen5_maps if key in gen5_maps.GAMES else gen4_maps).get_zone_bundle(
                                  key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs()))
         return True
+
+    def _trainer_name5(self, battle_type, opponents, now):
+        if battle_type != "trainer" or self.nds.gen != 5:
+            self.hist_trainer, self.tr5_try = None, 0
+            return
+        if getattr(self, "hist_trainer", None) or now - getattr(self, "tr5_try", 0) < 2:
+            return
+        self.tr5_try = now
+        try:
+            self.hist_trainer = gen5_maps.trainer_lookup(self.nds_game_key, self.nds.trainer_candidates(),
+                                                         [m["species"] for m in opponents if m])
+        except Exception as e:
+            self.log(f"[Dresseur] {e!r}")
 
     def tick_once_gen3_lua(self, raw):
         hm_override = read_hackmode_override()
@@ -2633,11 +3195,73 @@ class State:
         if enemy_raw:
             mon = gen3_engine.finalize_gen3_mon(enemy_raw[0])
             entries.append(("Wild", mon))
-            battle_type = "wild"
+            battle_type = "trainer" if raw.get("trainer") is True else "wild"
 
+        self._set_catch_ctx(3, raw, 98, 386, player_entries, enemy_raw)
         active_key = gen3_game_key_from_code(raw.get("game")) or "EMERALD"
+        try:
+            self.hist_foes = [gen3_engine.finalize_gen3_mon(m) for m in enemy_raw]
+        except Exception:
+            self.hist_foes = None
         self._write_output(active_key, entries, player_entries, battle_type)
+        self.hist_foes = None
         self._update_minimap(active_key, raw.get("pos"))
+
+    def _set_catch_ctx(self, gen, raw, hexlen, maxdex, player_entries, enemy_raw):
+        owned = None
+        hx = raw.get("owned")
+        if isinstance(hx, str) and len(hx) == hexlen:
+            try:
+                bits = bytes.fromhex(hx)
+                owned = {n for n in range(1, maxdex + 1) if bits[(n - 1) >> 3] >> ((n - 1) & 7) & 1}
+            except ValueError:
+                owned = None
+            sp = {pe["mon"]["species"] for pe in player_entries}
+            if owned is not None and sp and 2 * len(sp & owned) < len(sp):
+                owned = None
+        self.catch_ctx = {"t": time.time(), "gen": gen, "balls": raw.get("balls") if isinstance(raw.get("balls"), list) else None,
+                          "owned": owned, "status": (enemy_raw[0].get("status") if enemy_raw else 0) or 0,
+                          "fish": raw.get("fish"), "contest": raw.get("contest") is True, "safari": raw.get("safari") is True}
+
+    def _catch_odds(self, ctx, key, foe, player_entries):
+        gen, rom = ctx["gen"], CURRENT_ROM_PATH
+        bundle = self.minimap_bundle or {}
+        now = time.localtime()
+        turns, active = TRACKER.fight(foe.get("ability") == PRESSURE, any(pe["mon"].get("ability") == PRESSURE for pe in player_entries))
+        mine = [pe["mon"] for pe in player_entries]
+        lead = next((m for m in mine if active and tracker.mon_key(m) == active), None) or next((m for m in mine if (m.get("hpCur") or 0) > 0), None)
+        species, level = foe["species"], foe.get("level") or 1
+        hp, hpmax = foe.get("hpCur") or 0, foe.get("hpMax") or 0
+
+        def gender(m):
+            if gen == 2:
+                return capture.gen2_gender(rom, m["species"], m.get("ivs"))
+            if gen >= 6:
+                return m.get("gender")
+            info = capture.modern_species(rom, key, m["species"]) if gen > 3 else None
+            return capture.pid_gender(m.get("pid"), info[4]) if info else None
+
+        env = {"turns": turns, "level": level, "gender": gender(foe), "form": foe.get("form") or 0,
+               "lead": {"species": lead["species"], "level": lead.get("level"), "gender": gender(lead)} if lead else None}
+        if gen == 2:
+            env.update(fish=ctx.get("fish"), contest=ctx.get("contest"))
+            return capture.gen2_odds(rom, species, hp, hpmax, ctx["status"], ctx["balls"], env)
+        if gen == 3:
+            env.update(underwater=bundle.get("underwater"), safari=ctx.get("safari"))
+            return capture.gen3_odds(rom, species, level, hp, hpmax, ctx["status"], ctx["balls"], ctx["owned"], env)
+        enc = bundle.get("encounters")
+        if bundle.get("gen4Raw"):
+            enc = gen4_maps.build_encounters(key, bundle["gen4Raw"], now.tm_hour)
+        env.update(met=capture.where_met(species, level, enc), cave=bundle.get("cave"),
+                   night=capture.is_night(gen, ctr_maps.game_hour(key), now.tm_mon))
+        return capture.modern_odds(gen, rom, key, species, level, hp, hpmax, ctx["status"], ctx["balls"], ctx["owned"], env)
+
+    def _store_catch_ctx(self, gen, balls, owned, player_entries, status):
+        sp = {pe["mon"]["species"] for pe in player_entries}
+        if owned is not None and sp and 2 * len(sp & owned) < len(sp):
+            owned = None
+        self.catch_ctx = {"t": time.time(), "gen": gen, "balls": balls if isinstance(balls, list) else None,
+                          "owned": owned, "status": status or 0}
 
     def tick_once_gen2(self, raw):
         hm_override = read_hackmode_override()
@@ -2659,6 +3283,7 @@ class State:
         else:
             entries = []
         key = gen3_game_key_from_code(raw.get("game")) or "CRYSTAL"
+        self._set_catch_ctx(2, raw, 64, 251, player_entries, raw.get("enemy") or [])
         self._write_output(key, entries, player_entries, kind)
         tod = raw.get("tod")
         tod = {0: 0, 1: 1, 2: 2}.get(tod, 1)
@@ -2707,8 +3332,15 @@ class State:
             self.minimap_bundle = None
 
     def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None):
+        self.cur_battle, self.cur_battle_t = battle_type, time.time()
         hack_mode = self.hack_mode if hack_mode is None else hack_mode
         player_entries = [pe for pe in player_entries if (pe["mon"]["hpMax"] or 0) > 1]
+        try:
+            b = self.minimap_bundle or {}
+            TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
+                           getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None)
+        except Exception as e:
+            self.log(f"[Journal] {e!r}")
 
         if player_entries:
             self.last_player_entries = player_entries
@@ -2720,13 +3352,22 @@ class State:
             else:
                 self.last_player_entries = []
 
-        signature = ",".join(str(m["species"]) for _, m in entries) + "|" + ",".join(str(pe["mon"]["species"]) for pe in player_entries)
+        signature = ",".join(f'{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for _, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
+
+        signature += f"|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
 
         now = time.time()
         if signature != self.last_signature or (now - self.last_write_time) >= HEARTBEAT_INTERVAL:
             self.last_write_time = now
             self.tick += 1
             mons_json = [engine.serialize_mon(label, mon, hack_mode, player_entries) for label, mon in entries]
+            ctx = self.catch_ctx
+            target = _catch_target(entries) if battle_type == "wild" else None
+            if target is not None and mons_json[target] and ctx and now - ctx["t"] < 3 and ctx["balls"] is not None:
+                try:
+                    mons_json[target]["catch"] = self._catch_odds(ctx, active_key, entries[target][1], player_entries)
+                except Exception as e:
+                    self.log(f"[Capture] {e!r}")
             player_json = [engine.serialize_mon(pe["label"], pe["mon"], hack_mode, None) for pe in player_entries]
             data = {
                 "game": active_key,
@@ -2742,7 +3383,15 @@ class State:
         self.last_signature = signature
 
 
+PRESSURE = "Pression"
 SHINY_ATK_DV = {2, 3, 6, 7, 10, 11, 14, 15}
+
+
+def _catch_target(entries):
+    if len(entries) == 1:
+        return 0
+    alive = [i for i, (_, m) in enumerate(entries) if (m.get("hpCur") or 0) > 0]
+    return alive[0] if len(alive) == 1 else None
 
 
 def finalize_gen2_mon(r):
@@ -2752,7 +3401,8 @@ def finalize_gen2_mon(r):
     return {"species": r["species"], "hpCur": r["hpCur"], "hpMax": r["hpMax"], "level": r["level"],
             "ability": None, "nature": None, "pid": None,
             "ivs": {"hp": hp, "atk": atk, "def": df, "spa": spc, "spd": spc, "spe": spe, "dv": True},
-            "shiny": df == 10 and spe == 10 and spc == 10 and atk in SHINY_ATK_DV}
+            "shiny": df == 10 and spe == 10 and spc == 10 and atk in SHINY_ATK_DV,
+            "rawStatus": r.get("status") or 0, "moves": r.get("moves"), "pp": r.get("pp"), "stages": r.get("stages")}
 
 
 def _ui_assets_loop(state):
@@ -2768,7 +3418,7 @@ def _ui_assets_loop(state):
             if not ctypes.windll.user32.IsWindowVisible(hwnd):
                 continue
             img = ui_backgrounds.capture_hwnd(hwnd)
-            data = ui_backgrounds.screen_png(img) if img is not None else None
+            data = ui_backgrounds.screen_png(img, CURRENT_ENGINE_KEY) if img is not None else None
             if data:
                 out = ui_backgrounds.screen_path(BASE_DIR, rom)
                 os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -2779,6 +3429,45 @@ def _ui_assets_loop(state):
         except Exception as e:
             state.log(f"[Capture] {e!r}")
             last_shot = time.time()
+
+
+def state_shot_path(rom):
+    return ui_backgrounds.screen_path(BASE_DIR, rom)[:-4] + "_state1.png"
+
+
+def _state_shot_loop(state):
+    seen, cache = {}, {}
+    while True:
+        time.sleep(0.4)
+        engine_key, rom, hwnd = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, CURRENT_CANVAS_HWND
+        proc = CURRENT_EMULATOR_PROC
+        if not IS_WIN or engine_key not in ("melonds", "azahar") or not rom or not hwnd or proc is None or proc.poll() is not None:
+            continue
+        key = (engine_key, rom)
+        try:
+            if key not in cache:
+                cache[key] = state1_path(engine_key, rom)
+            st = cache[key]
+            t = os.path.getmtime(st) if st and os.path.isfile(st) else None
+        except Exception:
+            continue
+        if key not in seen:
+            seen[key] = t
+            continue
+        if t is None or t == seen[key]:
+            continue
+        seen[key] = t
+        try:
+            img = ui_backgrounds.capture_hwnd(hwnd)
+            data = ui_backgrounds.screen_png(img, engine_key) if img is not None else None
+            if data:
+                out = state_shot_path(rom)
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                with open(out + ".tmp", "wb") as f:
+                    f.write(data)
+                os.replace(out + ".tmp", out)
+        except Exception as e:
+            state.log(f"[Capture state] {e!r}")
 
 
 def poll_loop(state):
@@ -2794,7 +3483,7 @@ def poll_loop(state):
                 state.tick_once_gen3_lua(gen3_raw)
             elif CURRENT_ENGINE_KEY == "azahar" and CURRENT_EMULATOR_PROC is not None and CURRENT_EMULATOR_PROC.poll() is None:
                 state.tick_once_azahar()
-            elif (state.mem is not None and state.mem.process_alive()) or state.attach_emulator():
+            elif (state.mem is not None and state.mem.process_alive() and _same_melon(state.mem)) or state.attach_emulator():
                 if not state.tick_once_nds():
                     delay = NDS_LOCATE_INTERVAL
             else:
@@ -2928,13 +3617,55 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             st = state1_path((qs.get("engine") or [""])[0], (qs.get("rom") or [""])[0])
             self._send_json({"exists": bool(st and os.path.isfile(st))})
             return
+        if self.path.startswith("/api/battles"):
+            from urllib.parse import urlparse, parse_qs
+            rom = (parse_qs(urlparse(self.path).query).get("rom") or [""])[0] or CURRENT_ROM_PATH
+            bs = TRACKER.battles(rom) if rom else []
+            if (parse_qs(urlparse(self.path).query).get("count") or [""])[0]:
+                self._send_json({"n": len(bs or [])})
+                return
+            self._send_json({"battles": bs, "live": rom == CURRENT_ROM_PATH})
+            return
+        if self.path.startswith("/api/journal"):
+            from urllib.parse import urlparse, parse_qs
+            rom = (parse_qs(urlparse(self.path).query).get("rom") or [""])[0] or CURRENT_ROM_PATH
+            self._send_json({"journal": TRACKER.get(rom) if rom else None})
+            return
+        if self.path.startswith("/api/state-screen"):
+            from urllib.parse import urlparse, parse_qs
+            qs = parse_qs(urlparse(self.path).query)
+            engine_key, rom = (qs.get("engine") or [""])[0], (qs.get("rom") or [""])[0]
+            st = state1_path(engine_key, rom) if engine_key and rom else None
+            if not st or not os.path.isfile(st):
+                self.send_error(404)
+                return
+            try:
+                with open(st, "rb") as f:
+                    if f.read(4) == b"\x89PNG":
+                        self._send_png(st)
+                        return
+            except OSError:
+                pass
+            shot = state_shot_path(rom)
+            try:
+                if os.path.getmtime(shot) + 5 >= os.path.getmtime(st):
+                    ui_backgrounds.recrop_file(shot, engine_key)
+                    self._send_png(shot)
+                    return
+            except OSError:
+                pass
+            self.send_error(404)
+            return
         if self.path.startswith("/api/last-screen"):
             from urllib.parse import urlparse, parse_qs
-            rom = (parse_qs(urlparse(self.path).query).get("rom") or [""])[0]
+            qs = parse_qs(urlparse(self.path).query)
+            rom, engine_key = (qs.get("rom") or [""])[0], (qs.get("engine") or [""])[0]
             if not rom:
                 self.send_error(404)
                 return
-            self._send_png(ui_backgrounds.screen_path(BASE_DIR, rom))
+            shot = ui_backgrounds.screen_path(BASE_DIR, rom)
+            ui_backgrounds.recrop_file(shot, engine_key or None)
+            self._send_png(shot)
             return
         if self.path == "/api/rom-fiche":
             side = ROM_SIDE_PATH
@@ -2974,15 +3705,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             gen3_raw = read_gen3_raw()
             if CURRENT_ENGINE_KEY == "azahar":
                 if STATE and STATE.ctr and STATE.ctr_game_key:
-                    available = [{"key": k, "label": GEN5_CHEATS[k]["label"]} for k in STATE.ctr.cheats()]
+                    available = [{"key": k, "label": GEN5_CHEATS[k]["label"]} for k in STATE.ctr.cheats() + ["heal"]]
             elif gen3_raw is not None:
                 if gen3_game_key_from_code(gen3_raw.get("game")):
                     available = [{"key": k, "label": v} for k, v in GEN3_CHEATS.items()]
             elif STATE and STATE.mem and STATE.nds_game_key in GAMES:
                 game = GAMES[STATE.nds_game_key]
                 has_money = "money" in game.get("live_offsets", {}) or "money" in game.get("addrs", {})
+                has_repel = "repel" in game.get("live_offsets", {}) or "repel" in game.get("addrs", {})
                 available = [{"key": k, "label": v["label"]} for k, v in GEN5_CHEATS.items()
-                             if not v.get("money") or has_money]
+                             if (not v.get("money") or has_money) and (not v.get("repel") or has_repel)]
+            for c in available:
+                if c["key"] == "exp_share":
+                    c["on"] = exp_all_on()
+            if _in_battle():
+                for c in available:
+                    if c["key"] == "heal":
+                        c["off"] = True
             self._send_json({"cheats": available})
             return
         if self.path == "/api/detect-status":
@@ -3042,6 +3781,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         cat: [_enrich_encounter(mon, hack_mode) for mon in mons]
                         for cat, mons in enc.items()
                     }
+                    ctx = STATE.catch_ctx
+                    if ctx and ctx.get("owned") is not None and time.time() - ctx["t"] < 5:
+                        sp = {m.get("species") for mons in bundle["encounters"].values() for m in mons}
+                        bundle["owned"] = sorted(x for x in sp if x in ctx["owned"])
+                        bundle["ownedTotal"] = len(sp)
                 self._send_json(bundle)
             else:
                 self._send_json({})
@@ -3132,6 +3876,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 send_save_state_hotkey()
             self._send_json({"choice": choice})
             return
+        if self.path == "/api/state1-batch":
+            out = []
+            for it in (self._read_json_body().get("items") or [])[:200]:
+                st = None
+                try:
+                    st = state1_path(str(it.get("engine", "")), str(it.get("rom", "")))
+                    t = os.path.getmtime(st) if st and os.path.isfile(st) else None
+                except Exception:
+                    t = None
+                out.append({"exists": t is not None, "mtime": t})
+            self._send_json({"items": out})
+            return
         if self.path == "/api/launch":
             data = self._read_json_body()
             engine_key = str(data.get("engine", "")).strip()
@@ -3177,7 +3933,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"path": pick_rom_dialog()})
             return
         if self.path == "/api/randomize":
-            self._send_json(run_randomizer(self._read_json_body()))
+            body = self._read_json_body()
+            result = run_randomizer(body)
+            if result.get("ok") and body.get("nuzlocke") and result.get("out"):
+                TRACKER.edit(result["out"], nuzlocke=True)
+            self._send_json(result)
+            return
+        if self.path == "/api/battles/clear":
+            data = self._read_json_body()
+            rom = data.get("rom") or CURRENT_ROM_PATH
+            self._send_json({"ok": bool(rom) and TRACKER.clear_battles(rom)})
+            return
+        if self.path == "/api/journal":
+            data = self._read_json_body()
+            rom = data.get("rom") or CURRENT_ROM_PATH
+            ok = bool(rom) and TRACKER.edit(rom, nuzlocke=data.get("nuzlocke"), route=data.get("route"),
+                                            status=data.get("status"))
+            self._send_json({"ok": ok, "journal": TRACKER.get(rom) if ok else None})
+            return
+        if self.path == "/api/attention":
+            self._send_json({"ok": flash_main_window()})
             return
         if self.path == "/api/shiny-pick":
             self._send_json(shiny_pick_rom())
@@ -3223,6 +3998,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/stop":
             stop_emulator()
+            if STATE:
+                STATE.request_redetect()
             self._send_json({"ok": True})
             return
         if self.path == "/api/sidebar":
@@ -3319,9 +4096,12 @@ def main():
     STATE = state
     threading.Thread(target=poll_loop, args=(state,), daemon=True).start()
     threading.Thread(target=_ui_assets_loop, args=(state,), daemon=True).start()
+    threading.Thread(target=_state_shot_loop, args=(state,), daemon=True).start()
     threading.Thread(target=run_server, args=(httpd,), daemon=True).start()
     threading.Thread(target=_focus_guard_loop, daemon=True).start()
     threading.Thread(target=_speed_watchdog_loop, daemon=True).start()
+    threading.Thread(target=_exp_all_loop, daemon=True).start()
+    threading.Thread(target=_pad_hotplug_loop, daemon=True).start()
     ROM_INDEX.start()
 
     atexit.register(stop_emulator)
