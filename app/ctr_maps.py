@@ -76,6 +76,25 @@ def _load(game_key):
         return rom
 
 
+clock_shift = {}
+
+
+def game_hour(game_key):
+    default = 12 if game_key in ("POKEMON M", "POKEMON UM") else 0
+    return (time.localtime().tm_hour + clock_shift.get(game_key, default)) % 24
+
+
+def is_night(game_key):
+    return not 6 <= game_hour(game_key) < 18
+
+
+def _is_cave(rom, cfg, zone, place):
+    o = zone * rom["stride"]
+    if cfg.get("worlds"):
+        return rom["table"][o + 35] == 4 and not place.startswith("Jungle")
+    return rom["table"][o + 32] == 2 and place != "Grotte Mirage"
+
+
 def _encounters(cfg, zone_file):
     try:
         d = ctr_rom.lz11(zone_file)
@@ -108,17 +127,18 @@ def get_zone_bundle(game_key, zone):
     if rom is None or not 0 <= zone < rom["count"]:
         return None
     cfg = GAMES[game_key]
-    key = (zone, not 6 <= time.localtime().tm_hour < 18) if cfg.get("worlds") else zone
+    night = is_night(game_key)
+    key = (zone, night) if cfg.get("worlds") else zone
     if key in rom["cache"]:
         return dict(rom["cache"][key])
     name_idx = struct.unpack_from("<H", rom["table"], zone * rom["stride"] + 0x1C)[0] & 0x1FF
     place = rom["names"][name_idx] if name_idx < len(rom["names"]) else ""
     if cfg.get("worlds"):
-        enc = _encounters7(rom, cfg, zone)
+        enc = _encounters7(rom, cfg, zone, night)
     else:
         enc = _encounters(cfg, rom["zones"][zone]) if cfg["layout"] and zone < len(rom["zones"]) else None
     bundle = {"name": f"CTR_{game_key}_{zone}", "displayName": place or f"Zone {zone}", "image": None,
-              "width": None, "height": None, "encounters": enc}
+              "width": None, "height": None, "encounters": enc, "cave": _is_cave(rom, cfg, zone, place)}
     tm = rom.get("townmap")
     dot = _townmap_dot(rom, zone, name_idx) if tm else None
     if dot:
@@ -250,11 +270,10 @@ def _zone_blocks(fs, cfg):
     return out
 
 
-def _encounters7(rom, cfg, zone):
+def _encounters7(rom, cfg, zone, night):
     blocks = rom["blocks"].get(zone)
     if not blocks:
         return None
-    night = not 6 <= time.localtime().tm_hour < 18
     out = {}
     fs = ctr_rom.RomFS(rom["path"])
     try:

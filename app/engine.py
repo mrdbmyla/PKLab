@@ -135,6 +135,7 @@ def decode_pokemon(mem, nds_addr, gen=5):
         prng = (prng * MULT_I + ADD_I) & MASK32
         vals.append(word ^ (prng >> 16))
     level, hp_cur, hp_max = vals[2] % 256, vals[3], vals[4]
+    status = vals[0] & 0xFF
     if hp_max is not None and not (1 <= hp_max <= 2000):
         hp_max = None
     if level is not None and not (1 <= level <= 100):
@@ -155,8 +156,24 @@ def decode_pokemon(mem, nds_addr, gen=5):
     return {
         "species": species, "hpCur": hp_cur, "hpMax": hp_max, "level": level,
         "ability": ability, "nature": nature, "ivs": ivs,
-        "pid": pid, "shiny": shiny,
+        "pid": pid, "ot": (tid, sid), "shiny": shiny, "status": status,
     }
+
+
+def status_key(status):
+    if status & 0x7:
+        return "slp"
+    if status & 0x20:
+        return "frz"
+    if status & 0x80:
+        return "tox"
+    if status & 0x08:
+        return "psn"
+    if status & 0x10:
+        return "brn"
+    if status & 0x40:
+        return "par"
+    return None
 
 
 def serialize_mon(label, mon, hack_mode, opponent_player_entries=None):
@@ -180,6 +197,7 @@ def serialize_mon(label, mon, hack_mode, opponent_player_entries=None):
         "ivs": mon["ivs"],
         "pid": mon.get("pid"),
         "shiny": bool(mon.get("shiny")),
+        "status": status_key(mon.get("status") or 0),
         "weak4": weak4, "weak2": weak2, "resist": resist, "immune": immune,
     }
     if opponent_player_entries is not None:

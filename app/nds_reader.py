@@ -1,14 +1,19 @@
+import re
 import struct
 import time
 
 import engine
 from games import GAMES, DETECT_ORDER, NUM_SLOTS
+from azahar_moves import battle_moves
 
 NDS_RAM = 0x02000000
 NDS_RAM_SIZE = 0x400000
 TITLE_NDS = 0x023FFE00
 SEARCH = 0x2000
 
+DEX_REL = {"POKEMON D": (0x1244, 4, 493), "POKEMON P": (0x1244, 4, 493), "POKEMON PL": (0x1288, 4, 493),
+           "POKEMON HG": (0x1220, 4, 493), "POKEMON SS": (0x1220, 4, 493),
+           "POKEMON B": (0x87F8, 8, 649), "POKEMON W": (0x87F8, 8, 649), "POKEMON B2": (0x85F8, 8, 649), "POKEMON W2": (0x85F8, 8, 649)}
 NDS_KEYS = [k for k in DETECT_ORDER if GAMES.get(k, {}).get("gen") in (4, 5)]
 
 
@@ -27,7 +32,68 @@ class _NdsView:
         return self.r.pm.read_bytes(self.r.host(a), n)
 
 
+NOP = b"\xc0\x46"
+EXP_REGION = (0x02190000, 0x02260000)
+EXP_CODE = {
+    4: ((re.compile(rb"[\x32\x33]\x28\x02\xd1\x00\x98\x40\x1c\x00\x90", re.S), ((2, NOP), (6, b"\x01\x20"))),
+        (re.compile(rb"\x06\x21\x00\x22\x06\x1c....\x00\x04\x00\x0c\x01\x21\x05\x22....[\x32\x33]\x28\x11\xd0", re.S),
+         ((0, b"\x4c\x21"), (14, b"\x00\x28\x15\xd0" + NOP * 4))),
+        (re.compile(rb"[\x32\x33]\x28\x06\xd1.\x98\xa0\x30", re.S), ((2, NOP),))),
+    5: ((re.compile(rb"\xd8\x28\x02\xd1\x78\x1c\x00\x04\x07\x0c", re.S), ((2, NOP), (4, b"\x01\x20"))),
+        (re.compile(rb"\x30\x1c....\xd8\x28\x02\xd1\x0c\x20\x60\x43\x2f\x50", re.S),
+         ((0, b"\x3f\x20\xe0\x40\xc0\x07\x03\xd0" + NOP),))),
+}
+
+
 class NdsReader:
+    exp_sites = None
+    exp_mask = 0x3F
+
+    def _hatched_mask(self, party):
+        import save_editor as SE
+        size, mask = self.game["slot_size"], 0x3F
+        for i in range(min(self.u32(party - 4), NUM_SLOTS)):
+            head, blk, _ = SE.pk45_unpack(bytes(self.pm.read_bytes(self.host(party + i * size), 136)))
+            if sum(sum(struct.unpack("<16H", blk[c])) for c in "ABCD") & 0xFFFF != struct.unpack_from("<H", head, 6)[0]:
+                return self.exp_mask
+            if struct.unpack_from("<I", blk["B"], 0x10)[0] >> 30 & 1:
+                mask &= ~(1 << i)
+        return mask
+
+    def exp_all(self, on, party=None):
+        pm = self.mem.pm
+        if on and self.gen == 5 and party:
+            self.exp_mask = self._hatched_mask(party)
+        if self.exp_sites:
+            cur = [pm.read_bytes(self.host(a), len(new)) for a, old, new in self.exp_sites]
+            if all(c in (old, new) for c, (a, old, new) in zip(cur, self.exp_sites)):
+                if self.gen == 5:
+                    a, old, new = self.exp_sites[-1]
+                    self.exp_sites[-1] = (a, old, bytes([self.exp_mask]) + new[1:])
+                for c, (a, old, new) in zip(cur, self.exp_sites):
+                    want = new if on else old
+                    if c != want:
+                        pm.write_bytes(self.host(a), want, len(want))
+                return True
+            self.exp_sites = None
+        if not on:
+            return True
+        data = pm.read_bytes(self.host(EXP_REGION[0]), EXP_REGION[1] - EXP_REGION[0])
+        sites = []
+        for rx, edits in EXP_CODE[self.gen]:
+            hits = [m.start() for m in rx.finditer(data)]
+            if len(hits) != 1:
+                return False
+            for off, new in edits:
+                o = hits[0] + off
+                if self.gen == 5 and len(new) == 10:
+                    new = bytes([self.exp_mask]) + new[1:]
+                sites.append((EXP_REGION[0] + o, data[o:o + len(new)], new))
+        self.exp_sites = sites
+        for a, _, new in sites:
+            pm.write_bytes(self.host(a), new, len(new))
+        return True
+
     def __init__(self, mem, base, key):
         self.mem = mem
         self.pm = mem.pm
@@ -39,6 +105,10 @@ class NdsReader:
         self.delta = None
         self.empty_found = False
         self.last_recheck = 0.0
+        self.live_hp = {}
+        self.live_alias = {}
+        self.live_miss = {}
+        self.live_scan_at = 0.0
         self._view = _NdsView(self)
 
     def host(self, nds_addr):
@@ -154,6 +224,33 @@ class NdsReader:
             return False
         return True
 
+    def catch_info(self, party):
+        balls = None
+        try:
+            if self.gen == 4:
+                a, n = self.save_addr(party, "bag_balls"), (24 if self.key in ("POKEMON HG", "POKEMON SS") else 15)
+            else:
+                a, n = self.save_addr(party, "bag_items"), 310
+            if a is not None:
+                raw = self.pm.read_bytes(self.host(a), 4 * n)
+                balls = []
+                for it, q in struct.iter_unpack("<HH", raw):
+                    if it and q and q <= 999 and (it <= 16 or 492 <= it <= 500 or it == 576):
+                        balls.append([it, q])
+        except Exception:
+            balls = None
+        owned = None
+        rel = DEX_REL.get(self.key)
+        if rel:
+            try:
+                o = party + rel[0]
+                if self.u32(o) == 0xBEEFCAFE:
+                    bits = self.pm.read_bytes(self.host(o + rel[1]), (rel[2] + 7) // 8)
+                    owned = {n for n in range(1, rel[2] + 1) if bits[(n - 1) >> 3] >> ((n - 1) & 7) & 1}
+            except Exception:
+                owned = None
+        return balls, owned
+
     def read_location(self, party):
         offs = self.game.get("location_offsets")
         if not offs:
@@ -196,6 +293,78 @@ class NdsReader:
             in_battle = flag == 1 if flag in (0, 1) else None
         return in_battle, g["addrs"]["trainer"] + self.delta
 
+    def heal_party(self, party, pp_of):
+        import save_editor as SE
+        size = self.game["slot_size"]
+        count = self.u32(party - 4)
+        if not 1 <= count <= NUM_SLOTS:
+            return False, "Équipe non localisée"
+        for i in range(count):
+            a = self.host(party + i * size)
+            raw = bytes(self.pm.read_bytes(a, size))
+            head, blk, extra = SE.pk45_unpack(raw)
+            if SE.pk45_pack(head, blk, extra) != raw or len(extra) < 10:
+                return False, "Équipe illisible"
+            b = blk["B"]
+            for k in range(4):
+                mv = struct.unpack_from("<H", b, 2 * k)[0]
+                base = pp_of(mv) if mv else 0
+                if base:
+                    b[8 + k] = min(255, base + base * b[0xC + k] // 5)
+            struct.pack_into("<I", extra, 0, 0)
+            extra[6:8] = extra[8:10]
+            new = SE.pk45_pack(head, blk, extra)
+            if new != raw:
+                self.pm.write_bytes(a, new, len(new))
+        return True, None
+
+    def trainer_candidates(self):
+        if self.gen != 5:
+            return []
+        lo, size = 0x02200000, 0x100000
+        try:
+            data = self.pm.read_bytes(self.host(lo), size)
+        except Exception:
+            return []
+        out = []
+        p = data.find(b"btl_setup.c\x00")
+        while p != -1:
+            for o in range((p + 15) & ~3, min(p + 0x40, size - 0x18), 4):
+                tid, cls, ai = struct.unpack_from("<III", data, o)
+                ptr = struct.unpack_from("<I", data, o + 0x14)[0]
+                if not (0 < tid < 1000 and cls < 256 and ai < 0x10000 and lo <= ptr < lo + size - 8):
+                    continue
+                if struct.unpack_from("<I", data, ptr - lo + 4)[0] != 0xB6F8D2EC:
+                    continue
+                if (tid, cls) not in out:
+                    out.append((tid, cls))
+                break
+            p = data.find(b"btl_setup.c\x00", p + 1)
+        return out
+
+    def _is_wild4(self, opponents, party_addr):
+        money = self.save_addr(party_addr, "money") if party_addr else None
+        if money is None or len(opponents) != 1 or None in opponents[0]["ot"]:
+            return None
+        try:
+            me = struct.unpack("<HH", self.pm.read_bytes(self.host(money - 4), 4))
+        except Exception:
+            return None
+        return opponents[0]["ot"] == me
+
+    def is_wild(self, opponents, party_addr=None):
+        if self.gen == 4 and opponents:
+            return self._is_wild4(opponents, party_addr)
+        if self.gen != 5 or not opponents or "wild" not in self.game["addrs"]:
+            return None
+        try:
+            m = self.decode(self.game["addrs"]["wild"] + self.delta)
+        except Exception:
+            return None
+        if not m or m.get("pid") is None or not m.get("species"):
+            return None
+        return m["pid"] == opponents[0].get("pid")
+
     def snapshot(self):
         if self.gen == 4:
             ptr = self.u32(self.ptr_addr)
@@ -216,4 +385,171 @@ class NdsReader:
             opponents = self.read_party(enemy) or []
         if in_battle is None:
             in_battle = bool(opponents)
+        if opponents and self.gen == 5:
+            self._apply_live_hp5(enemy, opponents, party_addr, party)
+        elif opponents and self.gen == 4:
+            self._apply_live_hp4(opponents + [m for m in party if m and m.get("pid")])
+        elif not opponents:
+            self.live_hp = {}
+            self.live_alias = {}
+            self.live_miss = {}
         return party_addr, party, opponents, in_battle
+
+    @staticmethod
+    def _status5(head):
+        para, sleep, frz, burn, psn = struct.unpack_from("<5I", head, 0x20)
+        if sleep & 7:
+            return max(1, min(7, (sleep >> 3) & 0xFF))
+        if frz & 7:
+            return 0x20
+        if para & 7:
+            return 0x40
+        if burn & 7:
+            return 0x10
+        if psn & 7:
+            return 0x08
+        return 0
+
+    def _live_at(self, bpp, pp, mon):
+        try:
+            head = self.pm.read_bytes(self.host(bpp), 0x13C)
+        except Exception:
+            return None
+        ptr, sp, mx, hp = struct.unpack_from("<I", head, 0)[0], *struct.unpack_from("<HHH", head, 0xC)
+        if ptr not in (pp, self.live_alias.get(pp)) or sp != mon["species"] or mx != mon["hpMax"] or hp > mx:
+            return None
+        return hp, self._status5(head), battle_moves(head, 0x104), self._stages5(head)
+
+    @staticmethod
+    def _stages5(b):
+        if len(b) < 0x103:
+            return None
+        r = b[0xFC:0x103]
+        sg = [r[0] - 6, r[1] - 6, r[4] - 6, r[2] - 6, r[3] - 6, r[5] - 6, r[6] - 6]
+        return sg if all(-6 <= x <= 6 for x in sg) else None
+
+    @staticmethod
+    def _find_bpp5(ram, ptr, mon):
+        needle = struct.pack("<I", ptr)
+        i = ram.find(needle)
+        while i != -1:
+            if i % 4 == 0 and i + 0x13C <= len(ram):
+                sp, mx, hp = struct.unpack_from("<HHH", ram, i + 0xC)
+                if sp == mon["species"] and mx == mon["hpMax"] and hp <= mx:
+                    return i
+            i = ram.find(needle, i + 1)
+        return None
+
+    def _live_at4(self, base, mon):
+        try:
+            b = self.pm.read_bytes(self.host(base), 0x70)
+        except Exception:
+            return None
+        sp = struct.unpack_from("<H", b, 0)[0]
+        hp, mx = struct.unpack_from("<iI", b, 0x4C)
+        pid, status = struct.unpack_from("<II", b, 0x68)
+        if sp != mon["species"] or mx != mon["hpMax"] or pid != mon["pid"] or not 0 <= hp <= mx:
+            return None
+        sg = [x - 6 for x in b[0x19:0x20]]
+        return hp, status, self._moves4(b), sg if all(-6 <= x <= 6 for x in sg) else None
+
+    @staticmethod
+    def _moves4(b):
+        moves = list(struct.unpack_from("<4H", b, 0x0C))
+        pp = list(b[0x2C:0x30])
+        if not moves[0] or any(m > 467 or p > 64 or (m == 0 and p) for m, p in zip(moves, pp)):
+            return None
+        return moves, pp
+
+    @staticmethod
+    def _put4(mon, got):
+        mon["hpCur"], mon["status"] = got[0], got[1] & 0xFF
+        if got[2]:
+            mon["moves"], mon["pp"] = got[2]
+        if got[3] is not None:
+            mon["stages"] = got[3]
+
+    def _apply_live_hp4(self, opponents):
+        missing = []
+        for mon in opponents:
+            base = self.live_hp.get(mon["pid"])
+            got = self._live_at4(base, mon) if base else None
+            if got is None:
+                missing.append(mon)
+            else:
+                self._put4(mon, got)
+        if not missing:
+            return
+        now = time.time()
+        if now - self.live_scan_at < 1.0:
+            return
+        self.live_scan_at = now
+        try:
+            ram = self.pm.read_bytes(self.host(NDS_RAM), NDS_RAM_SIZE)
+        except Exception:
+            return
+        for mon in missing:
+            needle = struct.pack("<I", mon["pid"])
+            i = ram.find(needle)
+            while i != -1:
+                base = i - 0x68
+                if base >= 0 and base % 4 == 0:
+                    got = self._live_at4(NDS_RAM + base, mon)
+                    if got is not None:
+                        self.live_hp[mon["pid"]] = NDS_RAM + base
+                        self._put4(mon, got)
+                        break
+                i = ram.find(needle, i + 1)
+
+    def _apply_live_hp5(self, enemy, opponents, party_addr, party):
+        size = self.game["slot_size"]
+        slots = [(enemy + i * size, m) for i, m in enumerate(opponents)]
+        slots += [(party_addr + i * size, m) for i, m in enumerate(party) if m]
+        missing = []
+        for pp, mon in slots:
+            bpp = self.live_hp.get(pp)
+            got = self._live_at(bpp, pp, mon) if bpp else None
+            if got is None:
+                missing.append((pp, mon))
+            else:
+                mon["hpCur"], mon["status"] = got[0], got[1]
+                if got[2]:
+                    mon["moves"], mon["pp"] = got[2]
+                if got[3] is not None:
+                    mon["stages"] = got[3]
+        if not missing:
+            return
+        now = time.time()
+        if now - self.live_scan_at < 1.0:
+            return
+        self.live_scan_at = now
+        try:
+            ram = self.pm.read_bytes(self.host(NDS_RAM), NDS_RAM_SIZE)
+        except Exception:
+            return
+        for pp, mon in missing:
+            if self.live_miss.get(pp, 0) >= 3:
+                continue
+            i = self._find_bpp5(ram, pp, mon)
+            if i is None and mon.get("pid") is not None:
+                pid = struct.pack("<I", mon["pid"])
+                j = ram.find(pid)
+                while j != -1 and i is None:
+                    if j % 4 == 0 and NDS_RAM + j != pp:
+                        i = self._find_bpp5(ram, NDS_RAM + j, mon)
+                        if i is not None:
+                            self.live_alias[pp] = NDS_RAM + j
+                    j = ram.find(pid, j + 1)
+            if i is None:
+                self.live_miss[pp] = self.live_miss.get(pp, 0) + 1
+                continue
+            self.live_miss.pop(pp, None)
+            self.live_hp[pp] = NDS_RAM + i
+            head = ram[i:i + 0x13C]
+            mon["hpCur"], mon["status"] = struct.unpack_from("<H", head, 0x10)[0], self._status5(head[:0x34])
+            mv = battle_moves(head, 0x104)
+            if mv:
+                mon["moves"], mon["pp"] = mv
+            sg = self._stages5(head)
+            if sg is not None:
+                mon["stages"] = sg

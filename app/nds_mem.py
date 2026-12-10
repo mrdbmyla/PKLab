@@ -14,6 +14,7 @@ class NdsMemory:
         self.proc_name = proc_name
         self.root_pid = root_pid
         self.pm = None
+        self.pid = None
 
     def attach(self):
         if not osdep.IS_WIN:
@@ -24,11 +25,23 @@ class NdsMemory:
                 raise NdsEmulatorNotFound(f"melonDS inaccessible : {e}")
             if self.pm is None:
                 raise NdsEmulatorNotFound("melonDS process not found")
+            self.pid = pid
             return
+        pids = self.candidates()
+        if not pids:
+            raise NdsEmulatorNotFound(f"{self.proc_name} process not found")
+        pid = self.root_pid if self.root_pid in pids else pids[0]
         try:
-            self.pm = pymem.Pymem(self.proc_name)
+            pm = pymem.Pymem()
+            pm.open_process_from_id(pid)
         except Exception as e:
             raise NdsEmulatorNotFound(f"{self.proc_name} process not found: {e}")
+        self.pm = pm
+        self.pid = pid
+
+    def candidates(self):
+        name = self.proc_name.lower().encode()
+        return [p.th32ProcessID for p in pymem.process.list_processes() if p.szExeFile.lower() == name]
 
     def process_alive(self):
         if not self.pm:

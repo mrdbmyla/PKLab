@@ -532,6 +532,7 @@ def get_map_bundle(game_key, map_group, map_num, progress=None, scan_dirs=()):
         "width": width,
         "height": height,
         "encounters": encounters,
+        "underwater": map_json.get("map_type") == "MAP_TYPE_UNDERWATER",
     }
 
 

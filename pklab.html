@@ -104,6 +104,7 @@ if (I18N) {
         if (t !== v) n.nodeValue = t;
     };
     const trAttrs = el => {
+        if (el.closest(".catch-section")) return;
         for (const a of ATTRS) {
             const v = el.getAttribute(a);
             if (v) { const t = tr(v); if (t !== v) el.setAttribute(a, t); }
@@ -1090,6 +1091,14 @@ if (I18N) {
         font-size: 15.5px;
         font-weight: 700;
     }
+    .mon-st, html #columns .mon-card .mon-st { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 34px; height: 16px; padding: 0 5px; border-radius: 4px; font: 800 10px/1 "Arial Black", "Segoe UI", sans-serif; letter-spacing: .04em; color: #fff; border: 1px solid rgba(0,0,0,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.18); text-shadow: 0 1px 0 rgba(0,0,0,.35); animation: monStIn .35s ease-out; }
+    .mon-st.st-slp { background: #8c888c; }
+    .mon-st.st-par { background: #c8a800; }
+    .mon-st.st-brn { background: #e85838; }
+    .mon-st.st-frz { background: #58b8e0; }
+    .mon-st.st-psn { background: #a040a0; }
+    .mon-st.st-tox { background: #7a2a8a; }
+    @keyframes monStIn { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
     .mon-level {
         font-size: 11px;
         font-weight: 700;
@@ -1101,15 +1110,20 @@ if (I18N) {
     }
     .mon-types { margin-top: 3px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
     .type-badge {
-        display: inline-block;
-        font-size: 10px;
-        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 58px;
+        height: 17px;
+        padding: 0 6px;
+        border-radius: 4px;
+        border: 1px solid rgba(0,0,0,0.5);
+        color: #fff;
+        font: 800 10px/1 "Arial Black", "Segoe UI", sans-serif;
+        letter-spacing: 0.05em;
         text-transform: uppercase;
-        letter-spacing: 0.02em;
-        color: #1a1a1a;
-        padding: 2px 8px;
-        border-radius: 999px;
-        box-shadow: 0 1px 0 rgba(0,0,0,0.25) inset;
+        text-shadow: 1px 1px 0 rgba(0,0,0,0.45);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.2);
     }
     .mon-ability, .mon-nature {
         font-size: 12px;
@@ -1202,11 +1216,7 @@ if (I18N) {
         border-radius: 5px;
         margin: 1px 3px 1px 0;
     }
-    .type-tag {
-        color: #1a1a1a;
-        font-weight: 700;
-        box-shadow: 0 1px 0 rgba(0,0,0,0.2) inset;
-    }
+    .type-tag { margin: 2px 3px 2px 0; vertical-align: middle; }
     .threat-box {
         margin-top: 8px;
         padding: 7px 9px;
@@ -2266,6 +2276,26 @@ if (I18N) {
     html .lib-card:hover { transform: translateY(-4px); border-color: var(--accent); background: var(--plate); box-shadow: 0 12px 26px rgba(var(--accent-rgb), .15); }
     .lib-card .lib-art { border-radius: 10px; }
     .lib-card .lib-info { padding: 4px 6px 0; }
+    .lib-card { cursor: pointer; text-align: left; }
+    .lib-card { position: relative; }
+    .lib-card.lib-turn { animation: libTurnOut .17s ease-in forwards; pointer-events: none; }
+    .lib-card.lib-turned { animation: libTurnIn .22s ease-out; }
+    @keyframes libTurnOut { to { transform: perspective(700px) rotateY(90deg); } }
+    @keyframes libTurnIn { from { transform: perspective(700px) rotateY(-90deg); } to { transform: perspective(700px) rotateY(0); } }
+    html .lib-card:has(.lib-back), html .lib-card:has(.lib-back):hover { border-color: #3fd0c9; transform: none; box-shadow: 0 10px 24px rgba(63,208,201,.15); }
+    .lib-back { position: absolute; inset: 0; z-index: 3; border-radius: inherit; background: var(--plate); padding: 6px; display: flex; flex-direction: column; gap: 6px; cursor: default; }
+    .lib-back .lb-shot { position: relative; flex: 1; min-height: 70px; border-radius: 9px; overflow: hidden; background: #0f151d; }
+    .lib-back .lb-shot img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
+    .lib-back .lb-shot span { position: absolute; left: 6px; bottom: 5px; font: 600 10px var(--mono); color: #fff; background: rgba(0,0,0,.65); border-radius: 4px; padding: 1px 5px; }
+    .lib-back button { flex: none; height: 32px; border-radius: 8px; border: 0; font: 700 12px Inter, sans-serif; cursor: pointer; white-space: nowrap; overflow: hidden; padding: 0 6px; }
+    .lib-back .lb-st { background: #3fd0c9; color: #04201e; }
+    .lib-back .lb-play { background: var(--plate-hover, #263345); color: var(--text); }
+    .lib-back .lb-st:hover, .lib-back .lb-play:hover { filter: brightness(1.12); }
+    .lib-back .lb-x { height: 20px; background: none; color: var(--text-dim); font-weight: 500; font-size: 11px; }
+    .lib-back .lb-x:hover { color: var(--text); }
+    #libraryGrid.lib-list .lib-back { flex-direction: row; align-items: center; }
+    #libraryGrid.lib-list .lib-back .lb-shot { flex: none; width: 110px; height: 100%; min-height: 0; }
+    #libraryGrid.lib-list .lib-back button { flex: 1; }
     .lib-card .lib-title { font: 600 14px Inter, sans-serif; overflow-wrap: anywhere; }
     html .lib-card .lib-platform-badge { border: 0; border-radius: 5px; padding: 2px 6px; font: 600 10px var(--mono); color: #111; background: #c9cdd8; }
     .lib-card[data-plat="GBC"] .lib-platform-badge { background: #9fd3e8; } .lib-card[data-plat="GBA"] .lib-platform-badge { background: #c9a4f0; }
@@ -2515,6 +2545,10 @@ if (I18N) {
     html #cheatButtons .cheat-btn[data-cheat="rare_candy"] { --c: #4aa8ff; }
     html #cheatButtons .cheat-btn[data-cheat="rare_candy"]::before { border-radius: 10px; background: radial-gradient(circle at 50% 50%, #9ad8ff 0 5px, #2f7ad8 5.5px 10px, transparent 10.5px), linear-gradient(90deg, #cfeeff 0 22%, transparent 22% 78%, #cfeeff 78%) center / 100% 40% no-repeat, #e8f6ff; }
     html #cheatButtons .cheat-btn[data-cheat="money"] { --c: #f2b22e; }
+    html #cheatButtons .cheat-btn[data-cheat="heal"] { --c: #ec5ca8; }
+    html #cheatButtons .cheat-btn[data-cheat="repel"] { --c: #4fbf5f; }
+    html #cheatButtons .cheat-btn[data-cheat="repel"]::before { image-rendering: pixelated; background: url(/data/ui/items/repel.png) center / 26px no-repeat, radial-gradient(circle at 35% 30%, #fff, #d4f5d8 60%, #9fdca8); }
+    html #cheatButtons .cheat-btn[data-cheat="heal"]::before { image-rendering: pixelated; background: url(/data/ui/items/heal.png) center / 26px no-repeat, radial-gradient(circle at 35% 30%, #fff, #ffd6ec 60%, #f2a3cc); }
     html #cheatButtons .cheat-btn[data-cheat="money"]::before { content: "₽"; display: grid; place-items: center; color: #7a4d00; font: 800 17px/1 Inter, sans-serif; background: radial-gradient(circle at 35% 30%, #fff3b0, #f5c542 45%, #c98a12); }
     html #cheatButtons .cheat-btn:hover:not(:disabled) { transform: translateY(-3px); border-color: var(--c, var(--accent)); background: color-mix(in srgb, var(--c, var(--accent)) 10%, var(--plate)); color: var(--text); box-shadow: 0 10px 24px color-mix(in srgb, var(--c, var(--accent)) 25%, transparent); }
     html #cheatButtons .cheat-btn:hover:not(:disabled)::before { transform: rotate(-18deg) scale(1.12); }
@@ -2568,6 +2602,386 @@ if (I18N) {
     html #cheatButtons .cheat-btn::after { content: "›"; width: 26px; height: 26px; margin-top: -13px; border-radius: 8px; font: 700 20px/1 Inter, sans-serif; padding-bottom: 2px; box-sizing: border-box; }
     html #cheatButtons .cheat-btn:hover:not(:disabled)::after { transform: translateX(3px); }
     html #cheatButtons .cheat-btn:is(.ok, .error)::after { font-size: 14px; padding-bottom: 0; }
+    html #columns .mon-card .mon-sprite { animation: mon-idle 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+    html #columns .mons-col > .mon-card:nth-child(2) .mon-sprite { animation-delay: -.45s; } html #columns .mons-col > .mon-card:nth-child(3) .mon-sprite { animation-delay: -.9s; }
+    html #columns .mons-col > .mon-card:nth-child(4) .mon-sprite { animation-delay: -1.35s; } html #columns .mons-col > .mon-card:nth-child(5) .mon-sprite { animation-delay: -1.8s; } html #columns .mons-col > .mon-card:nth-child(6) .mon-sprite { animation-delay: -2.25s; }
+    html #columns .mon-card:hover .mon-sprite { animation: mon-hop .55s ease-in-out infinite; }
+    html #columns .mon-card .hp-bar-fill { transition: width .9s cubic-bezier(.3,.9,.4,1), background .9s; }
+    html #columns .mon-card.mon-in { animation: mon-in-l .5s cubic-bezier(.2,.8,.2,1) calc(var(--i, 0) * .08s) backwards; }
+    html #columns .mon-card.mon-in[data-card-side="opponent"] { animation-name: mon-in-r; }
+    html #columns .mon-card.mon-in .mon-sprite { animation: mon-release .6s cubic-bezier(.3,1.6,.5,1) calc(var(--i, 0) * .08s + .15s) backwards, mon-idle 2.6s ease-in-out .9s infinite; }
+    html #columns .mon-card.mon-in .mon-head::before { content: ""; position: absolute; left: 0; top: 50%; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%; background: radial-gradient(circle, #fff 0 20%, color-mix(in srgb, var(--side) 60%, transparent) 45%, transparent 70%); opacity: 0; pointer-events: none; animation: mon-flash .6s ease-out calc(var(--i, 0) * .08s + .1s); }
+    html #columns .mon-card.mon-hit { animation: mon-shake .45s linear; }
+    html #columns .mon-card.mon-hit .mon-sprite { animation: mon-blink .6s steps(2) 1, mon-idle 2.6s ease-in-out .6s infinite; }
+    html #columns .mon-card.mon-heal { animation: mon-heal 1s ease-out; }
+    html #columns .mon-card.mon-low .hp-bar-fill { animation: mon-lowbar 1s ease-in-out infinite; }
+    html #columns .mon-card.mon-low .mon-sprite { animation-duration: 1.3s; }
+    html #columns .mon-card.mon-ko .mon-sprite { animation: none; filter: grayscale(1) brightness(.7); transform: rotate(90deg) translateX(6px); opacity: .7; }
+    html #columns .mon-card.mon-ko { opacity: .75; }
+    html #columns .mon-card.shiny .mon-head::after { content: "✦"; position: absolute; left: 36px; top: -2px; color: #ffe27a; font-size: 13px; text-shadow: 0 0 6px #fff3a0; pointer-events: none; animation: sh-twinkle 1.2s ease-in-out infinite alternate; }
+    @keyframes mon-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 45% { transform: translateY(-3px) scale(.98, 1.03); } 55% { transform: translateY(-3px) scale(.98, 1.03); } }
+    @keyframes mon-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-9px) scale(1.05); } 70% { transform: translateY(0) scale(1.08, .93); } }
+    @keyframes mon-in-l { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+    @keyframes mon-in-r { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+    @keyframes mon-release { 0% { transform: scale(0); filter: brightness(3); } 60% { transform: scale(1.15); filter: brightness(1.6); } 100% { transform: scale(1); filter: none; } }
+    @keyframes mon-flash { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: 1; } 100% { opacity: 0; transform: scale(1.5); } }
+    @keyframes mon-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+    @keyframes mon-blink { 0% { opacity: 1; } 50% { opacity: .15; } 100% { opacity: 1; } }
+    @keyframes mon-heal { 0% { box-shadow: inset 3px 0 0 var(--side), 0 0 0 0 rgba(63,191,106,.6); } 100% { box-shadow: inset 3px 0 0 var(--side), 0 0 0 10px rgba(63,191,106,0); } }
+    @keyframes mon-lowbar { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+    @media (prefers-reduced-motion: reduce) { html #columns .mon-card, html #columns .mon-card *, html #columns .mon-card *::before, html #columns .mon-card .mon-head::after { animation: none !important; } }
+    html #columns .mon-card .hp-row { gap: 6px; margin-bottom: 0; }
+    html #columns .mon-card .hp-tag { font: 800 9px var(--mono); padding: 1px 4px; border-radius: 3px; background: #ffd54a; color: #3a2a00; letter-spacing: .05em; }
+    html #columns .mon-card .hp-bar-bg { height: 9px; border-radius: 5px; background: #0d1218; border: 1px solid #3a4656; padding: 1px; }
+    html #columns .mon-card .hp-bar-fill { border-radius: 3px; box-shadow: inset 0 2px 0 rgba(255,255,255,.3); }
+    html #columns .mon-card .hp-num { font: 600 11px var(--mono); color: var(--text-dim); text-align: right; margin: 2px 0 6px; }
+    html #columns .mon-card .hp-num b { color: var(--text); }
+    html[data-fond="clair"] #columns .mon-card .hp-bar-bg { background: #e4e7ec; border-color: #c3c8d0; }
+    html #columns #cheatPanel { display: block; padding: 12px; }
+    html #columns #cheatPanel .accordion-header { padding: 0; margin: 0 0 10px; border: 0; pointer-events: none; }
+    html #columns #cheatPanel .accordion-chevron { display: none; }
+    html #columns #cheatPanel .accordion-body { display: block !important; padding: 0; }
+    html #columns #cheatButtons { display: block; }
+    html #columns #cheatButtons .cheat-lab { margin: 12px 0 6px; font: 600 12px Inter, sans-serif; color: var(--text-dim); }
+    html #columns #cheatButtons .cheat-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+    html #columns #cheatButtons .cheat-btn { position: relative; width: 100%; min-height: 0; padding: 8px; display: flex; align-items: center; gap: 7px; border: 1px solid var(--card-border); border-radius: 10px; text-align: left;
+        background: var(--plate); color: var(--text); overflow: visible; animation: none; transition: transform .18s, border-color .18s, background .18s; }
+    html #columns #cheatButtons .cheat-btn::before, html #columns #cheatButtons .cheat-btn::after { content: none; }
+    html #columns #cheatButtons .cheat-btn img { flex: none; width: 28px; height: 28px; image-rendering: pixelated; transition: transform .25s cubic-bezier(.3,1.6,.5,1); }
+    html #columns #cheatButtons .cheat-tx { flex: 1; min-width: 0; }
+    html #columns #cheatButtons .cheat-tx b { display: block; font: 600 13px/1.25 Inter, sans-serif; }
+    html #columns #cheatButtons .cheat-tx small { display: block; margin-top: 1px; font: 500 11.5px/1.3 Inter, sans-serif; letter-spacing: -.01em; color: var(--text-dim); }
+    html #columns #cheatButtons .cheat-get .cheat-btn { flex-direction: column; gap: 4px; padding: 8px 3px; text-align: center; }
+    html #columns #cheatButtons .cheat-get .cheat-tx { flex: none; width: 100%; }
+    html #columns #cheatButtons .cheat-get .cheat-tx b { font-size: 12px; }
+    html #columns #cheatButtons .cheat-sw { flex: none; position: relative; width: 40px; height: 22px; border-radius: 11px; background: color-mix(in srgb, var(--text-dim) 45%, var(--plate)); transition: background .2s; }
+    html #columns #cheatButtons .cheat-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left .2s; }
+    html #columns #cheatButtons .cheat-btn.on .cheat-sw { background: var(--ok); }
+    html #columns #cheatButtons .cheat-btn.on .cheat-sw::after { left: 21px; }
+    html #columns #cheatButtons .cheat-btn:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--accent); background: var(--plate-hover); color: var(--text); box-shadow: none; }
+    html #columns #cheatButtons .cheat-btn:hover:not(:disabled) img { transform: scale(1.12) rotate(-8deg); }
+    html #columns #cheatButtons .cheat-btn:active:not(:disabled) { transform: scale(.97); }
+    html #columns #cheatButtons .cheat-btn:disabled { opacity: 1; }
+    html #columns #cheatButtons .cheat-btn.off { cursor: not-allowed; }
+    html #columns #cheatButtons .cheat-btn.off :is(img, b) { opacity: .4; filter: grayscale(1); }
+    html #columns #cheatButtons .cheat-btn.off small { color: var(--accent); }
+    html #columns #cheatButtons .cheat-btn.on { border-color: var(--ok); }
+    html #columns #cheatButtons .cheat-btn.ok { border-color: var(--ok); animation: cheat-ok .6s ease-out; }
+    html #columns #cheatButtons .cheat-btn.error { border-color: var(--bad); animation: lv-shake .35s linear 2; }
+    html #columns #cheatButtons .cheat-btn:is(.ok, .error)::after { content: "✓"; position: absolute; right: -5px; top: -5px; width: 15px; height: 15px; margin: 0; border-radius: 50%; display: grid; place-items: center;
+        background: var(--ok); color: #fff; font: 800 9px/1 Inter, sans-serif; transform: none; }
+    html #columns #cheatButtons .cheat-btn.error::after { content: "!"; background: var(--bad); }
+    html #columns .cheat-msg { font: 600 12px Inter, sans-serif; min-height: 0; text-align: left; }
+    html #columns .cheat-msg:not(:empty) { margin-top: 8px; }
+    html #columns .cheat-msg.ok { color: var(--ok); } html #columns .cheat-msg.error { color: var(--bad); }
+    html #libraryScreen #libraryHeader::before { display: none; }
+    html #columns .mon-card .mon-head { gap: 10px; align-items: center; margin-bottom: 8px; }
+    html #columns .mon-card .mon-sprite { flex: none; box-sizing: border-box; width: 52px; height: 52px; padding: 5px; object-fit: contain; object-position: 50% 50%; border-radius: 50%;
+        background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--side) 20%, transparent) 0 62%, transparent 63%); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--side) 30%, transparent); }
+    html #columns .mon-card .mon-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    html #columns .mon-card .mon-name-row { gap: 6px; row-gap: 4px; align-items: center; }
+    html #columns .mon-card .mon-types { margin: 0; gap: 5px; }
+    html #columns .mon-card .hp-row { margin: 2px 0 0; }
+    html #columns .mon-card .hp-num { margin: -2px 0 0; }
+    html #columns #cheatPanel .accordion-header { font: 700 16px var(--cond); letter-spacing: normal; text-transform: none; color: var(--text); gap: 8px; }
+    html #columns #cheatPanel .accordion-header .cat-icon-sm { width: 28px; height: 28px; border-radius: 8px; }
+    html #columns #cheatPanel .accordion-header .cat-icon-sm svg { width: 17px; height: 17px; }
+    .welcome-item { width: 40px; height: 40px; image-rendering: pixelated; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); }
+    .welcome-tool-icon:has(.welcome-item) { width: 46px; height: 46px; background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); }
+    .welcome-tool-icon:has(.welcome-item) svg { display: none; }
+    .welcome-step { position: relative; }
+    .welcome-step:has(.welcome-step-item) h2 { padding-right: 50px; }
+    .welcome-step-item { position: absolute; top: 0; right: 0; width: 48px; height: 48px; display: grid; place-items: center; }
+    .welcome-step-item .welcome-item { width: 48px; height: 48px; }
+    button.welcome-tool:hover .welcome-item, .welcome-step:hover .welcome-item { animation: mon-hop .55s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .welcome-item { animation: none !important; } }
+    html #detectSpinner { display: none; }
+    #detectScene { position: relative; width: 300px; height: 150px; border-radius: 18px; overflow: hidden; border: 1px solid var(--card-border);
+        background: linear-gradient(180deg, #1b2f22 0 58%, #2c4a33 58%); box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+    #detectScene .ds-grass { position: absolute; left: 0; right: 0; bottom: 0; height: 42%; background: repeating-linear-gradient(90deg, #2f5236 0 14px, #355c3c 14px 28px); animation: ds-scroll 1.1s linear infinite; }
+    #detectRunner { position: absolute; left: 50%; bottom: 26%; width: 96px; height: 96px; margin-left: -48px; object-fit: contain; image-rendering: pixelated; transform: scaleX(-1); animation: ds-run .32s ease-in-out infinite alternate; filter: drop-shadow(0 6px 4px rgba(0,0,0,.35)); }
+    #detectRunner.ball { width: 44px; height: 44px; margin-left: -22px; bottom: 34%; transform: none; animation: ds-roll .7s linear infinite; }
+    @keyframes ds-scroll { to { background-position: -28px 0; } }
+    @keyframes ds-run { to { translate: 0 -10px; } }
+    @keyframes ds-roll { 50% { translate: 0 -12px; } to { rotate: 360deg; } }
+    #shinyBanner { display: none !important; }
+    #shinyAlert { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(90deg, #4a3a08, #2a2208); border: 1px solid #ffd54a; color: #ffe89a; font: 700 14px var(--cond); }
+    #shinyAlert[hidden] { display: none; }
+    #shinyAlert img { width: 26px; height: 26px; image-rendering: pixelated; }
+    #shinyAlert b { color: #fff; margin-left: auto; }
+    #shinyAlert.show { animation: sa-in .45s cubic-bezier(.3,1.5,.5,1), sa-glow 1.2s ease-in-out .45s 4; }
+    @keyframes sa-in { from { transform: translateY(-10px); opacity: 0; } }
+    @keyframes sa-glow { 50% { box-shadow: 0 0 22px rgba(255,213,74,.55); } }
+    html #columns #mons .mon-card.shiny { overflow: hidden; }
+    html #columns #mons .mon-card.shiny::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(110deg, transparent 30%, rgba(255,236,160,.35) 50%, transparent 70%); transform: translateX(-100%); animation: sh-sweep 2.4s ease-in-out infinite; }
+    @keyframes sh-sweep { to { transform: translateX(100%); } }
+    html #columns .nuz-count { margin-left: auto; font: 600 11px var(--mono); color: var(--text-dim); }
+    html #columns .nuz-count b { color: var(--text); }
+    .nuz-list { display: grid; gap: 6px; }
+    .nuz-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 5px 8px; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--card-border); }
+    .nuz-area { grid-column: 1 / -1; font: 600 10.5px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nuz-row img { width: 34px; height: 34px; image-rendering: pixelated; object-fit: contain; }
+    .nuz-name { font: 700 12.5px var(--cond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nuz-st { font: 700 10px var(--mono); padding: 3px 8px; border-radius: 999px; border: 0; cursor: pointer; }
+    .st-alive .nuz-st { background: color-mix(in srgb, #6fd36f 18%, transparent); color: #6fd36f; }
+    .st-dead .nuz-st { background: color-mix(in srgb, #ff5f57 18%, transparent); color: #ff5f57; }
+    .st-miss .nuz-st, .st-pending .nuz-st { background: var(--plate-hover); color: var(--text-dim); }
+    .st-dead img { filter: grayscale(1) brightness(.6); transform: rotate(90deg); }
+    .st-dead .nuz-name { text-decoration: line-through; color: var(--text-dim); }
+    .nuz-hint, .nuz-empty { font-size: 11px; color: var(--text-dim); margin-top: 6px; line-height: 1.45; }
+    #resumeCard .rc-journal { font-size: 12px; color: var(--text-dim); }
+    #resumeCard .rc-journal a { color: var(--accent); font-weight: 700; text-decoration: none; }
+    #resumeCard .rc-journal a:hover { text-decoration: underline; }
+    #journalModal { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(5,8,12,.6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+    #journalModal[hidden] { display: none; }
+    .jm-card { width: min(560px, 92vw); max-height: 86vh; overflow: auto; display: grid; gap: 12px; padding: 18px; border-radius: 18px; background: var(--window); border: 1px solid var(--card-border); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
+    .jm-head { display: flex; justify-content: space-between; align-items: flex-start; }
+    .jm-kick { display: block; font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+    .jm-head b { font: 700 22px var(--cond); }
+    #jmClose { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--plate-hover); color: var(--text); font-size: 18px; cursor: pointer; }
+    .jm-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .jm-tile { padding: 10px; border-radius: 12px; background: var(--card-bg); border: 1px solid var(--card-border); }
+    .jm-tile b { display: block; font: 700 22px var(--cond); }
+    .jm-tile span { font: 600 10px var(--mono); color: var(--text-dim); text-transform: uppercase; letter-spacing: .06em; }
+    .jm-tile.gold b { color: #ffd54a; }
+    .jm-sec { font: 700 14px var(--cond); }
+    .jm-events { display: grid; gap: 5px; border-left: 2px solid var(--card-border); margin-left: 6px; padding-left: 12px; }
+    .jm-ev { position: relative; font-size: 12.5px; color: var(--text-dim); }
+    .jm-ev::before { content: ""; position: absolute; left: -17px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .jm-ev.ev-shiny::before { background: #ffd54a; } .jm-ev.ev-ko::before { background: #ff5f57; } .jm-ev.ev-capture::before { background: #6fd36f; }
+    .jm-ev b { color: var(--text); font-weight: 600; }
+    .jm-ev time { font: 600 11px var(--mono); margin-right: 8px; }
+    .jm-none { font-size: 12px; color: var(--text-dim); }
+    .jm-nuz { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
+    @media (prefers-reduced-motion: reduce) { #detectRunner, #detectScene .ds-grass, #shinyAlert, html #columns #mons .mon-card.shiny::after { animation: none !important; } }
+    .catch-section .section-title small { font-weight: 500; color: var(--text-dim); margin-left: 4px; }
+    .catch-section .catch-st { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; background: var(--plate-hover); color: var(--text); }
+    .catch-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .catch-chip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 62px; padding: 4px 4px 5px; border-radius: 10px; background: var(--plate-hover); border: 1px solid var(--card-border); cursor: default; }
+    .catch-chip img { width: 36px; height: 36px; margin: 3px 0 2px; image-rendering: pixelated; }
+    .catch-chips.many { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+    .catch-chips.many .catch-chip { width: auto; padding: 1px 2px 3px; }
+    .catch-chips.many .catch-chip img { width: 26px; height: 26px; margin: 1px 0; }
+    .catch-chips.many .catch-chip b { font-size: 11px; white-space: nowrap; }
+    .catch-chips.many .catch-chip small { font-size: 8.5px; line-height: 1; }
+    .catch-chip b { font: 700 12.5px var(--mono); color: var(--text); }
+    .catch-chip small { font-size: 9.5px; color: var(--text-dim); }
+    .catch-chip.best { border-color: #6fd36f; box-shadow: 0 0 0 1px rgba(111,211,111,.2) inset; }
+    .catch-chip.noted::after { content: "*"; position: absolute; top: 2px; right: 6px; font-size: 11px; color: var(--text-dim); }
+    .minimap-owned { font: 600 11px var(--mono); color: var(--text-dim); margin: -2px 0 6px; }
+    .minimap-owned b { color: #6fd36f; }
+    .enc-owned { color: #e25b4b; margin-left: 6px; font-size: 11px; vertical-align: 1px; }
+</style>
+<style>
+#histModal { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(5,8,12,.6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+#histModal[hidden] { display: none; }
+#histClose { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--plate-hover); color: var(--text); font-size: 18px; cursor: pointer; }
+#histClose:hover { border-color: var(--accent); }
+html #columns #histBtn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; margin: 0; padding: 7px 10px; border-radius: 10px; border: 1px solid var(--card-border); background: var(--plate); color: var(--text-dim); font: 600 13px Inter, "Segoe UI", sans-serif; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, color .15s; }
+html #columns #histBtn:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--card-border)); color: var(--text); }
+html #columns #histBtn .cat-icon-sm svg { width: 15px; height: 15px; color: var(--accent); }
+#histBtn .hb-l { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#histBtn .hb-n { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; text-align: center; font: 600 11px/16px var(--mono); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#histBtn .hb-n:empty { display: none; }
+#histBtn .hb-go { flex: none; color: var(--text-dim); font: 700 15px/1 Inter, sans-serif; transition: transform .15s; }
+#histBtn:hover .hb-go { transform: translateX(3px); color: var(--accent); }
+#histBox .tl-eff { flex: none; padding: 1px 7px; border-radius: 999px; font: 600 10.5px/16px Inter, sans-serif; white-space: nowrap; }
+#histBox .tl-eff.e2, #histBox .tl-eff.e4 { color: #ff8a5c; background: rgba(255,138,92,.14); }
+#histBox .tl-eff.e4 { font-weight: 800; }
+#histBox .tl-eff.eh, #histBox .tl-eff.eq { color: #8fb4d8; background: rgba(143,180,216,.14); }
+#histBox .tl-eff.e0 { color: var(--text-dim); background: color-mix(in srgb, var(--text-dim) 14%, transparent); }
+#histBox .hy-top { display: flex; flex-direction: column; gap: 7px; padding: 2px 2px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--card-border); }
+#histBox .hy-sum { display: flex; flex-wrap: wrap; gap: 5px; }
+#histBox .hy-sum-i { padding: 2px 8px; border-radius: 999px; font: 500 11.5px Inter, sans-serif; color: var(--text-dim); background: var(--plate); }
+#histBox .hy-sum-i b { font-weight: 700; color: var(--text); }
+#histBox .hy-sum-i.vic b { color: var(--accent); } #histBox .hy-sum-i.cap b { color: #6fd36f; } #histBox .hy-sum-i.lose b { color: #ff5f57; }
+#histBox .hy-flts { display: flex; gap: 4px; }
+#histBox .hy-flt { flex: 1; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--card-border); background: transparent; color: var(--text-dim); font: 600 11.5px Inter, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+#histBox .hy-flt small { font: 500 10px var(--mono); opacity: .75; }
+#histBox .hy-flt:hover:not(:disabled) { color: var(--text); }
+#histBox .hy-flt:disabled { opacity: .45; cursor: default; }
+#histBox .hy-flt.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 55%, var(--card-border)); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+#histBox .hy-clr { padding: 8px 2px 2px; }
+#histBox .hy-clr-go { width: 100%; padding: 6px; border-radius: 8px; border: 1px dashed var(--card-border); background: transparent; color: var(--text-dim); font: 600 11.5px Inter, sans-serif; cursor: pointer; transition: color .15s, border-color .15s; }
+#histBox .hy-clr-go:hover { color: #ff5f57; border-color: #ff5f57; }
+#histBox .hy-clr.ask { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding: 8px; border-radius: 10px; background: rgba(255,95,87,.08); border: 1px solid rgba(255,95,87,.35); font: 500 11.5px/1.4 Inter, sans-serif; color: var(--text); }
+#histBox .hy-clr-b { display: flex; gap: 6px; justify-content: flex-end; }
+#histBox .hy-clr-b button { padding: 4px 10px; border-radius: 7px; border: 1px solid var(--card-border); background: var(--plate); color: var(--text); font: 600 11.5px Inter, sans-serif; cursor: pointer; }
+#histBox .hy-clr-b .hy-clr-ok { background: #ff5f57; border-color: #ff5f57; color: #fff; }
+#histBox .hy-clr-b .hy-clr-ok:disabled { opacity: .6; }
+#histBox .hy-clr-err { color: #ff5f57; font: 500 11.5px Inter, sans-serif; }
+html #columns.collapsed { width: 0; padding: 0; border: 0; overflow: hidden; }
+html #columns.collapsed > * { display: none !important; }
+.hy-card { width: min(900px, 94vw); height: min(720px, 88vh); grid-template-rows: auto 1fr; overflow: hidden; }
+#histBox { display: grid; grid-template-columns: 250px 1fr; gap: 14px; min-height: 0; }
+.hy-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden auto; padding-right: 2px; scrollbar-width: thin; }
+.hy-row:hover { background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 14%, transparent), transparent 60%), var(--plate-hover); }
+.hy-row.on { border-color: color-mix(in srgb, var(--side) 60%, var(--card-border)); background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 18%, transparent), transparent 70%), var(--plate-hover); }
+.hy-row > div { min-width: 0; }
+.hy-row b { display: block; font: 700 14px var(--cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hy-row small { display: block; font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hy-row time { font: 600 10px var(--mono); color: var(--text-dim); align-self: start; margin-top: 2px; }
+.hy-res { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font: 600 11px var(--mono); color: var(--side); background: color-mix(in srgb, var(--side) 12%, transparent); }
+.hy-res::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
+.hy-res img { width: 18px; height: 18px; margin: -4px -2px -4px 0; image-rendering: pixelated; }
+.hy-note { margin-top: auto; padding: 8px 4px 0; font-size: 11px; color: var(--text-dim); }
+.hy-arena { --sky1: #9fd6f2; --sky2: #e4f5ff; --gr1: #8fd172; --gr2: #6db457; --pl1: #b9ea8f; --pl2: #74b85c; --pl3: #4f8f3f; position: relative; height: 236px; border-radius: 14px; overflow: hidden; border: 1px solid var(--card-border); isolation: isolate; background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(0,0,0,.045) 22px 24px) 0 56% / 100% 44% no-repeat,
+    linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 54%, var(--gr1) 54.2%, var(--gr2) 100%); }
+.hy-arena[data-bg="cave"] { --sky1: #2b2320; --sky2: #4d3b30; --gr1: #7a5d45; --gr2: #5b4433; --pl1: #b08a66; --pl2: #85674c; --pl3: #5e4835; }
+.hy-arena[data-bg="cave"]::before { content: ""; position: absolute; inset: 0 0 46% 0; z-index: -1; background: radial-gradient(60px 46px at 8% 100%, #3a2d25 98%, transparent), radial-gradient(90px 70px at 30% 105%, #33281f 98%, transparent),
+    radial-gradient(70px 52px at 62% 100%, #3a2d25 98%, transparent), radial-gradient(110px 80px at 92% 108%, #33281f 98%, transparent),
+    radial-gradient(3px 3px at 20% 30%, rgba(255,220,160,.35), transparent), radial-gradient(2px 2px at 70% 20%, rgba(255,220,160,.3), transparent); }
+.hy-arena:not([data-bg="cave"])::before { content: ""; position: absolute; inset: 0 0 46% 0; z-index: -1; background: radial-gradient(70px 22px at 18% 30%, rgba(255,255,255,.85) 98%, transparent), radial-gradient(46px 16px at 26% 24%, rgba(255,255,255,.9) 98%, transparent),
+    radial-gradient(80px 24px at 74% 22%, rgba(255,255,255,.75) 98%, transparent),
+    radial-gradient(120px 46px at 4% 104%, #5fa24c 98%, transparent), radial-gradient(150px 56px at 40% 108%, #67ad52 98%, transparent), radial-gradient(130px 50px at 96% 106%, #5fa24c 98%, transparent); }
+.hy-arena .hy-res { position: absolute; z-index: 4; right: 14px; top: 14px; padding: 5px 12px; font-size: 12px; color: #fff; background: color-mix(in srgb, var(--side) 85%, #000); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.hy-arena .hy-res::before { background: #fff; box-shadow: none; }
+.hy-where { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--text-dim); margin-bottom: -4px; }
+.hy-where b { font: 700 17px var(--cond); color: var(--text); }
+.hy-det .jm-tiles { grid-template-columns: repeat(4, 1fr); }
+.hy-det .jm-tile { background: var(--plate); }
+.hy-det .jm-tile b { font-size: 20px; }
+.hy-det .jm-tile b.dealt { color: var(--accent); }
+.hy-det .jm-tile b.taken { color: #ff5f57; }
+.hy-det .jm-events { gap: 0; }
+.hy-det .jm-ev { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 5px 0; font-size: 12.5px; }
+.hy-det .jm-ev::before { top: 12px; }
+.hy-det .jm-ev img { width: 26px; height: 26px; margin: -6px -2px -6px 0; image-rendering: pixelated; }
+.hy-det .jm-ev b.me { color: var(--acc2); }
+.hy-det .jm-ev b.foe { color: #ff5f57; }
+.hy-end { display: flex; flex-wrap: wrap; gap: 6px; }
+.hy-end span { padding: 4px 10px; border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); font-size: 12px; color: var(--text-dim); }
+.hy-end b { color: var(--text); }
+.hy-arena::before, .hy-arena[data-bg="cave"]::before, .hy-arena:not([data-bg="cave"])::before { display: none; }
+.hy-arena::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(180deg, rgba(17,21,27,.18), transparent 35%); box-shadow: inset 0 0 30px rgba(0,0,0,.3); }
+.hy-spr.foe { right: auto; left: 73.1%; top: auto; bottom: 41%; width: 40%; height: auto; transform: translate(-50%, var(--pad, 25%)); }
+.hy-spr.foe.herd { left: var(--hx); bottom: var(--hy); width: 23%; }
+.hy-arena.herd .hy-hb.me { top: auto; bottom: 0; }
+.hy-spr.me { left: 25.6%; bottom: 6%; width: 38%; height: auto; transform: translate(-50%, var(--pad, 25%)) scaleX(-1); }
+.hy-fis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hy-fi.foe { --side: #ff5f57; }
+.hy-fi-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.hy-fi-h img { width: 34px; height: 34px; image-rendering: pixelated; margin: -6px -2px -6px -4px; }
+.hy-fi-h b { font: 700 14px var(--cond); }
+.hy-fi-h small { margin-left: auto; font: 600 10px var(--mono); color: var(--text-dim); }
+.hy-fi-h small em { font-style: normal; color: var(--text); }
+.hy-fi .mon-nature { margin: 0 0 4px; }
+.hy-fx { margin-left: 4px; font-size: 11px; }
+.hy-fx .up { color: #6fd36f; }
+.hy-fx .dn { color: #ff5c5c; }
+.hy-fi .iv-row { margin-bottom: 6px; }
+.hy-mv { cursor: help; text-decoration: underline dotted color-mix(in srgb, var(--text-dim) 70%, transparent); text-underline-offset: 3px; }
+.hy-mv:hover { color: var(--accent); text-decoration-color: var(--accent); }
+#hyTip { position: fixed; z-index: 3600; width: 260px; max-width: 260px; pointer-events: none; }
+#hyTip[hidden] { display: none; }
+#hyTip .hy-tip-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 6px; font: 600 10.5px var(--mono); color: var(--text-dim); }
+#hyTip .hy-tip-st b { color: var(--text); }
+.hy-arena, .hy-arena[data-bg] { height: 0; padding-top: 46.667%; flex: none; background: #000 var(--img) 0 0 / 100% 100% no-repeat; image-rendering: auto; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.hy-mmw { margin-top: -12px; }
+.hy-mm { position: relative; line-height: 0; border-radius: 0 0 14px 14px; overflow: hidden; background: #000; }
+.hy-mm[hidden] { display: none; }
+.hy-mmt span { margin-right: 4px; }
+.hy-mmt button { font: 600 10.5px var(--mono); text-transform: none; letter-spacing: 0; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--plate); color: var(--text-dim); cursor: pointer; }
+.hy-mmt button.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.hy-mm img { width: 100%; image-rendering: pixelated; }
+.hy-mm .hy-mv { position: absolute; text-decoration: none; cursor: help; }
+.hy-det { min-width: 0; min-height: 0; overflow: hidden auto; display: grid; align-content: start; gap: 12px; padding-right: 4px; scrollbar-width: thin; grid-auto-rows: max-content; grid-template-columns: minmax(0, 1fr); }
+.pk-ic { display: inline-block; flex: none; width: 32px; height: 32px; background: var(--ic) 0 0 / 100% 200% no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.pk-ic.sm { width: 24px; height: 24px; }
+.pk-ic.xs { width: 20px; height: 20px; margin: -3px -3px; }
+.pk-ic.on, .hy-row:hover .hy-ico .pk-ic, .hy-row.on .hy-ico .pk-ic, .hy-fi:hover .pk-ic, .tv-dts .seg:hover .sh .pk-ic, .hy-l:hover > .pk-ic { animation: pkic .5s steps(1) infinite; }
+0% { background-position: 0 0; }
+50% { background-position: 0 100%; }
+.hy-fi-h .pk-ic { margin: -8px -4px -8px -6px; }
+.hy-mmt .pk-ic { margin: -4px -2px; }
+.hy-tyb { display: none; gap: 3px; margin-left: 4px; }
+.hy-tyb .type-badge, .hy-tyb > * { transform: scale(.85); transform-origin: left center; }
+.hy-row { --side: var(--accent); position: relative; display: grid; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; padding: 7px 10px 7px 12px; border-radius: 12px; border: 1px solid var(--card-border); color: var(--text); font: inherit; text-align: left; cursor: pointer; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 9%, transparent), transparent 60%), var(--plate); box-shadow: inset 3px 0 0 var(--side); transition: border-color .15s, background .15s; grid-template-columns: 40px 1fr auto; }
+.hy-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--ty) 16%, rgba(255,255,255,.03)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ty) 35%, transparent); }
+.hy-teams { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
+.hy-teams .t { display: flex; gap: 0; }
+.hy-teams em { font: 700 8.5px var(--mono); font-style: normal; color: var(--text-dim); opacity: .7; text-transform: uppercase; }
+#histBox .hy-row { position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ty) 45%, transparent); background: linear-gradient(110deg, color-mix(in srgb, var(--ty) 42%, #12161c) 0%, color-mix(in srgb, var(--ty2) 16%, #12161c) 70%); }
+#histBox .hy-row.on { box-shadow: inset 3px 0 0 var(--side), 0 0 0 1px color-mix(in srgb, var(--ty) 70%, transparent); }
+#histBox .hy-ico { background: rgba(255,255,255,.88); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ty) 80%, #000); }
+#histBox .hy-fi { background: linear-gradient(135deg, color-mix(in srgb, var(--ty) 30%, var(--plate)), var(--plate) 65%); box-shadow: inset 3px 0 0 var(--ty); }
+#histBox .hy-tyb { display: inline-flex; }
+.hy-mmt { display: flex; align-items: center; gap: 6px; margin-top: 6px; font: 400 12px inherit; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--text-dim); }
+.hy-mmt img { width: 26px; height: 26px; image-rendering: pixelated; margin: -4px -2px; }
+.hy-mmt b { color: var(--text); }
+.hy-mmt em { margin-left: auto; font: 500 10.5px var(--mono); font-style: normal; opacity: .7; }
+.hy-spr { position: absolute; z-index: 2; image-rendering: auto; filter: drop-shadow(0 4px 2px rgba(0,0,0,.3)); cursor: pointer; }
+.hy-fi { --side: var(--acc2); padding: 9px 12px 4px 14px; border-radius: 14px; border: 1px solid var(--card-border); background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 9%, transparent), transparent 60%), var(--plate); box-shadow: inset 3px 0 0 var(--side); cursor: pointer; transition: border-color .15s; }
+.hy-fi.on { border-color: color-mix(in srgb, var(--side) 70%, transparent); }
+.hy-hb { position: absolute; z-index: 4; width: 53.333%; image-rendering: auto; pointer-events: none; }
+.hy-hb.foe { left: 5%; top: 12.5%; }
+.hy-hb.me { left: 52.5%; top: 50%; }
+@media (max-width: 720px) {
+  .hy-fis { grid-template-columns: 1fr; } .hy-spr.me { width: 110px; height: 110px; }
+  #histBox { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .hy-list { flex-direction: row; overflow: auto hidden; padding-bottom: 4px; }
+  .hy-row { width: 210px; flex: none; }
+  .hy-note { display: none; }
+  .hy-duo, .hy-det .jm-tiles { grid-template-columns: 1fr 1fr; }
+}.hy-card { width: min(1180px, 96vw); height: min(820px, 92vh); }
+#histBox { grid-template-columns: 230px minmax(0, 1fr); }
+#histBox .hy-det { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-auto-rows: auto; align-content: stretch; gap: 16px; height: 100%; min-height: 0; overflow: hidden; padding-right: 0; }
+.hy-colA, .hy-colB { min-width: 0; min-height: 0; overflow: hidden auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding-right: 6px; scrollbar-width: thin; }
+.hy-colB .jm-sec { margin-top: 2px; }
+.hy-end b.dealt { color: var(--accent); }
+.hy-end b.taken { color: #ff5f57; }
+.tl { display: grid; gap: 8px; }
+.tl-turn { display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 10px; padding: 10px 12px 10px 8px; border-radius: 14px; background: var(--plate); border: 1px solid var(--card-border); }
+.tl-n { display: flex; flex-direction: column; align-items: center; justify-content: center; font: 700 19px var(--mono); line-height: 1.1; color: var(--text); border-right: 1px solid var(--card-border); padding-right: 8px; }
+.tl-n small { font: 600 9px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
+.tl-acts { display: grid; gap: 5px; min-width: 0; }
+.tl-a { display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: 6px 8px; min-height: 30px; padding: 3px 10px 3px 6px; border-left: 3px solid transparent; border-radius: 9px; font-size: 13px; }
+.tl-a.me { border-left-color: var(--acc2); background: color-mix(in srgb, var(--acc2) 8%, transparent); }
+.tl-a.foe { border-left-color: #ff5f57; background: color-mix(in srgb, #ff5f57 8%, transparent); }
+.tl-a.sys { min-height: 24px; border-left-color: transparent; background: none; color: var(--text-dim); font-size: 12px; }
+.tl-a.ko { border-left-color: #ff5f57; background: color-mix(in srgb, #ff5f57 14%, transparent); color: #ff8a84; font-weight: 600; }
+.tl-a .pk-ic.sm { width: 30px; height: 30px; margin: -6px -4px; }
+.tl-a .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text); }
+.tl-a.sys .who { font-weight: 500; color: var(--text-dim); }
+.tl-mv { flex: none; padding: 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--ty) 24%, transparent); border: 1px solid color-mix(in srgb, var(--ty) 60%, transparent); color: var(--text); font-weight: 600; font-size: 12px; text-decoration: none; }
+.tl-to { display: inline-flex; align-items: center; gap: 2px; color: var(--text-dim); }
+.tl-dm { margin-left: auto; font: 700 13px var(--mono); color: #ff8a84; }
+.tl-a.me .tl-dm { color: var(--accent); }
+.tl-dm.heal { color: #6fd36f; }
+.tl-dm.lv { color: #ffd34d; }
+.tl-hp { flex: none; width: 54px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.tl-hp i { display: block; height: 100%; background: #5fd16b; }
+.tl-hp.y i { background: #f2c94c; }
+.tl-hp.r i { background: #ff5f57; }
+.tl-left { flex: none; min-width: 40px; text-align: right; font: 11px var(--mono); color: var(--text-dim); }
+.tl-no { margin-left: auto; font-size: 11.5px; font-style: italic; color: var(--text-dim); }
+@media (max-width: 980px) {
+  #histBox .hy-det { grid-template-columns: minmax(0, 1fr); overflow: hidden auto; }
+  .hy-colA, .hy-colB { overflow: visible; }
+}
+.hy-colA .hy-fis { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.hy-colA .hy-fi { min-width: 0; overflow: hidden; }
+.tl-turn { grid-template-columns: 40px minmax(0, 1fr); gap: 8px; padding: 8px 10px 8px 6px; }
+.tl-acts { grid-template-columns: minmax(0, 1fr); }
+.tl-a { gap: 6px; overflow: hidden; }
+.tl-hp { width: 44px; }
+.tl-a:not(.sys):not(.ko) { display: grid; gap: 3px; padding: 5px 10px 6px 6px; white-space: normal; }
+.tl-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.tl-l2 { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding-left: 4px; }
+.tl-l2 > small { font: 600 9.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); margin-right: 2px; }
+.tl-fxi { display: inline-flex; align-items: center; gap: 3px; }
+.tl-fxi .pk-ic.sm { width: 24px; height: 24px; margin: -5px -3px; }
+.tl-fx { padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.tl-fx.good { color: #7fe08a; background: rgba(111, 211, 111, .14); border: 1px solid rgba(111, 211, 111, .35); }
+.tl-fx.bad { color: #ff8a84; background: rgba(255, 95, 87, .13); border: 1px solid rgba(255, 95, 87, .35); }
+.tl-ds { padding-left: 4px; font-size: 11.5px; line-height: 1.35; color: var(--text-dim); }
+
+.pk-ic.spr { background-size: contain; background-position: center; animation: none !important; }
+.hy-empty { grid-column: 1 / -1; padding: 40px 20px; text-align: center; color: var(--text-dim); }
+.hy-mm-none { padding: 14px; line-height: 1.4; text-align: center; color: var(--text-dim); background: var(--plate); font-size: 12px; }
+.hy-mm canvas { display: block; width: 100%; image-rendering: auto; }
+canvas.hy-hb { height: auto; }
+.hy-mmk.used::after { content: ""; position: absolute; right: 6%; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
 </style>
 </head>
 <body>
@@ -2606,6 +3020,7 @@ if (I18N) {
 
     <div id="detectOverlay" hidden>
         <div id="detectBox">
+            <div id="detectScene" aria-hidden="true"><div class="ds-grass"></div><img id="detectRunner" alt=""></div>
             <div id="detectSpinner"></div>
             <div id="detectTitle">Lancement...</div>
             <div id="detectStatus">Démarrage de l'émulateur</div>
@@ -2614,6 +3029,16 @@ if (I18N) {
                 <button id="detectBackBtn" type="button">&larr; Retour</button>
                 <button id="detectSkipBtn" type="button">Continuer sans attendre</button>
             </div>
+        </div>
+    </div>
+
+    <div id="journalModal" hidden role="dialog" aria-modal="true" translate="no">
+        <div class="jm-card">
+            <div class="jm-head"><div><span class="jm-kick" id="jmKick"></span><b id="jmTitle"></b></div><button type="button" id="jmClose" aria-label="×">×</button></div>
+            <div class="jm-tiles" id="jmTiles"></div>
+            <div class="jm-sec" id="jmEvTitle"></div>
+            <div class="jm-events" id="jmEvents"></div>
+            <label class="jm-nuz"><input type="checkbox" id="jmNuz"><span id="jmNuzTxt"></span></label>
         </div>
     </div>
 
@@ -2629,6 +3054,7 @@ if (I18N) {
             <div class="welcome-steps">
                 <div class="welcome-step">
                     <span class="welcome-num">1</span>
+                    <span class="welcome-step-item"><img class="welcome-item" src="/data/ui/items/poke_ball.png" alt="" onerror="this.parentNode.remove()"></span>
                     <div>
                         <h2>Les ROM ne sont pas fournies</h2>
                         <p>Tu dois télécharger toi-même les ROM de tes jeux : des fichiers .gbc (Game Boy Color), .gba (Game Boy Advance) ou .nds (Nintendo DS). L'appli n'en contient aucune.</p>
@@ -2636,6 +3062,7 @@ if (I18N) {
                 </div>
                 <div class="welcome-step">
                     <span class="welcome-num">2</span>
+                    <span class="welcome-step-item"><img class="welcome-item" src="/data/ui/items/dowsing_machine.png" alt="" onerror="this.parentNode.remove()"></span>
                     <div>
                         <h2>Range-les dans Téléchargements ou sur le Bureau</h2>
                         <p>L'appli les y trouve toute seule : clique sur un jeu de la bibliothèque et il se lance. Sinon, elle te demande où se trouve le fichier.</p>
@@ -2643,6 +3070,7 @@ if (I18N) {
                 </div>
                 <div class="welcome-step">
                     <span class="welcome-num">3</span>
+                    <span class="welcome-step-item"><img class="welcome-item" src="/data/ui/items/up_grade.png" alt="" onerror="this.parentNode.remove()"></span>
                     <div>
                         <h2>Une ROM modifiée ?</h2>
                         <p>Hack, version aléatoire, traduction... Choisis-la avec le lien « Choisir un fichier... » sous le titre de la bibliothèque.</p>
@@ -2652,7 +3080,7 @@ if (I18N) {
             <h2 class="welcome-section">Et ce n'est pas tout : les outils inclus</h2>
             <div class="welcome-tools">
                 <button type="button" class="welcome-tool" data-dock="randoDock">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/mystery_egg.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Randomizer</span>
                         <span class="welcome-tool-desc">Redécouvre ton jeu préféré : starters, Pokémon sauvages, dresseurs, types, attaques... tout peut changer. Une nouvelle aventure à chaque partie.</span>
@@ -2660,7 +3088,7 @@ if (I18N) {
                     </span>
                 </button>
                 <button type="button" class="welcome-tool" data-dock="shinyDock">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z"/><path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z"/><path d="M18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Chance de shiny</span>
                         <span class="welcome-tool-desc">Marre d'attendre ? Rends les Pokémon chromatiques bien plus fréquents, jusqu'à 100 %, dans une copie de ton jeu.</span>
@@ -2668,7 +3096,7 @@ if (I18N) {
                     </span>
                 </button>
                 <button type="button" class="welcome-tool" data-dock="saveDock">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="5"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/tm_normal.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3"/><rect x="8" y="13" width="8" height="5"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Éditeur de sauvegarde</span>
                         <span class="welcome-tool-desc">Argent, sac, Pokédex et Pokémon : change le niveau, la nature, les attaques ou les IV / EV, ou crée le Pokémon de tes rêves.</span>
@@ -2676,7 +3104,7 @@ if (I18N) {
                     </span>
                 </button>
                 <div class="welcome-tool">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/x_attack.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Aide au combat</span>
                         <span class="welcome-tool-desc">Pendant ta partie : faiblesses et résistances de l'adversaire, menace pour ton équipe et fiche technique de chaque Pokémon.</span>
@@ -2684,7 +3112,7 @@ if (I18N) {
                     </span>
                 </div>
                 <div class="welcome-tool">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/town_map.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Carte et rencontres</span>
                         <span class="welcome-tool-desc">Ta position sur la carte et tous les Pokémon que tu peux trouver dans la zone : herbes, surf, pêche.</span>
@@ -2692,7 +3120,7 @@ if (I18N) {
                     </span>
                 </div>
                 <div class="welcome-tool">
-                    <span class="welcome-tool-icon cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>
+                    <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/master_ball.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>
                     <span class="welcome-tool-text">
                         <span class="welcome-tool-title">Triches</span>
                         <span class="welcome-tool-desc">Une Master Ball ou un Super Bonbon en un clic, quand tu en as besoin.</span>
@@ -2744,7 +3172,7 @@ if (I18N) {
         </div>
         <div id="resumeCard" role="button" tabindex="0" hidden>
             <img id="rcArt" alt="" hidden>
-            <div class="rc-t"><span class="rc-k" id="rcKick" translate="no"></span><b id="rcName"></b><span class="rc-when" id="rcWhen" translate="no"></span></div>
+            <div class="rc-t"><span class="rc-k" id="rcKick" translate="no"></span><b id="rcName"></b><span class="rc-when" id="rcWhen" translate="no"></span><span class="rc-journal" id="rcJournal" translate="no" hidden></span></div>
             <span class="rc-msg" id="rcMsg" translate="no"></span>
             <span class="rc-go" id="rcGo" translate="no"></span>
         </div>
@@ -3062,6 +3490,8 @@ if (I18N) {
     </div>
 
     <div id="columns">
+        <div id="shinyAlert" translate="no" hidden></div>
+        <button id="histBtn" type="button" translate="no"><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg></span><span class="hb-l"></span><span class="hb-n"></span><span class="hb-go">›</span></button>
         <div class="accordion-section" id="combatSection">
             <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></span>Combat</div>
             <div class="accordion-body">
@@ -3076,16 +3506,25 @@ if (I18N) {
                 </div>
             </div>
         </div>
+        <div id="nuzPanel" class="accordion-section" hidden>
+            <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v4l2 2v4h10v-4l2-2v-4a7 7 0 0 0-7-7z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10 20v-3M14 20v-3"/></svg></span><span translate="no">Nuzlocke</span><span id="nuzCount" class="nuz-count" translate="no"></span></div>
+            <div class="accordion-body">
+                <div id="nuzList" class="nuz-list" translate="no"></div>
+                <div id="nuzHint" class="nuz-hint" translate="no"></div>
+            </div>
+        </div>
         <div id="cheatPanel" class="accordion-section" hidden>
             <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>Triches</div>
             <div class="accordion-body">
                 <div id="cheatButtons" class="cheat-buttons"></div>
+                <div id="cheatMsg" class="cheat-msg" aria-live="polite"></div>
             </div>
         </div>
         <div id="minimapPanel" class="accordion-section" hidden>
             <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg></span>Carte</div>
             <div class="accordion-body">
                 <div id="minimapName" class="minimap-name"></div>
+                <div id="minimapOwned" class="minimap-owned" translate="no" hidden></div>
                 <div id="minimapWrap" class="minimap-wrap">
                     <img id="minimapImg" class="minimap-img" alt="">
                     <div id="minimapDot" class="minimap-dot" title="Toi"></div>
@@ -3210,7 +3649,7 @@ function escapeAttr(s) {
 
 function typeBadge(name) {
     const color = TYPE_COLORS[name] || "#999";
-    return `<span class="type-badge" style="background:${color}">${typeLabel(name)}</span>`;
+    return `<span class="type-badge" style="background:${color}">${typeLabel(name).toLocaleUpperCase()}</span>`;
 }
 
 function tagList(names) {
@@ -3219,7 +3658,7 @@ function tagList(names) {
 
 function typeTag(name) {
     const color = TYPE_COLORS[name] || "#999";
-    return `<span class="tag type-tag" style="background:${color}">${typeLabel(name)}</span>`;
+    return `<span class="type-badge type-tag" style="background:${color}">${typeLabel(name).toLocaleUpperCase()}</span>`;
 }
 function typeTagList(names) {
     return names.map(typeTag).join("");
@@ -3282,6 +3721,110 @@ function isCardExpanded(key, side) {
     return side === "opponent";
 }
 
+const CT_ALL = {
+    fr: { title: "Taux de capture", by: "par lancer", turn1: "au 1er tour", dry: "hors plongée", unknown: "Pokédex non lu",
+          slp: "endormi ×2", frz: "gelé ×2", psn: "empoisonné ×1,5", brn: "brûlé ×1,5", par: "paralysé ×1,5", none: "Aucune Ball dans le sac",
+          own: "capturés", ownT: "Pokémon de la zone déjà capturés", got: "Déjà capturé",
+          b: {1: "Master Ball", 2: "Hyper Ball", 3: "Super Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Filet Ball", 7: "Scuba Ball",
+              8: "Faiblo Ball", 9: "Bis Ball", 10: "Chrono Ball", 11: "Luxe Ball", 12: "Honor Ball"},
+          b2: {1: "Master Ball", 2: "Hyper Ball", 4: "Super Ball", 5: "Poké Ball", 157: "Masse Ball", 159: "Niveau Ball", 160: "Appât Ball",
+               161: "Speed Ball", 164: "Copain Ball", 165: "Lune Ball", 166: "Love Ball", 177: "Parc Ball"},
+          lure: "×3 si pêché", nobonus: "bonus non calculé", level: "sans bonus de niveau" },
+    en: { title: "Catch rate", by: "per throw", turn1: "on turn 1", dry: "not diving", unknown: "Pokédex not read",
+          slp: "asleep ×2", frz: "frozen ×2", psn: "poisoned ×1.5", brn: "burned ×1.5", par: "paralyzed ×1.5", none: "No Ball in the bag",
+          own: "caught", ownT: "Pokémon of this area already caught", got: "Already caught",
+          b: {1: "Master Ball", 2: "Ultra Ball", 3: "Great Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Net Ball", 7: "Dive Ball",
+              8: "Nest Ball", 9: "Repeat Ball", 10: "Timer Ball", 11: "Luxury Ball", 12: "Premier Ball"},
+          b2: {1: "Master Ball", 2: "Ultra Ball", 4: "Great Ball", 5: "Poké Ball", 157: "Heavy Ball", 159: "Level Ball", 160: "Lure Ball",
+               161: "Fast Ball", 164: "Friend Ball", 165: "Moon Ball", 166: "Love Ball", 177: "Park Ball"},
+          lure: "×3 if fished", nobonus: "bonus not computed", level: "without level bonus" },
+    es: { title: "Índice de captura", by: "por lanzamiento", turn1: "en el 1.er turno", dry: "sin bucear", unknown: "Pokédex no leída",
+          slp: "dormido ×2", frz: "congelado ×2", psn: "envenenado ×1,5", brn: "quemado ×1,5", par: "paralizado ×1,5", none: "Ninguna Ball en la mochila",
+          own: "capturados", ownT: "Pokémon de la zona ya capturados", got: "Ya capturado",
+          b: {1: "Master Ball", 2: "Ultra Ball", 3: "Super Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Malla Ball", 7: "Buceo Ball",
+              8: "Nido Ball", 9: "Acopio Ball", 10: "Turno Ball", 11: "Lujo Ball", 12: "Honor Ball"},
+          b2: {1: "Master Ball", 2: "Ultra Ball", 4: "Super Ball", 5: "Poké Ball", 157: "Peso Ball", 159: "Nivel Ball", 160: "Cebo Ball",
+               161: "Rapid Ball", 164: "Amigo Ball", 165: "Luna Ball", 166: "Amor Ball", 177: "Parque Ball"},
+          lure: "×3 si pescado", nobonus: "bonus no calculado", level: "sin bonus de nivel" },
+};
+Object.assign(CT_ALL.fr.b, {13: "Sombre Ball", 14: "Soin Ball", 15: "Rapide Ball", 16: "Mémoire Ball", 492: "Speed Ball",
+    493: "Niveau Ball", 494: "Appât Ball", 495: "Masse Ball", 496: "Love Ball", 497: "Copain Ball", 498: "Lune Ball",
+    499: "Compét'Ball", 500: "Parc Ball", 576: "Rêve Ball", 851: "Ultra Ball"});
+Object.assign(CT_ALL.en.b, {13: "Dusk Ball", 14: "Heal Ball", 15: "Quick Ball", 16: "Cherish Ball", 492: "Fast Ball",
+    493: "Level Ball", 494: "Lure Ball", 495: "Heavy Ball", 496: "Love Ball", 497: "Friend Ball", 498: "Moon Ball",
+    499: "Sport Ball", 500: "Park Ball", 576: "Dream Ball", 851: "Beast Ball"});
+Object.assign(CT_ALL.es.b, {13: "Ocaso Ball", 14: "Sana Ball", 15: "Veloz Ball", 16: "Gloria Ball", 492: "Rapid Ball",
+    493: "Nivel Ball", 494: "Cebo Ball", 495: "Peso Ball", 496: "Amor Ball", 497: "Amigo Ball", 498: "Luna Ball",
+    499: "Competi Ball", 500: "Parque Ball", 576: "Ensueño Ball", 851: "Ente Ball"});
+Object.assign(CT_ALL.fr, {unk: "multiplicateur non confirmé", water: "bonus en surf / pêche non calculé", dusk: "bonus la nuit / en grotte non calculé",
+    quick: "valable au 1er tour seulement", lvl: "selon le niveau de ton 1er Pokémon", lure: "bonus si pêché non calculé",
+    sn: {slp: "endormi", frz: "gelé", psn: "empoisonné", brn: "brûlé", par: "paralysé"}});
+Object.assign(CT_ALL.en, {unk: "multiplier not confirmed", water: "surf / fishing bonus not computed", dusk: "night / cave bonus not computed",
+    quick: "only on turn 1", lvl: "based on your first Pokémon's level", lure: "fishing bonus not computed",
+    sn: {slp: "asleep", frz: "frozen", psn: "poisoned", brn: "burned", par: "paralyzed"}});
+Object.assign(CT_ALL.es, {unk: "multiplicador no confirmado", water: "bonus al surfear / pescar no calculado", dusk: "bonus de noche / en cueva no calculado",
+    quick: "solo en el 1.er turno", lvl: "según el nivel de tu 1.er Pokémon", lure: "bonus si pescado no calculado",
+    sn: {slp: "dormido", frz: "congelado", psn: "envenenado", brn: "quemado", par: "paralizado"}});
+Object.assign(CT_ALL.fr, {safari: "hors appât et cailloux", why: {turn: "tour {n}", quick: "1er tour", under: "sous l'eau", wet: "sur l'eau / pêche",
+    fish: "pêché", night: "nuit", cave: "grotte", weight: "selon son poids", lvl: "selon le niveau de ton Pokémon", love: "même espèce, sexe opposé",
+    same: "même espèce, même sexe"}});
+Object.assign(CT_ALL.en, {safari: "without bait or rocks", why: {turn: "turn {n}", quick: "1st turn", under: "underwater", wet: "on water / fishing",
+    fish: "fished", night: "night", cave: "cave", weight: "based on its weight", lvl: "based on your Pokémon's level", love: "same species, opposite gender",
+    same: "same species, same gender"}});
+Object.assign(CT_ALL.es, {safari: "sin cebo ni piedras", why: {turn: "turno {n}", quick: "1.er turno", under: "bajo el agua", wet: "en el agua / pesca",
+    fish: "pescado", night: "noche", cave: "cueva", weight: "según su peso", lvl: "según el nivel de tu Pokémon", love: "misma especie, sexo opuesto",
+    same: "misma especie, mismo sexo"}});
+const CT = CT_ALL[PKLAB_LANG] || CT_ALL.en;
+function catchStatus(c) {
+    if (!c.status || !CT.sn[c.status]) return "";
+    let m;
+    if (c.gen === 2) m = "+10";
+    else if (c.smul) m = "×" + String(c.smul);
+    else m = ["slp", "frz"].includes(c.status) ? "×2" : "×1.5";
+    if (PKLAB_LANG !== "en") m = m.replace(".", ",");
+    return `<span class="catch-st">${CT.sn[c.status]} ${m}</span>`;
+}
+function fmtPct(v) {
+    const t = v >= 10 || v === 0 ? String(v < 100 ? Math.min(99, Math.round(v)) : 100) : v.toFixed(1);
+    return (PKLAB_LANG === "en" ? t : t.replace(".", ",")) + " %";
+}
+const BALL_SPRITES = {
+    3: {1: "master", 2: "ultra", 3: "great", 4: "poke", 5: "safari", 6: "net", 7: "dive", 8: "nest", 9: "repeat", 10: "timer", 11: "luxury", 12: "premier"},
+    2: {1: "master", 2: "ultra", 4: "great", 5: "poke", 157: "heavy", 159: "level", 160: "lure", 161: "fast", 164: "friend", 165: "moon", 166: "love", 177: "park"},
+};
+BALL_SPRITES[4] = Object.assign({}, BALL_SPRITES[3], {13: "dusk", 14: "heal", 15: "quick", 16: "cherish", 492: "fast", 493: "level",
+    494: "lure", 495: "heavy", 496: "love", 497: "friend", 498: "moon", 499: "sport", 500: "park", 576: "dream", 851: "beast"});
+BALL_SPRITES[5] = BALL_SPRITES[6] = BALL_SPRITES[7] = BALL_SPRITES[4];
+function renderCatch(m) {
+    const c = m.catch;
+    if (!c || !c.balls.length) return "";
+    const st = catchStatus(c);
+    const names = c.gen === 2 ? CT.b2 : CT.b;
+    const sprites = BALL_SPRITES[c.gen] || BALL_SPRITES[3];
+    const best = Math.max(...c.balls.map(b => b.pct));
+    const chips = c.balls.slice().sort((a, b) => b.pct - a.pct).map(b => {
+        const why = b.note ? CT[b.note] : b.why ? CT.why[b.why].replace("{n}", c.turn) : "";
+        const tip = names[b.item] + (why ? ` (${why})` : "");
+        return `<div class="catch-chip${b.pct === best ? " best" : ""}${b.note ? " noted" : ""}" title="${escapeAttr(tip)}">`
+            + `<img src="/data/ui/balls/${sprites[b.item]}_ball.png" alt="${escapeAttr(names[b.item])}" onerror="this.style.visibility='hidden'">`
+            + `<b>${fmtPct(b.pct)}</b>${b.qty ? `<small>×${b.qty}</small>` : ""}</div>`;
+    }).join("");
+    return `<div class="matchup-section catch-section" translate="no"><div class="section-title">◎ ${CT.title} ${st}</div><div class="catch-chips${c.balls.length > 9 ? " many" : ""}">${chips}</div></div>`;
+}
+
+const ST_ABBR = {
+    fr: {slp: "SOM", par: "PAR", brn: "BRU", frz: "GEL", psn: "PSN", tox: "PSN"},
+    en: {slp: "SLP", par: "PAR", brn: "BRN", frz: "FRZ", psn: "PSN", tox: "PSN"},
+    es: {slp: "DOR", par: "PAR", brn: "QUE", frz: "CON", psn: "ENV", tox: "ENV"},
+};
+const ST_TOX = {fr: "gravement empoisonné", en: "badly poisoned", es: "gravemente envenenado"};
+function statusBadge(s) {
+    const ab = (ST_ABBR[PKLAB_LANG] || ST_ABBR.en)[s];
+    if (!s || !ab) return "";
+    const label = s === "tox" ? (ST_TOX[PKLAB_LANG] || ST_TOX.en) : CT.sn[s];
+    return `<span class="mon-st st-${s}" title="${escapeAttr(label || "")}" translate="no">${ab}</span>`;
+}
+
 function renderMon(m, side, idx) {
     const key = `${side}-${idx}`;
     const expanded = isCardExpanded(key, side);
@@ -3290,9 +3833,10 @@ function renderMon(m, side, idx) {
         const ratio = Math.max(0, Math.min(1, m.hpCur / m.hpMax));
         hpRow = `
             <div class="hp-row">
-                <span>PV ${m.hpCur}/${m.hpMax}</span>
+                ${statusBadge(m.status) || `<span class="hp-tag">PV</span>`}
                 <div class="hp-bar-bg"><div class="hp-bar-fill" style="width:${ratio*100}%;background:${hpColor(ratio)}"></div></div>
-            </div>`;
+            </div>
+            <div class="hp-num" data-hp="${m.hpCur}"><b>${m.hpCur}</b> / ${m.hpMax}</div>`;
     }
 
     const ivRow = renderIvs(m.ivs);
@@ -3369,6 +3913,7 @@ function renderMon(m, side, idx) {
                 ${weakSection}
                 ${resistSection}
                 ${immuneSection}
+                ${renderCatch(m)}
                 ${threats}
             </div>
         </div>`;
@@ -3380,7 +3925,41 @@ function renderColumn(el, mons, emptyText, side) {
         : mons.map((m, idx) => renderMon(m, side, idx)).join("");
     if (el._pklabHtml === html) return;
     el._pklabHtml = html;
+    const prev = {};
+    el.querySelectorAll(".mon-card").forEach(c => {
+        const sp = c.querySelector(".mon-sprite"), f = c.querySelector(".hp-bar-fill");
+        const hn = c.querySelector(".hp-num");
+        prev[c.dataset.cardKey] = { src: sp ? sp.getAttribute("src") : "", w: f ? parseFloat(f.style.width) : NaN, hp: hn ? parseInt(hn.dataset.hp, 10) : NaN };
+    });
     el.innerHTML = html;
+    el.querySelectorAll(".mon-card").forEach((c, i) => {
+        const sp = c.querySelector(".mon-sprite"), f = c.querySelector(".hp-bar-fill");
+        const w = f ? parseFloat(f.style.width) : NaN;
+        if (!isNaN(w)) c.classList.toggle("mon-ko", w <= 0), c.classList.toggle("mon-low", w > 0 && w <= 25);
+        const p = prev[c.dataset.cardKey];
+        if (!p || !sp || p.src !== sp.getAttribute("src")) {
+            c.style.setProperty("--i", i);
+            c.classList.add("mon-in");
+            return;
+        }
+        if (f && !isNaN(p.w) && !isNaN(w) && p.w !== w) {
+            f.style.transition = "none";
+            f.style.width = p.w + "%";
+            void f.offsetWidth;
+            f.style.transition = "";
+            f.style.width = w + "%";
+            c.classList.add(w < p.w ? "mon-hit" : "mon-heal");
+        }
+        const n = c.querySelector(".hp-num b");
+        if (n && p.hp !== undefined && !isNaN(p.hp)) {
+            const to = parseInt(n.textContent, 10), from = p.hp, t0 = performance.now();
+            if (from !== to) {
+                n.textContent = from;
+                const step = t => { const k = Math.min(1, (t - t0) / 900); n.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
+                requestAnimationFrame(step);
+            }
+        }
+    });
 }
 
 function onColumnClick(e) {
@@ -3438,7 +4017,7 @@ let sidebarCollapsed = false;
 function applySidebarState() {
     columns.classList.toggle("collapsed", sidebarCollapsed);
     sidebarToggle.classList.toggle("collapsed", sidebarCollapsed);
-    gameViewPlaceholder.style.left = sidebarCollapsed ? "28px" : "320px";
+    gameViewPlaceholder.style.left = sidebarCollapsed ? "0px" : "320px";
 }
 
 async function syncSidebarToBackend() {
@@ -3676,9 +4255,10 @@ function renderLibrary() {
         const artHtml = art
             ? `<img src="${art}" alt="${g.label}" loading="lazy" onerror="this.closest('.lib-art').style.background='${fallbackBg}';this.replaceWith(document.createTextNode('${gameInitials(g.label)}'))">`
             : gameInitials(g.label);
-        const card = document.createElement("button");
+        const card = document.createElement("div");
         card.className = "lib-card";
-        card.type = "button";
+        card.tabIndex = 0;
+        card.setAttribute("role", "button");
         card.dataset.game = g.value;
         card.dataset.plat = platform;
         card.innerHTML = `
@@ -3689,9 +4269,66 @@ function renderLibrary() {
                 <div class="lib-status"></div>
             </div>`;
         card.addEventListener("click", () => launchFromLibrary(g.value, platform, card));
+        card.addEventListener("keydown", e => {
+            if (e.target === card && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); launchFromLibrary(g.value, platform, card); }
+        });
         libraryGrid.appendChild(card);
     }
 }
+
+const LIBST_T = ({
+    fr: { resume: "Reprendre", play: "Partie normale", back: "retour" },
+    en: { resume: "Resume", play: "Normal start", back: "back" },
+    es: { resume: "Continuar", play: "Partida normal", back: "volver" },
+})[PKLAB_LANG] || { resume: "Resume", play: "Normal start", back: "back" };
+async function libStateTime(engineKey, rom) {
+    try {
+        const d = await (await fetch("/api/state1-batch", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items: [{ engine: engineKey, rom }] }) })).json();
+        const it = (d.items || [])[0];
+        return it && it.exists ? it.mtime : null;
+    } catch (e) { return null; }
+}
+function libTurn(card, swap) {
+    card.style.animation = "";
+    card.classList.remove("lib-turned");
+    card.classList.add("lib-turn");
+    setTimeout(() => {
+        swap();
+        card.classList.remove("lib-turn");
+        void card.offsetWidth;
+        card.classList.add("lib-turned");
+        setTimeout(() => { card.classList.remove("lib-turned"); card.style.animation = "none"; }, 240);
+    }, 170);
+}
+function closeLibChoice(except) {
+    document.querySelectorAll(".lib-back").forEach(el => {
+        const card = el.closest(".lib-card");
+        if (card && card === except) return;
+        if (card) libTurn(card, () => el.remove()); else el.remove();
+    });
+}
+function showLibChoice(card, mtime, gameValue, platform, rom) {
+    closeLibChoice(card);
+    if (card.querySelector(".lib-back")) return;
+    const when = new Date(mtime * 1000).toLocaleString(document.documentElement.lang || "fr", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const back = document.createElement("div");
+    back.className = "lib-back";
+    back.innerHTML = `<div class="lb-shot"><img alt=""><span>${when}</span></div><button type="button" class="lb-st">⟲ ${LIBST_T.resume}</button><button type="button" class="lb-play">▶ ${LIBST_T.play}</button><button type="button" class="lb-x">← ${LIBST_T.back}</button>`;
+    const img = back.querySelector("img");
+    const engineKey = platform === "NDS" ? "melonds" : platform === "3DS" ? "azahar" : "mgba";
+    const srcs = [`/api/state-screen?engine=${engineKey}&rom=${encodeURIComponent(rom)}&t=${Date.now()}`, `/api/last-screen?engine=${engineKey}&rom=${encodeURIComponent(rom)}&t=${Date.now()}`, snapUrl(gameValue)];
+    img.onerror = () => { if (srcs.length) img.src = srcs.shift(); else img.remove(); };
+    img.src = srcs.shift();
+    back.addEventListener("click", e => e.stopPropagation());
+    back.addEventListener("keydown", e => e.stopPropagation());
+    const go = st => { back.remove(); card.classList.remove("lib-turned"); launchFromLibrary(gameValue, platform, card, st); };
+    back.querySelector(".lb-st").addEventListener("click", () => go(true));
+    back.querySelector(".lb-play").addEventListener("click", () => go(false));
+    back.querySelector(".lb-x").addEventListener("click", () => { closeLibChoice(); card.focus(); });
+    libTurn(card, () => { card.appendChild(back); back.querySelector(".lb-st").focus(); });
+}
+document.addEventListener("click", e => { if (!e.target.closest(".lib-back")) closeLibChoice(e.target.closest(".lib-card")); }, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeLibChoice(); });
 
 async function fetchRomList(engineKey, rescan) {
     try {
@@ -3713,7 +4350,7 @@ function pickRomFor(data, gameValue) {
     return ids[0] || null;
 }
 
-async function launchFromLibrary(gameValue, platform, card) {
+async function launchFromLibrary(gameValue, platform, card, loadState) {
     const statusEl = card.querySelector(".lib-status");
     const engineKey = platform === "NDS" ? "melonds" : platform === "3DS" ? "azahar" : "mgba";
     statusEl.textContent = "recherche de la ROM...";
@@ -3742,8 +4379,17 @@ async function launchFromLibrary(gameValue, platform, card) {
         libraryManualWrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
         return;
     }
+    if (loadState === undefined) {
+        const mtime = await libStateTime(engineKey, match);
+        if (mtime) {
+            statusEl.textContent = "";
+            showLibChoice(card, mtime, gameValue, platform, match);
+            return;
+        }
+        loadState = false;
+    }
     statusEl.textContent = "lancement...";
-    const result = await launchGame(engineKey, match, GAMES.find(g => g.value === gameValue)?.label, false, gameValue);
+    const result = await launchGame(engineKey, match, GAMES.find(g => g.value === gameValue)?.label, loadState, gameValue);
     if (!result.ok) {
         statusEl.textContent = result.error || "erreur";
         statusEl.className = "lib-status error";
@@ -3795,6 +4441,7 @@ async function waitForDetection() {
         : "Recherche du jeu dans la mémoire de l'émulateur";
     const autoContinue = newGame ? new Promise(r => setTimeout(() => r("skip"), NEW_GAME_CONTINUE_MS)) : null;
     detectHint.style.visibility = "hidden";
+    setDetectRunner();
     detectOverlay.hidden = false;
     const hideEmbed = () => fetch("/api/embed-visibility", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -3914,6 +4561,7 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null)
         }
         lastLaunchNewGame = !!(data.ok && data.newGame);
         if (data.ok) {
+            ["randoDock", "shinyDock", "saveDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
 
             saveLastLaunch(engineKey, rom, label || rom.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""), game);
 
@@ -4044,6 +4692,7 @@ function renderResumeBanner() {
     document.getElementById("rcKick").textContent = RC_T.kick;
     document.getElementById("rcName").textContent = last.label;
     document.getElementById("rcWhen").textContent = resumeWhen(last.ts);
+    renderResumeJournal(last);
     const go = document.getElementById("rcGo");
     resumeWithState = false;
     go.textContent = "▶ " + RC_T.play;
@@ -4611,7 +5260,8 @@ randoGo.addEventListener("click", async () => {
         const res = await fetch("/api/randomize", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ path: randoRom.value, options: opts, name: document.getElementById("randoName").value,
-                                   copySave: document.getElementById("randoCopySave").checked }),
+                                   copySave: document.getElementById("randoCopySave").checked,
+                                   nuzlocke: randoSimple.mode === "simple" && randoSimple.level === "nuzlocke" }),
         });
         const d = await res.json();
         if (!d.ok) throw new Error(d.error || "erreur");
@@ -5565,45 +6215,181 @@ function playShinyChime() {
         if (!shinyAudioCtx) shinyAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
         const ctx = shinyAudioCtx;
         const now = ctx.currentTime;
-
-        [[880, 0], [1318.5, 0.12]].forEach(([freq, delay]) => {
+        [[1318.5, 0], [1760, 0.12], [2093, 0.24]].forEach(([freq, delay]) => {
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
-            osc.type = "sine";
+            osc.type = "triangle";
             osc.frequency.value = freq;
             osc.connect(gain);
             gain.connect(ctx.destination);
             const t = now + delay;
-            gain.gain.setValueAtTime(0, t);
-            gain.gain.linearRampToValueAtTime(0.35, t + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+            gain.gain.setValueAtTime(0.0001, t);
+            gain.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
             osc.start(t);
-            osc.stop(t + 0.4);
+            osc.stop(t + 0.5);
         });
     } catch (e) {  }
 }
 
+let shinyAlertTimer = null;
 function flashShinyBanner(mon) {
-    let banner = document.getElementById("shinyBanner");
-    if (!banner) {
-        banner = document.createElement("div");
-        banner.id = "shinyBanner";
-        document.body.appendChild(banner);
-    }
-    banner.textContent = "✨ Chromatique : " + mon.name + " !";
-    banner.classList.remove("show");
-    void banner.offsetWidth;
-    banner.classList.add("show");
+    const el = document.getElementById("shinyAlert");
+    el.innerHTML = `<img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>${JT.shiny}</span><b>${escapeAttr(tr(mon.name))}</b>`;
+    el.hidden = false;
+    el.classList.remove("show");
+    void el.offsetWidth;
+    el.classList.add("show");
+    const cols = document.getElementById("columns");
+    if (cols) cols.scrollTo({ top: 0, behavior: "smooth" });
+    clearTimeout(shinyAlertTimer);
+    shinyAlertTimer = setTimeout(() => { el.hidden = true; el.classList.remove("show"); }, 9000);
 }
 
-function checkForShinyAlert(mons, playerMons) {
-    for (const mon of [...(mons || []), ...(playerMons || [])]) {
-        if (!mon.shiny || mon.pid == null) continue;
-        if (shinyAlertedPids.has(mon.pid)) continue;
-        shinyAlertedPids.add(mon.pid);
+function shinyKey(m) {
+    return m.pid != null ? "p" + m.pid : "s" + m.id + ":" + JSON.stringify(m.ivs || {});
+}
+
+function checkForShinyAlert(mons) {
+    for (const mon of mons || []) {
+        if (!mon.shiny) continue;
+        const k = shinyKey(mon);
+        if (shinyAlertedPids.has(k)) continue;
+        shinyAlertedPids.add(k);
         playShinyChime();
         flashShinyBanner(mon);
+        fetch("/api/attention", { method: "POST" }).catch(() => {});
     }
+}
+
+const JT_ALL = {
+    fr: { shiny: "Un Pokémon chromatique !", alive: "Vivant", dead: "Mort", miss: "Raté", pending: "En cours", nAlive: "vivants", nDead: "morts",
+          hint: "Première rencontre de chaque zone, notée toute seule. Clique sur un statut pour le corriger.", empty: "Aucune rencontre pour l'instant.",
+          kick: "Journal de partie", play: "temps joué", enc: "rencontres", cap: "captures", sh: "shiny vus", tr: "dresseurs", ko: "K.O.",
+          events: "Derniers événements", none: "Rien pour l'instant : joue un peu !", nuz: "Suivi Nuzlocke (première rencontre de chaque zone)",
+          journal: "Journal", capture: "Capture de", shinyEv: "Chromatique rencontré :", ko_: "K.O. :", gift: "Arrive dans l'équipe :",
+          trainer: "Combat contre un dresseur", area: "Nouvelle zone :", in: "à", captures: "captures", shinies: "shiny" },
+    en: { shiny: "A shiny Pokémon!", alive: "Alive", dead: "Dead", miss: "Missed", pending: "Ongoing", nAlive: "alive", nDead: "dead",
+          hint: "First encounter of each area, logged automatically. Click a status to fix it.", empty: "No encounter yet.",
+          kick: "Game log", play: "play time", enc: "encounters", cap: "catches", sh: "shinies seen", tr: "trainers", ko: "fainted",
+          events: "Latest events", none: "Nothing yet: go play a bit!", nuz: "Nuzlocke tracking (first encounter of each area)",
+          journal: "Log", capture: "Caught", shinyEv: "Shiny encountered:", ko_: "Fainted:", gift: "Joins the team:",
+          trainer: "Trainer battle", area: "New area:", in: "in", captures: "catches", shinies: "shiny" },
+    es: { shiny: "¡Un Pokémon variocolor!", alive: "Vivo", dead: "Muerto", miss: "Fallido", pending: "En curso", nAlive: "vivos", nDead: "muertos",
+          hint: "Primer encuentro de cada zona, anotado solo. Haz clic en un estado para corregirlo.", empty: "Ningún encuentro por ahora.",
+          kick: "Diario de partida", play: "tiempo jugado", enc: "encuentros", cap: "capturas", sh: "variocolor vistos", tr: "entrenadores", ko: "debilitados",
+          events: "Últimos eventos", none: "Nada por ahora: ¡juega un poco!", nuz: "Seguimiento Nuzlocke (primer encuentro de cada zona)",
+          journal: "Diario", capture: "Captura de", shinyEv: "Variocolor encontrado:", ko_: "Debilitado:", gift: "Se une al equipo:",
+          trainer: "Combate contra un entrenador", area: "Nueva zona:", in: "en", captures: "capturas", shinies: "variocolor" },
+};
+const JT = JT_ALL[PKLAB_LANG] || JT_ALL.en;
+
+function fmtPlay(sec) {
+    const m = Math.floor((sec || 0) / 60), h = Math.floor(m / 60);
+    return h ? `${h} h ${String(m % 60).padStart(2, "0")}` : `${m} min`;
+}
+
+const NUZ_NEXT = { alive: "dead", dead: "miss", miss: "alive", pending: "alive" };
+let journalLastFetch = 0, journalBusy = false;
+function renderNuzlocke(j) {
+    const panel = document.getElementById("nuzPanel");
+    if (!j || !j.nuzlocke) { panel.hidden = true; return; }
+    panel.hidden = false;
+    const routes = Object.entries(j.routes || {}).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
+    const alive = routes.filter(([, r]) => r.st === "alive").length, dead = routes.filter(([, r]) => r.st === "dead").length;
+    document.getElementById("nuzCount").innerHTML = `<b>${alive}</b> ${JT.nAlive} · <b>${dead}</b> ${JT.nDead}`;
+    document.getElementById("nuzHint").textContent = JT.hint;
+    const list = document.getElementById("nuzList");
+    list.innerHTML = routes.length ? routes.map(([area, r]) => `<div class="nuz-row st-${r.st}"><span class="nuz-area" title="${escapeAttr(area)}">${escapeAttr(area)}</span>`
+        + `<img src="/data/sprites/${r.sp}.png" alt="" onerror="this.style.visibility='hidden'"><span class="nuz-name">${escapeAttr(tr(r.name || ""))}</span>`
+        + `<button type="button" class="nuz-st" data-area="${escapeAttr(area)}" data-st="${r.st}">${JT[r.st] || r.st}</button></div>`).join("")
+        : `<div class="nuz-empty">${JT.empty}</div>`;
+}
+document.getElementById("nuzList").addEventListener("click", async e => {
+    const b = e.target.closest(".nuz-st");
+    if (!b) return;
+    e.stopPropagation();
+    const d = await (await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ route: b.dataset.area, status: NUZ_NEXT[b.dataset.st] || "alive" }) })).json().catch(() => ({}));
+    if (d.ok) renderNuzlocke(d.journal);
+});
+async function refreshJournal(force) {
+    if (journalBusy || (!force && Date.now() - journalLastFetch < 4000)) return;
+    journalBusy = true;
+    journalLastFetch = Date.now();
+    try {
+        const d = await (await fetch("/api/journal", { cache: "no-store" })).json();
+        renderNuzlocke(d.journal);
+    } catch (e) {}
+    journalBusy = false;
+}
+
+function saveLeadMon(playerMons) {
+    const last = loadLastLaunch();
+    const lead = (playerMons || [])[0];
+    if (!last || !last.rom || !lead) return;
+    try {
+        const m = JSON.parse(localStorage.getItem("pklab_lead_mon") || "{}");
+        if (m[last.rom] === lead.id) return;
+        m[last.rom] = lead.id;
+        localStorage.setItem("pklab_lead_mon", JSON.stringify(m));
+    } catch (e) {}
+}
+function setDetectRunner() {
+    const img = document.getElementById("detectRunner");
+    let sp = null;
+    try { sp = JSON.parse(localStorage.getItem("pklab_lead_mon") || "{}")[(loadLastLaunch() || {}).rom]; } catch (e) {}
+    img.classList.toggle("ball", !sp);
+    img.src = sp ? `/data/sprites/${sp}.png` : "/data/ui/items/poke_ball.png";
+}
+
+function journalEventHtml(e) {
+    const t = new Date(e.t * 1000).toLocaleTimeString(PKLAB_LANG, { hour: "2-digit", minute: "2-digit" });
+    const nm = e.name ? `<b>${escapeAttr(tr(e.name))}</b>` : "";
+    const where = e.area ? ` <span class="jm-in">${JT.in} ${escapeAttr(e.area)}</span>` : "";
+    const txt = { capture: `${JT.capture} ${nm}${where}`, shiny: `${JT.shinyEv} ${nm}${where}`, ko: `${JT.ko_} ${nm}`, gift: `${JT.gift} ${nm}`,
+                  trainer: `${JT.trainer}${where}`, area: `${JT.area} <b>${escapeAttr(e.area || "")}</b>` }[e.k] || "";
+    return `<div class="jm-ev ev-${e.k}"><time>${t}</time><span>${txt}</span></div>`;
+}
+let journalModalRom = null;
+async function openJournal(rom, label) {
+    journalModalRom = rom;
+    const d = await (await fetch(`/api/journal?rom=${encodeURIComponent(rom)}`, { cache: "no-store" })).json().catch(() => ({}));
+    const j = d.journal;
+    if (!j) return;
+    document.getElementById("jmKick").textContent = JT.kick;
+    document.getElementById("jmTitle").textContent = label || "";
+    const tiles = [[fmtPlay(j.play), JT.play], [j.encounters, JT.enc], [j.captures, JT.cap], [j.shiny, JT.sh, "gold"], [j.trainers, JT.tr], [j.kos, JT.ko]];
+    document.getElementById("jmTiles").innerHTML = tiles.map(([v, l, c]) => `<div class="jm-tile ${c || ""}"><b>${v}</b><span>${l}</span></div>`).join("");
+    document.getElementById("jmEvTitle").textContent = JT.events;
+    const evs = (j.events || []).slice().reverse();
+    document.getElementById("jmEvents").innerHTML = evs.length ? evs.map(journalEventHtml).join("") : `<div class="jm-none">${JT.none}</div>`;
+    document.getElementById("jmNuz").checked = !!j.nuzlocke;
+    document.getElementById("jmNuzTxt").textContent = JT.nuz;
+    document.getElementById("journalModal").hidden = false;
+}
+document.getElementById("jmClose").addEventListener("click", () => { document.getElementById("journalModal").hidden = true; });
+document.getElementById("journalModal").addEventListener("click", e => { if (e.target.id === "journalModal") e.target.hidden = true; });
+document.getElementById("jmNuz").addEventListener("change", async e => {
+    if (!journalModalRom) return;
+    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rom: journalModalRom, nuzlocke: e.target.checked }) }).catch(() => {});
+    refreshJournal(true);
+});
+async function renderResumeJournal(last) {
+    const el = document.getElementById("rcJournal");
+    el.hidden = true;
+    if (!last || !last.rom) return;
+    const d = await (await fetch(`/api/journal?rom=${encodeURIComponent(last.rom)}`, { cache: "no-store" })).json().catch(() => ({}));
+    const j = d.journal;
+    if (!j) return;
+    el.innerHTML = `${fmtPlay(j.play)} · ${j.captures} ${JT.captures} · ${j.shiny} ${JT.shinies} · <a href="#" id="rcJournalLink">${JT.journal}</a>`;
+    el.hidden = false;
+    document.getElementById("rcJournalLink").addEventListener("click", ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        openJournal(last.rom, last.label);
+    });
 }
 
 async function poll() {
@@ -5653,7 +6439,9 @@ async function poll() {
 
         renderColumn(monsEl, data.mons, "(aucun combat en cours)", "opponent");
         renderColumn(playerMonsEl, data.playerMons, "(équipe non détectée)", "player");
-        checkForShinyAlert(data.mons, data.playerMons);
+        checkForShinyAlert(data.mons);
+        saveLeadMon(data.playerMons);
+        refreshJournal();
         refreshCheats();
         refreshMinimap();
     } catch (e) {
@@ -5681,7 +6469,7 @@ async function refreshCheats() {
         const res = await fetch("/api/cheats", { cache: "no-store" });
         const data = await res.json();
         const cheats = data.cheats || [];
-        const key = cheats.map(c => c.key).join(",");
+        const key = cheats.map(c => c.key + (c.off ? "-" : "") + (c.on ? "+" : "")).join(",");
         if (key === lastCheatsKey) return;
         lastCheatsKey = key;
         const panel = document.getElementById("cheatPanel");
@@ -5692,18 +6480,29 @@ async function refreshCheats() {
             return;
         }
         panel.hidden = false;
-        buttonsEl.innerHTML = cheats.map(c =>
-            `<button class="cheat-btn" data-cheat="${c.key}" type="button">${c.label}</button>`
-        ).join("");
+        const tips = {
+            heal: "Soigner l'équipe (hors combat seulement)",
+            repel: "Repousse : 250 pas sans Pokémon sauvages plus faibles que ton premier Pokémon",
+            exp_share: "Multi Exp : toute l'équipe gagne de l'expérience (clique pour activer ou désactiver)",
+        };
+        const subs = c => c.key === "heal" ? (c.off ? "Hors combat" : "Toute l'équipe") : c.key === "repel" ? "250 pas" : c.key === "exp_share" ? (c.on ? "Activé" : "Désactivé") : "";
+        const btn = c => `<button class="cheat-btn${c.off ? " off" : ""}${c.on ? " on" : ""}"${"on" in c ? ` aria-pressed="${c.on}"` : ""} data-cheat="${c.key}" type="button" title="${tips[c.key] ? tr(tips[c.key]) : c.label}" aria-label="${c.label}"${c.off ? " disabled" : ""}><img src="/data/ui/items/${c.key}.png" alt="" onerror="this.remove()"><span class="cheat-tx"><b>${c.key === "heal" ? "Soigner" : c.label}</b>${subs(c) ? `<small>${subs(c)}</small>` : ""}</span>${"on" in c ? '<span class="cheat-sw"></span>' : ""}</button>`;
+        const group = (keys, title, cls) => {
+            const list = cheats.filter(c => keys.includes(c.key));
+            return list.length ? (title ? `<div class="cheat-lab">${title}</div>` : "") + `<div class="cheat-row ${cls}">${list.map(btn).join("")}</div>` : "";
+        };
+        buttonsEl.innerHTML = group(["exp_share"], "", "") + group(["heal", "repel"], "Utiliser maintenant", "") + group(["master_ball", "rare_candy", "money"], "Recevoir", "cheat-get");
     } catch (e) {  }
 }
 
 document.getElementById("cheatButtons").addEventListener("click", async (e) => {
     const btn = e.target.closest(".cheat-btn");
     if (!btn || btn.disabled) return;
-    const originalText = btn.textContent;
+    const msg = document.getElementById("cheatMsg");
     btn.disabled = true;
     btn.classList.remove("ok", "error");
+    msg.className = "cheat-msg";
+    msg.textContent = "";
     try {
         const res = await fetch("/api/give-cheat", {
             method: "POST",
@@ -5712,15 +6511,20 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
         });
         const data = await res.json();
         btn.classList.add(data.ok ? "ok" : "error");
-        btn.textContent = data.ok ? "Reçu !" : (data.error || "Erreur");
+        msg.textContent = data.ok ? (btn.dataset.cheat === "heal" ? "Équipe soignée !" : btn.dataset.cheat === "repel" ? "Repousse activé !" : btn.dataset.cheat === "exp_share" ? (btn.classList.contains("on") ? "Multi Exp désactivé" : "Multi Exp activé !") : "Reçu !") : (data.error || "Erreur");
+        msg.classList.add(data.ok ? "ok" : "error");
     } catch (e) {
         btn.classList.add("error");
-        btn.textContent = "Erreur";
+        msg.textContent = "Erreur";
+        msg.classList.add("error");
     }
     setTimeout(() => {
-        btn.textContent = originalText;
         btn.classList.remove("ok", "error");
         btn.disabled = false;
+        lastCheatsKey = null;
+        refreshCheats();
+        msg.className = "cheat-msg";
+        msg.textContent = "";
     }, 1500);
 });
 
@@ -5794,6 +6598,12 @@ async function refreshMinimap() {
         }
         minimapPanel.hidden = false;
         lastMinimapData = data;
+        const ownEl = document.getElementById("minimapOwned");
+        ownEl.hidden = !(data.owned && data.ownedTotal);
+        if (!ownEl.hidden) {
+            ownEl.innerHTML = `<b>${data.owned.length}</b> / ${data.ownedTotal} ${CT.own}`;
+            ownEl.title = CT.ownT;
+        }
 
         const noImage = !data.image;
         minimapWrap.classList.toggle("no-image", noImage);
@@ -5855,7 +6665,9 @@ function renderModalEncounters(encounters) {
             const spriteUrl = `/data/sprites/${m.species}.png`;
             const statsBtn = m.species >= 1 && m.species <= 807
                 ? `<button class="stats-btn enc-stats-btn" type="button" data-fiche-id="${m.species}">Fiche technique</button>` : "";
-            return `<div class="enc-row"><img class="enc-sprite" src="${spriteUrl}" alt="" loading="lazy" onerror="${SPRITE_FALLBACK}"><span class="enc-name">${m.name}</span><span class="enc-level">${lvl}</span><span class="enc-rate">${m.rate}%</span>${statsBtn}</div>`;
+            const got = (lastMinimapData && lastMinimapData.owned || []).includes(m.species)
+                ? `<span class="enc-owned" title="${CT.got}" translate="no">●</span>` : "";
+            return `<div class="enc-row"><img class="enc-sprite" src="${spriteUrl}" alt="" loading="lazy" onerror="${SPRITE_FALLBACK}"><span class="enc-name">${m.name}${got}</span><span class="enc-level">${lvl}</span><span class="enc-rate">${m.rate}%</span>${statsBtn}</div>`;
         }).join("");
         return `<div class="enc-cat${collapsed}" data-cat="${cat}">
             <div class="enc-cat-head"><span class="enc-cat-chevron">&#9660;</span>${ENCOUNTER_SECTION_LABELS[cat] || cat}</div>
@@ -6389,134 +7201,23 @@ try {
 (() => {
     const N = {
       fr: { h: "Dernières nouveautés", items: [
-        ["v1.2.1", "new", "Nouveau look", "Nouvelle interface « labo » : outils à gauche avec de vraies scènes des jeux et des animations, image de ta dernière partie derrière « Choisis un jeu », jeux et ROMs triés par génération, nouvelle barre du haut, triches redessinées, coins arrondis et nouvelles couleurs (bleu nuit, noir ou clair)."],
-        ["v1.2.1", "fix", "Sécurité et corrections", "La page de PKLab ne peut plus être affichée par un autre site, requêtes invalides mieux gérées, journal limité à 2 Mo, import .pk7 refusé en 6G, tirage des sauvages 3G à 7G plus rapide."],
-        ["v1.2.0", "new", "Randomizer complet 2G, 6G et 7G", "Types, talents, stats, attaques, CT, évolutions, objets au sol, magasins, échanges, fixes, œufs, objets et Pokémon en plus pour les dresseurs… et les dialogues des starters (Prof. Orme, Prof. Chen, écrans 3DS) mis à jour."],
-        ["v1.2.0", "new", "Version Linux (essai)", "PKLab existe en AppImage pour Linux (Steam Deck en mode Bureau compris) avec mGBA et melonDS inclus. Premier essai : vos retours sont les bienvenus."],
-        ["v1.2.0", "fix", "Corrections", "Adversaires 7G n° 722 à 807 affichés, starters toujours capables d'attaquer, Échap ne déplace plus Azahar, fenêtres des outils stables, éditeur 7G (objets rares, cristaux Z tenus). Licence GPL v3."],
-        ["v1.1.2", "new", "Randomizer, éditeur et shiny 7G", "Soleil, Lune, Ultra-Soleil et Ultra-Lune : sauvages (renforts SOS compris), dresseurs, starters et cadeaux aléatoires dans une copie à sauvegarde séparée, éditeur de sauvegarde (.pk7, signature refaite) et chance de shiny jusqu'à 100 %."],
-        ["v1.1.1", "new", "Randomizer, éditeur et shiny 3DS", "X, Y, Rubis Oméga et Saphir Alpha : sauvages, dresseurs, starters et cadeaux aléatoires dans une copie à sauvegarde séparée, éditeur de sauvegarde (.pk6) et chance de shiny jusqu'à 100 %."],
-        ["v1.1.0", "new", "Nintendo 3DS", "Pokémon X, Y, Rubis Oméga, Saphir Alpha, Soleil, Lune, Ultra-Soleil et Ultra-Lune avec Azahar (téléchargé tout seul) : équipe, adversaire et faiblesses, rencontres de la zone, carte de la région, triches, vitesse et sauvegarde rapide."],
-        ["v1.1.0", "new", "Pokémon Or, Argent et Cristal", "Les jeux Game Boy Color arrivent : aide au combat (DV, faiblesses), carte des rencontres selon l'heure, triches et sauvegarde rapide."],
-        ["v1.1.0", "new", "Éditeur de sauvegarde 2G", "Argent, sac, Pokédex, équipe et PC d'Or, Argent et Cristal : niveau, attaques, DV, expérience de stat, création et import / export .pk2."],
-        ["v1.1.0", "new", "Randomizer et shiny 2G", "Pokémon sauvages, dresseurs, starters et niveaux aléatoires, et chance de shiny jusqu'à 100 % pour les trois jeux."],
-        ["v1.0.9", "new", "Randomizer : mode Nuzlocke", "Nouveau niveau « Nuzlocke » en mode simple : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Avec un rappel des règles."],
-        ["v1.0.9", "new", "Reprendre ta dernière partie", "Sur l'écran des jeux : ta dernière partie avec sa jaquette et la date. Un clic pour continuer depuis ta sauvegarde rapide ou relancer le jeu."],
-        ["v1.0.9", "new", "Éditeur : vérifier avant d'enregistrer", "Avant d'enregistrer, l'éditeur montre ton équipe et la liste de tous les changements (argent, Pokémon, sac, Pokédex)."],
-        ["v1.0.9", "new", "Éditeur : restaurer l'original", "Nouveau bouton pour remettre la sauvegarde comme avant le premier changement fait avec PKLab. La version actuelle est gardée à côté."],
-        ["v1.0.9", "ui", "Quoi de neuf", "Après une mise à jour, PKLab affiche les nouveautés au démarrage."],
-        ["15 nov. 2026", "new", "Carte et triches dès le début", "Jeux GBA et 4G (Diamant à SoulSilver) : la carte et les triches s'affichent avant d'avoir ton premier Pokémon."],
-        ["15 nov. 2026", "fix", "Vitesse sans plantage", "Sur les petits PC, l'émulateur passe en priorité basse en vitesse rapide et revient tout seul à x1 s'il ne répond plus."],
-        ["15 nov. 2026", "new", "ROM trouvées partout", "PKLab cherche les ROM sur tout le PC et reconnaît le jeu même si le fichier porte un autre nom."],
-        ["15 nov. 2026", "ui", "Mode hack désactivé", "Le mode hack (type Fée, retypages) est maintenant OFF par défaut."],
-        ["14 nov. 2026", "ui", "Nouveau logo", "Nouveau logo PKLab : dans l'appli, la fenêtre et l'icône de PKLab.exe."],
-        ["14 nov. 2026", "new", "Curseur de vitesse jusqu'à Max", "Curseur x1 à x20 et Max dans la barre du jeu (glisser, molette, double-clic = x1), avec la vitesse réelle affichée. Jeux DS plus rapides."],
-        ["14 nov. 2026", "new", "Vitesse x1 / x2 / x5 / x10", "Le bouton vitesse revient dans la barre du jeu, pour mGBA et melonDS."],
-        ["14 nov. 2026", "fix", "Clavier et souris en jeu", "Cliquer sur le jeu lui redonne le clavier, même après un clic dans la colonne."],
-        ["14 nov. 2026", "ui", "Flèche de la colonne", "Le bouton qui replie la colonne est maintenant dans la barre du jeu."],
-        ["14 nov. 2026", "fix", "Plus léger et plus sûr", "Moins de calculs pendant le jeu ; l'appli n'accepte plus que ses propres demandes."],
-        ["14 nov. 2026", "ui", "Nouvel accueil", "Barre d'icônes à gauche (À propos, MAJ, réglages, aide), bibliothèque plus grande, outils détaillés à droite, sans doublons et sans défilement."],
-        ["13 nov. 2026", "ui", "Bouton MAJ visible", "Le bouton MAJ devient vert et clignote quand une nouvelle version est disponible."],
-        ["13 nov. 2026", "new", "Mises à jour complètes automatiques", "Quand un nouveau PKLab.exe sort, le bouton MAJ le télécharge, le remplace et redémarre PKLab."],
-        ["13 nov. 2026", "new", "Mises à jour en un clic", "Les petites mises à jour (interface, textes, données) s'installent depuis le bouton MAJ, sans changer de PKLab.exe."],
-        ["13 nov. 2026", "fix", "Son de mGBA", "Le volume de PKLab fonctionne aussi avec mGBA (il était coupé dans mGBA lui-même)."],
-        ["13 nov. 2026", "ui", "Langue dans les réglages", "Le menu langue est dans ⚙ et n'encombre plus la barre du jeu."],
-        ["13 nov. 2026", "ui", "Ruban « Alpha »", "Ruban en haut à droite et message dans l'écran de bienvenue : un clic pour signaler un bug."],
-        ["13 nov. 2026", "new", "À propos", "Auteur, droits, jeux pris en charge, avertissements et crédits des composants."],
-        ["13 nov. 2026", "fix", "Nouvelle partie détectée", "La sauvegarde est lue au lancement : vide ou sans Pokémon = écran « Nouvelle partie »."],
-        ["13 nov. 2026", "ui", "Outils en fenêtre", "Randomizer, Chance de shiny et Éditeur s'ouvrent dans une fenêtre par-dessus l'accueil."],
-        ["13 nov. 2026", "ui", "Grands écrans", "Accueil agrandi en 1440p et 4K, jaquettes plus grandes, sans défilement."],
-        ["13 nov. 2026", "fix", "Bouton vitesse retiré", "Le bouton x1 / x2 de la barre du jeu a été enlevé."],
-        ["13 nov. 2026", "new", "Anglais et espagnol", "Interface en anglais, espagnol et français, au choix dans le menu à drapeau."],
-        ["12 nov. 2026", "new", "Éditeur de sauvegarde", "Créer un Pokémon (nom dans la langue du jeu), EV max, import / export .pk3 .pk4 .pk5, sac et Pokédex."],
-        ["12 nov. 2026", "new", "Chance de shiny", "Copie d'un jeu avec des chromatiques plus fréquents, de 1 / 4096 à 100 %."],
-        ["12 nov. 2026", "new", "Randomizer", "Notre propre randomizer 3G, 4G et 5G : Pokémon, dresseurs, objets, magasins, CT..."]] },
+        ["v1.0.0", "new", "Historique des combats", "Chaque combat tour par tour (2G à 7G) : attaques, dégâts, efficacité, changements de stats (« ▼ Défense −1 niveau »), statuts, K.O., montées de niveau et fuites. Sauvages, dresseurs et hordes, avec un bilan, des filtres, et gardé pour chaque partie."],
+        ["v1.0.0", "new", "Combat en direct", "PV et statut de l'adversaire et de ton équipe en direct, crans de stats lus de la 2G à la 7G, et taux de capture de chaque Ball du sac de la 2G à la 7G."],
+        ["v1.0.0", "new", "Nouvelles triches", "Multi Exp en interrupteur (sans l'objet), Soigner l'équipe et Repousse. Section Triches réorganisée."],
+        ["v1.0.0", "new", "Bibliothèque", "Les jaquettes se retournent : « Jouer » ou « State 1 », avec l'image de ta State 1 au dos."],
+        ["v1.0.0", "fix", "Corrections", "Manette branchée après le lancement reconnue, deux melonDS ouverts : PKLab lit celui qu'il a lancé, dresseur à un seul Pokémon reconnu en 4G et 3DS."]] },
       en: { h: "Latest changes", items: [
-        ["v1.2.1", "new", "New look", "New \"lab\" interface: tools on the left with real game scenes and animations, a picture of your last game behind \"Choose a game\", games and ROMs sorted by generation, new top bar, redesigned cheats, rounded corners and new colors (night blue, black or light)."],
-        ["v1.2.1", "fix", "Security and fixes", "PKLab's page can no longer be shown by another website, invalid requests handled better, log capped at 2 MB, .pk7 import refused in Gen 6, faster wild Pokémon randomizing for Gen 3 to 7."],
-        ["v1.2.0", "new", "Full randomizer for Gen 2, 6 and 7", "Types, abilities, stats, moves, TMs, evolutions, field items, shops, trades, static encounters, eggs, extra items and Pokémon for trainers… and the starter dialogues (Prof. Elm, Prof. Oak, 3DS screens) updated."],
-        ["v1.2.0", "new", "Linux version (preview)", "PKLab is available as an AppImage for Linux (Steam Deck desktop mode included) with mGBA and melonDS bundled. First release: feedback welcome."],
-        ["v1.2.0", "fix", "Fixes", "Gen 7 opponents #722 to #807 shown, starters can always attack, Esc no longer moves Azahar, steady tool windows, Gen 7 editor (key items, held Z-Crystals). GPL v3 license."],
-        ["v1.1.2", "new", "Gen 7 randomizer, editor and shiny", "Sun, Moon, Ultra Sun and Ultra Moon: random wild Pokémon (SOS allies included), trainers, starters and gifts in a copy with its own save, save editor (.pk7, signature rebuilt) and shiny odds up to 100%."],
-        ["v1.1.1", "new", "3DS randomizer, editor and shiny", "X, Y, Omega Ruby and Alpha Sapphire: random wild Pokémon, trainers, starters and gifts in a copy with its own save, save editor (.pk6) and shiny odds up to 100%."],
-        ["v1.1.0", "new", "Nintendo 3DS", "Pokémon X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun and Ultra Moon with Azahar (downloaded automatically): party, opponent and weaknesses, area encounters, region map, cheats, speed and quick save."],
-        ["v1.1.0", "new", "Pokémon Gold, Silver and Crystal", "Game Boy Color games are here: battle helper (DVs, weaknesses), encounter map by time of day, cheats and quick save."],
-        ["v1.1.0", "new", "Gen 2 save editor", "Money, bag, Pokédex, party and PC for Gold, Silver and Crystal: level, moves, DVs, stat experience, creating and importing / exporting .pk2."],
-        ["v1.1.0", "new", "Gen 2 randomizer and shiny", "Random wild Pokémon, trainers, starters and levels, and shiny odds up to 100% for all three games."],
-        ["v1.0.9", "new", "Randomizer: Nuzlocke mode", "New \u201cNuzlocke\u201d level in simple mode: each area has its own Pokémon, as many different species as possible, easier catches. With a reminder of the rules."],
-        ["v1.0.9", "new", "Resume your last game", "On the games screen: your last game with its box art and date. One click to continue from your quick save or start the game again."],
-        ["v1.0.9", "new", "Editor: check before saving", "Before saving, the editor shows your party and the list of every change (money, Pokémon, bag, Pokédex)."],
-        ["v1.0.9", "new", "Editor: restore the original", "New button to put the save back as it was before the first change made with PKLab. The current version is kept next to it."],
-        ["v1.0.9", "ui", "What's new", "After an update, PKLab shows what's new at start-up."],
-        ["Nov 15, 2026", "new", "Map and cheats from the start", "GBA and Gen 4 games (Diamond to SoulSilver): the map and cheats show up before you get your first Pokémon."],
-        ["Nov 15, 2026", "fix", "Speed without crashes", "On small PCs, the emulator runs at low priority at high speed and goes back to x1 by itself if it stops responding."],
-        ["Nov 15, 2026", "new", "ROMs found anywhere", "PKLab looks for ROMs on the whole PC and recognizes the game even if the file has another name."],
-        ["Nov 15, 2026", "ui", "Hack mode off", "Hack mode (Fairy type, retypes) is now OFF by default."],
-        ["Nov 14, 2026", "ui", "New logo", "New PKLab logo: in the app, the window and the PKLab.exe icon."],
-        ["Nov 14, 2026", "new", "Speed slider up to Max", "Slider from x1 to x20 and Max in the game bar (drag, mouse wheel, double-click = x1), showing the real speed. Faster DS games."],
-        ["Nov 14, 2026", "new", "Speed x1 / x2 / x5 / x10", "The speed button is back in the game bar, for mGBA and melonDS."],
-        ["Nov 14, 2026", "fix", "Keyboard and mouse in game", "Clicking the game gives it the keyboard back, even after a click in the side column."],
-        ["Nov 14, 2026", "ui", "Side column arrow", "The button that folds the side column is now in the game bar."],
-        ["Nov 14, 2026", "fix", "Lighter and safer", "Less work while playing; the app now only accepts its own requests."],
-        ["Nov 14, 2026", "ui", "New home screen", "Icon bar on the left (About, update, settings, help), bigger library, detailed tools on the right, no duplicates and no scrolling."],
-        ["Nov 13, 2026", "ui", "Visible update button", "The update button turns green and flashes when a new version is available."],
-        ["Nov 13, 2026", "new", "Automatic full updates", "When a new PKLab.exe is released, the update button downloads it, replaces it and restarts PKLab."],
-        ["Nov 13, 2026", "new", "One-click updates", "Small updates (interface, texts, data) install from the update button, without replacing PKLab.exe."],
-        ["Nov 13, 2026", "fix", "mGBA sound", "PKLab's volume now works with mGBA too (it was muted inside mGBA itself)."],
-        ["Nov 13, 2026", "ui", "Language in settings", "The language menu is in ⚙ and no longer clutters the game bar."],
-        ["Nov 13, 2026", "ui", "\"Alpha\" ribbon", "Ribbon in the top right corner and a message on the welcome screen: one click to report a bug."],
-        ["Nov 13, 2026", "new", "About", "Author, rights, supported games, warnings and component credits."],
-        ["Nov 13, 2026", "fix", "New game detected", "The save is read at launch: empty or without Pokémon = \"New game\" screen."],
-        ["Nov 13, 2026", "ui", "Tools in a window", "Randomizer, Shiny odds and Save editor open in a window over the library."],
-        ["Nov 13, 2026", "ui", "Big screens", "Bigger library on 1440p and 4K, larger covers, no scrolling."],
-        ["Nov 13, 2026", "fix", "Speed button removed", "The x1 / x2 button of the game bar is gone."],
-        ["Nov 13, 2026", "new", "English and Spanish", "Interface in English, Spanish and French, picked from the flag menu."],
-        ["Nov 12, 2026", "new", "Save editor", "Create a Pokémon (named in the game's language), max EVs, import / export .pk3 .pk4 .pk5, bag and Pokédex."],
-        ["Nov 12, 2026", "new", "Shiny odds", "A copy of a game with more frequent shinies, from 1 / 4096 to 100%."],
-        ["Nov 12, 2026", "new", "Randomizer", "Our own Gen 3, 4 and 5 randomizer: Pokémon, trainers, items, shops, TMs..."]] },
+        ["v1.0.0", "new", "Battle history", "Every battle turn by turn (Gen 2 to 7): moves, damage, effectiveness, stat changes (\"▼ Defense −1 stage\"), status, KOs, level ups and runs. Wild, trainer and horde battles, with a summary, filters, and kept per save."],
+        ["v1.0.0", "new", "Live battle", "Live HP and status for the opponent and your team, stat stages read from Gen 2 to 7, and catch rate for every Ball in your bag from Gen 2 to 7."],
+        ["v1.0.0", "new", "New cheats", "Exp. Share as a switch (no item needed), Heal team and Repel. Cheats section reorganized."],
+        ["v1.0.0", "new", "Library", "Cards flip over: \"Play\" or \"State 1\", with your State 1 picture on the back."],
+        ["v1.0.0", "fix", "Fixes", "Controller plugged in after launch detected, with two melonDS open PKLab reads the one it launched, single-Pokémon trainers recognized in Gen 4 and 3DS."]] },
       es: { h: "Últimas novedades", items: [
-        ["v1.2.1", "new", "Nuevo aspecto", "Nueva interfaz «laboratorio»: herramientas a la izquierda con escenas reales de los juegos y animaciones, imagen de tu última partida detrás de «Elige un juego», juegos y ROM ordenados por generación, nueva barra superior, trucos rediseñados, esquinas redondeadas y nuevos colores (azul noche, negro o claro)."],
-        ["v1.2.1", "fix", "Seguridad y correcciones", "La página de PKLab ya no puede mostrarse en otro sitio web, peticiones no válidas mejor gestionadas, registro limitado a 2 MB, importación .pk7 rechazada en 6.ª gen., salvajes de 3.ª a 7.ª gen. aleatorizados más rápido."],
-        ["v1.2.0", "new", "Randomizer completo 2.ª, 6.ª y 7.ª gen.", "Tipos, habilidades, estadísticas, movimientos, MT, evoluciones, objetos del suelo, tiendas, intercambios, encuentros fijos, huevos, objetos y Pokémon extra para los entrenadores… y los diálogos de los iniciales (Prof. Elm, Prof. Oak, pantallas 3DS) actualizados."],
-        ["v1.2.0", "new", "Versión Linux (prueba)", "PKLab existe como AppImage para Linux (Steam Deck en modo escritorio incluido) con mGBA y melonDS incluidos. Primera versión: se agradecen comentarios."],
-        ["v1.2.0", "fix", "Correcciones", "Rivales de 7.ª gen. n.º 722 a 807 mostrados, iniciales siempre capaces de atacar, Esc ya no mueve Azahar, ventanas de herramientas estables, editor 7.ª gen. (objetos clave, cristales Z equipados). Licencia GPL v3."],
-        ["v1.1.2", "new", "Randomizer, editor y shiny 7.ª gen.", "Sol, Luna, Ultrasol y Ultraluna: Pokémon salvajes (refuerzos SOS incluidos), entrenadores, iniciales y regalos aleatorios en una copia con partida propia, editor de partidas (.pk7, firma rehecha) y probabilidad de shiny hasta el 100 %."],
-        ["v1.1.1", "new", "Randomizer, editor y shiny 3DS", "X, Y, Rubí Omega y Zafiro Alfa: Pokémon salvajes, entrenadores, iniciales y regalos aleatorios en una copia con partida propia, editor de partidas (.pk6) y probabilidad de shiny hasta el 100 %."],
-        ["v1.1.0", "new", "Nintendo 3DS", "Pokémon X, Y, Rubí Omega, Zafiro Alfa, Sol, Luna, Ultrasol y Ultraluna con Azahar (se descarga solo): equipo, rival y debilidades, encuentros de la zona, mapa de la región, trucos, velocidad y guardado rápido."],
-        ["v1.1.0", "new", "Pokémon Oro, Plata y Cristal", "Llegan los juegos de Game Boy Color: ayuda en combate (DV, debilidades), mapa de encuentros según la hora, trucos y guardado rápido."],
-        ["v1.1.0", "new", "Editor de partidas 2G", "Dinero, mochila, Pokédex, equipo y PC de Oro, Plata y Cristal: nivel, movimientos, DV, experiencia de estadística, creación e importación / exportación .pk2."],
-        ["v1.1.0", "new", "Randomizer y shiny 2G", "Pokémon salvajes, entrenadores, iniciales y niveles aleatorios, y probabilidad de shiny hasta el 100 % para los tres juegos."],
-        ["v1.0.9", "new", "Randomizer: modo Nuzlocke", "Nuevo nivel «Nuzlocke» en modo simple: cada zona tiene sus propios Pokémon, el mayor número de especies distintas posible, capturas más fáciles. Con un recordatorio de las reglas."],
-        ["v1.0.9", "new", "Retomar tu última partida", "En la pantalla de juegos: tu última partida con su portada y la fecha. Un clic para continuar desde tu guardado rápido o volver a iniciar el juego."],
-        ["v1.0.9", "new", "Editor: revisar antes de guardar", "Antes de guardar, el editor muestra tu equipo y la lista de todos los cambios (dinero, Pokémon, mochila, Pokédex)."],
-        ["v1.0.9", "new", "Editor: restaurar el original", "Nuevo botón para dejar la partida como estaba antes del primer cambio hecho con PKLab. La versión actual se guarda al lado."],
-        ["v1.0.9", "ui", "Novedades", "Tras una actualización, PKLab muestra las novedades al iniciar."],
-        ["15 nov. 2026", "new", "Mapa y trucos desde el principio", "Juegos de GBA y 4.ª gen. (Diamante a SoulSilver): el mapa y los trucos aparecen antes de tener tu primer Pokémon."],
-        ["15 nov. 2026", "fix", "Velocidad sin bloqueos", "En PC modestos, el emulador pasa a prioridad baja a alta velocidad y vuelve solo a x1 si deja de responder."],
-        ["15 nov. 2026", "new", "ROM encontradas en todo el PC", "PKLab busca las ROM en todo el PC y reconoce el juego aunque el archivo tenga otro nombre."],
-        ["15 nov. 2026", "ui", "Modo hack desactivado", "El modo hack (tipo Hada, cambios de tipo) ahora está en OFF por defecto."],
-        ["14 nov. 2026", "ui", "Nuevo logo", "Nuevo logo de PKLab: en la aplicación, la ventana y el icono de PKLab.exe."],
-        ["14 nov. 2026", "new", "Control de velocidad hasta Máx", "Control de x1 a x20 y Máx en la barra del juego (arrastrar, rueda, doble clic = x1), con la velocidad real. Juegos de DS más rápidos."],
-        ["14 nov. 2026", "new", "Velocidad x1 / x2 / x5 / x10", "El botón de velocidad vuelve a la barra del juego, para mGBA y melonDS."],
-        ["14 nov. 2026", "fix", "Teclado y ratón en el juego", "Hacer clic en el juego le devuelve el teclado, incluso tras un clic en la columna."],
-        ["14 nov. 2026", "ui", "Flecha de la columna", "El botón que pliega la columna lateral está ahora en la barra del juego."],
-        ["14 nov. 2026", "fix", "Más ligero y seguro", "Menos cálculos durante el juego; la aplicación solo acepta sus propias peticiones."],
-        ["14 nov. 2026", "ui", "Nueva biblioteca", "Barra de iconos a la izquierda (Acerca de, actualización, ajustes, ayuda), biblioteca más grande, herramientas detalladas a la derecha, sin duplicados ni desplazamiento."],
-        ["13 nov. 2026", "ui", "Botón de actualización visible", "El botón de actualización se vuelve verde y parpadea cuando hay una nueva versión."],
-        ["13 nov. 2026", "new", "Actualizaciones completas automáticas", "Cuando sale un nuevo PKLab.exe, el botón de actualización lo descarga, lo reemplaza y reinicia PKLab."],
-        ["13 nov. 2026", "new", "Actualizaciones en un clic", "Las actualizaciones pequeñas (interfaz, textos, datos) se instalan desde el botón de actualización, sin cambiar PKLab.exe."],
-        ["13 nov. 2026", "fix", "Sonido de mGBA", "El volumen de PKLab también funciona con mGBA (estaba silenciado en el propio mGBA)."],
-        ["13 nov. 2026", "ui", "Idioma en los ajustes", "El menú de idioma está en ⚙ y ya no ocupa la barra del juego."],
-        ["13 nov. 2026", "ui", "Cinta «Alfa»", "Cinta arriba a la derecha y mensaje en la pantalla de bienvenida: un clic para avisar de un error."],
-        ["13 nov. 2026", "new", "Acerca de", "Autor, derechos, juegos compatibles, avisos y créditos de los componentes."],
-        ["13 nov. 2026", "fix", "Partida nueva detectada", "Se lee la partida al iniciar: vacía o sin Pokémon = pantalla «Partida nueva»."],
-        ["13 nov. 2026", "ui", "Herramientas en ventana", "Randomizer, Probabilidad de shiny y Editor se abren en una ventana sobre la biblioteca."],
-        ["13 nov. 2026", "ui", "Pantallas grandes", "Biblioteca más grande en 1440p y 4K, portadas más grandes, sin desplazamiento."],
-        ["13 nov. 2026", "fix", "Botón de velocidad quitado", "Se ha quitado el botón x1 / x2 de la barra del juego."],
-        ["13 nov. 2026", "new", "Inglés y español", "Interfaz en inglés, español y francés, a elegir en el menú de banderas."],
-        ["12 nov. 2026", "new", "Editor de partidas", "Crear un Pokémon (con nombre en el idioma del juego), EV máximos, importar / exportar .pk3 .pk4 .pk5, mochila y Pokédex."],
-        ["12 nov. 2026", "new", "Probabilidad de shiny", "Copia de un juego con variocolores más frecuentes, de 1 / 4096 al 100 %."],
-        ["12 nov. 2026", "new", "Randomizer", "Nuestro propio randomizer de 3.ª, 4.ª y 5.ª gen.: Pokémon, entrenadores, objetos, tiendas, MT..."]] },
+        ["v1.0.0", "new", "Historial de combates", "Cada combate turno a turno (2.ª a 7.ª gen.): movimientos, daño, eficacia, cambios de características («▼ Defensa −1 nivel»), estados, K.O., subidas de nivel y huidas. Salvajes, entrenadores y hordas, con resumen, filtros y guardado para cada partida."],
+        ["v1.0.0", "new", "Combate en directo", "PS y estado del rival y de tu equipo en directo, niveles de características leídos de la 2.ª a la 7.ª gen., y ratio de captura de cada Ball de la mochila de la 2.ª a la 7.ª gen."],
+        ["v1.0.0", "new", "Nuevos trucos", "Repartir Exp. como interruptor (sin el objeto), Curar el equipo y Repelente. Sección de trucos reorganizada."],
+        ["v1.0.0", "new", "Biblioteca", "Las carátulas se dan la vuelta: «Jugar» o «State 1», con la imagen de tu State 1 detrás."],
+        ["v1.0.0", "fix", "Correcciones", "Mando conectado después del inicio reconocido, con dos melonDS abiertos PKLab lee el que ha iniciado, entrenador con un solo Pokémon reconocido en 4.ª gen. y 3DS."]] },
     };
     const n = N[PKLAB_LANG] || N.en;
     const more = { fr: "Voir plus...", en: "See more...", es: "Ver más..." }[PKLAB_LANG] || "See more...";
@@ -6787,6 +7488,547 @@ setInterval(poll, 1000);
         im.style.opacity = 0;
         setTimeout(() => { k = (k + 1) % SWAP.length; im.src = "/data/sprites/" + SWAP[k] + ".png"; im.style.opacity = 1; }, 250);
     }, 1600);
+})();
+</script>
+<script>
+(() => {
+    const boxes = new Map();
+    function fitSprite(img) {
+        const src = img.currentSrc || img.src;
+        if (!boxes.has(src)) {
+            let box = "";
+            try {
+                const w = img.naturalWidth, h = img.naturalHeight;
+                const c = document.createElement("canvas");
+                c.width = w; c.height = h;
+                const g = c.getContext("2d", { willReadFrequently: true });
+                g.drawImage(img, 0, 0);
+                const d = g.getImageData(0, 0, w, h).data;
+                let x0 = w, y0 = h, x1 = -1, y1 = -1;
+                for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 16) {
+                    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+                }
+                if (x1 >= 0) {
+                    const side = Math.max(x1 - x0, y1 - y0) + 3, cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2;
+                    const l = Math.max(0, Math.round(cx - side / 2)), t = Math.max(0, Math.round(cy - side / 2));
+                    const r = Math.max(0, w - Math.min(w, l + side)), b = Math.max(0, h - Math.min(h, t + side));
+                    box = `inset(${t}px ${r}px ${b}px ${l}px)`;
+                }
+            } catch (e) {}
+            boxes.set(src, box);
+        }
+        img.style.objectViewBox = boxes.get(src);
+    }
+    document.addEventListener("load", e => {
+        if (e.target instanceof HTMLImageElement && e.target.matches("#columns .mon-sprite")) fitSprite(e.target);
+    }, true);
+    document.querySelectorAll("#columns .mon-sprite").forEach(i => { if (i.complete && i.naturalWidth) fitSprite(i); });
+})();
+</script>
+    <div id="histModal" hidden role="dialog" aria-modal="true" translate="no">
+        <div class="jm-card hy-card">
+            <div class="jm-head"><div><span class="jm-kick"></span><b></b></div><button type="button" id="histClose" aria-label="×">×</button></div>
+            <div id="histBox"></div>
+        </div>
+    </div>
+<script>
+(() => {
+const HT_ALL = {
+  fr: { hp: "PV", btn: "Historique des combats", n1: "combat", nN: "combats", kick: "Historique", title: "Combats de cette partie", empty: "Aucun combat enregistré pour cette partie. Lance un combat : il apparaîtra ici.",
+        wild: "Sauvage", trainer: "Dresseur", wildOf: "sauvage", live: "En cours", cap: "Capturé", vic: "Victoire", ko: "Adversaire K.O.", run: "Fuite", lose: "Défaite",
+        note: "Gardé pour cette partie, même après avoir fermé PKLab.", turns: "Déroulé du combat", fx: "Effets", stats: ["Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé.", "Précision", "Esquive"], lvl: ["niveau", "niveaux"], noDmg: "aucun dégât", noTurns: "Aucune action enregistrée pour ce combat.", dur: "Durée", dealt: "PV infligés", taken: "PV subis",
+        kos: "K.O.", turn: "Tour", 
+        movesOf: "Attaques de", clickMon: "Clique sur un Pokémon pour voir ses attaques", noMoves: "Attaques non lues pour ce jeu", nature: "Nature", neutral: "neutre",
+        enters: "entre", ko_: "est K.O.", heal: "récupère", lvUp: "monte au niveau", st: { slp: "s'endort", par: "est paralysé", brn: "est brûlé", frz: "est gelé", psn: "est empoisonné", tox: "est gravement empoisonné" },
+        ago: m => m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : `il y a ${Math.floor(m / 1440)} j`,
+        power: "Puissance", acc: "Précision", none: "—",
+        eff: { 4: "Super efficace ×4", 2: "Super efficace", h: "Pas très efficace", q: "Pas très efficace ×¼", 0: "Aucun effet" },
+        all: "Tous", sum: { vic: ["victoire", "victoires"], cap: ["capture", "captures"], run: ["fuite", "fuites"], lose: ["défaite", "défaites"] },
+        clear: "Effacer l'historique", clearQ: n => `Effacer ${n > 1 ? `les ${n} combats` : "le combat"} de cette partie ? Impossible à annuler.`, clearOk: "Effacer", cancel: "Annuler", clearErr: "Impossible d'effacer l'historique." },
+  en: { hp: "HP", btn: "Battle history", n1: "battle", nN: "battles", kick: "History", title: "Battles in this game", empty: "No battle recorded for this game yet. Start a battle: it will show up here.",
+        wild: "Wild", trainer: "Trainer", wildOf: "wild", live: "Ongoing", cap: "Caught", vic: "Victory", ko: "Foe fainted", run: "Ran away", lose: "Defeat",
+        note: "Kept for this game, even after closing PKLab.", turns: "Battle log", fx: "Effects", stats: ["Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def", "Accuracy", "Evasion"], lvl: ["stage", "stages"], noDmg: "no damage", noTurns: "No action recorded for this battle.", dur: "Duration", dealt: "HP dealt", taken: "HP taken",
+        kos: "Fainted", turn: "Turn", 
+        movesOf: "Moves of", clickMon: "Click a Pokémon to see its moves", noMoves: "Moves not read for this game", nature: "Nature", neutral: "neutral",
+        enters: "comes in", ko_: "fainted", heal: "recovers", lvUp: "grew to level", st: { slp: "fell asleep", par: "is paralyzed", brn: "is burned", frz: "is frozen", psn: "is poisoned", tox: "is badly poisoned" },
+        ago: m => m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`,
+        power: "Power", acc: "Accuracy", none: "—",
+        eff: { 4: "Super effective ×4", 2: "Super effective", h: "Not very effective", q: "Not very effective ×¼", 0: "No effect" },
+        all: "All", sum: { vic: ["win", "wins"], cap: ["catch", "catches"], run: ["run", "runs"], lose: ["loss", "losses"] },
+        clear: "Clear history", clearQ: n => `Delete ${n > 1 ? `the ${n} battles` : "the battle"} of this game? This can't be undone.`, clearOk: "Delete", cancel: "Cancel", clearErr: "Couldn't clear the history." },
+  es: { hp: "PS", btn: "Historial de combates", n1: "combate", nN: "combates", kick: "Historial", title: "Combates de esta partida", empty: "Ningún combate guardado en esta partida. Empieza un combate: aparecerá aquí.",
+        wild: "Salvaje", trainer: "Entrenador", wildOf: "salvaje", live: "En curso", cap: "Capturado", vic: "Victoria", ko: "Rival debilitado", run: "Huida", lose: "Derrota",
+        note: "Guardado para esta partida, incluso tras cerrar PKLab.", turns: "Desarrollo del combate", fx: "Efectos", stats: ["Ataque", "Defensa", "Velocidad", "At. Esp.", "Def. Esp.", "Precisión", "Evasión"], lvl: ["nivel", "niveles"], noDmg: "sin daño", noTurns: "No se registró ninguna acción en este combate.", dur: "Duración", dealt: "PS causados", taken: "PS recibidos",
+        kos: "Debilitados", turn: "Turno", 
+        movesOf: "Movimientos de", clickMon: "Haz clic en un Pokémon para ver sus movimientos", noMoves: "Movimientos no leídos en este juego", nature: "Naturaleza", neutral: "neutra",
+        enters: "sale", ko_: "se debilita", heal: "recupera", lvUp: "sube al nivel", st: { slp: "se duerme", par: "está paralizado", brn: "se quema", frz: "se congela", psn: "está envenenado", tox: "está gravemente envenenado" },
+        ago: m => m < 1 ? "ahora mismo" : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`,
+        power: "Potencia", acc: "Precisión", none: "—",
+        eff: { 4: "Es súper eficaz ×4", 2: "Es súper eficaz", h: "No es muy eficaz", q: "No es muy eficaz ×¼", 0: "No afecta" },
+        all: "Todos", sum: { vic: ["victoria", "victorias"], cap: ["captura", "capturas"], run: ["huida", "huidas"], lose: ["derrota", "derrotas"] },
+        clear: "Borrar el historial", clearQ: n => `¿Borrar ${n > 1 ? `los ${n} combates` : "el combate"} de esta partida? No se puede deshacer.`, clearOk: "Borrar", cancel: "Cancelar", clearErr: "No se pudo borrar el historial." } };
+const HT = HT_ALL[PKLAB_LANG] || HT_ALL.en;
+const H = "/data/ui/hist/";
+const S = id => `/data/sprites/${id}.png`;
+const RES = { cap: ["cap", "#6fd36f"], vic: ["vic", "var(--accent)"], ko: ["ko", "var(--acc2)"], run: ["run", "var(--text-dim)"], lose: ["lose", "#ff5f57"], live: ["live", "#ffb84f"] };
+const ST_LBL = { fr: { slp: "SOM", par: "PAR", brn: "BRU", frz: "GEL", psn: "PSN", tox: "PSN" }, en: { slp: "SLP", par: "PAR", brn: "BRN", frz: "FRZ", psn: "PSN", tox: "PSN" }, es: { slp: "DOR", par: "PAR", brn: "QUE", frz: "CON", psn: "ENV", tox: "ENV" } }[PKLAB_LANG] || { slp: "SLP", par: "PAR", brn: "BRN", frz: "FRZ", psn: "PSN", tox: "PSN" };
+const ST_ROW = { psn: 0, tox: 0, par: 1, slp: 2, frz: 3, brn: 4 };
+const esc = s => escapeAttr(String(s == null ? "" : s));
+let BATTLES = [], sel = 0, FD = null, MD = {}, MDL = {}, PPM = {}, COL = null, GEN = 3, FILT = "all", ASK = false;
+const EFF_T = {
+  Normal: [["Roche", "Acier"], [], ["Spectre"]],
+  Combat: [["Poison", "Vol", "Psy", "Insecte", "Fee"], ["Normal", "Glace", "Roche", "Tenebres", "Acier"], ["Spectre"]],
+  Vol: [["Electrik", "Roche", "Acier"], ["Plante", "Combat", "Insecte"], []],
+  Poison: [["Poison", "Sol", "Roche", "Spectre"], ["Plante", "Fee"], ["Acier"]],
+  Sol: [["Plante", "Insecte"], ["Feu", "Electrik", "Poison", "Roche", "Acier"], ["Vol"]],
+  Roche: [["Combat", "Sol", "Acier"], ["Feu", "Glace", "Vol", "Insecte"], []],
+  Insecte: [["Feu", "Combat", "Poison", "Vol", "Spectre", "Acier", "Fee"], ["Plante", "Psy", "Tenebres"], []],
+  Spectre: [["Tenebres"], ["Psy", "Spectre"], ["Normal"]],
+  Acier: [["Feu", "Eau", "Electrik", "Acier"], ["Glace", "Roche", "Fee"], []],
+  Feu: [["Feu", "Eau", "Roche", "Dragon"], ["Plante", "Glace", "Insecte", "Acier"], []],
+  Eau: [["Eau", "Plante", "Dragon"], ["Feu", "Sol", "Roche"], []],
+  Plante: [["Feu", "Plante", "Poison", "Vol", "Insecte", "Dragon", "Acier"], ["Eau", "Sol", "Roche"], []],
+  Electrik: [["Electrik", "Plante", "Dragon"], ["Eau", "Vol"], ["Sol"]],
+  Psy: [["Psy", "Acier"], ["Combat", "Poison"], ["Tenebres"]],
+  Glace: [["Feu", "Eau", "Glace", "Acier"], ["Plante", "Sol", "Vol", "Dragon"], []],
+  Dragon: [["Acier"], ["Dragon"], ["Fee"]],
+  Tenebres: [["Combat", "Tenebres", "Fee"], ["Psy", "Spectre"], []],
+  Fee: [["Feu", "Poison", "Acier"], ["Combat", "Dragon", "Tenebres"], []],
+};
+const effMul = (atk, def) => {
+  const e = EFF_T[atk];
+  if (!e) return 1;
+  if (e[2].includes(def)) return 0;
+  if (e[1].includes(def)) return 2;
+  if (e[0].includes(def)) return .5;
+  if (GEN < 6 && def === "Acier" && (atk === "Spectre" || atk === "Tenebres")) return .5;
+  return 1;
+};
+const effOf = (mv, sp) => {
+  const mi = mvInfo(mv), s = FD && FD.species && FD.species[sp];
+  if (!mi || !mi[2] || !s || !s.types) return null;
+  return s.types.reduce((a, t) => a * effMul(mi[1], t), 1);
+};
+const effTag = (mv, sp, dmg) => {
+  const x = effOf(mv, sp);
+  if (x == null || x === 1 || (x === 0 && dmg)) return "";
+  const k = x >= 4 ? 4 : x >= 2 ? 2 : x === 0 ? 0 : x <= .25 ? "q" : "h";
+  return `<span class="tl-eff e${k}">${HT.eff[k]}</span>`;
+};
+const fdCache = {};
+const vgOf = b => GAME_VG[b.game] || 6;
+const spName = id => (FD && FD.species && FD.species[id] && FD.species[id].name) || `#${id}`;
+const mvInfo = id => FD && FD.moves && FD.moves[id];
+const mvName = id => { const m = mvInfo(id); return m ? m[0] : `#${id}`; };
+const tyc = (id, k = 0) => { const t = FD && FD.species && FD.species[id] && FD.species[id].types; return t ? TYPE_COLORS[t[Math.min(k, t.length - 1)]] || "#8a8f98" : "#8a8f98"; };
+const IC = (id, cls = "") => id <= 386
+  ? `<i class="pk-ic ${cls}" data-pk="${id}" style="--ic:url(${H}icons/${id}.png);--ty:${tyc(id)}"></i>`
+  : `<i class="pk-ic spr ${cls}" data-pk="${id}" style="--ic:url(${S(id)});--ty:${tyc(id)}"></i>`;
+const tyBadges = id => FD && FD.species && FD.species[id] ? `<span class="hy-tyb">${FD.species[id].types.map(t => typeBadge(t)).join("")}</span>` : "";
+const mon = (b, side, key) => (b[side] || {})[key];
+const sideOf = (b, key) => key in (b.foe || {}) ? "foe" : "me";
+const trName = b => b.tr && (b.tr.name || b.tr.cls) ? `${b.tr.cls || ""} ${b.tr.name || ""}`.trim() : HT.trainer;
+const resKey = b => b.live ? "live" : (b.res === "run" && b.type === "wild" && !(b.n > 1) && (b.ev || []).some(e => e.k === "ko" && e.s === "foe")) ? "ko" : (b.res || "run");
+const resLbl = b => HT[resKey(b)];
+const foeKeys = b => b.foeOrder || [];
+const meKeys = b => b.meOrder || [];
+const lastIn = (b, side) => { let k = null; (b.ev || []).forEach(e => { if (e.k === "in" && e.s === side) k = e.id; }); return k || (side === "foe" ? foeKeys(b)[0] : meKeys(b)[0]); };
+const mins = t => Math.max(0, Math.floor((Date.now() / 1000 - t) / 60));
+const fmtDur = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const bgOf = b => {
+  const a = (b.area || "").toLowerCase();
+  if (/grotte|caverne|cave|tunnel|mont |mont\.|grotto|cueva|cavern|souterrain|mine/.test(a)) return "cave";
+  if (/arène|arene|gym|gimnasio|tour |tower|torre|ligue|league|liga|manoir|mansion|centre|center|base|labo/.test(a)) return "building";
+  if (/mer |lac |lake|sea|ocean|océan|mar |chenal|lago/.test(a)) return "water";
+  return "grass";
+};
+
+const turnsOf = b => {
+  const turns = [], hp = {};
+  [["me", b.me], ["foe", b.foe]].forEach(([, g]) => Object.entries(g || {}).forEach(([k, m]) => { hp[k] = m.hp0 != null ? m.hp0 : m.hpMax; }));
+  let cur = null, acted = { me: false, foe: false }, last = null;
+  const actv = { me: meKeys(b)[0], foe: foeKeys(b)[0] };
+  const herd = b.type === "wild" && b.n > 1, ak = e => herd && e.s === "foe" ? e.id : e.s;
+  const open = () => { cur = { rows: [] }; turns.push(cur); acted = { me: false, foe: false }; last = null; };
+  const stamp = (r, tg) => { const m = mon(b, sideOf(b, tg), tg); r.after = hp[tg]; r.max = m ? m.hpMax : null; };
+  const RK = { in: 0, move: 1, hit: 2 };
+  (b.ev || []).map((e, i) => [e, i]).sort((x, y) => (x[0].t - y[0].t) || ((RK[x[0].k] ?? 3) - (RK[y[0].k] ?? 3)) || (x[1] - y[1])).map(x => x[0]).forEach(e => {
+    if (e.k === "in") actv[e.s] = e.id;
+    if (e.k === "move") {
+      const hf = herd && e.s === "foe", bare = cur && (hf ? (mvInfo(e.mv) || [])[2] : acted[e.s]) && cur.rows.find(r => r.k === "hit" && r.s === e.s && !r.mv);
+      if (bare) { bare.k = "move"; bare.mv = e.mv; if (hf) { bare.id = e.id; acted[e.id] = true; } last = bare; return; }
+      if (!cur || acted[ak(e)]) open();
+      acted[ak(e)] = true;
+      last = { k: "move", s: e.s, id: e.id, mv: e.mv, dmg: 0, tg: null, st: [], opp: actv[e.s === "me" ? "foe" : "me"] };
+      cur.rows.push(last);
+      return;
+    }
+    if (e.k === "hit") {
+      if (e.tg in hp) hp[e.tg] = Math.max(0, hp[e.tg] - e.v);
+      const src = cur && [...cur.rows].reverse().find(r => r.k === "move" && r.s === e.s && !r.dmg && (herd && e.s === "foe" ? (mvInfo(r.mv) || [])[2] : r.id === e.id || !e.id));
+      if (src) { src.dmg = e.v; src.tg = e.tg; stamp(src, e.tg); last = src; return; }
+      if (cur) {
+        const i = cur.rows.map(r => (r.k === "move" || r.k === "hit") && r.s === e.s).lastIndexOf(true), prev = cur.rows[i];
+        if (prev && prev.dmg && prev.tg === e.tg && !cur.rows.slice(i + 1).some(r => r.s !== e.s && (r.k === "hit" || (r.k === "move" && r.dmg)))) {
+          prev.dmg += e.v; stamp(prev, e.tg); return;
+        }
+      }
+      const anon = herd && e.s === "foe";
+      if (!cur || (!anon && acted[e.s])) open();
+      if (!anon) acted[e.s] = true;
+      last = { k: "hit", s: e.s, id: e.id, dmg: e.v, tg: e.tg, st: [] };
+      stamp(last, e.tg);
+      cur.rows.push(last);
+      return;
+    }
+    if (e.k === "heal" && e.id in hp) { const m = mon(b, e.s, e.id); hp[e.id] = Math.min(m && m.hpMax ? m.hpMax : Infinity, hp[e.id] + e.v); }
+    if (!cur) open();
+    if (e.k === "st" && last && last.s !== e.s) { last.st.push([e.id, e.st]); return; }
+    if (e.k === "sg" && last && (last.k === "move" || last.k === "hit")) { last.st.push([e.id, null, e.v]); return; }
+    cur.rows.push({ k: e.k, s: e.s, id: e.id, v: e.v, st: e.st, fr: e.fr });
+    last = null;
+  });
+  return turns.filter(t => t.rows.length);
+};
+const hpCls = (a, m) => !m ? "" : a / m > .5 ? "g" : a / m > .2 ? "y" : "r";
+const act = (b, r, seen) => {
+  const sp = spOf(b, r.id), nm = r.id ? nameOf(b, r.id) : "?", who = `${sp ? IC(sp, "sm") : ""}<b class="who">${esc(nm)}</b>`;
+  if (r.k === "ko") return `<div class="tl-a ko ${r.s}">${sp ? IC(sp, "sm") : ""}<span>${esc(nm)} ${HT.ko_}</span></div>`;
+  if (r.k === "in") return `<div class="tl-a sys ${r.s}">${who}<span>${HT.enters}</span></div>`;
+  if (r.k === "lv") return `<div class="tl-a sys ${r.s}">${who}<span>${HT.lvUp} ${r.v}</span><span class="tl-dm lv">▲ ${r.fr ? "+" + (r.v - r.fr) : ""}</span></div>`;
+  if (r.k === "heal") return `<div class="tl-a sys ${r.s}">${who}<span>${HT.heal}</span><span class="tl-dm heal">+${r.v} ${HT.hp}</span></div>`;
+  if (r.k === "st") return `<div class="tl-a sys ${r.s}">${who}<span>${HT.st[r.st] || ""}</span>${stTag(r.st)}</div>`;
+  if (r.k === "sg") return `<div class="tl-a sys ${r.s}">${who}${fxSg(b, r.s, r.v)}</div>`;
+  const mi = r.mv ? mvInfo(r.mv) : null;
+  const mv = r.mv ? `<span class="tl-mv hy-mv" data-mv="${r.mv}" style="--ty:${(mi && TYPE_COLORS[mi[1]]) || "#8a8f98"}">${esc(mvName(r.mv))}</span>` : "";
+  const fx = r.st.map(([id, s, v]) => `<span class="tl-fxi">${spOf(b, id) ? IC(spOf(b, id), "sm") : ""}${v ? fxSg(b, sideOf(b, id), v) : `<span class="tl-fx ${sideOf(b, id) === "me" ? "bad" : "good"}">${esc(HT.st[s] || "")}</span>`}</span>`).join("");
+  let res = "";
+  if (r.dmg) {
+    const tsp = r.tg ? spOf(b, r.tg) : 0, pct = r.max ? Math.max(0, Math.min(100, r.after / r.max * 100)) : 0;
+    res = `<span class="tl-to">→ ${tsp ? IC(tsp, "sm") : ""}</span><span class="tl-dm">−${r.dmg} ${HT.hp}</span>`
+      + (r.max ? `<span class="tl-hp ${hpCls(r.after, r.max)}"><i style="width:${pct.toFixed(1)}%"></i></span><small class="tl-left">${r.after}/${r.max}</small>` : "");
+  } else if (r.mv) res = `<span class="tl-no">${HT.noDmg}</span>`;
+  const ek = r.mv ? (r.tg || r.opp) : null;
+  if (ek && spOf(b, ek)) res += effTag(r.mv, spOf(b, ek), r.dmg);
+  const dk = r.s + r.mv, ds = r.mv && !seen.has(dk) ? (seen.add(dk), mvDesc(r.mv)) : "";
+  return `<div class="tl-a ${r.s}"><div class="tl-l1">${who}${mv}${res}</div>${fx ? `<div class="tl-l2"><small>${HT.fx}</small>${fx}</div>` : ""}${ds ? `<div class="tl-ds">${esc(ds)}</div>` : ""}</div>`;
+};
+const fxSg = (b, side, v) => v.map(([i, d]) => `<span class="tl-fx ${(d > 0) === (side === "me") ? "good" : "bad"}">${d > 0 ? "▲" : "▼"} ${HT.stats[i]} ${d > 0 ? "+" + d : d} ${HT.lvl[Math.abs(d) > 1 ? 1 : 0]}</span>`).join("");
+const mvDesc = id => (GEN === 3 && PKLAB_LANG === "fr" && MD[id]) || MDL[id] || "";
+const timeline = (b, turns) => {
+  const seen = new Set();
+  return turns.map((t, i) => `<div class="tl-turn"><div class="tl-n"><small>${HT.turn}</small>${i + 1}</div><div class="tl-acts">${t.rows.map(r => act(b, r, seen)).join("")}</div></div>`).join("");
+};
+const nameOf = (b, key) => { const m = mon(b, sideOf(b, key), key); return m ? spName(m.sp) : "?"; };
+const spOf = (b, key) => { const m = mon(b, sideOf(b, key), key); return m ? m.sp : 0; };
+const stTag = st => `<span class="mon-st st-${st}" style="min-width:0">${ST_LBL[st] || st}</span>`;
+
+const PF = {};
+PF.ready = Promise.all([
+  new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = H + "font_atlas.png"; }),
+  fetch(H + "font.json").then(r => r.json()).catch(() => null),
+  fetch(H + "colors.json").then(r => r.json()).catch(() => null),
+  ...["hb_me", "hb_foe", "hb_hp", "hb_xp", "hb_st", "hb_lv", "hb_m", "hb_f", "mm_frame", "mm_cursor"].map(n => new Promise(r => { const i = new Image(); i.onload = () => r([n, i]); i.onerror = () => r([n, null]); i.src = H + n + ".png"; })),
+]).then(([img, f, col, ...imgs]) => {
+  PF.img = Object.fromEntries(imgs);
+  COL = col;
+  if (!img || !f) return;
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+  PF.raw = g.getImageData(0, 0, c.width, c.height); PF.f = f; PF.tint = {};
+  if (PF.f.map["'"] == null) PF.f.map["'"] = 0xB4;
+});
+const tinted = (fg, sh) => {
+  const k = fg + sh;
+  if (PF.tint[k]) return PF.tint[k];
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const F = hex(fg), Hc = hex(sh), src = PF.raw, out = new ImageData(src.width, src.height);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const r = src.data[i], g = src.data[i + 1];
+    const c = r ? F : g ? Hc : null;
+    if (c) { out.data[i] = c[0]; out.data[i + 1] = c[1]; out.data[i + 2] = c[2]; out.data[i + 3] = 255; }
+  }
+  const c = document.createElement("canvas"); c.width = src.width; c.height = src.height;
+  c.getContext("2d").putImageData(out, 0, 0);
+  return PF.tint[k] = c;
+};
+const codes = t => [...String(t).replace(/[’‘]/g, "'")].map(ch => ch === " " ? 0 : PF.f.map[ch] ?? PF.f.map[ch.normalize("NFD").replace(/[̀-ͯ]/g, "")] ?? 0);
+const textW = t => codes(t).reduce((a, c) => a + (PF.f.w[c] || 6), 0);
+const text = (g, t, x, y, fg, sh, maxW) => {
+  if (!PF.raw) return 0;
+  const atlas = tinted(fg, sh), cs = codes(t), w = textW(t);
+  const k = maxW && w > maxW ? maxW / w : 1;
+  let cx = 0;
+  cs.forEach(c => { g.drawImage(atlas, (c % 16) * 16, (c >> 4) * 16, 16, 16, x + cx * k, y, 16 * k, 16); cx += PF.f.w[c] || 6; });
+  return w * k;
+};
+const hpBar = (g, cur, mx, x, y) => {
+  const im = PF.img.hb_hp; if (!im) return;
+  const f = mx ? Math.max(cur > 0 ? 1 : 0, Math.round(cur / mx * 48)) : 0;
+  const row = f > 24 ? 0 : f > 9 ? 1 : 2;
+  for (let i = 0; i < 6; i++) g.drawImage(im, Math.max(0, Math.min(8, f - i * 8)) * 8, row * 8, 8, 8, x + i * 8, y, 8, 8);
+};
+const status = (g, st, x, y) => { const im = PF.img.hb_st; if (im && st in ST_ROW) g.drawImage(im, 0, ST_ROW[st] * 8, 24, 8, x, y, 24, 8); };
+const level = (g, lv, x, y) => {
+  const im = PF.img.hb_lv, [fg, sh] = COL.box;
+  if (im) g.drawImage(im, x, y);
+  const d = String(lv || "?");
+  text(g, d, x + (im ? im.width : 8) + 5 * (3 - d.length) - 5, y, fg, sh);
+};
+const drawBox = (cv, side, m) => {
+  const g = cv.getContext("2d"), base = PF.img[side === "me" ? "hb_me" : "hb_foe"];
+  if (!base || !COL) return;
+  cv.width = base.width * Z; cv.height = base.height * Z;
+  g.setTransform(Z, 0, 0, Z, 0, 0); g.imageSmoothingEnabled = false;
+  g.drawImage(base, 0, 0);
+  const [fg, sh] = COL.box, nx = side === "me" ? 16 : 8;
+  text(g, spName(m.sp), nx, 3, fg, sh, 50);
+  level(g, m.lv, side === "me" ? 72 : 64, 3);
+  hpBar(g, m.hp, m.hpMax, side === "me" ? 48 : 40, 16);
+  if (side === "me") {
+    const cs = String(m.hp).padStart(3, " "), ms = String(m.hpMax);
+    text(g, cs, 60 + (15 - textW(cs)), 20, fg, sh);
+    text(g, "/", 75, 20, fg, sh);
+    text(g, ms, 80, 20, fg, sh);
+    status(g, m.st, 16, 24);
+  } else status(g, m.st, 8, 16);
+};
+const maxPP = id => +(PPM[id] || 0);
+const drawMenu = (cv, m, k) => {
+  const fr = PF.img.mm_frame, cu = PF.img.mm_cursor;
+  if (!fr || !COL) return;
+  const g = cv.getContext("2d");
+  cv.width = 240 * Z; cv.height = 48 * Z; g.setTransform(Z, 0, 0, Z, 0, 0); g.imageSmoothingEnabled = false;
+  g.drawImage(fr, 0, 0);
+  const [fg, sh] = COL.mm;
+  m.moves.slice(0, 4).forEach((id, i) => text(g, mvName(id).toUpperCase(), (2 + 9 * (i & 1)) * 8, (1 + (i & 2)) * 8 + 1, fg, sh, 70));
+  if (cu) g.drawImage(cu, (9 * (k & 1) + 1) * 8, (1 + (k & 2)) * 8);
+  const id = m.moves[k], mx = maxPP(id), cur = m.pp && m.pp[k] != null ? m.pp[k] : mx;
+  const s = !mx ? 3 : cur === mx ? 3 : cur === 0 ? 2 : cur <= mx / 4 ? 1 : cur > mx / 2 ? 3 : 0;
+  const [pf, ps] = COL.pp[s];
+  text(g, "PP", 21 * 8, 9, pf, ps);
+  text(g, `${String(cur).padStart(2, " ")}/${String(mx || "?").padStart(2, " ")}`, 25 * 8 + 2, 9, pf, ps);
+  const mi = mvInfo(id);
+  text(g, "TYPE/" + (mi ? String(tr(mi[1])).toUpperCase() : ""), 21 * 8, 25, fg, sh, 64);
+};
+const menuHtml = (b, key) => {
+  const m = mon(b, sideOf(b, key), key);
+  if (!m) return "";
+  const head = `<div class="hy-mmt">${IC(m.sp, "sm on")}<span>${HT.movesOf} <b>${esc(spName(m.sp))}</b></span><em>${HT.clickMon}</em></div>`;
+  if (!m.moves || !m.moves.length) return `<div class="hy-mm hy-mm-none">${HT.noMoves}</div>` + head;
+  return `<div class="hy-mm" data-key="${esc(key)}"><canvas class="hy-mmc"></canvas>` + m.moves.slice(0, 4).map((id, k) =>
+    `<span class="hy-mv hy-mmk${m.used && m.used.includes(id) ? " used" : ""}" data-mv="${id}" data-k="${k}" style="left:${(1 + 9 * (k & 1)) * 8 / 2.4}%;top:${(1 + (k & 2)) * 8 / .48}%;width:${72 / 2.4}%;height:${16 / .48}%"></span>`).join("") + `</div>` + head;
+};
+const paintMenu = (k = 0) => {
+  const w = box.querySelector(".hy-mm[data-key]");
+  if (!w) return;
+  const b = BATTLES[sel], key = w.dataset.key, m = mon(b, sideOf(b, key), key);
+  PF.ready.then(() => drawMenu(w.querySelector("canvas"), m, k));
+};
+const SHORT = { "Attaque": "Att", "Défense": "Déf", "Attaque Spéciale": "Att. Spé", "Défense Spéciale": "Déf. Spé", "Vitesse": "Vit" };
+const natHtml = n => {
+  if (!n) return "";
+  const fx = NATURE_INFO[n];
+  return `<div class="mon-nature">${HT.nature} : <b class="info-click" data-info-kind="nature" data-info-name="${esc(n)}">${esc(tr(n))}</b>`
+    + `<span class="hy-fx">${fx ? `<span class="up">+${tr(SHORT[fx.increased])}</span> <span class="dn">−${tr(SHORT[fx.decreased])}</span>` : HT.neutral}</span></div>`;
+};
+const fiche = (b, key, cls) => {
+  const m = mon(b, sideOf(b, key), key);
+  if (!m) return "";
+  const iv = m.ivs, dv = iv && iv.dv;
+  const tot = iv ? ["hp", "atk", "def", "spa", "spd", "spe"].reduce((a, k) => a + (iv[k] || 0), 0) : null;
+  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
+    + natHtml(m.nat) + (iv ? renderIvs(iv) : "") + `</div>`;
+};
+const HERD_POS = [[61, 52], [73.1, 54], [85, 52], [66, 43], [80, 43]];
+const herdOf = b => b.type === "wild" && b.n > 1 ? (b.foeOrder || []).slice(0, 5) : [];
+const arena = b => {
+  const fk = lastIn(b, "foe"), mk = lastIn(b, "me");
+  const fm = mon(b, "foe", fk), mm = mon(b, "me", mk);
+  const where = b.type === "wild" ? `${fm ? esc(spName(fm.sp)) : ""} ${HT.wildOf}` : trName(b);
+  const bg = bgOf(b), rk = resKey(b);
+  return `<div class="hy-where"><b>${where}</b>${b.area ? esc(b.area) + " · " : ""}${HT.ago(mins(b.t))}</div><div class="hy-arena${herdOf(b).length > 1 ? " herd" : ""}" data-bg="${bg}" style="--img:url(${H}bg_${bg}.png)">`
+    + (herdOf(b).length > 1 ? herdOf(b).map((k, i) => { const m = mon(b, "foe", k), [x, y] = HERD_POS[i]; return m ? `<img class="hy-spr foe herd" data-key="${esc(k)}" data-pk="${m.sp}" src="${S(m.sp)}" alt="" style="--hx:${x}%;--hy:${y}%;z-index:${y < 50 ? 3 : 2}">` : ""; }).join("")
+      : fm ? `<img class="hy-spr foe" data-key="${esc(fk)}" data-pk="${fm.sp}" src="${S(fm.sp)}" alt="">` : "")
+    + (mm ? `<img class="hy-spr me" data-key="${esc(mk)}" data-pk="${mm.sp}" src="${S(mm.sp)}" alt="">` : "")
+    + (fm ? `<canvas class="hy-hb foe" data-key="${esc(fk)}"></canvas>` : "") + (mm ? `<canvas class="hy-hb me" data-key="${esc(mk)}"></canvas>` : "")
+    + `<span class="hy-res" style="--side:${RES[rk][1]}">${resLbl(b)}</span></div>`
+    + `<div class="hy-mmw">${mk ? menuHtml(b, mk) : ""}</div>`;
+};
+const totals = b => {
+  let d = 0, k = 0;
+  (b.ev || []).forEach(e => { if (e.k === "hit") { if (e.s === "me") d += e.v; else k += e.v; } });
+  return [d, k];
+};
+const detail = b => {
+  const turns = turnsOf(b), [d, k] = totals(b);
+  const kos = (b.ev || []).filter(e => e.k === "ko").map(e => nameOf(b, e.id));
+  return `<div class="hy-det"><div class="hy-colA">` + arena(b)
+    + `<div class="hy-fis">${lastIn(b, "me") ? fiche(b, lastIn(b, "me"), "") : ""}${lastIn(b, "foe") ? fiche(b, lastIn(b, "foe"), "foe") : ""}</div></div>`
+    + `<div class="hy-colB"><div class="hy-end"><span>${HT.dur} <b>${fmtDur(b.dur || 0)}</b></span><span>${HT.dealt} <b class="dealt">${d}</b></span><span>${HT.taken} <b class="taken">${k}</b></span>`
+    + (kos.length ? `<span>${HT.kos} <b>${kos.map(esc).join(", ")}</b></span>` : "") + `</div>`
+    + `<div class="jm-sec">${HT.turns}</div>` + (turns.length ? `<div class="tl">${timeline(b, turns)}</div>` : `<div class="hy-empty">${HT.noTurns}</div>`) + `</div></div>`;
+};
+const shown = b => FILT === "all" || b.type === FILT;
+const summary = () => {
+  const n = { vic: 0, cap: 0, run: 0, lose: 0 };
+  BATTLES.forEach(b => { const k = resKey(b); if (k === "ko" || k === "vic") n.vic++; else if (k in n) n[k]++; });
+  const chips = Object.entries(n).filter(([, v]) => v).map(([k, v]) => `<span class="hy-sum-i ${k}"><b>${v}</b> ${HT.sum[k][v > 1 ? 1 : 0]}</span>`).join("");
+  const cnt = t => BATTLES.filter(b => t === "all" || b.type === t).length;
+  const f = ["all", "wild", "trainer"].map(t => `<button type="button" class="hy-flt${FILT === t ? " on" : ""}" data-f="${t}"${cnt(t) ? "" : " disabled"}>${t === "all" ? HT.all : HT[t]} <small>${cnt(t)}</small></button>`).join("");
+  return `<div class="hy-top"><div class="hy-sum">${chips}</div><div class="hy-flts">${f}</div></div>`;
+};
+const clearHtml = () => ASK
+  ? `<div class="hy-clr ask"><span>${HT.clearQ(BATTLES.filter(b => !b.live).length)}</span><span class="hy-clr-b"><button type="button" class="hy-clr-no">${HT.cancel}</button><button type="button" class="hy-clr-ok">${HT.clearOk}</button></span></div>`
+  : `<div class="hy-clr"><button type="button" class="hy-clr-go">${HT.clear}</button></div>`;
+const list = () => `<div class="hy-list">` + summary() + BATTLES.map((b, i) => {
+  if (!shown(b)) return "";
+  const fk = foeKeys(b), lead = mon(b, "foe", lastIn(b, "foe")) || mon(b, "foe", fk[0]) || { sp: 0 };
+  const title = b.type === "wild" ? spName(lead.sp) : trName(b);
+  return `<button type="button" class="hy-row${i === sel ? " on" : ""}" data-i="${i}" style="--side:${RES[resKey(b)][1]};--ty:${tyc(lead.sp)};--ty2:${tyc(lead.sp, 1)}">`
+    + `<span class="hy-ico">${lead.sp ? IC(lead.sp) : ""}</span><div><b>${esc(title)}</b><small>${b.type === "wild" ? HT.wild : HT.trainer}${b.area ? " · " + esc(b.area) : ""}</small>`
+    + `<span class="hy-teams"><span class="t">${meKeys(b).map(k => IC(b.me[k].sp, "xs")).join("")}</span><em>vs</em><span class="t">${fk.map(k => IC(b.foe[k].sp, "xs")).join("")}</span></span></div>`
+    + `<time>${b.live ? HT.live : HT.ago(mins(b.t)).replace(/^il y a |^hace | ago$/g, "")}</time></button>`;
+}).join("") + `<div class="hy-note">${HT.note}</div>` + (BATTLES.some(b => !b.live) ? clearHtml() : "") + `</div>`;
+
+const tip = document.createElement("div");
+tip.id = "hyTip"; tip.className = "info-popover"; tip.hidden = true;
+document.body.appendChild(tip);
+const showTip = el => {
+  const id = el.dataset.mv, m = mvInfo(id);
+  if (!m) return;
+  const [n, ty, pw, acc] = m, pp = maxPP(id), ds = mvDesc(id);
+  tip.innerHTML = `<div class="info-popover-title">${esc(n)}</div><div class="hy-tip-st">${typeBadge(ty)}<span>${HT.power} <b>${pw || HT.none}</b></span>`
+    + `<span>${HT.acc} <b>${acc ? acc + " %" : HT.none}</b></span>${pp ? `<span>PP <b>${pp}</b></span>` : ""}</div>` + (ds ? `<div class="info-popover-text">${esc(ds)}</div>` : "");
+  tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = Math.min(Math.max(10, r.left), innerWidth - w - 10);
+  let y = r.bottom + 6;
+  if (y + h > innerHeight - 10) y = Math.max(10, r.top - h - 6);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+};
+const Z = 4, crispCache = {};
+const crisp = url => crispCache[url] || (crispCache[url] = new Promise(res => {
+  const i = new Image();
+  i.onload = () => {
+    const c = document.createElement("canvas"); c.width = i.naturalWidth * Z; c.height = i.naturalHeight * Z;
+    const g = c.getContext("2d"); g.imageSmoothingEnabled = false; g.drawImage(i, 0, 0, c.width, c.height);
+    c.toBlob(bl => res(bl ? URL.createObjectURL(bl) : url));
+  };
+  i.onerror = () => res(url);
+  i.src = url;
+}));
+const sharpen = () => {
+  box.querySelectorAll(".hy-spr").forEach(img => { const u = img.getAttribute("src"); if (!u.startsWith("blob:")) crisp(u).then(v => { img.src = v; }); });
+  const a = box.querySelector(".hy-arena"), m = a && /url\(([^)]+)\)/.exec(a.style.getPropertyValue("--img"));
+  if (m) crisp(m[1]).then(v => a.style.setProperty("--img", `url(${v})`));
+};
+const feet = img => {
+  const go = () => {
+    const c = document.createElement("canvas"), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight;
+    if (!w) return;
+    const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, w, h).data;
+    let y = h - 1;
+    for (; y > 0; y--) { let hit = false; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { hit = true; break; } if (hit) break; }
+    img.style.setProperty("--pad", ((h - 1 - y) / h * 100).toFixed(2) + "%");
+  };
+  img.complete ? go() : img.addEventListener("load", go, { once: true });
+};
+const box = document.getElementById("histBox");
+const modal = document.getElementById("histModal");
+const markMon = key => box.querySelectorAll("[data-key]").forEach(x => x.classList.toggle("on", x.dataset.key === key && !x.classList.contains("hy-mm")));
+const loadFor = b => {
+  const vg = vgOf(b);
+  if (!fdCache[vg]) fdCache[vg] = loadFicheData(vg).catch(() => ({ species: {}, moves: {} }));
+  return fdCache[vg].then(f => { FD = f; GEN = f.gen || 3; PPM = (window.__hyPP || {})[GEN] || {}; });
+};
+const render = () => {
+  const l = box.querySelector(".hy-list"), y = l ? l.scrollTop : 0;
+  box.dataset.sty = "2";
+  if (!BATTLES.length) { box.innerHTML = `<div class="hy-empty">${HT.empty}</div>`; return; }
+  const b = BATTLES[sel];
+  box.innerHTML = list() + detail(b);
+  box.querySelector(".hy-list").scrollTop = y;
+  box.querySelectorAll(".hy-spr").forEach(feet);
+  sharpen();
+  PF.ready.then(() => {
+    box.querySelectorAll("canvas.hy-hb").forEach(cv => { const k = cv.dataset.key; drawBox(cv, cv.classList.contains("me") ? "me" : "foe", mon(b, cv.classList.contains("me") ? "me" : "foe", k)); });
+  });
+  paintMenu(0);
+  markMon(lastIn(b, "me"));
+};
+const show = i => { sel = i; loadFor(BATTLES[sel]).then(render); };
+box.addEventListener("mouseover", e => {
+  const m = e.target.closest(".hy-mv"); if (m) showTip(m);
+  const k = e.target.closest(".hy-mmk"); if (k) paintMenu(+k.dataset.k);
+});
+box.addEventListener("mouseout", e => { if (e.target.closest(".hy-mv")) tip.hidden = true; });
+box.addEventListener("scroll", () => { tip.hidden = true; }, true);
+box.addEventListener("click", e => {
+  const f = e.target.closest(".hy-flt");
+  if (f) {
+    FILT = f.dataset.f;
+    const i = shown(BATTLES[sel]) ? sel : BATTLES.findIndex(shown);
+    show(i < 0 ? 0 : i);
+    return;
+  }
+  if (e.target.closest(".hy-clr-go")) { ASK = true; render(); return; }
+  if (e.target.closest(".hy-clr-no")) { ASK = false; render(); return; }
+  if (e.target.closest(".hy-clr-ok")) {
+    const b = e.target.closest(".hy-clr-ok");
+    b.disabled = true;
+    fetch("/api/battles/clear", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json()).catch(() => ({}))
+      .then(d => {
+        ASK = false;
+        if (!d.ok) { const c = box.querySelector(".hy-clr"); if (c) c.innerHTML = `<span class="hy-clr-err">${HT.clearErr}</span>`; return; }
+        fetchAll().then(bs => { BATTLES = bs; FILT = "all"; setCount(bs.length); if (bs.length) show(0); else render(); });
+      });
+    return;
+  }
+  const r = e.target.closest(".hy-row");
+  if (r) { show(+r.dataset.i); return; }
+  if (e.target.closest(".info-click, .hy-mv")) return;
+  const el = e.target.closest("[data-key]");
+  if (el && !el.classList.contains("hy-mm")) {
+    const b = BATTLES[sel], w = box.querySelector(".hy-mmw");
+    w.innerHTML = menuHtml(b, el.dataset.key); paintMenu(0); markMon(el.dataset.key);
+    w.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+});
+const btn = document.getElementById("histBtn");
+const setCount = n => { const e = btn.querySelector(".hb-n"); e.textContent = n ? String(n) : ""; e.title = `${n} ${n > 1 ? HT.nN : HT.n1}`; };
+btn.querySelector(".hb-l").textContent = HT.btn;
+document.querySelector("#histModal .jm-kick").textContent = HT.kick;
+document.querySelector("#histModal .jm-head b").textContent = HT.title;
+const fetchAll = () => fetch("/api/battles", { cache: "no-store" }).then(r => r.json()).then(d => d.battles || []).catch(() => []);
+const refreshCount = () => { if (document.hidden) return; fetch("/api/battles?count=1", { cache: "no-store" }).then(r => r.json()).then(d => setCount(d.n || 0)).catch(() => {}); };
+setCount(0);
+refreshCount();
+setInterval(refreshCount, 15000);
+const embed = visible => fetch("/api/embed-visibility", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visible }) }).catch(() => {});
+btn.addEventListener("click", () => {
+  modal.hidden = false;
+  FILT = "all"; ASK = false;
+  embed(false);
+  box.innerHTML = "";
+  Promise.all([fetchAll(), window.__hyPP ? null : fetch("/data/move_pp.json").then(r => r.json()).then(p => { window.__hyPP = p; }).catch(() => { window.__hyPP = {}; }),
+               Object.keys(MD).length ? null : fetch(H + "move_desc.json").then(r => r.json()).then(d => { MD = d; }).catch(() => {}),
+               Object.keys(MDL).length ? null : fetch(H + "move_desc_" + (["fr", "en", "es"].includes(PKLAB_LANG) ? PKLAB_LANG : "en") + ".json").then(r => r.json()).then(d => { MDL = d; }).catch(() => {})])
+    .then(([bs]) => { BATTLES = bs; setCount(bs.length); if (bs.length) show(0); else render(); });
+});
+const close = () => {
+  modal.hidden = true; tip.hidden = true;
+  const other = ["mapModal", "ficheModal"].some(id => { const m = document.getElementById(id); return m && !m.hidden; });
+  if (!other) embed(true);
+};
+document.getElementById("histClose").addEventListener("click", close);
+modal.addEventListener("click", e => { if (e.target === modal) close(); });
+document.addEventListener("keydown", e => {
+  if (modal.hidden) return;
+  if (e.key === "Escape") close();
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { const d = e.key === "ArrowDown" ? 1 : -1; let n = sel + d; while (BATTLES[n] && !shown(BATTLES[n])) n += d; if (BATTLES[n]) { e.preventDefault(); show(n); } }
+});
 })();
 </script>
 </body>

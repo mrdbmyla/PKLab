@@ -720,6 +720,15 @@ def _best_moves(g, species, level):
     return out + [0] * (4 - len(out)) if out else _moves_at_level(g, species, level)
 
 
+def _snapshot_scripts(g):
+    g.script_orig = {fi: bytes(g.rom[s:e]) for fi, (s, e) in enumerate(narc_spans(g.rom, g.p["scripts"]))}
+
+
+def _orig_script(g, fi, s, e):
+    f = getattr(g, "script_orig", {}).get(fi)
+    return f if f is not None and len(f) == e - s else g.rom[s:e]
+
+
 def _starter_sites(g):
     try:
         spans = narc_spans(g.rom, g.p["scripts"])
@@ -730,7 +739,7 @@ def _starter_sites(g):
         if fi >= len(spans):
             continue
         s, e = spans[fi]
-        f = g.rom[s:e]
+        f = _orig_script(g, fi, s, e)
         for o in range(4, len(f) - 1):
             v = struct.unpack_from("<H", f, o)[0]
             if v not in STARTERS:
@@ -1269,7 +1278,7 @@ def _randomize_statics(g, rng, opts, pool, bst, log, names):
     legend_pool = sorted(LEGENDARIES)
     lines = []
     for fi, (s, e) in enumerate(spans):
-        f = g.rom[s:e]
+        f = _orig_script(g, fi, s, e)
         sites = []
         for o in range(0, len(f) - 5):
             if f[o] == op & 0xFF and f[o + 1] == op >> 8:
@@ -1315,7 +1324,7 @@ def _randomize_gifts(g, rng, opts, pool, bst, log, names):
     spans = narc_spans(g.rom, g.p["scripts"])
     lines = []
     for fi, (s, e) in enumerate(spans):
-        f = g.rom[s:e]
+        f = _orig_script(g, fi, s, e)
         sites = []
         for o in range(0, len(f) - 9):
             if f[o + 1] == 0x01 and f[o] == 0x0E and f[o + 3] == 0x80:
@@ -1359,7 +1368,7 @@ def _field_item_sites(g):
     if fi >= len(spans):
         return []
     s, e = spans[fi]
-    f = g.rom[s:e]
+    f = _orig_script(g, fi, s, e)
     sites = [s + o + 4 for o in range(0, len(f) - 12)
              if f[o:o + 4] == b"\x28\x00\x0c\x80" and f[o + 6:o + 10] == b"\x28\x00\x0d\x80"]
     return sites if len(sites) > 100 else []
@@ -1371,7 +1380,7 @@ def _hidden_item_sites5(g):
     if fi >= len(spans):
         return []
     s, e = spans[fi]
-    f = g.rom[s:e]
+    f = _orig_script(g, fi, s, e)
     h0, h1, h2 = b"\x2a\x00\x00\x80", b"\x2a\x00\x01\x80", b"\x2a\x00\x02\x80"
     sites = [s + o + 4 for o in range(0, len(f) - 16) if f[o:o + 4] == h0 and f[o + 6:o + 10] == h1 and f[o + 12:o + 16] == h2
              and 1 <= struct.unpack_from("<H", f, o + 4)[0] <= 638]
@@ -1518,7 +1527,7 @@ def _randomize_fossils_eggs(g, rng, opts, pool, bst, pre, log, names):
     lines = []
     basics = [x for x in pool if x not in pre]
     for fi, (s, e) in enumerate(spans):
-        f = g.rom[s:e]
+        f = _orig_script(g, fi, s, e)
         if opts["fossils"] != "off":
             sites = [o + 4 for o in range(0, len(f) - 6)
                      if f[o:o + 4] == b"\x28\x00\x23\x80" and struct.unpack_from("<H", f, o + 4)[0] in FOSSILS]
@@ -1757,6 +1766,7 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
         trade_lines, static_lines, item_lines = [], [], []
         return _finish(src_path, out_path, rom, g, game_key, seed, opts, log, names, fiche_base, evo_changes, tm_moves,
                        trainer_lines, wild_lines, trade_lines, static_lines, gift_lines, item_lines, starters)
+    _snapshot_scripts(g)
     tm_moves = _randomize_tm_moves(g, rng, opts, log, fiche_base)
     _tm_compat_after(g, rng, opts, log, tm_moves, fiche_base)
     _randomize_tutors5(g, rng, opts, log, tm_moves)

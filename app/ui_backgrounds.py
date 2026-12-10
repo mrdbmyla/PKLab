@@ -87,11 +87,126 @@ def capture_hwnd(hwnd, foreground_only=True):
     return img
 
 
-def screen_png(img):
+def _span(mask):
+    idx = np.flatnonzero(mask)
+    return (int(idx[0]), int(idx[-1]) + 1) if idx.size else None
+
+
+def crop_borders(img):
     h, w = img.shape[:2]
-    if h > w * 1.2:
-        img = img[: h // 2]
-        h = img.shape[0]
+    rgb = img[:, :, :3].astype(np.int16)
+    flat_r = rgb.std(axis=1).max(axis=1) < 4
+    flat_c = rgb.std(axis=0).max(axis=1) < 4
+    dark = rgb.max(axis=2) < 24
+    if flat_r.all():
+        return img
+    bar = dark[~flat_r].mean(axis=0) > 0.9
+    cols = _span(~(bar | flat_c))
+    if not cols:
+        return img
+    x0, x1 = cols
+    sides = np.zeros(w, bool)
+    sides[:x0] = sides[x1:] = True
+    sides &= bar & ~flat_c
+    if not sides.any():
+        return img
+    rows = _span(dark[:, sides].mean(axis=1) > 0.9)
+    if not rows:
+        return img
+    y0, y1 = rows
+    inner = _span(dark[y0:y1, x0:x1].mean(axis=1) < 0.9)
+    if inner:
+        y0, y1 = y0 + inner[0], y0 + inner[1]
+    if (x1 - x0) < w * 0.25 or (y1 - y0) < h * 0.25:
+        return img
+    return img[y0:y1, x0:x1]
+
+
+def from_png(data):
+    import zlib
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    pos, idat, hdr = 8, b"", None
+    while pos + 8 <= len(data):
+        n, tag = struct.unpack_from(">I4s", data, pos)
+        body = data[pos + 8:pos + 8 + n]
+        if tag == b"IHDR":
+            hdr = struct.unpack(">IIBBBBB", body)
+        elif tag == b"IDAT":
+            idat += body
+        pos += 12 + n
+    if not hdr or hdr[2:] != (8, 6, 0, 0, 0):
+        return None
+    w, h = hdr[0], hdr[1]
+    raw = np.frombuffer(zlib.decompress(idat), np.uint8)
+    if raw.size != h * (w * 4 + 1):
+        return None
+    raw = raw.reshape(h, w * 4 + 1)
+    if raw[:, 0].any():
+        return None
+    return raw[:, 1:].reshape(h, w, 4).copy()
+
+
+def recrop_file(path, engine=None):
+    try:
+        with open(path, "rb") as f:
+            img = from_png(f.read())
+        if img is None:
+            return
+        out = _frame(img, engine)
+        if out.shape == img.shape:
+            return
+        with open(path + ".tmp", "wb") as f:
+            f.write(to_png(np.ascontiguousarray(out)))
+        os.replace(path + ".tmp", path)
+    except (OSError, ValueError):
+        pass
+
+
+TOP_RATIO = {"azahar": 0.6}
+
+
+def _longest(mask):
+    m = np.concatenate(([0], mask.astype(np.int8), [0]))
+    edges = np.flatnonzero(np.diff(m))
+    if edges.size < 2:
+        return None
+    starts, ends = edges[0::2], edges[1::2]
+    i = int(np.argmax(ends - starts))
+    return int(starts[i]), int(ends[i])
+
+
+def top_screen(img, ratio):
+    h, w = img.shape[:2]
+    lit = img[:, :, :3].max(axis=2) > 16
+    rows = _span(lit.mean(axis=1) > 0.01)
+    if not rows:
+        return None
+    y0 = rows[0]
+    band = lit[y0:y0 + max(4, (rows[1] - y0) // 8)]
+    cols = _longest(band.mean(axis=0) > 0.05)
+    if not cols:
+        return None
+    x0, x1 = cols
+    th = int(round((x1 - x0) * ratio))
+    if x1 - x0 < w * 0.2 or th < 16 or y0 + th > h + 2:
+        return None
+    return img[y0:min(h, y0 + th), x0:x1]
+
+
+def _frame(img, engine=None):
+    if engine in TOP_RATIO:
+        top = top_screen(img, TOP_RATIO[engine])
+        if top is not None:
+            return top
+    img = crop_borders(img)
+    h, w = img.shape[:2]
+    return img[: h // 2] if h > w * 1.2 else img
+
+
+def screen_png(img, engine=None):
+    img = _frame(img, engine)
+    h, w = img.shape[:2]
     rgb = img[:, :, :3].astype(np.int16)
     if rgb.mean() < 10 or rgb.std() < 6:
         return None
