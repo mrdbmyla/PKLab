@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es" data-base="../">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PKLab · juega a tus juegos Pokémon, todo en un solo programa</title>
+<meta name="description" content="PKLab abre tu partida de Pokémon y la lee en directo: debilidades, estadísticas y movimientos. Emuladores incluidos, nada más que instalar. Gratis y libre.">
+<link rel="icon" href="../assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/site.css">
+<link rel="alternate" hreflang="en" href="../index.html"><link rel="alternate" hreflang="fr" href="../fr/index.html"><link rel="alternate" hreflang="es" href="index.html">
+</head>
+<body>
+<a class="skip" href="#contenu">Ir al contenido</a>
+<header class="top"><div class="wrap">
+<a class="marque" href="index.html"><img src="../assets/logo.png" alt="">PKLab</a>
+<button class="burger" id="burger" aria-expanded="false" aria-controls="menu">Menú</button>
+<nav class="menu" id="menu" aria-label="Principal">
+<a href="#fonctions">Funciones</a><a href="#jeux">Juegos</a><a href="#faq">Preguntas</a><a href="ayuda.html">Ayuda</a><a class="lien-gh" href="https://github.com/mrdbmyla/PKLab" aria-label="GitHub" title="GitHub" target="_blank" rel="noopener"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+<div class="langues" role="group" aria-label="Language / Langue / Idioma"><a href="../index.html" hreflang="en" lang="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="uk-es-c"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="uk-es-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#uk-es-c)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#uk-es-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></a><a href="../fr/index.html" hreflang="fr" lang="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="1" height="2" fill="#0055a4"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ef4135"/></svg></a><a href="index.html" hreflang="es" lang="es" title="Español" aria-label="Español" aria-current="true"><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#c60b1e"/><rect y=".5" width="3" height="1" fill="#ffc400"/></svg></a></div>
+</nav>
+</div></header>
+<div class="bandeau-langue" id="bandeau-langue" hidden><div class="wrap"><a href="../index.html" hreflang="en" lang="en" hidden><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="uk-b-c"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="uk-b-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#uk-b-c)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#uk-b-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg>This site is also in English</a><a href="../fr/index.html" hreflang="fr" lang="fr" hidden><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="1" height="2" fill="#0055a4"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ef4135"/></svg>Ce site existe aussi en français</a><button type="button">OK</button></div></div>
+
+<main id="contenu" tabindex="-1">
+<div class="hero"><div class="wrap">
+<h1><span><i>Juega.</i></span><span><i>PKLab lee.</i></span></h1>
+<div class="vitrine"><figure class="carte-hero" id="carrousel" aria-label="Capturas de PKLab"><img src="../assets/in-game.jpg" alt="" data-cap="Captura real · Combate en directo" class="on"><img src="../assets/history-en.jpg" alt="" data-cap="Captura real · Historial"><img src="../assets/map.jpg" alt="" data-cap="Captura real · Mapa"><img src="../assets/info-sheet-en.jpg" alt="" data-cap="Captura real · Ficha Pokémon"><img src="../assets/library.jpg" alt="" data-cap="Captura real · Biblioteca"><img src="../assets/randomizer.jpg" alt="" data-cap="Captura real · Randomizer"><figcaption id="carrousel-cap">Captura real · Combate en directo</figcaption></figure><a class="essai" href="#demo"><span class="mot">¡Pruébalo en directo!<svg class="eclats" viewBox="0 0 40 36" aria-hidden="true"><path d="M9,32 L2,23"/><path d="M19,27 L17,13"/><path d="M29,29 L36,19"/></svg><svg class="souligne" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4,9 C40,3 80,12 120,7 S200,3 236,8"/></svg></span><svg class="crayon" viewBox="0 0 150 90" aria-hidden="true"><g class="ombre" transform="translate(2 2)"><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/></g><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/><path class="etoile" d="M150,10 L153,19 L162,22 L153,25 L150,34 L147,25 L138,22 L147,19 Z"/><path class="etoile e2" d="M126,74 L128,79 L133,81 L128,83 L126,88 L124,83 L119,81 L124,79 Z"/></svg></a></div>
+<div class="bas">
+<div><p>PKLab abre tu juego él mismo y lo lee mientras juegas: debilidades, estadísticas y movimientos de cada Pokémon, en directo.</p>
+<div class="faits"><span>Gratis</span><span>Sin instalación</span><span>Sin cuenta</span><span>Código abierto</span></div></div>
+<div class="actions"><p class="tag-un">Todo en uno · ningún emulador que instalar</p><a class="btn fonce" href="https://github.com/mrdbmyla/PKLab/releases/download/v1.0.0/PKLab.exe">Descargar para Windows<small>PKLab.exe · ROMs no incluidas</small></a><a class="btn contour" href="ayuda.html">Cómo funciona</a><a class="btn vt" href="https://www.virustotal.com/gui/file/6bb773a2bd45b417acf0291d92a521fd5965da15de42473738ae9144701b999c" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0/64 antivirus · ningún virus<small>Comprobado en VirusTotal · PKLab.exe v1.0.0</small></span></a></div>
+</div></div>
+<div class="defile" aria-hidden="true"><div>Oro · Plata · Cristal · Rubí · Zafiro · Esmeralda · Rojo Fuego · Verde Hoja · Diamante · Perla · Platino · HeartGold · SoulSilver · Negro · Blanco · Negro 2 · Blanco 2 · X · Y · Rubí Omega · Zafiro Alfa · Sol · Luna · Ultrasol · Ultraluna · Oro · Plata · Cristal · Rubí · Zafiro · Esmeralda · Rojo Fuego · Verde Hoja · Diamante · Perla · Platino · HeartGold · SoulSilver · Negro · Blanco · Negro 2 · Blanco 2 · X · Y · Rubí Omega · Zafiro Alfa · Sol · Luna · Ultrasol · Ultraluna ·&nbsp;</div></div>
+</div>
+
+<section class="unique" aria-labelledby="t-unique"><div class="wrap"><h2 id="t-unique">Solo PKLab. Nada más que instalar.</h2><p class="intro">No hace falta buscar, instalar ni configurar un emulador aparte: PKLab ya se encarga de todo.</p><ul class="trois"><li><h3>Emuladores integrados</h3><p>mGBA (Game Boy Color, GBA) y melonDS (DS) ya vienen dentro de PKLab.exe.</p></li><li><h3>La 3DS, resuelta</h3><p>La primera vez que abres un juego de 3DS, PKLab descarga el emulador oficial Azahar y comprueba el archivo.</p></li><li><h3>Abres y juegas</h3><p>Elige tu juego en la biblioteca: PKLab lo abre y se conecta solo. Sin configurar nada.</p></li></ul><div class="verif"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Comprobado: ningún virus, 0/64</h3><p>Enviamos el PKLab.exe exacto publicado en GitHub (v1.0.0) a VirusTotal: ninguno de los 64 antivirus lo marcó (análisis del 11 de diciembre de 2026). Abre el informe y compruébalo tú mismo.</p></div><a class="btn vt" href="https://www.virustotal.com/gui/file/6bb773a2bd45b417acf0291d92a521fd5965da15de42473738ae9144701b999c" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 12l3 3 5-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>0/64 antivirus · ningún virus<small>Comprobado en VirusTotal · PKLab.exe v1.0.0</small></span></a></div></div></section>
+
+<section class="scene3d demo" id="demo" aria-labelledby="t-scene"><div class="wrap">
+<h2 id="t-scene">Pruébalo: una partida real, repetida</h2>
+<p>Pulsa los botones y mira cómo reacciona PKLab. Todas las imágenes salen de PKLab durante una partida real de Pokémon Zafiro, trucos incluidos.</p>
+<div class="scene"><div class="rig" id="rig">
+<div class="fen jeu"><div class="barre"><i></i>Emulador</div><img id="d-jeu" src="../assets/demo/f_route.png" alt="Pantalla del juego"></div>
+<div class="fen panneau" id="d-fen-panneau"><div class="barre"><i></i>PKLab</div><span class="direct">En directo</span><img id="d-panneau" src="../assets/demo/q0.jpg" alt="Panel de PKLab (interfaz en inglés)"></div>
+<div class="fen triches" id="d-fen-triches"><div class="barre"><i></i>Trucos</div><div class="k-zone"><img id="d-triches" src="../assets/demo/kD.jpg" alt="Trucos"><span class="curseur" id="d-curseur" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 2l16 10-7 1.5L9.5 21z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg></span></div></div>
+</div>
+<div class="fin" id="d-fin" hidden><div class="fin-boite">
+<div class="puces"><span class="ok">Master Ball ×99</span><span class="ok">Wurmple capturado</span><span class="ok">Repartir Exp: Wurmple +8 EXP</span></div>
+<h3>Y esto son solo unos minutos de juego.</h3><p>Descarga PKLab para descubrir aún más funciones: encuentros en el mapa, fichas completas, historial de combates, randomizer, probabilidad shiny y mucho más.</p>
+<div class="fin-btns"><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases/download/v1.0.0/PKLab.exe">Descargar PKLab<small>Gratis · Windows</small></a><button class="btn contour" type="button" id="d-rejouer">Repetir</button></div>
+</div></div></div>
+<div class="commandes"><p id="d-statut" aria-live="polite">Caminas por la hierba de la Ruta 101. PKLab ya muestra tu equipo.</p><button class="btn jaune" id="d-btn" type="button">Empezar el combate</button></div>
+<script type="application/json" id="d-data">{"s": ["Caminas por la hierba de la Ruta 101. PKLab ya muestra tu equipo.", "¡Un Wurmple salvaje apareció! No hay ninguna Poké Ball en la mochila, así que PKLab aún no muestra índice de captura. Abrimos la pestaña Trucos.", "¡Master Ball recibida! PKLab la ve al instante: índice de captura 100 % (×99).", "¡Ya está! Wurmple ha sido capturado con la Master Ball (quedan 98) y se une a tu equipo.", "De vuelta en la ruta, Repartir Exp está activado. Wurmple ganará experiencia aunque no combata.", "¡Un Zigzagoon salvaje apareció! Treecko combate y Wurmple se queda en el equipo.", "Turno 1: Zigzagoon baja a 9/14 PS y falla su ataque.", "Turno 2: a Zigzagoon le quedan 4/14 PS, pero asesta un golpe crítico: Treecko baja a 11/19.", "Zigzagoon se debilitó. Treecko gana 16 puntos de experiencia… y Wurmple gana 8 sin combatir: Repartir Exp funciona."], "labels": {"start": "Empezar el combate", "master": "Trucos: recibir una Master Ball", "throw": "Lanzar la Master Ball", "exp": "Trucos: activar Repartir Exp", "walk": "Caminar por la hierba", "attack": "Ataque: Destructor"}, "skip": "Saltar ›", "steps": [{"btn": "start", "a": "intro", "d": 4987, "f": "f_menu1.png", "ev": [[3524, "p:q1.jpg"], [3524, "k:kA.jpg"]]}, {"btn": "master", "a": null, "d": 2600, "f": "f_menu1.png", "ev": [[0, "click:master"], [1100, "p:q2.jpg"]]}, {"btn": "throw", "a": "mb", "d": 5416, "f": "f_caught.png", "ev": [[4540, "p:q3.jpg"]]}, {"btn": "exp", "a": null, "d": 2600, "f": "f_ow.png", "ev": [[0, "g:f_ow.png"], [0, "p:q4.jpg"], [0, "k:kD.jpg"], [300, "click:exp"], [1300, "p:q5.jpg"]]}, {"btn": "walk", "a": "walk", "d": 5037, "f": "f_menu2.png", "ev": [[3524, "p:q6.jpg"], [3524, "k:kG.jpg"]]}, {"btn": "attack", "a": "a1", "d": 3348, "f": "f_menu3.png", "ev": [[1270, "p:q7.jpg"]]}, {"btn": "attack", "a": "a2", "d": 3572, "f": "f_menu4.png", "ev": [[3016, "p:q8.jpg"]]}, {"btn": "attack", "a": "a3", "d": 10258, "f": "f_fin.png", "ev": [[10258, "p:q9.jpg"]]}], "clicks": {"master": [18.2, 75.0, "kB.jpg", "kC.jpg"], "exp": [86.0, 21.5, "kE.jpg", "kF.jpg"]}}</script>
+</div></section>
+
+<section class="bloc" id="fonctions" aria-labelledby="t-fonctions"><div class="wrap">
+<h2 id="t-fonctions">Lo que PKLab hace por ti</h2>
+<p class="intro">Elige una función para verla.</p>
+<div class="fonctions">
+<div class="liste" id="liste" data-aide="ayuda.html" data-lire="Leer la ayuda:" role="tablist" aria-label="Funciones" aria-orientation="vertical">
+<h3>Mientras juegas</h3>
+<button role="tab" aria-controls="vue" data-img="in-game.jpg" data-aide="combat" data-txt="Tu equipo y el rival aparecen en cuanto empieza el combate: tipos, debilidades, habilidad, naturaleza, estadísticas y PS."><b>Combate en directo</b><span>Debilidades, estadísticas, PS</span></button>
+<button role="tab" aria-controls="vue" data-img="map.jpg" data-aide="carte" data-txt="El mapa de la zona donde estás, con los Pokémon que puedes encontrar allí."><b>Mapa y encuentros</b><span>Lo que vive en la hierba</span></button>
+<button role="tab" aria-controls="vue" data-img="battle-history.jpg" data-aide="historique" data-txt="Cada combate de tu partida se guarda, con un registro golpe a golpe."><b>Historial de combates</b><span>Revive cada combate</span></button>
+<button role="tab" aria-controls="vue" data-img="info-sheet.jpg" data-aide="fiche" data-txt="Estadísticas base, evoluciones, habilidades posibles, movimientos por nivel y por MT/MO."><b>Ficha Pokémon</b><span>Todo sobre un Pokémon</span></button>
+<button role="tab" aria-controls="vue" data-img="cheats.jpg" data-aide="triches" data-txt="Repartir Exp., curar al equipo, Repelente, y recibir una Master Ball, un Caramelo Raro o dinero."><b>Trucos</b><span>Una ayudita</span></button>
+<h3>Entre partidas</h3>
+<button role="tab" aria-controls="vue" data-img="randomizer.jpg" data-aide="randomizer" data-txt="Crea una nueva ROM aleatoria a partir de tu juego, en modo simple (4 preajustes) o detallado. La ROM original nunca se modifica."><b>Randomizer</b><span>Tu juego, mezclado</span></button>
+<button role="tab" aria-controls="vue" data-img="shiny-odds.jpg" data-aide="shiny" data-txt="Crea una ROM donde los shiny son más frecuentes: de 1/8192 hasta 1/1. Puedes conservar tu partida."><b>Probabilidad shiny</b><span>De 1/8192 a 1/1</span></button>
+<button role="tab" aria-controls="vue" data-img="save-editor.jpg" data-aide="sauvegarde" data-txt="Dinero, mochila, Pokédex, equipo y PC: nivel, naturaleza, movimientos, IV y EV. Se hace una copia .bak automáticamente."><b>Editor de partida</b><span>Equipo, mochila, Pokédex</span></button>
+</div>
+<div class="vue" id="vue" role="tabpanel"><figure><img id="v-img" src="../assets/in-game.jpg" alt=""></figure>
+<div class="legende"><p id="v-txt"></p><a class="lien" id="v-lien" href="ayuda.html">Leer la ayuda</a></div></div>
+</div></div></section>
+
+<section class="bloc" id="jeux" aria-labelledby="t-jeux"><div class="wrap">
+<h2 id="t-jeux">25 juegos, de Game Boy Color a 3DS</h2>
+<p class="intro">Los emuladores de Game Boy, GBA y DS ya vienen dentro de PKLab. Para 3DS, PKLab descarga Azahar la primera vez.</p>
+<div class="consoles">
+<div><h3>Game Boy Color</h3><p class="emu">mGBA · Gen 2</p><ul><li>Oro</li><li>Plata</li><li>Cristal</li></ul></div>
+<div><h3>Game Boy Advance</h3><p class="emu">mGBA · Gen 3</p><ul><li>Rubí</li><li>Zafiro</li><li>Esmeralda</li><li>Rojo Fuego</li><li>Verde Hoja</li></ul></div>
+<div><h3>Nintendo DS</h3><p class="emu">melonDS · Gen 4 y 5</p><ul><li>Diamante</li><li>Perla</li><li>Platino</li><li>HeartGold</li><li>SoulSilver</li><li>Negro</li><li>Blanco</li><li>Negro 2</li><li>Blanco 2</li></ul></div>
+<div><h3>Nintendo 3DS</h3><p class="emu">Azahar · Gen 6 y 7</p><ul><li>X</li><li>Y</li><li>Rubí Omega</li><li>Zafiro Alfa</li><li>Sol</li><li>Luna</li><li>Ultrasol</li><li>Ultraluna</li></ul></div>
+</div></div></section>
+
+<section class="bloc" aria-labelledby="t-demarrer"><div class="wrap">
+<h2 id="t-demarrer">Listo en tres clics</h2>
+<p class="intro">Sin instalación, sin configuración.</p>
+<ol class="etapes">
+<li><h3>Descarga</h3><p>Consigue PKLab.exe y haz doble clic.</p></li>
+<li><h3>Elige tu juego</h3><p>La biblioteca muestra los 25 juegos. Haz clic en el tuyo o indica tu ROM.</p></li>
+<li><h3>Juega</h3><p>Tu juego se abre en el emulador integrado en PKLab, ya conectado.</p></li>
+</ol></div></section>
+
+<section class="bloc" id="faq" aria-labelledby="t-faq"><div class="wrap">
+<h2 id="t-faq">Preguntas frecuentes</h2>
+<p class="intro">Las respuestas cortas. El resto está en la <a class="lien" href="ayuda.html">ayuda</a>.</p>
+<div class="faq">
+<details open><summary>¿Qué es PKLab, en una frase?</summary><p>Un programa gratuito que abre tu juego Pokémon con sus emuladores integrados, lo lee y muestra lo que pasa, en directo.</p></details>
+<details><summary>¿Tengo que instalar algo?</summary><p>No. PKLab.exe se abre directamente. mGBA y melonDS ya vienen dentro. Para un juego de 3DS, PKLab descarga el emulador oficial Azahar la primera vez y comprueba el archivo.</p></details>
+<details><summary>¿PKLab.exe es seguro?</summary><p>Sí. El código es abierto en GitHub y el archivo exacto obtiene 0/64 en <a class="lien" href="https://www.virustotal.com/gui/file/6bb773a2bd45b417acf0291d92a521fd5965da15de42473738ae9144701b999c" target="_blank" rel="noopener">VirusTotal</a> (SHA-256 <code>6bb773a2bd45…</code>).</p></details>
+<details><summary>¿Se incluyen los juegos?</summary><p>No, las ROMs no se incluyen. Usas las tuyas.</p></details>
+<details><summary>¿PKLab envía mis datos?</summary><p>No. Sin cuenta, sin telemetría. PKLab solo se conecta para descargar: actualizaciones, mapas públicos, imágenes de Pokémon, Azahar para 3DS y la fuente de la interfaz.</p></details>
+<details><summary>¿Funciona en Mac o Linux?</summary><p>El archivo PKLab.exe está hecho para Windows. El código fuente completo está en GitHub.</p></details>
+<details><summary>¿En qué idiomas?</summary><p>La interfaz está en español, inglés y francés.</p></details>
+<details><summary>¿De verdad es gratis?</summary><p>Sí. PKLab es software libre con licencia GPL-3.0: puedes usarlo, leer su código, modificarlo y compartirlo.</p></details>
+</div></div></section>
+
+<section class="final" aria-labelledby="t-final"><div class="wrap">
+<h2 id="t-final">Te toca.</h2>
+<a class="btn fonce" href="https://github.com/mrdbmyla/PKLab/releases/download/v1.0.0/PKLab.exe">Descargar PKLab para Windows<small>Gratis · un solo archivo</small></a>
+<p>Versión alfa: informa de los errores en GitHub.</p>
+</div></section>
+</main>
+
+<footer class="pied"><div class="wrap">
+<p>PKLab es software libre (GPL-3.0), hecho por fans. Pokémon y los nombres relacionados son marcas de Nintendo, Game Freak y The Pokémon Company. PKLab no está afiliado ni respaldado por ellos.</p>
+<nav aria-label="Pie de página"><a href="ayuda.html">Ayuda</a><a href="ayuda.html#confidentialite">Privacidad</a><a href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">Código fuente</a><a href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Versiones</a></nav>
+</div></footer>
+<script src="../js/site.js"></script>
+</body>
+</html>
