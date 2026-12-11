@@ -11,7 +11,7 @@ a{color:inherit}
 button{font:inherit;cursor:pointer;color:inherit}
 h1,h2,h3{font-family:var(--titre);line-height:1.05;letter-spacing:-.02em}
 :focus-visible{outline:3px solid var(--jaune);outline-offset:3px;border-radius:6px}
-#contenu:focus{outline:none}
+#content:focus{outline:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .skip{position:absolute;left:12px;top:-80px;z-index:100;background:#fff;color:#000;padding:12px 18px;border-radius:10px;font-weight:700}
 .skip:focus{top:12px}

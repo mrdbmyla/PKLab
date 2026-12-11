@@ -60,7 +60,7 @@ fil.textContent=cur.dataset.groupe+" / "+cur.textContent;document.title=cur.text
 const p=liens[k-1],s=liens[k+1];prec.hidden=!p;suiv.hidden=!s;
 if(p){prec.href=p.getAttribute("href");prec.querySelector("span").textContent=p.textContent}
 if(s){suiv.href=s.getAttribute("href");suiv.querySelector("span").textContent=s.textContent}
-$("contenu").focus({preventScroll:true});scrollTo(0,0);$("cote").classList.remove("ouvert")};
+$("content").focus({preventScroll:true});scrollTo(0,0);$("cote").classList.remove("ouvert")};
 addEventListener("hashchange",ouvre);ouvre();addEventListener("load",()=>setTimeout(()=>scrollTo(0,0),0));
 q.addEventListener("input",()=>{const v=q.value.trim().toLowerCase();let n=0;
 liens.forEach(l=>{const a=$(l.getAttribute("href").slice(1));const ok=!v||l.textContent.toLowerCase().includes(v)||a.textContent.toLowerCase().includes(v);l.hidden=!ok;if(ok)n++});
