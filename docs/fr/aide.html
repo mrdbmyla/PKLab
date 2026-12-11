@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="fr" data-base="../">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aide PKLab</title>
+<meta name="description" content="Aide de PKLab : premier lancement, combat en direct, carte, triches, randomizer, éditeur de sauvegarde, probabilités shiny.">
+<link rel="icon" href="../assets/logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/site.css">
+<link rel="alternate" hreflang="en" href="../help.html"><link rel="alternate" hreflang="fr" href="aide.html"><link rel="alternate" hreflang="es" href="../es/ayuda.html">
+</head>
+<body>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<header class="top sombre"><div class="wrap">
+<a class="marque" href="index.html"><img src="../assets/logo.png" alt="">PKLab</a>
+<button class="burger" id="burger" aria-expanded="false" aria-controls="menu">Menu</button>
+<nav class="menu" id="menu" aria-label="Principale">
+<a href="index.html#fonctions">Fonctions</a><a href="index.html#jeux">Jeux</a><a href="index.html#faq">Questions</a><a href="aide.html" aria-current="page">Aide</a><a class="lien-gh" href="https://github.com/mrdbmyla/PKLab" aria-label="GitHub" title="GitHub" target="_blank" rel="noopener"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+<div class="langues" role="group" aria-label="Language / Langue / Idioma"><a href="../help.html" hreflang="en" lang="en" title="English" aria-label="English" data-hash=""><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="uk-fr-c"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="uk-fr-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#uk-fr-c)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#uk-fr-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></a><a href="aide.html" hreflang="fr" lang="fr" title="Français" aria-label="Français" aria-current="true" data-hash=""><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="1" height="2" fill="#0055a4"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ef4135"/></svg></a><a href="../es/ayuda.html" hreflang="es" lang="es" title="Español" aria-label="Español" data-hash=""><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#c60b1e"/><rect y=".5" width="3" height="1" fill="#ffc400"/></svg></a></div>
+</nav>
+</div></header>
+<div class="bandeau-langue" id="bandeau-langue" hidden><div class="wrap"><a href="../help.html" hreflang="en" lang="en" hidden><svg viewBox="0 0 60 30" aria-hidden="true"><clipPath id="uk-b-c"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="uk-b-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><g clip-path="url(#uk-b-c)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#uk-b-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg>This site is also in English</a><a href="../es/ayuda.html" hreflang="es" lang="es" hidden><svg viewBox="0 0 3 2" aria-hidden="true"><rect width="3" height="2" fill="#c60b1e"/><rect y=".5" width="3" height="1" fill="#ffc400"/></svg>Este sitio también está en español</a><button type="button">OK</button></div></div>
+
+<div class="aide">
+<aside id="cote">
+<label class="sr" for="q">Chercher dans l'aide</label>
+<input id="q" class="cherche" type="search" placeholder="Chercher… (ex : 3DS, shiny)" autocomplete="off">
+<nav id="nav-aide" data-titre="Aide PKLab" aria-label="Sommaire de l'aide">
+<h2>Démarrer</h2>
+<a href="#telecharger" data-groupe="Démarrer">Télécharger PKLab</a>
+<a href="#premier-lancement" data-groupe="Démarrer">Premier lancement</a>
+<a href="#roms" data-groupe="Démarrer">Ajouter mes ROMs</a>
+<h2>Pendant que tu joues</h2>
+<a href="#combat" data-groupe="Pendant que tu joues">Combat en direct</a>
+<a href="#carte" data-groupe="Pendant que tu joues">Carte et rencontres</a>
+<a href="#historique" data-groupe="Pendant que tu joues">Historique des combats</a>
+<a href="#fiche" data-groupe="Pendant que tu joues">Fiche Pokémon</a>
+<a href="#triches" data-groupe="Pendant que tu joues">Triches</a>
+<h2>Outils</h2>
+<a href="#randomizer" data-groupe="Outils">Randomizer</a>
+<a href="#shiny" data-groupe="Outils">Probabilités shiny</a>
+<a href="#sauvegarde" data-groupe="Outils">Éditeur de sauvegarde</a>
+<h2>Consoles</h2>
+<a href="#gb" data-groupe="Consoles">Game Boy Color et GBA</a>
+<a href="#ds" data-groupe="Consoles">Nintendo DS</a>
+<a href="#3ds" data-groupe="Consoles">Nintendo 3DS</a>
+<h2>À savoir</h2>
+<a href="#confidentialite" data-groupe="À savoir">Confidentialité</a>
+<a href="#mises-a-jour" data-groupe="À savoir">Mises à jour</a>
+</nav>
+<p class="vide" id="vide" hidden>Aucune page ne correspond. Essaie un autre mot.</p>
+</aside>
+
+<main id="contenu" tabindex="-1">
+<button class="ouvre-menu" id="ouvre-menu" aria-expanded="false" aria-controls="cote">Sommaire et recherche</button>
+<p class="fil" id="fil"></p>
+
+<article id="telecharger"><h1>Télécharger PKLab</h1>
+<p>PKLab tient en un seul fichier pour Windows : PKLab.exe. Il n'y a rien à installer.</p>
+<ol class="pas"><li>Ouvre la page des versions sur GitHub.</li><li>Télécharge le fichier PKLab.exe de la dernière version.</li><li>Range-le où tu veux et double-clique dessus.</li></ol>
+<p><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Aller aux versions sur GitHub</a></p>
+<p class="astuce">Les ROMs ne sont pas incluses : tu utilises tes propres fichiers de jeu.</p></article>
+
+<article id="premier-lancement" hidden><h1>Premier lancement</h1>
+<p>Au lancement, PKLab ouvre la bibliothèque : les 25 jeux reconnus, rangés par génération.</p>
+<img class="capture" src="../assets/library.jpg" alt="La bibliothèque de PKLab avec les jaquettes des jeux">
+<ol class="pas"><li>Clique sur un jeu.</li><li>Si PKLab connaît ta ROM, l'émulateur s'ouvre directement. Sinon, indique le fichier avec « Choisir un fichier ».</li><li>PKLab se connecte au jeu et affiche ton équipe.</li></ol>
+<p class="astuce">Si tu as déjà joué à ce jeu, PKLab propose de reprendre là où tu t'étais arrêté ou de faire un démarrage normal.</p></article>
+
+<article id="roms" hidden><h1>Ajouter mes ROMs</h1>
+<p>PKLab cherche tes ROMs sur ton PC. Pour reconnaître un jeu, il lit seulement l'en-tête du fichier.</p>
+<ul><li>Tes ROMs trouvées apparaissent dans « Tes ROMs », sous les outils.</li><li>Si un jeu n'est pas dans la liste, utilise le lien « Choisir un fichier » en haut de la bibliothèque.</li><li>La barre de recherche (Ctrl + K) et les filtres par console et par génération aident à retrouver un jeu.</li></ul></article>
+
+<article id="combat" hidden><h1>Combat en direct</h1>
+<p>Dès qu'un combat commence, PKLab lit l'adversaire dans la mémoire de l'émulateur et l'affiche à côté de ton équipe.</p>
+<img class="capture" src="../assets/in-game.jpg" alt="PKLab à côté du jeu pendant un combat">
+<h2>Ce que tu vois</h2>
+<ul><li>Ton équipe : niveau, types, PV.</li><li>L'adversaire : types, niveau, PV mis à jour à chaque coup.</li><li>Ses faiblesses et ses résistances.</li><li>Sa fiche technique : talent, nature, stats.</li></ul></article>
+
+<article id="carte" hidden><h1>Carte et rencontres</h1>
+<p>PKLab sait où tu te trouves et montre la carte de la zone avec ta position.</p>
+<img class="capture" src="../assets/map.jpg" alt="Carte de la Route 101 avec les rencontres">
+<ul><li>Les Pokémon de la zone, rangés par façon de les rencontrer (par exemple à pied dans l'herbe).</li><li>Leurs niveaux et leur taux d'apparition.</li><li>Un lien vers la fiche de chaque Pokémon.</li></ul></article>
+
+<article id="historique" hidden><h1>Historique des combats</h1>
+<p>PKLab garde les combats de ta partie. Pour chacun : le résumé et le journal coup par coup.</p>
+<img class="capture" src="../assets/battle-history.jpg" alt="Historique des combats dans PKLab"></article>
+
+<article id="fiche" hidden><h1>Fiche Pokémon</h1>
+<p>La fiche rassemble tout ce qu'il faut savoir sur un Pokémon.</p>
+<img class="capture" src="../assets/info-sheet.jpg" alt="Fiche d'un Pokémon dans PKLab">
+<ul><li>Stats de base.</li><li>Évolutions.</li><li>Talents possibles.</li><li>Attaques apprises par niveau, et par CT et CS.</li></ul></article>
+
+<article id="triches" hidden><h1>Triches</h1>
+<p>Le panneau Triches donne des coups de pouce pendant la partie.</p>
+<img class="capture" src="../assets/cheats.jpg" alt="Panneau des triches">
+<ul><li>Multi Exp, à activer ou couper.</li><li>À utiliser tout de suite : soin de toute l'équipe, Repousse de 250 pas.</li><li>À recevoir : Master Ball, Super Bonbon, argent.</li></ul></article>
+
+<article id="randomizer" hidden><h1>Randomizer</h1>
+<p>Le randomizer crée une nouvelle ROM mélangée à partir de ton jeu. La ROM d'origine n'est jamais modifiée.</p>
+<img class="capture" src="../assets/randomizer.jpg" alt="Fenêtre du randomizer">
+<h2>Mode simple : 4 préréglages</h2>
+<ul><li><b>Découverte</b> : starters, Pokémon sauvages, cadeaux, œufs et échanges changent. Le reste est normal.</li><li><b>Aventure</b> (conseillé) : en plus, les dresseurs, les légendaires, les fossiles, les objets au sol, les CT et les tuteurs.</li><li><b>Chaos</b> : tout change, y compris types, talents, stats, attaques et évolutions.</li><li><b>Nuzlocke</b> : chaque zone a ses propres Pokémon, avec le plus d'espèces différentes possible et des captures plus faciles.</li></ul>
+<h2>Options en plus</h2>
+<p>Par exemple : pas de légendaires, dresseurs plus forts, CS pour tout le monde, boutiques mélangées, texte rapide. Certaines options ne marchent que sur certaines générations, c'est indiqué à côté.</p>
+<p class="astuce">Coche « Garder ma sauvegarde actuelle » pour continuer ta partie dans la nouvelle ROM.</p></article>
+
+<article id="shiny" hidden><h1>Probabilités shiny</h1>
+<p>Cet outil crée une copie de ton jeu où les Pokémon shiny sont plus fréquents. Rien d'autre ne change.</p>
+<img class="capture" src="../assets/shiny-odds.jpg" alt="Fenêtre des probabilités shiny">
+<ol class="pas"><li>Choisis ton jeu (Gen 2 à 7).</li><li>Choisis la probabilité, de 1/8192 à 1/1, ou entre ta propre valeur.</li><li>Laisse « Garder ma sauvegarde » coché pour continuer ta partie.</li><li>Clique sur « Créer la ROM ».</li></ol></article>
+
+<article id="sauvegarde" hidden><h1>Éditeur de sauvegarde</h1>
+<p>Modifie ta sauvegarde (Gen 2 à 7). PKLab fait d'abord une copie .bak automatiquement.</p>
+<img class="capture" src="../assets/save-editor.jpg" alt="Éditeur de sauvegarde, onglet Pokémon">
+<ul><li><b>Pokémon</b> : équipe et PC, avec niveau, nature, attaques, IV et EV.</li><li><b>Sac</b> : les objets.</li><li><b>Pokédex</b> : vus et capturés.</li><li>L'argent du dresseur.</li></ul>
+<img class="capture" src="../assets/save-editor-pokedex.jpg" alt="Éditeur de sauvegarde, onglet Pokédex"></article>
+
+<article id="gb" hidden><h1>Game Boy Color et GBA</h1>
+<p>Ces jeux tournent dans mGBA, déjà inclus dans PKLab.exe.</p>
+<ul><li>Game Boy Color : Or, Argent, Cristal.</li><li>Game Boy Advance : Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille.</li></ul></article>
+
+<article id="ds" hidden><h1>Nintendo DS</h1>
+<p>Ces jeux tournent dans melonDS, déjà inclus dans PKLab.exe.</p>
+<ul><li>Gen 4 : Diamant, Perle, Platine, HeartGold, SoulSilver.</li><li>Gen 5 : Noire, Blanche, Noire 2, Blanche 2.</li></ul></article>
+
+<article id="3ds" hidden><h1>Nintendo 3DS</h1>
+<p>Les jeux 3DS tournent dans Azahar. Il n'est pas inclus dans PKLab.exe : PKLab télécharge la version officielle la première fois que tu lances un jeu 3DS, et vérifie le fichier avant de l'utiliser.</p>
+<ul><li>Gen 6 : X, Y, Rubis Oméga, Saphir Alpha.</li><li>Gen 7 : Soleil, Lune, Ultra-Soleil, Ultra-Lune.</li></ul>
+<p class="astuce">Windows peut demander d'autoriser Azahar sur le réseau. Tu peux refuser : PKLab n'a besoin que de la connexion locale.</p></article>
+
+<article id="confidentialite" hidden><h1>Confidentialité</h1>
+<p>PKLab n'a ni compte ni télémétrie. Rien n'est envoyé depuis ton PC.</p>
+<h2>Ce que PKLab télécharge</h2>
+<ul><li>Les mises à jour, depuis GitHub.</li><li>Des cartes publiques, gardées ensuite sur ton PC.</li><li>Des images de Pokémon de secours.</li><li>L'émulateur Azahar, pour la 3DS.</li><li>La police de l'interface, depuis Google Fonts.</li></ul>
+<p>Le serveur de PKLab n'écoute que sur ton PC (127.0.0.1) : il n'est pas joignable depuis le réseau. Le code complet est public sur <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p></article>
+
+<article id="mises-a-jour" hidden><h1>Mises à jour</h1>
+<p>PKLab se met à jour tout seul, directement dans l'application : pas besoin de le retélécharger.</p>
+<ol class="pas"><li>Le bouton « Mises à jour » de la bibliothèque signale quand une nouvelle version est sortie (PKLab peut vérifier au démarrage).</li><li>Clique dessus : PKLab télécharge la mise à jour et vérifie chaque fichier (sha256) avant de l'utiliser.</li><li>PKLab redémarre sur la nouvelle version.</li></ol>
+<p class="astuce">PKLab est en version alpha : si quelque chose ne marche pas, signale-le sur GitHub.</p></article>
+
+<div class="suite"><a id="prec" href="#"><small>Précédent</small><span></span></a><a id="suiv" class="dr" href="#"><small>Suivant</small><span></span></a></div>
+</main>
+</div>
+<script src="../js/site.js"></script>
+</body>
+</html>
