@@ -1,4 +1,5 @@
 (function(){
+if(location.protocol!=="file:"&&/\.html$/.test(location.pathname))history.replaceState(null,"",location.pathname.replace(/(index)?\.html$/,"")+location.search+location.hash);
 const H=document.documentElement,B=H.dataset.base||"",calme=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $=id=>document.getElementById(id);
 
