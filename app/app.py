@@ -2997,9 +2997,33 @@ def shiny4_quit():
     rom = shiny4.S["rom"]
     stop_emulator()
     ok, err = launch_emulator("melonds", rom, load_state=True)
+    if ok and CURRENT_EMULATOR_PROC is not None:
+        threading.Thread(target=_shiny4_quit_load, args=(CURRENT_EMULATOR_PROC,), daemon=True).start()
     if STATE:
         STATE.request_redetect()
     return {"ok": ok, "error": err}
+
+
+def _shiny4_quit_load(proc):
+    end = time.time() + 25
+    while time.time() < end and proc.poll() is None:
+        h = CURRENT_CANVAS_HWND
+        if CURRENT_EMULATOR_PROC is proc and h and shiny4._running(h):
+            break
+        time.sleep(0.2)
+    else:
+        return
+    time.sleep(1.5)
+    for _ in range(2):
+        h = CURRENT_CANVAS_HWND
+        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None or not h:
+            return
+        shiny4._fake_activate(h)
+        time.sleep(0.05)
+        shiny4._post_key([h], shiny4.VK_F1, False)
+        time.sleep(0.08)
+        shiny4._post_key([h], shiny4.VK_F1, True)
+        time.sleep(2.0)
 
 
 def shiny4_status():
