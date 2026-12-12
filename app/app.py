@@ -54,6 +54,24 @@ from paths import BASE_DIR, res
 TRACKER = tracker.Tracker(BASE_DIR, lambda sp: (engine.SPECIES.get(sp) or (None,))[0])
 HACKMODE_OVERRIDE_PATH = os.path.join(BASE_DIR, "hackmode_override.txt")
 DETECTION_LOG_PATH = os.path.join(BASE_DIR, "detection.log")
+_IGNORED_SEEN = set()
+
+
+def _log_ignored():
+    try:
+        e = sys.exc_info()[1]
+        if isinstance(e, FileNotFoundError):
+            return
+        line = sys._getframe(1).f_lineno
+        if line in _IGNORED_SEEN:
+            return
+        _IGNORED_SEEN.add(line)
+        with open(DETECTION_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(f"[{time.strftime('%H:%M:%S')}] [Erreur ignorée] app.py:{line} {type(e).__name__}: {str(e)[:160]}\n")
+    except Exception:
+        pass
+
+
 PORT = int(os.environ.get("PKLAB_PORT") or 8731)
 
 GEN3_RAW_PATH = os.path.join(BASE_DIR, "gen3_raw.json")
@@ -90,6 +108,7 @@ def read_gen3_raw():
                 _GEN3_LAST_RAW = (key, json.load(f))
             return _GEN3_LAST_RAW[1]
         except Exception:
+            _log_ignored()
             time.sleep(0.01)
     return _GEN3_LAST_RAW[1] if _GEN3_LAST_RAW else None
 
@@ -425,7 +444,7 @@ def run_randomizer(data):
         with open(res("data", "fiche", f"vg_{vg}.json"), encoding="utf-8") as f:
             base = json.load(f)
     except Exception:
-        pass
+        _log_ignored()
     out_path, err = rando_out_path(path, data.get("name"))
     if err:
         return {"ok": False, "error": err}
@@ -472,7 +491,7 @@ def _ctr_used_tids(*paths):
         try:
             used.add(_ctr_title_id(r))
         except Exception:
-            pass
+            _log_ignored()
     return used
 
 
@@ -594,6 +613,7 @@ def _created_dirs():
         with open(CREATED_DIRS_PATH, encoding="utf-8") as f:
             return [d for d in json.load(f) if isinstance(d, str)]
     except Exception:
+        _log_ignored()
         return []
 
 
@@ -606,7 +626,7 @@ def remember_created(out_path):
             with open(CREATED_DIRS_PATH, "w", encoding="utf-8") as f:
                 json.dump(dirs, f, ensure_ascii=False)
         except Exception:
-            pass
+            _log_ignored()
 
 
 def created_rom_entry(path):
@@ -627,7 +647,7 @@ def created_rom_entry(path):
                         seed = int(m.group(1))
                         break
         except Exception:
-            pass
+            _log_ignored()
     return {"path": path, "name": os.path.splitext(os.path.basename(path))[0], "game": e["game"], "engine": e["engine"],
             "kind": "rando" if rando else "shiny", "odds": e["odds"], "seed": seed,
             "report": report if rando and os.path.isfile(report) else None,
@@ -641,6 +661,7 @@ def created_roms():
             cands += [os.path.join(d, n) for n in os.listdir(d)
                       if n.lower().endswith((".nds", ".gba") + GBC_EXTS + tuple(rom_finder.CTR_EXTS))]
         except Exception:
+            _log_ignored()
             continue
     out, seen = [], set()
     for path in cands:
@@ -651,6 +672,7 @@ def created_roms():
         try:
             e = created_rom_entry(path)
         except Exception:
+            _log_ignored()
             e = None
         if e:
             out.append(e)
@@ -1002,6 +1024,7 @@ def _file_dialog(kind, ext, name=None):
             return None
         return r if isinstance(r, str) else r[0]
     except Exception:
+        _log_ignored()
         return None
 
 
@@ -1041,6 +1064,7 @@ def _has_window():
         import webview
         return bool(webview.windows)
     except Exception:
+        _log_ignored()
         return False
 
 
@@ -1146,6 +1170,7 @@ def pick_save_dialog():
                                                        file_types=(i18n.tr("Sauvegarde (*.sav)"), i18n.tr("Tous les fichiers (*.*)")))
         return result[0] if result else None
     except Exception:
+        _log_ignored()
         return None
 
 
@@ -1164,6 +1189,7 @@ def pick_rom_dialog():
             return None
         return result[0]
     except Exception:
+        _log_ignored()
         return None
 
 
@@ -1590,6 +1616,7 @@ def _state_loaded_probe(engine_key, st, rom):
                 try:
                     return _ram_match(STATE.mem.pm.read_bytes(found[0], 0x400000), ref)
                 except Exception:
+                    _log_ignored()
                     return 0.0
             return ram, 0.6
     if engine_key == "azahar":
@@ -1646,6 +1673,7 @@ def _load_state1_when_ready(proc):
         try:
             ready = _game_ready(engine_key)
         except Exception:
+            _log_ignored()
             ready = False
         if ready:
             break
@@ -1654,12 +1682,14 @@ def _load_state1_when_ready(proc):
     try:
         probe = _state_loaded_probe(engine_key, st, rom)
     except Exception:
+        _log_ignored()
         probe = None
     before = None
     if probe:
         try:
             before = probe[0]()
         except Exception:
+            _log_ignored()
             probe = None
     for attempt in range(1, 5):
         if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
@@ -1680,6 +1710,7 @@ def _load_state1_when_ready(proc):
             try:
                 score = probe[0]()
             except Exception:
+                _log_ignored()
                 score = 0.0
             if score >= probe[1] and score > before + 0.05:
                 break
@@ -1908,6 +1939,7 @@ def flash_main_window():
         user32.FlashWindowEx.argtypes = [ctypes.POINTER(FLASHWINFO)]
         return bool(user32.FlashWindowEx(ctypes.byref(fi)) or True)
     except Exception:
+        _log_ignored()
         return False
 
 
@@ -1925,7 +1957,7 @@ def _focus_guard_loop():
             try:
                 _check_embed_placement(user32)
             except Exception:
-                pass
+                _log_ignored()
         if not hwnd or not EMBED_DESIRED_VISIBLE:
             was_down = False
             time.sleep(0.2)
@@ -1937,7 +1969,7 @@ def _focus_guard_loop():
                 try:
                     _focus_embedded(user32)
                 except Exception:
-                    pass
+                    _log_ignored()
         was_down = down
         time.sleep(0.02)
 
@@ -1968,6 +2000,7 @@ def _win_regions(pm, want):
         try:
             mbi = pymem.memory.virtual_query(pm.process_handle, addr)
         except Exception:
+            _log_ignored()
             return
         base, size = mbi.BaseAddress or 0, mbi.RegionSize
         if not size:
@@ -1995,6 +2028,7 @@ def _find_speed_target(pm, engine_key):
             try:
                 data = pm.read_bytes(base + off, min(_SPEED_SCAN_CHUNK + 32, size - off))
             except Exception:
+                _log_ignored()
                 break
             if engine_key == "melonds":
                 i = data.find(_MELONDS_FPS_SIG)
@@ -2010,6 +2044,7 @@ def _find_speed_target(pm, engine_key):
                         try:
                             ctx = data[i - 0x20:i] if i >= 0x20 else pm.read_bytes(a - 0x20, 0x20)
                         except Exception:
+                            _log_ignored()
                             ctx = b""
                         if len(ctx) == 0x20 and not any(ctx[:0x18]) and any(ctx[0x18:0x1C]) and not any(ctx[0x1C:]):
                             hits.append((a, "<f", 60.0))
@@ -2038,6 +2073,7 @@ def _find_azahar_speed_target(pm):
             try:
                 data = pm.read_bytes(base + off, min(_SPEED_SCAN_CHUNK + 32, size - off))
             except Exception:
+                _log_ignored()
                 break
             i = data.find(_AZAHAR_LIMIT_LABEL)
             while 0 <= i < _SPEED_SCAN_CHUNK:
@@ -2045,6 +2081,7 @@ def _find_azahar_speed_target(pm):
                 try:
                     obj = pm.read_bytes(v - 0x18, 0x30)
                 except Exception:
+                    _log_ignored()
                     obj = b""
                 if len(obj) == 0x30 and struct.unpack_from("<dd", obj, 0x20) == (100.0, 1000.0):
                     return (v if obj[0] else v - 0x10), "<d", 100.0
@@ -2067,6 +2104,7 @@ def _speed_target():
         else:
             pm = osdep.ProcMem(osdep.find_process(osdep.LINUX_EMU_NAMES[CURRENT_ENGINE_KEY], proc.pid) or proc.pid)
     except Exception:
+        _log_ignored()
         return None
     found = None
     for _ in range(8):
@@ -2079,7 +2117,7 @@ def _speed_target():
         try:
             pm.close_process()
         except Exception:
-            pass
+            _log_ignored()
         return None
     t.update(pid=proc.pid, addr=found[0], fmt=found[1], base=found[2], pm=pm)
     return t
@@ -2104,7 +2142,7 @@ def _x4_speed_forget():
         try:
             t["pm"].close_process()
         except Exception:
-            pass
+            _log_ignored()
     X4_SPEED.clear()
 
 
@@ -2120,6 +2158,7 @@ def _x4_speed_write(speed):
                 pm = pymem.Pymem()
                 pm.open_process_from_id(p.pid)
             except Exception:
+                _log_ignored()
                 ok = False
                 continue
             found = None
@@ -2136,6 +2175,7 @@ def _x4_speed_write(speed):
         try:
             _write_speed(t, speed)
         except Exception:
+            _log_ignored()
             X4_SPEED.pop(p.pid, None)
             ok = False
     return ok
@@ -2192,7 +2232,7 @@ def _set_emulator_priority(fast):
         k.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         k.SetPriorityClass(ctypes.c_void_p(int(proc._handle)), 0x4000 if fast else 0x20)
     except Exception:
-        pass
+        _log_ignored()
 
 
 PAD_RESTART_ENGINES = ("mgba",)
@@ -2208,6 +2248,7 @@ def _pad_api():
         u.GetRawInputDeviceInfoW.restype = ctypes.c_uint
         return {"user32": u}
     except Exception:
+        _log_ignored()
         return {}
 
 
@@ -2309,6 +2350,7 @@ def _pad_hotplug_loop():
         try:
             now = connected_pads(api)
         except Exception:
+            _log_ignored()
             continue
         added = now - prev
         prev = now
@@ -2352,6 +2394,7 @@ def _speed_watchdog_loop():
             try:
                 ok = u.SendMessageTimeoutW(w, 0, 0, 0, 0x0002, 400, ctypes.byref(res))
             except Exception:
+                _log_ignored()
                 ok = 1
             if ok:
                 misses[name] = 0
@@ -2380,6 +2423,7 @@ def emulator_fps():
             m = _FPS_TITLE[1].search(buf.value) or _FPS_TITLE[0].search(buf.value)
             return round(float(m.group(1).replace(",", "."))) if m else None
         except Exception:
+            _log_ignored()
             return None
     if not _speed_available():
         return None
@@ -2391,6 +2435,7 @@ def emulator_fps():
             _user32().GetWindowTextW(CURRENT_CANVAS_HWND, buf, 256)
             title = buf.value
         except Exception:
+            _log_ignored()
             return None
     for rx in _FPS_TITLE:
         m = rx.search(title)
@@ -2407,7 +2452,7 @@ def keep_emulator_speed():
                     try:
                         _write_speed(t, CURRENT_SPEED)
                     except Exception:
-                        pass
+                        _log_ignored()
         return
     if CURRENT_SPEED == 1 or not _speed_available():
         return
@@ -2417,7 +2462,7 @@ def keep_emulator_speed():
             try:
                 _write_speed(t, CURRENT_SPEED)
             except Exception:
-                pass
+                _log_ignored()
 
 
 def _forget_speed_target():
@@ -2427,7 +2472,7 @@ def _forget_speed_target():
         try:
             pm.close_process()
         except Exception:
-            pass
+            _log_ignored()
 
 
 def _reset_speed_state():
@@ -2455,7 +2500,7 @@ def _emulator_audio_session():
             if session.ProcessId == pid:
                 return session.SimpleAudioVolume
     except Exception:
-        pass
+        _log_ignored()
     return None
 
 
@@ -2467,7 +2512,7 @@ def _write_emulator_pid_file(pid, exe_path):
         with open(EMULATOR_PID_FILE, "w") as f:
             f.write(f"{pid}:{os.path.basename(exe_path)}")
     except Exception:
-        pass
+        _log_ignored()
 
 
 def _own_melon_pid():
@@ -2480,7 +2525,7 @@ def _own_melon_pid():
         if exe_name.lower() == "melonds.exe":
             return int(pid_str)
     except Exception:
-        pass
+        _log_ignored()
     return None
 
 
@@ -2493,6 +2538,7 @@ def _same_melon(mem):
     try:
         return own not in mem.candidates()
     except Exception:
+        _log_ignored()
         return True
 
 
@@ -2500,7 +2546,7 @@ def _clear_emulator_pid_file():
     try:
         os.remove(EMULATOR_PID_FILE)
     except Exception:
-        pass
+        _log_ignored()
 
 
 def _kill_stale_emulator():
@@ -2508,12 +2554,13 @@ def _kill_stale_emulator():
         with open(EMULATOR_PID_FILE, "r") as f:
             pid_str, exe_name = f.read().strip().split(":", 1)
     except Exception:
+        _log_ignored()
         return
     _clear_emulator_pid_file()
     try:
         osdep.kill_pid(pid_str, exe_name)
     except Exception:
-        pass
+        _log_ignored()
 
 
 def stop_emulator():
@@ -2527,7 +2574,7 @@ def stop_emulator():
     try:
         TRACKER.save(force=True)
     except Exception:
-        pass
+        _log_ignored()
     _reset_speed_state()
     proc = CURRENT_EMULATOR_PROC
     CURRENT_EMULATOR_PROC = None
@@ -2542,7 +2589,7 @@ def stop_emulator():
         if proc.poll() is None or not IS_WIN:
             osdep.stop_tree(proc)
     except Exception:
-        pass
+        _log_ignored()
     if kept_x4:
         _shiny4_sync_once(kept_x4)
 
@@ -2594,7 +2641,7 @@ def _shiny4_flash():
             info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), OWN_HWND, 3 | 12, 0, 0)
             user32.FlashWindowEx(ctypes.byref(info))
     except Exception:
-        pass
+        _log_ignored()
 
 
 SHINY4_TIMING = {"last": 0.0, "max": 0.0, "n": 0}
@@ -2606,6 +2653,7 @@ def _shiny4_sessions():
     try:
         return list(AudioUtilities.GetAllSessions())
     except Exception:
+        _log_ignored()
         return []
 
 
@@ -2628,7 +2676,7 @@ def _shiny4_audio(only_pid):
             if sess.ProcessId in pids:
                 _apply_volume_pref(sess.SimpleAudioVolume, True if sess.ProcessId != only_pid else None)
         except Exception:
-            pass
+            _log_ignored()
 
 
 def _shiny4_audio_session():
@@ -2640,7 +2688,7 @@ def _shiny4_audio_session():
             if sess.ProcessId == pid:
                 return sess.SimpleAudioVolume
         except Exception:
-            pass
+            _log_ignored()
     return None
 
 
@@ -2650,7 +2698,7 @@ def _shiny4_unmute(pid):
             if sess.ProcessId == pid:
                 _apply_volume_pref(sess.SimpleAudioVolume, bool(VOLUME_PREF["muted"]))
         except Exception:
-            pass
+            _log_ignored()
 
 
 def _shiny4_mtime(path):
@@ -2713,10 +2761,11 @@ def _shiny4_promote(i):
                 _SPEED_TARGET.update(t)
                 keep = True
             except Exception:
+                _log_ignored()
                 try:
                     t["pm"].close_process()
                 except Exception:
-                    pass
+                    _log_ignored()
         slowed = CURRENT_SPEED != 1 and not keep
         if not keep:
             CURRENT_SPEED = 1
@@ -2756,6 +2805,7 @@ def _shiny4_game(mem, base, key):
     try:
         code = mem.pm.read_bytes(base + (nds_reader.TITLE_NDS + 0x0C - nds_reader.NDS_RAM), 4).decode("ascii", "replace")
     except Exception:
+        _log_ignored()
         code = "????"
     return f"{key}|{code}", 8 if key in ("POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2") else 4
 
@@ -2792,6 +2842,7 @@ def _shiny4_rng_load():
         with open(SHINY4_RNG_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception:
+        _log_ignored()
         return {}
 
 
@@ -2819,6 +2870,7 @@ def _shiny4_mems():
             if found:
                 out.append((i, mem, found[0], found[1]))
         except Exception:
+            _log_ignored()
             continue
     return out
 
@@ -2834,6 +2886,7 @@ def _shiny4_write_seeds(mems, off, size):
                 mem.pm.write_bytes(base + off, struct.pack("<I", seed & 0xFFFFFFFF), 4)
             done.append(i + 1)
         except Exception:
+            _log_ignored()
             continue
     if STATE and done:
         STATE.log("[Shiny x4] hasard différent dans les fenêtres " + ", ".join(map(str, done)))
@@ -2863,6 +2916,7 @@ def _shiny4_hunt(gen, game, size):
         try:
             cur = mem.pm.read_bytes(base, 0x400000)
         except Exception:
+            _log_ignored()
             time.sleep(1.0)
             continue
         off = None
@@ -2876,6 +2930,7 @@ def _shiny4_hunt(gen, game, size):
                 try:
                     hits = _shiny4_rng_hits(prev, cur, size)
                 except Exception:
+                    _log_ignored()
                     hits = []
                 if len(hits) == 1:
                     off = hits[0]
@@ -3107,7 +3162,7 @@ def _ensure_melonds_keyboard_defaults(melonds_dir):
         with open(toml_path, "w", encoding="utf-8") as f:
             f.writelines(lines)
     except Exception:
-        pass
+        _log_ignored()
 
 
 def _install_bundled_linux_emulator(engine_key, local):
@@ -3284,6 +3339,7 @@ def _exp_all_games():
         with open(EXP_ALL_PATH, encoding="utf-8") as f:
             return {k for k in json.load(f) if isinstance(k, str)}
     except Exception:
+        _log_ignored()
         return set()
 
 
@@ -3359,6 +3415,7 @@ def _exp_all_loop():
             elif STATE and STATE.mem and STATE.nds and STATE.nds_party_addr:
                 STATE.nds.exp_all(exp_all_on(), STATE.nds_party_addr)
         except Exception:
+            _log_ignored()
             time.sleep(1)
 
 
@@ -3405,6 +3462,7 @@ def _give_item_host(pm, pocket_host_addr, item_id, add_qty, cap=BAG_STACK_CAP):
             slot_item = pm.read_ushort(addr)
             slot_qty = pm.read_ushort(addr + 2)
         except Exception:
+            _log_ignored()
             return False
         if slot_item == item_id:
             pm.write_ushort(addr + 2, min(slot_qty + add_qty, cap))
@@ -3428,6 +3486,7 @@ def give_cheat_item_nds(cheat):
         try:
             pm.write_bytes(reader.host(addr), bytes([250]), 1)
         except Exception:
+            _log_ignored()
             return False, "Écriture mémoire impossible"
         return True, None
     if cheat.get("money"):
@@ -3439,6 +3498,7 @@ def give_cheat_item_nds(cheat):
                 return False, "Adresse argent non confirmée (valeur actuelle improbable)"
             pm.write_uint(reader.host(addr), MAX_MONEY)
         except Exception:
+            _log_ignored()
             return False, "Lecture mémoire impossible"
         return True, None
     pockets = GEN4_ITEM_POCKET if reader.gen == 4 else GEN5_ITEM_POCKET
@@ -3499,6 +3559,7 @@ def heal_party():
     try:
         return STATE.nds.heal_party(STATE.nds_party_addr, lambda mv: save_editor._move_pp(gen, mv))
     except Exception:
+        _log_ignored()
         return False, "Écriture mémoire impossible"
 
 
@@ -3635,6 +3696,7 @@ class State:
                 if shift is not None:
                     ctr_maps.clock_shift[self.ctr_game_key] = shift
             except Exception:
+                _log_ignored()
                 self.catch_cache = (None, None)
         gen = 7 if self.ctr_game_key in ("POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM") else 6
         target = _catch_target(entries) if battle_type == "wild" else None
@@ -3688,6 +3750,7 @@ class State:
         try:
             snap = self.nds.snapshot()
         except Exception:
+            _log_ignored()
             snap = None
         now = time.time()
         if snap is None:
@@ -3779,6 +3842,7 @@ class State:
         try:
             self.hist_foes = [gen3_engine.finalize_gen3_mon(m) for m in enemy_raw]
         except Exception:
+            _log_ignored()
             self.hist_foes = None
         self._write_output(active_key, entries, player_entries, battle_type)
         self.hist_foes = None
@@ -4027,6 +4091,7 @@ def _state_shot_loop(state):
             st = cache[key]
             t = os.path.getmtime(st) if st and os.path.isfile(st) else None
         except Exception:
+            _log_ignored()
             continue
         if key not in seen:
             seen[key] = t
@@ -4071,7 +4136,7 @@ def poll_loop(state):
             try:
                 alive = state.mem is not None and state.mem.process_alive()
             except Exception:
-                pass
+                _log_ignored()
             state.log(f"Erreur boucle principale ({'émulateur toujours actif' if alive else 'émulateur fermé'}): {e!r}")
             if not alive:
                 state.mem = None
@@ -4154,7 +4219,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(body)
             except Exception:
-                pass
+                _log_ignored()
 
     def do_GET(self):
         self._guarded(self._get)
@@ -4333,6 +4398,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     "muted": bool(vol.GetMute()),
                 })
             except Exception:
+                _log_ignored()
                 self._send_json({"available": False, "volume": None, "muted": None})
             return
         if self.path == "/api/fast-forward":
@@ -4379,6 +4445,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = json.loads(body.decode("utf-8")) if body else {}
             return data if isinstance(data, dict) else {}
         except Exception:
+            _log_ignored()
             return {}
 
     def do_HEAD(self):
@@ -4436,6 +4503,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         vol.SetMute(bool(data["muted"]), None)
                     ok = True
                 except Exception:
+                    _log_ignored()
                     ok = False
             self._send_json({"ok": ok, "available": vol is not None})
             return
@@ -4473,6 +4541,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     st = state1_path(str(it.get("engine", "")), str(it.get("rom", "")))
                     t = os.path.getmtime(st) if st and os.path.isfile(st) else None
                 except Exception:
+                    _log_ignored()
                     t = None
                 out.append({"exists": t is not None, "mtime": t})
             self._send_json({"items": out})
