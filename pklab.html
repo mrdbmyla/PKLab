@@ -1288,6 +1288,11 @@ if (I18N) {
     .fiche-tm .fiche-chip { display: inline-flex; align-items: center; gap: 5px; }
     .fiche-tm .type-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .fiche-empty { font-size: 12px; color: var(--text-dim); }
+    .fiche-shiny { position: relative; border: 1px solid rgba(245,197,66,0.45); }
+    .fiche-shiny span { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 10.5px; font-weight: 700; color: #f2cf6b; }
+    .fiche-pp { font-style: normal; font-size: 10.5px; color: var(--text-dim); margin-left: 5px; }
+    .fiche-evo-tg { margin-left: 10px; font: inherit; font-size: 11px; text-transform: none; letter-spacing: 0; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--card-border); background: transparent; color: var(--text-dim); cursor: pointer; vertical-align: 1px; }
+    .fiche-evo-tg:hover { border-color: var(--accent); color: var(--accent); }
     .evo-tree { overflow-x: auto; padding-bottom: 4px; }
     .evo-node { display: flex; align-items: center; }
     .evo-kids { display: flex; flex-direction: column; gap: 6px; }
@@ -2996,6 +3001,11 @@ body:has(#columns.collapsed) #redetectBtn, body:has(#libraryScreen:not([hidden])
 html #topbar #shiny4Btn { background: linear-gradient(100deg, transparent 30%, rgba(245,197,66,0.22) 50%, transparent 70%) no-repeat, rgba(245,197,66,0.12); background-size: 100px 100%, auto; animation: s4shine 3.2s ease-in-out infinite; color: #f2cf6b; border: 1px solid rgba(245,197,66,0.55); border-radius: 999px; clip-path: none; padding: 8px 18px; font-size: 13px; font-weight: 800; letter-spacing: 0.01em; }
 html #topbar #shiny4Btn:hover:not(:disabled) { background-color: rgba(245,197,66,0.2); border-color: #f5c542; color: #ffd978; transform: translateY(-1px); }
 html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
+.rando-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(245,197,66,0.45); background: rgba(245,197,66,0.1); color: var(--text); font-weight: 600; }
+.rando-next img { width: 28px; height: 28px; image-rendering: pixelated; flex: none; }
+.rando-next span { flex: 1; }
+#randoToShiny { background: rgba(245,197,66,0.16); color: #f2cf6b; border: 1px solid rgba(245,197,66,0.6); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+#randoToShiny:hover { background: rgba(245,197,66,0.26); border-color: #f5c542; }
 #s4Info { position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(5, 9, 18, 0.82); }
 #s4Info[hidden] { display: none; }
 .s4i-card { width: min(520px, 100%); background: var(--window, var(--card-bg)); border: 1px solid var(--card-border); border-top: 5px solid #f5c542; border-radius: 18px; padding: 22px 24px 18px; color: var(--text); }
@@ -5439,7 +5449,9 @@ randoGo.addEventListener("click", async () => {
         randoHint.className = d.starters || (notYet && notYet.includes("starters")) ? "saved" : "error";
         const notYetInfo = notYet ? ` - ${escapeAttr(notYet.replace(" (ignoré)", ""))}` : "";
         randoHint.innerHTML = `Créée : ${escapeAttr(d.out.split(/[\\/]/).pop())} (graine ${d.seed}, ${starterInfo}${d.saveCopied ? "sauvegarde reprise" : "nouvelle partie"})${notYetInfo} - `
-            + `<a id="randoReport">voir le détail</a> <button id="randoPlay" type="button" class="stats-btn" style="display:inline-block;margin:0 0 0 8px">Jouer maintenant</button>`;
+            + `<a id="randoReport">voir le détail</a> <button id="randoPlay" type="button" class="stats-btn" style="display:inline-block;margin:0 0 0 8px">Jouer maintenant</button>`
+            + `<span class="rando-next"><img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>Et maintenant : changer le taux de shiny de cette ROM aléatoire ?</span><button id="randoToShiny" type="button">Taux de shiny →</button></span>`;
+        document.getElementById("randoToShiny").addEventListener("click", () => openShinyFor(d.out));
         document.getElementById("randoPlay").addEventListener("click", async () => {
             randoHint.className = "";
             randoHint.textContent = "lancement...";
@@ -5477,6 +5489,15 @@ async function loadShinyRoms() {
     } catch (e) {  }
 }
 
+async function openShinyFor(path) {
+    randoDock.classList.remove("expanded");
+    if (!shinyDock.classList.contains("expanded")) shinyDock.querySelector(".tool-toggle").click();
+    await loadShinyRoms();
+    if ([...shinyRom.options].some(o => o.value === path)) shinyRom.value = path;
+    shinyRom.dispatchEvent(new Event("change"));
+    shinyHint.className = "saved";
+    shinyHint.textContent = tr("ROM aléatoire sélectionnée : choisis le taux de shiny puis crée la ROM.");
+}
 const shinyValueSel = document.getElementById("shinyValue");
 function shinyBurst() {
     const head = document.querySelector("#toolModal .tm-head");
@@ -6930,6 +6951,7 @@ function renderFiche(id, data, vgKnown) {
     const types = sp ? sp.types : [];
     let html = `<div class="fiche-head">
         <div class="fiche-img"><img src="/data/sprites/${id}.png" alt="" onerror="${SPRITE_FALLBACK}"></div>
+        <div class="fiche-img fiche-shiny" title="${escapeAttr(tr("Forme chromatique"))}"><img src="${SHINY_SPRITE_URL}${id}.png" alt="" onerror="this.parentElement.remove()"><span>✨ ${tr("Chromatique")}</span></div>
         <div><div class="fiche-kicker">Fiche technique</div>
         <div class="fiche-name">${name}<span>#${String(id).padStart(3, "0")}</span></div>
         <div class="mon-types">${types.map(typeBadge).join("")}</div>
@@ -6941,29 +6963,50 @@ function renderFiche(id, data, vgKnown) {
         ficheBody.innerHTML = html + `<div class="fiche-sec fiche-empty">Attaques indisponibles (fichier data/fiche manquant).</div>`;
         return;
     }
-    html += ficheSection("Évolutions <small>· cliquer pour ouvrir la fiche</small>", renderEvolutions(id, data));
+    const evoOn = ficheEvoShown();
+    html += ficheSection(evoOn ? `Évolutions <small>· cliquer pour ouvrir la fiche</small><button type="button" class="fiche-evo-tg" data-evo="0">${tr("Masquer")}</button>`
+        : `Évolutions <small>· masquées</small><button type="button" class="fiche-evo-tg" data-evo="1">${tr("Afficher")}</button>`,
+        evoOn ? renderEvolutions(id, data) : `<div class="fiche-empty">Évolutions masquées pour ne pas te gâcher la surprise.</div>`);
     const abil = sp.ab.map(([n, hidden]) =>
         `<span class="fiche-chip ability${hidden ? " hidden-ab" : ""}" data-tip="${escapeAttr(abilityDescription(n))}">${n}${hidden ? " (caché)" : ""}</span>`).join("");
     if (data.gen !== 2) html += ficheSection("Talents possibles <small>· survoler pour l'explication</small>",
         `<div class="fiche-chips">${abil || '<span class="fiche-empty">Aucun</span>'}</div>`);
     const lvRows = sp.lv.map(([lv, mid]) => {
         const mv = data.moves[mid] || ["?", "?", null, null];
-        const pw = (mv[2] != null ? mv[2] : "—") + " · " + (mv[3] != null ? mv[3] + "%" : "—");
+        const pp = movePP(data, mid);
+        const pw = (mv[2] != null ? mv[2] : "—") + " · " + (mv[3] != null ? mv[3] + "%" : "—") + " · " + (pp != null ? pp + " PP" : "— PP");
         return `<tr><td class="lv">${lv ? "Nv." + lv : "Évol."}</td><td>${mv[0]}</td><td>${typeBadge(mv[1])}</td><td class="pw">${pw}</td></tr>`;
     }).join("");
-    html += ficheSection("Attaques par niveau <small>· puissance · précision</small>",
+    html += ficheSection("Attaques par niveau <small>· puissance · précision · PP</small>",
         lvRows ? `<table class="fiche-table">${lvRows}</table>` : `<div class="fiche-empty">Aucune</div>`);
     const tms = sp.tm.map(([label, mid]) => {
         const mv = data.moves[mid] || ["?", "?"];
-        return `<span class="fiche-chip" title="${escapeAttr(typeLabel(mv[1]))}"><span class="type-dot" style="background:${TYPE_COLORS[mv[1]] || "#999"}"></span><b>${label}</b>${mv[0]}</span>`;
+        const pp = movePP(data, mid);
+        return `<span class="fiche-chip" title="${escapeAttr(typeLabel(mv[1]))}"><span class="type-dot" style="background:${TYPE_COLORS[mv[1]] || "#999"}"></span><b>${label}</b>${mv[0]}${pp != null ? `<i class="fiche-pp">${pp} PP</i>` : ""}</span>`;
     }).join("");
     html += ficheSection(`Peut apprendre avec les CT et CS <small>· ${sp.tm.length} capacités</small>`,
         `<div class="fiche-chips fiche-tm">${tms || '<span class="fiche-empty">Aucune</span>'}</div>`);
     ficheBody.innerHTML = html;
 }
 
+const SHINY_SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/";
+let ficheLastId = 0;
+function ficheEvoShown() {
+    try { return localStorage.getItem("pklab.ficheEvo") !== "0"; } catch (e) { return true; }
+}
+function movePP(data, mid) {
+    const g = data && data.gen ? String(data.gen) : String(GEN_OF_VG[GAME_VG[currentGameKey]] || 5);
+    const t = (window.__hyPP || {})[g];
+    return t && t[String(mid)] != null ? t[String(mid)] : null;
+}
+const GEN_OF_VG = { 3: 2, 4: 2, 5: 3, 6: 3, 7: 3, 8: 4, 9: 4, 10: 4, 11: 5, 14: 5, 15: 6, 16: 6, 17: 7, 18: 7 };
+function loadMovePP() {
+    if (window.__hyPP) return Promise.resolve();
+    return fetch("/data/move_pp.json").then(r => r.json()).then(p => { window.__hyPP = p; }).catch(() => { window.__hyPP = {}; });
+}
 function openFiche(id) {
     if (!id) return;
+    ficheLastId = id;
     const vgKnown = GAME_VG[currentGameKey];
     const vg = vgKnown || 14;
     ficheBody.innerHTML = `<div class="fiche-empty">Chargement…</div>`;
@@ -6973,7 +7016,7 @@ function openFiche(id) {
         body: JSON.stringify({ visible: false }),
     }).catch(() => {});
     const src = currentRomFiche ? loadRomFiche(currentRomFiche).catch(() => loadFicheData(vg)) : loadFicheData(vg);
-    src.then(d => renderFiche(id, d, !!vgKnown)).catch(() => renderFiche(id, null, !!vgKnown));
+    Promise.all([src, loadMovePP()]).then(([d]) => renderFiche(id, d, !!vgKnown)).catch(() => renderFiche(id, null, !!vgKnown));
 }
 const romFicheCache = {};
 function loadRomFiche(name) {
@@ -6997,6 +7040,12 @@ function closeFiche() {
 document.getElementById("ficheClose").addEventListener("click", closeFiche);
 ficheModal.addEventListener("click", (e) => {
     if (e.target === ficheModal) { closeFiche(); return; }
+    const tg = e.target.closest(".fiche-evo-tg");
+    if (tg) {
+        try { localStorage.setItem("pklab.ficheEvo", tg.dataset.evo); } catch (err) {}
+        openFiche(ficheLastId);
+        return;
+    }
     const evo = e.target.closest(".evo-mon[data-fiche-id]");
     if (evo) openFiche(Number(evo.dataset.ficheId));
 });
@@ -7231,7 +7280,7 @@ try {
           "<b>Aucun jeu n'est fourni.</b> Utilise uniquement des copies de jeux que tu possèdes légalement.",
           "Tes fichiers : la ROM d'origine n'est jamais modifiée (le randomizer et la chance de shiny créent une copie) ; l'éditeur garde une copie <b>.bak</b> de ta sauvegarde. Les fonctions marquées « phase expérimentale » peuvent encore contenir des erreurs : garde une copie de tes parties.",
           "Logiciel fourni « tel quel », sans garantie. L'auteur ne peut être tenu responsable d'une perte de données ou d'un problème lié à son utilisation.",
-          "Vie privée : tout se passe sur ton ordinateur, aucune donnée personnelle n'est envoyée. Seules connexions : la police d'écriture (Google Fonts) et, quand elle est activée, la recherche de mises à jour (GitHub), et une seule fois le téléchargement d'Azahar (GitHub) au premier jeu 3DS."],
+          "Vie privée : tout se passe sur ton ordinateur, aucune donnée personnelle n'est envoyée. Seules connexions : la police d'écriture (Google Fonts), les images des Pokémon chromatiques de la fiche technique (PokeAPI sur GitHub) et, quand elle est activée, la recherche de mises à jour (GitHub), et une seule fois le téléchargement d'Azahar (GitHub) au premier jeu 3DS."],
         credH: "Composants et sources", cred: [
           `<b>mGBA</b> (Jeffrey Pfau et contributeurs), licence MPL 2.0 : ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura et contributeurs), licence GPL v3 : ${L("melonds")}melonds.kuribo64.net</button>, code source : ${L("melonds-src")}GitHub</button>`,
@@ -7263,7 +7312,7 @@ try {
           "<b>No game is provided.</b> Only use copies of games you legally own.",
           "Your files: the original ROM is never changed (the randomizer and shiny odds make a copy); the save editor keeps a <b>.bak</b> copy of your save. Features marked \"experimental\" may still have bugs: keep a copy of your saves.",
           "Software provided \"as is\", without warranty. The author can't be held responsible for lost data or any problem caused by its use.",
-          "Privacy: everything runs on your computer, no personal data is sent. The only connections are the font (Google Fonts) and, when enabled, the update check (GitHub), and once, the Azahar download (GitHub) for the first 3DS game."],
+          "Privacy: everything runs on your computer, no personal data is sent. The only connections are the font (Google Fonts), the shiny Pokémon pictures of the info sheet (PokeAPI on GitHub) and, when enabled, the update check (GitHub), and once, the Azahar download (GitHub) for the first 3DS game."],
         credH: "Components and sources", cred: [
           `<b>mGBA</b> (Jeffrey Pfau and contributors), MPL 2.0 license: ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura and contributors), GPL v3 license: ${L("melonds")}melonds.kuribo64.net</button>, source code: ${L("melonds-src")}GitHub</button>`,
@@ -7295,7 +7344,7 @@ try {
           "<b>No se incluye ningún juego.</b> Usa solo copias de juegos que poseas legalmente.",
           "Tus archivos: la ROM original nunca se modifica (el randomizer y la probabilidad de shiny crean una copia); el editor guarda una copia <b>.bak</b> de tu partida. Las funciones marcadas «fase experimental» pueden tener errores: guarda una copia de tus partidas.",
           "Software proporcionado «tal cual», sin garantía. El autor no se hace responsable de pérdidas de datos ni de problemas derivados de su uso.",
-          "Privacidad: todo funciona en tu ordenador, no se envía ningún dato personal. Las únicas conexiones son la fuente (Google Fonts) y, si está activada, la búsqueda de actualizaciones (GitHub), y una sola vez la descarga de Azahar (GitHub) con el primer juego de 3DS."],
+          "Privacidad: todo funciona en tu ordenador, no se envía ningún dato personal. Las únicas conexiones son la fuente (Google Fonts), las imágenes de los Pokémon shiny de la ficha (PokeAPI en GitHub) y, si está activada, la búsqueda de actualizaciones (GitHub), y una sola vez la descarga de Azahar (GitHub) con el primer juego de 3DS."],
         credH: "Componentes y fuentes", cred: [
           `<b>mGBA</b> (Jeffrey Pfau y colaboradores), licencia MPL 2.0: ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura y colaboradores), licencia GPL v3: ${L("melonds")}melonds.kuribo64.net</button>, código fuente: ${L("melonds-src")}GitHub</button>`,
