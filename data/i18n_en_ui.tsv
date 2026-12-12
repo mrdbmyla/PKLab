@@ -1196,3 +1196,34 @@ Toute l'équipe	Whole team
 250 pas	250 steps
 Activé	On
 Désactivé	Off
+Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)	Reloads the quick save in the 4 windows, slightly staggered so the results differ (F1 key)
+Revenir à une seule fenêtre, au point de départ	Go back to a single window, at the starting point
+Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)	Splits the game into 4 windows played at the same time (keyboard and controller)
+Reset ×4	Reset ×4
+Quitter ×4	Quit ×4
+fermée	closed
+Shiny ! Clique pour garder cette partie	Shiny! Click to keep this game
+Fenêtre	Window
+Ouverture des 4 fenêtres...	Opening the 4 windows...
+Impossible d'ouvrir le mode shiny ×4	Could not open shiny ×4 mode
+Garder la partie de la fenêtre	Keep the game of window
+et fermer les 3 autres ?	and close the other 3?
+Impossible de garder cette partie	Could not keep this game
+Lance d'abord un jeu DS dans PKLab	Start a DS game in PKLab first
+Sauvegarde rapide impossible : clique dans le jeu puis réessaie	Quick save failed: click in the game and try again
+melonDS introuvable	melonDS not found
+Fenêtre PKLab introuvable	PKLab window not found
+Une des 4 fenêtres melonDS ne s'est pas ouverte	One of the 4 melonDS windows did not open
+Sauvegarde rapide de la fenêtre impossible : réessaie	Quick save of this window failed: try again
+Mode shiny ×4 inactif	Shiny ×4 mode is not running
+Mode shiny ×4 : Windows seulement pour l'instant	Shiny ×4 mode: Windows only for now
+✨ Chasse Shiny ×4	✨ Shiny Hunt ×4
+Chasse Shiny ×4	Shiny Hunt ×4
+Ton jeu tourne 4 fois en même temps : 4 chances de shiny à chaque rencontre.	Your game runs 4 times at once: 4 shiny chances on every encounter.
+PKLab sauvegarde ta position actuelle, puis l'ouvre dans 4 fenêtres.	PKLab saves your current position, then opens it in 4 windows.
+Joue normalement : le clavier et la manette contrôlent les 4 fenêtres en même temps.	Play as usual: the keyboard and controller drive all 4 windows at once.
+Pas de shiny ? Appuie sur Reset ×4 (ou F1) : les 4 parties repartent avec un hasard différent.	No shiny? Press Reset ×4 (or F1): the 4 games restart with different luck.
+Shiny trouvé : PKLab garde sa fenêtre et ferme les 3 autres. La vitesse et le son sont conservés.	Shiny found: PKLab keeps its window and closes the other 3. Speed and sound are kept.
+Astuce : attends que les 4 cases en haut affichent un Pokémon avant de recharger.	Tip: wait until the 4 boxes at the top show a Pokémon before reloading.
+Ne plus afficher	Don't show again
+Lancer la chasse	Start the hunt

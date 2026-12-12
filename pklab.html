@@ -427,6 +427,13 @@ if (I18N) {
     }
     .bar-btn:hover:not(:disabled) { border-color: var(--accent-dim); color: var(--accent); }
     .bar-btn:disabled { cursor: default; opacity: 0.6; }
+    #shiny4Bar { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
+    #shiny4Bar[hidden], #shiny4Btn[hidden] { display: none; }
+    #shiny4Slots { display: flex; gap: 4px; }
+    .s4-slot { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid rgba(255,255,255,0.18); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+    .s4-slot:hover { border-color: var(--accent-dim); }
+    .s4-slot.shiny { border-color: #f5c542; color: #f5c542; background: rgba(245,197,66,0.12); animation: s4pulse 0.9s ease-in-out infinite alternate; }
+    @keyframes s4pulse { from { box-shadow: 0 0 0 rgba(245,197,66,0); } to { box-shadow: 0 0 12px rgba(245,197,66,0.85); } }
     .bar-btn.active { color: var(--accent); border-color: var(--accent-dim); background: rgba(var(--accent-rgb), 0.08); }
     #topbarSpacer { flex: 1; }
 
@@ -2981,6 +2988,35 @@ html #columns.collapsed > * { display: none !important; }
 .hy-mm-none { padding: 14px; line-height: 1.4; text-align: center; color: var(--text-dim); background: var(--plate); font-size: 12px; }
 .hy-mm canvas { display: block; width: 100%; image-rendering: auto; }
 canvas.hy-hb { height: auto; }
+html body #columns { padding-bottom: 62px; }
+#redetectBtn { position: fixed; left: 12px; bottom: 12px; width: 284px; z-index: 1150; background: var(--plate, var(--card-bg)); border: 1px solid var(--card-border); border-radius: 10px; clip-path: none; padding: 9px 13px; }
+#redetectBtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+body:has(#columns.collapsed) #redetectBtn, body:has(#libraryScreen:not([hidden])) #redetectBtn { display: none; }
+@keyframes s4shine { 0% { background-position: -110px 0, 0 0; } 60%, 100% { background-position: 240px 0, 0 0; } }
+html #topbar #shiny4Btn { background: linear-gradient(100deg, transparent 30%, rgba(245,197,66,0.22) 50%, transparent 70%) no-repeat, rgba(245,197,66,0.12); background-size: 100px 100%, auto; animation: s4shine 3.2s ease-in-out infinite; color: #f2cf6b; border: 1px solid rgba(245,197,66,0.55); border-radius: 999px; clip-path: none; padding: 8px 18px; font-size: 13px; font-weight: 800; letter-spacing: 0.01em; }
+html #topbar #shiny4Btn:hover:not(:disabled) { background-color: rgba(245,197,66,0.2); border-color: #f5c542; color: #ffd978; transform: translateY(-1px); }
+html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
+#s4Info { position: fixed; inset: 0; z-index: 2600; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(5, 9, 18, 0.82); }
+#s4Info[hidden] { display: none; }
+.s4i-card { width: min(520px, 100%); background: var(--window, var(--card-bg)); border: 1px solid var(--card-border); border-top: 5px solid #f5c542; border-radius: 18px; padding: 22px 24px 18px; color: var(--text); }
+.s4i-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.s4i-head img { width: 40px; height: 40px; image-rendering: pixelated; padding: 4px; border-radius: 12px; background: rgba(245, 197, 66, 0.14); }
+.s4i-head h2 { margin: 0; font-size: 22px; color: #f5c542; }
+.s4i-lead { margin: 0 0 14px; font-size: 14px; color: var(--text); }
+.s4i-steps { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.s4i-steps li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 12px; background: var(--plate, var(--card-bg-hover)); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.4; }
+.s4i-steps img { width: 30px; height: 30px; flex: none; image-rendering: pixelated; }
+.s4i-tip { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(106,168,255,0.45); background: rgba(106,168,255,0.12); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.4; }
+.s4i-tip::before { content: "!"; flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #6aa8ff; color: #0b1220; font-weight: 900; font-size: 13px; }
+.s4i-foot { display: flex; align-items: center; gap: 8px; }
+.s4i-sp { flex: 1; }
+#s4InfoHide { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 4px 2px; color: var(--text-dim); font: inherit; font-size: 12px; cursor: pointer; }
+#s4InfoHide:hover { color: var(--text); }
+.s4i-box { width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--card-border); display: inline-grid; place-items: center; font-size: 11px; line-height: 1; }
+#s4InfoHide[aria-pressed="true"] .s4i-box { background: #f5c542; border-color: #f5c542; color: #3a2a00; }
+#s4InfoHide[aria-pressed="true"] .s4i-box::after { content: "✓"; font-weight: 900; }
+#s4InfoGo { background: rgba(245,197,66,0.16); color: #f2cf6b; border: 1px solid rgba(245,197,66,0.6); border-radius: 999px; padding: 9px 20px; font: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+#s4InfoGo:hover { background: rgba(245,197,66,0.26); border-color: #f5c542; color: #ffd978; }
 .hy-mmk.used::after { content: ""; position: absolute; right: 6%; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
 </style>
 </head>
@@ -2994,7 +3030,12 @@ canvas.hy-hb { height: auto; }
         </div>
         <div id="embeddedMenuBar"></div>
         <div id="topbarSpacer"></div>
-        <button id="redetectBtn" class="bar-btn" type="button">Relancer la détection</button>
+        <div id="shiny4Bar" hidden>
+            <div id="shiny4Slots"></div>
+            <button id="shiny4Reset" class="bar-btn" type="button" title="Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)">Reset ×4</button>
+            <button id="shiny4Quit" class="bar-btn" type="button" title="Revenir à une seule fenêtre, au point de départ">Quitter ×4</button>
+        </div>
+        <button id="shiny4Btn" class="bar-btn" type="button" hidden title="Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)">✨ Chasse Shiny ×4</button>
         <div id="hackToggleWrap">
             <label>Mode hack</label>
             <button id="hackToggle" type="button" title="Type Fée + retypages (Blaze Black 2 Redux, etc.)">
@@ -3042,6 +3083,25 @@ canvas.hy-hb { height: auto; }
         </div>
     </div>
 
+    <div id="s4Info" hidden role="dialog" aria-modal="true" aria-labelledby="s4InfoTitle">
+        <div class="s4i-card">
+            <div class="s4i-head"><img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><h2 id="s4InfoTitle">Chasse Shiny ×4</h2></div>
+            <p class="s4i-lead">Ton jeu tourne 4 fois en même temps : 4 chances de shiny à chaque rencontre.</p>
+            <ul class="s4i-steps">
+                <li><img src="/data/ui/items/poke_ball.png" alt="" onerror="this.remove()"><span>PKLab sauvegarde ta position actuelle, puis l'ouvre dans 4 fenêtres.</span></li>
+                <li><img src="/data/ui/items/town_map.png" alt="" onerror="this.remove()"><span>Joue normalement : le clavier et la manette contrôlent les 4 fenêtres en même temps.</span></li>
+                <li><img src="/data/ui/items/master_ball.png" alt="" onerror="this.remove()"><span>Pas de shiny ? Appuie sur Reset ×4 (ou F1) : les 4 parties repartent avec un hasard différent.</span></li>
+                <li><img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>Shiny trouvé : PKLab garde sa fenêtre et ferme les 3 autres. La vitesse et le son sont conservés.</span></li>
+            </ul>
+            <p class="s4i-tip">Astuce : attends que les 4 cases en haut affichent un Pokémon avant de recharger.</p>
+            <div class="s4i-foot">
+                <button id="s4InfoHide" type="button" aria-pressed="false"><span class="s4i-box"></span><span>Ne plus afficher</span></button>
+                <span class="s4i-sp"></span>
+                <button id="s4InfoCancel" class="bar-btn" type="button">Annuler</button>
+                <button id="s4InfoGo" type="button">Lancer la chasse</button>
+            </div>
+        </div>
+    </div>
     <div id="welcomeScreen" hidden role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
         <div class="welcome-card">
             <div class="welcome-top">
@@ -3489,6 +3549,7 @@ canvas.hy-hb { height: auto; }
         </aside>
     </div>
 
+    <button id="redetectBtn" class="bar-btn" type="button">Relancer la détection</button>
     <div id="columns">
         <div id="shinyAlert" translate="no" hidden></div>
         <button id="histBtn" type="button" translate="no"><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg></span><span class="hb-l"></span><span class="hb-n"></span><span class="hb-go">›</span></button>
@@ -3980,6 +4041,111 @@ function onColumnClick(e) {
 document.getElementById("mons").addEventListener("click", onColumnClick);
 document.getElementById("player-mons").addEventListener("click", onColumnClick);
 
+const shiny4Btn = document.getElementById("shiny4Btn");
+const shiny4Bar = document.getElementById("shiny4Bar");
+const shiny4Slots = document.getElementById("shiny4Slots");
+let shiny4Busy = false;
+let shiny4SeenAt = 0;
+function s4esc(t) {
+    return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+async function shiny4Post(path, body) {
+    try {
+        return await (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })).json();
+    } catch (e) {
+        return { ok: false, error: "erreur" };
+    }
+}
+async function shiny4Refresh() {
+    let d;
+    try { d = await (await fetch("/api/shiny4-status")).json(); } catch (e) { return; }
+    shiny4Btn.hidden = !d.available || d.active;
+    shiny4Bar.hidden = !d.active;
+    if (!d.active) return;
+    const html = (d.slots || []).map((sl, i) => {
+        const mons = sl.show || [];
+        const label = sl.dead ? tr("fermée") : mons.length ? mons.map(m => tr(m.name) + (m.shiny ? " ✨" : "")).join(", ") : "…";
+        const tip = sl.shiny ? tr("Shiny ! Clique pour garder cette partie") : tr("Fenêtre") + " " + (i + 1);
+        return `<button type="button" class="s4-slot${sl.shiny ? " shiny" : ""}" data-i="${i}" title="${s4esc(tip)}">${i + 1} · ${s4esc(label)}</button>`;
+    }).join("");
+    if (shiny4Slots.innerHTML !== html) shiny4Slots.innerHTML = html;
+    const sh = (d.slots || []).findIndex(sl => sl.shiny);
+    if (sh < 0) { shiny4SeenAt = 0; return; }
+    if (!shiny4SeenAt) shiny4SeenAt = Date.now();
+    if (Date.now() - shiny4SeenAt > 2000 && !shiny4Busy) {
+        shiny4SeenAt = 0;
+        shiny4Busy = true;
+        await shiny4Post("/api/shiny4-keep", { i: sh });
+        shiny4Busy = false;
+    }
+}
+const s4Info = document.getElementById("s4Info");
+const s4InfoHide = document.getElementById("s4InfoHide");
+let s4InfoDone = null;
+function s4InfoAsk() {
+    let skip = false;
+    try { skip = localStorage.getItem("pklab.s4InfoHide") === "1"; } catch (e) {}
+    if (skip) return Promise.resolve(true);
+    s4InfoHide.setAttribute("aria-pressed", "false");
+    s4Info.hidden = false;
+    embedVisible(false);
+    return new Promise(r => { s4InfoDone = r; });
+}
+function s4InfoClose(go) {
+    if (!s4InfoDone) return;
+    if (go && s4InfoHide.getAttribute("aria-pressed") === "true") {
+        try { localStorage.setItem("pklab.s4InfoHide", "1"); } catch (e) {}
+    }
+    s4Info.hidden = true;
+    embedVisible(true);
+    const r = s4InfoDone;
+    s4InfoDone = null;
+    r(go);
+}
+function embedVisible(visible) {
+    fetch("/api/embed-visibility", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visible }) }).catch(() => {});
+}
+s4InfoHide.addEventListener("click", () => s4InfoHide.setAttribute("aria-pressed", s4InfoHide.getAttribute("aria-pressed") === "true" ? "false" : "true"));
+document.getElementById("s4InfoCancel").addEventListener("click", () => s4InfoClose(false));
+document.getElementById("s4InfoGo").addEventListener("click", () => s4InfoClose(true));
+s4Info.addEventListener("click", e => { if (e.target === s4Info) s4InfoClose(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !s4Info.hidden) s4InfoClose(false); });
+shiny4Btn.addEventListener("click", async () => {
+    if (shiny4Busy) return;
+    if (!(await s4InfoAsk())) return;
+    if (shiny4Busy) return;
+    shiny4Busy = true;
+    shiny4Btn.disabled = true;
+    shiny4Btn.textContent = tr("Ouverture des 4 fenêtres...");
+    const d = await shiny4Post("/api/shiny4-start");
+    shiny4Btn.disabled = false;
+    shiny4Btn.textContent = tr("✨ Chasse Shiny ×4");
+    shiny4Busy = false;
+    if (!d.ok) alert(tr(d.error || "Impossible d'ouvrir le mode shiny ×4"));
+    shiny4Refresh();
+});
+document.getElementById("shiny4Reset").addEventListener("click", () => shiny4Post("/api/shiny4-reset"));
+document.getElementById("shiny4Quit").addEventListener("click", async () => {
+    if (shiny4Busy) return;
+    shiny4Busy = true;
+    const d = await shiny4Post("/api/shiny4-quit");
+    shiny4Busy = false;
+    if (!d.ok && d.error) alert(tr(d.error));
+    shiny4Refresh();
+});
+shiny4Slots.addEventListener("click", async e => {
+    const b = e.target.closest(".s4-slot");
+    if (!b || shiny4Busy) return;
+    const i = Number(b.dataset.i);
+    if (!confirm(tr("Garder la partie de la fenêtre") + " " + (i + 1) + " " + tr("et fermer les 3 autres ?"))) return;
+    shiny4Busy = true;
+    const d = await shiny4Post("/api/shiny4-keep", { i });
+    shiny4Busy = false;
+    if (!d.ok) alert(tr(d.error || "Impossible de garder cette partie"));
+    shiny4Refresh();
+});
+setInterval(shiny4Refresh, 700);
+shiny4Refresh();
 const redetectBtn = document.getElementById("redetectBtn");
 redetectBtn.addEventListener("click", async () => {
     redetectBtn.disabled = true;
@@ -6181,11 +6347,12 @@ speedTrack.addEventListener("keydown", e => {
 });
 renderSpeedUI(1, false);
 setInterval(async () => {
-    if (!speedAvailable || speedDrag || document.hidden) return;
+    if (speedDrag || document.hidden) return;
     try {
         const d = await (await fetch("/api/fast-forward", { cache: "no-store" })).json();
-        if (!d.available) { renderSpeedUI(d.speed, false); return; }
+        if (!d.available) { if (speedAvailable) renderSpeedUI(d.speed, false); return; }
         if (speedDrag || speedSending !== null) return;
+        if (!speedAvailable) { renderSpeedUI(d.speed, true); return; }
         if (d.speed !== currentSpeed) {
             renderSpeedUI(d.speed, true);
             if (d.autoReset) speedWrap.querySelector(".sp-val span").textContent = tr("PC saturé : x1");

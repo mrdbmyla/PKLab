@@ -28,6 +28,7 @@ from games import GAMES
 import engine
 import gen3_engine
 from nds_reader import NdsReader
+import nds_reader
 import gen3_maps
 import gen2_maps
 import gen4_maps
@@ -37,6 +38,7 @@ import randomizer_gen6
 import randomizer_gen7
 import save_editor
 import shiny_patch
+import shiny4
 import updater
 import i18n
 import rom_finder
@@ -1735,6 +1737,9 @@ def _client_size(user32, hwnd):
 
 def resize_embedded_canvas():
     global CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS
+    if shiny4.active():
+        shiny4.tile()
+        return
     if not CURRENT_CANVAS_HWND or not OWN_HWND:
         return
     user32 = _user32()
@@ -1950,6 +1955,8 @@ SPEED_AUTO_RESET = {"pending": False}
 
 
 def _speed_available():
+    if shiny4.active():
+        return True
     return (CURRENT_ENGINE_KEY in ("melonds", "mgba", "azahar") and (CURRENT_CANVAS_HWND is not None or not IS_WIN)
             and CURRENT_EMULATOR_PROC is not None and CURRENT_EMULATOR_PROC.poll() is None)
 
@@ -2089,8 +2096,62 @@ def _speed_log(msg):
         STATE.log("[Vitesse] " + msg)
 
 
+X4_SPEED = {}
+
+
+def _x4_speed_forget():
+    for t in list(X4_SPEED.values()):
+        try:
+            t["pm"].close_process()
+        except Exception:
+            pass
+    X4_SPEED.clear()
+
+
+def _x4_speed_write(speed):
+    import pymem
+    ok = True
+    for p in list(shiny4.S["procs"]):
+        if p.poll() is not None:
+            continue
+        t = X4_SPEED.get(p.pid)
+        if t is None:
+            try:
+                pm = pymem.Pymem()
+                pm.open_process_from_id(p.pid)
+            except Exception:
+                ok = False
+                continue
+            found = None
+            for _ in range(8):
+                found = _find_speed_target(pm, "melonds")
+                if found:
+                    break
+                time.sleep(0.2)
+            if not found:
+                ok = False
+                continue
+            t = {"pid": p.pid, "addr": found[0], "fmt": found[1], "base": found[2], "pm": pm}
+            X4_SPEED[p.pid] = t
+        try:
+            _write_speed(t, speed)
+        except Exception:
+            X4_SPEED.pop(p.pid, None)
+            ok = False
+    return ok
+
+
 def set_emulator_speed(speed):
     global CURRENT_SPEED
+    if shiny4.active():
+        if speed not in SPEED_STEPS:
+            return False
+        with _SPEED_LOCK:
+            ok = _x4_speed_write(speed)
+            if ok:
+                CURRENT_SPEED = speed
+        _speed_log(f"x{speed} {'appliqué' if ok else 'pas appliqué partout'} (4 fenêtres shiny)")
+        return ok
     if speed not in SPEED_STEPS or not _speed_available():
         return False
     t0 = time.time()
@@ -2309,6 +2370,17 @@ _FPS_TITLE = (re.compile(r"\((\d+(?:[.,]\d+)?)\s*(?:ips|fps)\)", re.I), re.compi
 
 
 def emulator_fps():
+    if shiny4.active():
+        hs = shiny4.S["hwnds"]
+        if not hs:
+            return None
+        try:
+            buf = ctypes.create_unicode_buffer(256)
+            _user32().GetWindowTextW(hs[0], buf, 256)
+            m = _FPS_TITLE[1].search(buf.value) or _FPS_TITLE[0].search(buf.value)
+            return round(float(m.group(1).replace(",", "."))) if m else None
+        except Exception:
+            return None
     if not _speed_available():
         return None
     if not IS_WIN:
@@ -2328,6 +2400,15 @@ def emulator_fps():
 
 
 def keep_emulator_speed():
+    if shiny4.active():
+        if CURRENT_SPEED != 1:
+            with _SPEED_LOCK:
+                for t in list(X4_SPEED.values()):
+                    try:
+                        _write_speed(t, CURRENT_SPEED)
+                    except Exception:
+                        pass
+        return
     if CURRENT_SPEED == 1 or not _speed_available():
         return
     with _SPEED_LOCK:
@@ -2437,6 +2518,12 @@ def _kill_stale_emulator():
 
 def stop_emulator():
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
+    if shiny4.active():
+        shiny4.stop()
+    _x4_speed_forget()
+    kept_x4 = shiny4.forget_kept()
+    if kept_x4:
+        _shiny4_sync_once(kept_x4)
     try:
         TRACKER.save(force=True)
     except Exception:
@@ -2456,6 +2543,472 @@ def stop_emulator():
             osdep.stop_tree(proc)
     except Exception:
         pass
+    if kept_x4:
+        _shiny4_sync_once(kept_x4)
+
+
+SHINY4_READERS = {}
+
+
+def _shiny4_geom():
+    user32 = _user32()
+    width, height = _client_size(user32, OWN_HWND)
+    return (CURRENT_SIDEBAR_PX, TOPBAR_HEIGHT_PX, max(width - CURRENT_SIDEBAR_PX, 100), max(height - TOPBAR_HEIGHT_PX, 100))
+
+
+def _shiny4_mon(m):
+    sp = m.get("species")
+    return {"species": sp, "name": TRACKER._name(sp) if sp else "", "level": m.get("level"), "shiny": bool(m.get("shiny")),
+            "pid": m.get("pid")}
+
+
+def _shiny4_read(pid):
+    r = SHINY4_READERS.get(pid)
+    if r is None:
+        mem = NdsMemory("melonDS.exe", pid)
+        mem.attach()
+        if mem.pid != pid:
+            return None
+        found = NdsReader.find_main_ram(mem)
+        r = NdsReader.locate(mem, found) if found else None
+        if r is None:
+            return {"party": [], "foes": [], "ready": False}
+        SHINY4_READERS[pid] = r
+    snap = r.snapshot()
+    if not snap:
+        SHINY4_READERS.pop(pid, None)
+        return {"party": [], "foes": [], "ready": False}
+    return {"party": [_shiny4_mon(m) for m in snap[1] or []], "foes": [_shiny4_mon(m) for m in (snap[2] or [])],
+            "ready": True}
+
+
+def _shiny4_flash():
+    try:
+        user32 = ctypes.WinDLL("user32")
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+
+        class FLASHWINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("hwnd", ctypes.c_void_p), ("dwFlags", ctypes.c_uint),
+                        ("uCount", ctypes.c_uint), ("dwTimeout", ctypes.c_uint)]
+        if OWN_HWND and user32.GetForegroundWindow() != OWN_HWND:
+            info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), OWN_HWND, 3 | 12, 0, 0)
+            user32.FlashWindowEx(ctypes.byref(info))
+    except Exception:
+        pass
+
+
+SHINY4_TIMING = {"last": 0.0, "max": 0.0, "n": 0}
+
+
+def _shiny4_sessions():
+    if not _PYCAW_AVAILABLE:
+        return []
+    try:
+        return list(AudioUtilities.GetAllSessions())
+    except Exception:
+        return []
+
+
+VOLUME_PREF = {"volume": None, "muted": None}
+
+
+def _apply_volume_pref(vol, muted=None):
+    v = VOLUME_PREF["volume"]
+    m = VOLUME_PREF["muted"] if muted is None else muted
+    if v is not None and abs(vol.GetMasterVolume() - v / 100.0) > 0.005:
+        vol.SetMasterVolume(v / 100.0, None)
+    if m is not None and bool(vol.GetMute()) != bool(m):
+        vol.SetMute(bool(m), None)
+
+
+def _shiny4_audio(only_pid):
+    pids = {p.pid for p in shiny4.S["procs"]}
+    for sess in _shiny4_sessions():
+        try:
+            if sess.ProcessId in pids:
+                _apply_volume_pref(sess.SimpleAudioVolume, True if sess.ProcessId != only_pid else None)
+        except Exception:
+            pass
+
+
+def _shiny4_audio_session():
+    if not shiny4.active() or not shiny4.S["procs"]:
+        return None
+    pid = shiny4.S["procs"][0].pid
+    for sess in _shiny4_sessions():
+        try:
+            if sess.ProcessId == pid:
+                return sess.SimpleAudioVolume
+        except Exception:
+            pass
+    return None
+
+
+def _shiny4_unmute(pid):
+    for sess in _shiny4_sessions():
+        try:
+            if sess.ProcessId == pid:
+                _apply_volume_pref(sess.SimpleAudioVolume, bool(VOLUME_PREF["muted"]))
+        except Exception:
+            pass
+
+
+def _shiny4_mtime(path):
+    try:
+        return os.path.getmtime(path)
+    except OSError:
+        return None
+
+
+def _shiny4_sync_once(k):
+    for src, dst in k.get("pairs", []):
+        m = _shiny4_mtime(src)
+        if m is None or m == k["seen"].get(src):
+            continue
+        try:
+            if os.path.isfile(dst) and dst not in k["backed"]:
+                shutil.copy2(dst, dst + ".avant_shiny4_garde")
+                k["backed"].add(dst)
+            shutil.copyfile(src, dst + ".part")
+            os.replace(dst + ".part", dst)
+            k["seen"][src] = m
+        except OSError:
+            pass
+
+
+def _shiny4_sync_loop(k):
+    while shiny4.kept() is k:
+        _shiny4_sync_once(k)
+        time.sleep(1.0)
+
+
+def _shiny4_vertical(hwnd):
+    global _LAST_RESIZE_PARAMS
+    try:
+        import melon_layout
+        ok = melon_layout.set_layout(hwnd, "Vertical")
+    except Exception as e:
+        ok = False
+        if STATE:
+            STATE.log(f"[Shiny x4] écrans en vertical impossible : {e!r}")
+    if ok and CURRENT_CANVAS_HWND == hwnd:
+        time.sleep(0.3)
+        _LAST_RESIZE_PARAMS = None
+        resize_embedded_canvas()
+
+
+def _shiny4_promote(i):
+    global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, CURRENT_SPEED
+    k = shiny4.promote(i)
+    if not k:
+        return False
+    with _SPEED_LOCK:
+        t = X4_SPEED.pop(k["proc"].pid, None)
+        _x4_speed_forget()
+        _forget_speed_target()
+        keep = False
+        if t:
+            try:
+                _write_speed(t, CURRENT_SPEED)
+                _SPEED_TARGET.update(t)
+                keep = True
+            except Exception:
+                try:
+                    t["pm"].close_process()
+                except Exception:
+                    pass
+        slowed = CURRENT_SPEED != 1 and not keep
+        if not keep:
+            CURRENT_SPEED = 1
+    if slowed:
+        SPEED_AUTO_RESET["pending"] = True
+    rom = k["rom"]
+    k["pairs"] = [(os.path.join(k["dir"], k["stem"] + ".sav"), os.path.splitext(rom)[0] + ".sav"),
+                  (os.path.join(k["dir"], k["stem"] + ".ml1"), state1_path("melonds", rom))]
+    k["seen"] = {src: _shiny4_mtime(src) for src, _ in k["pairs"]}
+    k["backed"] = set()
+    CURRENT_EMULATOR_PROC = k["proc"]
+    CURRENT_CANVAS_HWND = k["hwnd"]
+    shiny4.unclip(k["hwnd"])
+    _write_emulator_pid_file(k["proc"].pid, "melonDS.exe")
+    _shiny4_unmute(k["proc"].pid)
+    _LAST_RESIZE_PARAMS = None
+    resize_embedded_canvas()
+    threading.Thread(target=_shiny4_vertical, args=(k["hwnd"],), daemon=True).start()
+    _set_emulator_priority(False)
+    SHINY4_READERS.clear()
+    threading.Thread(target=_shiny4_sync_loop, args=(k,), daemon=True).start()
+    if STATE:
+        STATE.log(f"[Shiny x4] shiny dans la fenêtre {i + 1} : les 3 autres sont fermées")
+        STATE.request_redetect()
+    _shiny4_flash()
+    return True
+
+
+SHINY4_RNG = {}
+SHINY4_RNG_FILE = os.path.join(BASE_DIR, "shiny4_hasard.json")
+SHINY4_RNG_HUNT = {"gen": None}
+_RNG64 = (0x5D588B656C078965, 0x269EC3)
+_RNG32 = (0x41C64E6D, 0x6073)
+
+
+def _shiny4_game(mem, base, key):
+    try:
+        code = mem.pm.read_bytes(base + (nds_reader.TITLE_NDS + 0x0C - nds_reader.NDS_RAM), 4).decode("ascii", "replace")
+    except Exception:
+        code = "????"
+    return f"{key}|{code}", 8 if key in ("POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2") else 4
+
+
+def _shiny4_rng_hits(a, b, size, maxn=3000):
+    import numpy as np
+    a32 = np.frombuffer(a, dtype=np.uint32)
+    b32 = np.frombuffer(b, dtype=np.uint32)
+    if size == 8:
+        x = a32[:-1].astype(np.uint64) | (a32[1:].astype(np.uint64) << np.uint64(32))
+        y = b32[:-1].astype(np.uint64) | (b32[1:].astype(np.uint64) << np.uint64(32))
+        idx = np.nonzero((x != y) & (x >> np.uint64(40) != 0) & (y >> np.uint64(40) != 0))[0]
+        m, c, k = np.uint64(_RNG64[0]), np.uint64(_RNG64[1]), None
+    else:
+        x, y = a32.astype(np.uint64), b32.astype(np.uint64)
+        idx = np.nonzero(x != y)[0]
+        m, c, k = np.uint64(_RNG32[0]), np.uint64(_RNG32[1]), np.uint64(0xFFFFFFFF)
+    if len(idx) == 0 or len(idx) > 400000:
+        return []
+    v, want = x[idx], y[idx]
+    found = set()
+    with np.errstate(over="ignore"):
+        for _ in range(maxn):
+            v = v * m + c
+            if k is not None:
+                v &= k
+            for h in np.nonzero(v == want)[0]:
+                found.add(int(idx[h]) * 4)
+    return sorted(found)
+
+
+def _shiny4_rng_load():
+    try:
+        with open(SHINY4_RNG_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _shiny4_rng_save(game, off):
+    d = _shiny4_rng_load()
+    d[game] = off
+    try:
+        with open(SHINY4_RNG_FILE, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+    except OSError:
+        pass
+
+
+def _shiny4_mems():
+    out = []
+    for i, p in enumerate(list(shiny4.S["procs"])):
+        if p.poll() is not None:
+            continue
+        try:
+            mem = NdsMemory("melonDS.exe", p.pid)
+            mem.attach()
+            if mem.pid != p.pid:
+                continue
+            found = NdsReader.find_main_ram(mem)
+            if found:
+                out.append((i, mem, found[0], found[1]))
+        except Exception:
+            continue
+    return out
+
+
+def _shiny4_write_seeds(mems, off, size):
+    done = []
+    for i, mem, base, _key in mems:
+        seed = struct.unpack("<Q", os.urandom(8))[0] | (1 << 63)
+        try:
+            if size == 8:
+                mem.pm.write_bytes(base + off, struct.pack("<Q", seed), 8)
+            else:
+                mem.pm.write_bytes(base + off, struct.pack("<I", seed & 0xFFFFFFFF), 4)
+            done.append(i + 1)
+        except Exception:
+            continue
+    if STATE and done:
+        STATE.log("[Shiny x4] hasard différent dans les fenêtres " + ", ".join(map(str, done)))
+
+
+def _shiny4_lcg_step(v, size, n=3000):
+    m, c = _RNG64 if size == 8 else _RNG32
+    mask = (1 << (8 * size)) - 1
+    out = set()
+    for _ in range(n):
+        v = (v * m + c) & mask
+        out.add(v)
+    return out
+
+
+def _shiny4_hunt(gen, game, size):
+    fmt = "<Q" if size == 8 else "<I"
+    hint = _shiny4_rng_load().get(game)
+    end = time.time() + 900
+    prev = None
+    while shiny4.active() and shiny4.S["gen"] == gen and time.time() < end and game not in SHINY4_RNG:
+        mems = _shiny4_mems()
+        if not mems:
+            time.sleep(1.0)
+            continue
+        _i, mem, base, _k = mems[0]
+        try:
+            cur = mem.pm.read_bytes(base, 0x400000)
+        except Exception:
+            time.sleep(1.0)
+            continue
+        off = None
+        if prev is not None:
+            if isinstance(hint, int) and 0 <= hint < 0x400000 - size:
+                v1 = struct.unpack_from(fmt, prev, hint)[0]
+                v2 = struct.unpack_from(fmt, cur, hint)[0]
+                if v1 != v2 and v2 in _shiny4_lcg_step(v1, size):
+                    off = hint
+            if off is None:
+                try:
+                    hits = _shiny4_rng_hits(prev, cur, size)
+                except Exception:
+                    hits = []
+                if len(hits) == 1:
+                    off = hits[0]
+        if off is not None:
+            SHINY4_RNG[game] = (off, size)
+            _shiny4_rng_save(game, off)
+            if STATE:
+                STATE.log(f"[Shiny x4] hasard {game} trouvé à 0x{0x02000000 + off:X}")
+            _shiny4_write_seeds(_shiny4_mems(), off, size)
+            break
+        prev = cur
+        time.sleep(1.0)
+    if SHINY4_RNG_HUNT["gen"] == gen:
+        SHINY4_RNG_HUNT["gen"] = None
+
+
+def _shiny4_reseed():
+    mems = _shiny4_mems()
+    if not mems:
+        return
+    game, size = _shiny4_game(mems[0][1], mems[0][2], mems[0][3])
+    known = SHINY4_RNG.get(game)
+    if known:
+        _shiny4_write_seeds(mems, known[0], known[1])
+        return
+    gen = shiny4.S["gen"]
+    if SHINY4_RNG_HUNT["gen"] != gen:
+        SHINY4_RNG_HUNT["gen"] = gen
+        threading.Thread(target=_shiny4_hunt, args=(gen, game, size), daemon=True).start()
+
+
+shiny4.AFTER_LOAD = _shiny4_reseed
+
+
+def _shiny4_loop(gen):
+    last_audio = 0.0
+    while shiny4.active() and shiny4.S["gen"] == gen:
+        try:
+            t0 = time.time()
+            shiny4.update_slots(_shiny4_read)
+            dt = time.time() - t0
+            SHINY4_TIMING.update(last=dt, max=max(SHINY4_TIMING["max"], dt), n=SHINY4_TIMING["n"] + 1)
+            found = shiny4.S["found"]
+            if found is not None and shiny4.S["gen"] == gen:
+                _shiny4_promote(found)
+                break
+            if time.time() - last_audio > 1.0 and shiny4.S["procs"]:
+                last_audio = time.time()
+                _shiny4_audio(shiny4.S["procs"][0].pid)
+        except Exception as e:
+            if STATE:
+                STATE.log(f"[Shiny x4] erreur dans la surveillance : {e!r}")
+        time.sleep(0.25)
+    SHINY4_READERS.clear()
+
+
+def _wait_new_file(path, before, timeout=8.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            if os.path.isfile(path) and os.path.getmtime(path) != before and os.path.getsize(path) > 0:
+                time.sleep(0.6)
+                return True
+        except OSError:
+            pass
+        time.sleep(0.2)
+    return False
+
+
+def shiny4_start():
+    global CURRENT_EMULATOR_PROC, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
+    if not IS_WIN:
+        return {"ok": False, "error": "Mode shiny ×4 : Windows seulement pour l'instant"}
+    if shiny4.active():
+        return {"ok": True}
+    rom, proc = CURRENT_ROM_PATH, CURRENT_EMULATOR_PROC
+    if CURRENT_ENGINE_KEY != "melonds" or not rom or proc is None or proc.poll() is not None:
+        return {"ok": False, "error": "Lance d'abord un jeu DS dans PKLab"}
+    st = state1_path("melonds", rom)
+    before = os.path.getmtime(st) if os.path.isfile(st) else None
+    if before is not None:
+        try:
+            shutil.copy2(st, st + ".avant_shiny4")
+        except OSError:
+            pass
+    if not send_save_state_hotkey(load=False) or not _wait_new_file(st, before):
+        return {"ok": False, "error": "Sauvegarde rapide impossible : clique dans le jeu puis réessaie"}
+    exe = _ensure_bundled_extracted("melonds")
+    if not exe:
+        return {"ok": False, "error": "melonDS introuvable"}
+    stop_emulator()
+    _ensure_melonds_keyboard_defaults(os.path.dirname(exe))
+    load_rom_side_data(rom)
+    own = OWN_HWND or _find_window_containing(os.getpid(), "PKLab", timeout=5.0)
+    if not own:
+        return {"ok": False, "error": "Fenêtre PKLab introuvable"}
+    SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
+    ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st, mute_others=not _PYCAW_AVAILABLE)
+    if not ok:
+        launch_emulator("melonds", rom, load_state=True)
+        return {"ok": False, "error": err}
+    CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = "melonds", rom
+    CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
+    threading.Thread(target=_shiny4_loop, args=(shiny4.S["gen"],), daemon=True).start()
+    if STATE:
+        STATE.request_redetect()
+    return {"ok": True}
+
+
+def shiny4_keep(i):
+    if not shiny4.active() or not 0 <= i < shiny4.N:
+        return {"ok": False, "error": "Mode shiny ×4 inactif"}
+    return {"ok": _shiny4_promote(i)}
+
+
+def shiny4_quit():
+    if not shiny4.active():
+        return {"ok": True}
+    rom = shiny4.S["rom"]
+    stop_emulator()
+    ok, err = launch_emulator("melonds", rom, load_state=True)
+    if STATE:
+        STATE.request_redetect()
+    return {"ok": ok, "error": err}
+
+
+def shiny4_status():
+    d = shiny4.status()
+    d["timing"] = dict(SHINY4_TIMING)
+    d["speed"] = CURRENT_SPEED
+    proc = CURRENT_EMULATOR_PROC
+    d["available"] = d["active"] or (IS_WIN and CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None)
+    return d
 
 
 MELONDS_CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "melonDS")
@@ -3687,6 +4240,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/rando-roms":
             self._send_json({"roms": rando_roms()})
             return
+        if self.path == "/api/shiny4-status":
+            self._send_json(shiny4_status())
+            return
         if self.path == "/api/shiny-roms":
             self._send_json({"roms": shiny_roms()})
             return
@@ -3742,7 +4298,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json(st)
             return
         if self.path == "/api/volume":
-            vol = _emulator_audio_session()
+            vol = _emulator_audio_session() or _shiny4_audio_session()
             if vol is None:
                 self._send_json({"available": False, "volume": None, "muted": None})
                 return
@@ -3836,7 +4392,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/volume":
             data = self._read_json_body()
-            vol = _emulator_audio_session()
+            if data.get("volume") is not None:
+                try:
+                    VOLUME_PREF["volume"] = max(0, min(100, int(data["volume"])))
+                except (TypeError, ValueError):
+                    pass
+            if data.get("muted") is not None:
+                VOLUME_PREF["muted"] = bool(data["muted"])
+            vol = _emulator_audio_session() or _shiny4_audio_session()
+            if vol is not None and shiny4.active() and shiny4.S["procs"]:
+                _shiny4_audio(shiny4.S["procs"][0].pid)
             ok = False
             if vol is not None:
                 try:
@@ -3995,6 +4560,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if not azahar_setup.installed(AZAHAR_DIR):
                 azahar_setup.start(AZAHAR_DIR)
             self._send_json(azahar_setup.status())
+            return
+        if self.path == "/api/shiny4-start":
+            self._send_json(shiny4_start())
+            return
+        if self.path == "/api/shiny4-quit":
+            self._send_json(shiny4_quit())
+            return
+        if self.path == "/api/shiny4-reset":
+            threading.Thread(target=shiny4.load_all, daemon=True).start()
+            self._send_json({"ok": True})
+            return
+        if self.path == "/api/shiny4-keep":
+            try:
+                i = int(self._read_json_body().get("i", -1))
+            except (TypeError, ValueError):
+                i = -1
+            self._send_json(shiny4_keep(i))
             return
         if self.path == "/api/stop":
             stop_emulator()

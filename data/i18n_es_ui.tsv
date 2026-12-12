@@ -1405,3 +1405,34 @@ Toute l'équipe	Todo el equipo
 250 pas	250 pasos
 Activé	Activado
 Désactivé	Desactivado
+Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)	Recarga el guardado rápido en las 4 ventanas, con un pequeño desfase para que los resultados sean distintos (tecla F1)
+Revenir à une seule fenêtre, au point de départ	Volver a una sola ventana, en el punto de partida
+Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)	Divide el juego en 4 ventanas jugadas a la vez (teclado y mando)
+Reset ×4	Reiniciar ×4
+Quitter ×4	Salir ×4
+fermée	cerrada
+Shiny ! Clique pour garder cette partie	¡Variocolor! Haz clic para quedarte con esta partida
+Fenêtre	Ventana
+Ouverture des 4 fenêtres...	Abriendo las 4 ventanas...
+Impossible d'ouvrir le mode shiny ×4	No se pudo abrir el modo variocolor ×4
+Garder la partie de la fenêtre	¿Quedarte con la partida de la ventana
+et fermer les 3 autres ?	y cerrar las otras 3?
+Impossible de garder cette partie	No se pudo conservar esta partida
+Lance d'abord un jeu DS dans PKLab	Primero inicia un juego de DS en PKLab
+Sauvegarde rapide impossible : clique dans le jeu puis réessaie	No se pudo hacer el guardado rápido: haz clic en el juego y vuelve a intentarlo
+melonDS introuvable	No se encuentra melonDS
+Fenêtre PKLab introuvable	No se encuentra la ventana de PKLab
+Une des 4 fenêtres melonDS ne s'est pas ouverte	Una de las 4 ventanas de melonDS no se abrió
+Sauvegarde rapide de la fenêtre impossible : réessaie	No se pudo hacer el guardado rápido de esta ventana: vuelve a intentarlo
+Mode shiny ×4 inactif	El modo variocolor ×4 no está activo
+Mode shiny ×4 : Windows seulement pour l'instant	Modo variocolor ×4: solo Windows por ahora
+✨ Chasse Shiny ×4	✨ Caza Shiny ×4
+Chasse Shiny ×4	Caza Shiny ×4
+Ton jeu tourne 4 fois en même temps : 4 chances de shiny à chaque rencontre.	Tu juego se ejecuta 4 veces a la vez: 4 oportunidades de shiny en cada encuentro.
+PKLab sauvegarde ta position actuelle, puis l'ouvre dans 4 fenêtres.	PKLab guarda tu posición actual y la abre en 4 ventanas.
+Joue normalement : le clavier et la manette contrôlent les 4 fenêtres en même temps.	Juega con normalidad: el teclado y el mando controlan las 4 ventanas a la vez.
+Pas de shiny ? Appuie sur Reset ×4 (ou F1) : les 4 parties repartent avec un hasard différent.	¿Sin shiny? Pulsa Reiniciar ×4 (o F1): las 4 partidas vuelven a empezar con una suerte distinta.
+Shiny trouvé : PKLab garde sa fenêtre et ferme les 3 autres. La vitesse et le son sont conservés.	Shiny encontrado: PKLab conserva su ventana y cierra las otras 3. La velocidad y el sonido se mantienen.
+Astuce : attends que les 4 cases en haut affichent un Pokémon avant de recharger.	Consejo: espera a que las 4 casillas de arriba muestren un Pokémon antes de recargar.
+Ne plus afficher	No volver a mostrar
+Lancer la chasse	Empezar la caza
