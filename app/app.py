@@ -4502,6 +4502,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             result = run_randomizer(body)
             if result.get("ok") and body.get("nuzlocke") and result.get("out"):
                 TRACKER.edit(result["out"], nuzlocke=True)
+            if result.get("ok") and result.get("out") and result["out"] not in SHINY_PICKED:
+                SHINY_PICKED.append(result["out"])
             self._send_json(result)
             return
         if self.path == "/api/battles/clear":
