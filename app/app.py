@@ -3796,11 +3796,15 @@ class State:
         self._store_catch_ctx(self.nds.gen, *getattr(self, "catch_cache", (None, None)), player_entries,
                               entries[target][1].get("status") if target is not None else 0)
         self._write_output(self.nds_game_key, entries, player_entries, battle_type)
+        self.game_clock = self.nds.game_clock()
+        month = self.game_clock[0] if self.game_clock and self.nds.gen == 5 else None
         loc = self.nds.read_location(party_addr)
         if loc is not None:
-            loc = {"x": loc["x"], "y": loc["y"], "mapGroup": 0, "mapNum": loc["zone"]}
+            loc = {"x": loc["x"], "y": loc["y"], "mapGroup": month or 0, "mapNum": loc["zone"]}
         self._update_minimap(self.nds_game_key, loc,
-                             fetch_bundle=lambda key, pos: (gen5_maps if key in gen5_maps.GAMES else gen4_maps).get_zone_bundle(
+                             fetch_bundle=lambda key, pos: gen5_maps.get_zone_bundle(
+                                 key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs(), month=pos["mapGroup"] or None)
+                             if key in gen5_maps.GAMES else gen4_maps.get_zone_bundle(
                                  key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs()))
         return True
 
@@ -3901,9 +3905,9 @@ class State:
             return capture.gen3_odds(rom, species, level, hp, hpmax, status, ctx["balls"], ctx["owned"], env)
         enc = bundle.get("encounters")
         if bundle.get("gen4Raw"):
-            enc = gen4_maps.build_encounters(key, bundle["gen4Raw"], now.tm_hour)
+            enc = gen4_maps.build_encounters(key, bundle["gen4Raw"], _game_hour())
         env.update(met=capture.where_met(species, level, enc), cave=bundle.get("cave"),
-                   night=capture.is_night(gen, ctr_maps.game_hour(key), now.tm_mon))
+                   night=capture.is_night(gen, _game_hour() if gen in (4, 5) else ctr_maps.game_hour(key), _game_month() if gen == 5 else now.tm_mon))
         return capture.modern_odds(gen, rom, key, species, level, hp, hpmax, status, ctx["balls"], ctx["owned"], env)
 
     def _store_catch_ctx(self, gen, balls, owned, player_entries, status):
@@ -4039,6 +4043,19 @@ class State:
 
 PRESSURE = "Pression"
 SHINY_ATK_DV = {2, 3, 6, 7, 10, 11, 14, 15}
+
+
+def _game_clock():
+    c = getattr(STATE, "game_clock", None) if STATE and CURRENT_ENGINE_KEY == "melonds" else None
+    return c if c else (time.localtime().tm_mon, time.localtime().tm_hour)
+
+
+def _game_hour():
+    return _game_clock()[1]
+
+
+def _game_month():
+    return _game_clock()[0]
 
 
 _FOE_SHOWN = {"labels": set(), "seen": False}
@@ -4457,7 +4474,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     bundle["playerX"] = bundle.pop("dotX")
                     bundle["playerY"] = bundle.pop("dotY")
                 if "gen4Game" in bundle:
-                    hour = time.localtime().tm_hour
+                    hour = _game_hour()
                     bundle["encounters"] = gen4_maps.build_encounters(bundle.pop("gen4Game"), bundle.pop("gen4Raw"), hour)
                     bundle["timeOfDay"] = gen4_maps.TIME_OF_DAY_LABELS[gen4_maps.time_of_day(hour)]
                 enc = bundle.get("encounters")

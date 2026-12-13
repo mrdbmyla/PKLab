@@ -8,6 +8,8 @@ from azahar_moves import battle_moves
 
 NDS_RAM = 0x02000000
 NDS_RAM_SIZE = 0x400000
+CLOCK_PAT = re.compile(rb"(([\x14-\x1e])\0\0\0([\x01-\x0c])\0\0\0([\x01-\x1f])\0\0\0[\x00-\x06]\0\0\0)"
+                       rb"([\x00-\x17])\0\0\0[\x00-\x3b]\0\0\0[\x00-\x3b]\0\0\0\1", re.S)
 TITLE_NDS = 0x023FFE00
 SEARCH = 0x2000
 
@@ -341,6 +343,30 @@ class NdsReader:
                 break
             p = data.find(b"btl_setup.c\x00", p + 1)
         return out
+
+    def game_clock(self):
+        a = getattr(self, "clock_addr", None)
+        if a is not None:
+            try:
+                v = struct.unpack("<11I", self.pm.read_bytes(self.host(a), 44))
+            except Exception:
+                v = None
+            if v and 20 <= v[0] <= 30 and 1 <= v[1] <= 12 and v[4] <= 23 and v[0:4] == v[7:11]:
+                return v[1], v[4]
+            self.clock_addr = None
+        now = time.time()
+        if now - getattr(self, "clock_scan_at", 0.0) < 10:
+            return None
+        self.clock_scan_at = now
+        try:
+            ram = self.pm.read_bytes(self.host(NDS_RAM), NDS_RAM_SIZE)
+        except Exception:
+            return None
+        for m in CLOCK_PAT.finditer(ram):
+            if m.start() % 4 == 0:
+                self.clock_addr = NDS_RAM + m.start()
+                return m.group(3)[0], m.group(5)[0]
+        return None
 
     def _second_wild4(self, enemy):
         try:
