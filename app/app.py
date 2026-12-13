@@ -1028,12 +1028,21 @@ def _allowed_save(path):
     return any(os.path.normcase(s["path"]) == os.path.normcase(path or "") for s in save_files())
 
 
-def _mon_json(m, warn=None):
+def _save_shiny_threshold(rom, gen):
+    if rom and 3 <= gen <= 5:
+        return max(1, min(0x10000, shiny_patch.side_threshold(rom)))
+    return 8
+
+
+def _mon_json(m, warn=None, shiny_threshold=8):
     if not m:
         return None
     keys = ("species", "nickname", "level", "item", "moves", "pp", "ivs", "evs", "friendship", "nature", "shiny", "egg",
             "bad", "ot", "tid", "exp", "hp", "hp_max", "ability", "ability_slot", "dv", "hp_dv", "pp_ups", "stats")
     out = {k: m[k] for k in keys if k in m}
+    if shiny_threshold != 8 and not m.get("bad"):
+        pid = m["pid"]
+        out["shiny"] = (m["tid"] ^ m["sid"] ^ (pid >> 16) ^ (pid & 0xFFFF)) < shiny_threshold
     if warn:
         out["warnings"] = warn(m)
     return out
@@ -1087,6 +1096,7 @@ def save_load(data):
         rom, game, title = _save_rom(path)
         sv = save_editor.open_save(path, title)
         boxes, names = sv.pc()
+        shiny_threshold = _save_shiny_threshold(rom, sv.gen)
         table = _save_table(path, sv.gen)
         for b in boxes:
             for m in b:
@@ -1106,9 +1116,9 @@ def save_load(data):
         return {"ok": True, "gen": sv.gen, "game": game, "family": sv.family, "problems": sv.problems,
                 "bag": bag, "dex": save_editor.dex(sv), "ext": save_editor.MON_EXT[sv.gen],
                 "baseStats": {k: v[:6] for k, v in table.items()}, "tradeEvolutions": trade_evolutions,
-                "tradeRom": bool(rom),
-                "trainer": sv.trainer(), "party": [_mon_json(m, warn) for m in sv.party()],
-                "boxes": [[_mon_json(m, warn) for m in b] for b in boxes], "boxNames": names,
+                "tradeRom": bool(rom), "shinyForced": shiny_threshold == 0x10000,
+                "trainer": sv.trainer(), "party": [_mon_json(m, warn, shiny_threshold) for m in sv.party()],
+                "boxes": [[_mon_json(m, warn, shiny_threshold) for m in b] for b in boxes], "boxNames": names,
                 "backup": _save_backup_info(path)}
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -1143,6 +1153,7 @@ def save_write(data):
     try:
         rom, _, title = _save_rom(path)
         sv = save_editor.open_save(path, title)
+        sv.shiny_threshold = _save_shiny_threshold(rom, sv.gen)
         if data.get("money") is not None:
             save_editor.set_money(sv, int(data["money"]))
         allowed = {"species", "item", "moves", "ivs", "evs", "friendship", "level", "nature", "nickname", "shiny"}
@@ -1315,7 +1326,9 @@ def save_create_mon(data):
     if not _allowed_save(path):
         return {"ok": False, "error": "Sauvegarde introuvable"}
     try:
-        sv = save_editor.open_save(path, _save_rom(path)[2])
+        rom, _, title = _save_rom(path)
+        sv = save_editor.open_save(path, title)
+        sv.shiny_threshold = _save_shiny_threshold(rom, sv.gen)
         save_editor.create_mon(sv, _where(data), int(data["species"]), int(data.get("level") or 5),
                                int(data.get("nature") or 0), bool(data.get("shiny")), data.get("moves") or [],
                                _save_table(path, sv.gen), names=_save_names(path))

@@ -5895,7 +5895,7 @@ function seRenderMon() {
                  <span class="se-dim">Espèce</span><input id="seNewSp" list="seSpeciesList" placeholder="ex. Pikachu">
                  <span class="se-dim">Niveau</span><input id="seNewLv" type="number" min="1" max="100" value="5" style="width:80px">
                  ${seData.gen === 2 ? "" : `<span class="se-dim">Nature</span><select id="seNewNat">${SE_NATURES.map((n, k) => `<option value="${k}">${n}${SE_NATURE_FX(k)}</option>`).join("")}</select>`}
-                 <span class="se-dim">Chromatique</span><label style="justify-self:start"><input id="seNewShiny" type="checkbox"> oui</label>
+                 <span class="se-dim">Chromatique</span><label style="justify-self:start"><input id="seNewShiny" type="checkbox"${seData.shinyForced ? " checked disabled" : ""}> oui</label>
                </div>
                <div class="se-dim" id="seNewMoves">Attaques : choisis une espèce</div>
                <div class="se-actions"><button id="seCreate" type="button" class="rando-small-btn">Créer le Pokémon</button></div>
@@ -5948,7 +5948,7 @@ function seRenderMon() {
         <span class="se-dim">Niveau</span><input id="seLv" type="number" min="1" max="100" value="${m.level || ""}" style="width:80px">
         ${g2 ? "" : `<span class="se-dim">Nature</span><select id="seNat">${SE_NATURES.map((n, k) => `<option value="${k}"${k === m.nature ? " selected" : ""}>${n}${SE_NATURE_FX(k)}</option>`).join("")}</select>`}
         <label class="se-dim" for="seNickname">Surnom</label><input id="seNickname" translate="no" maxlength="${seData.gen >= 6 ? 12 : 10}" value="${escapeAttr(m.nickname || "")}" placeholder="${escapeAttr(seName("sp", m.species))}">
-        <label class="se-dim" for="seShiny">Chromatique</label><label style="justify-self:start"><input id="seShiny" type="checkbox"${m.shiny ? " checked" : ""}> ${g2 ? tr("Ajuste les DV en 2G") : ""}</label>
+        <label class="se-dim" for="seShiny">Chromatique</label><label style="justify-self:start"><input id="seShiny" type="checkbox"${m.shiny ? " checked" : ""}${seData.shinyForced ? " disabled" : ""}> ${g2 ? tr("Ajuste les DV en 2G") : ""}</label>
         <span class="se-dim">Bonheur</span><input id="seFr" type="number" min="0" max="255" value="${m.friendship}" style="width:80px">
       </div>
       <div class="se-dim">Attaques</div>

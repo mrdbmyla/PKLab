@@ -612,19 +612,21 @@ def _unown_form(pid):
     return (((pid >> 24) & 3) << 6 | ((pid >> 16) & 3) << 4 | ((pid >> 8) & 3) << 2 | (pid & 3)) % 28
 
 
-def new_pid(pid, tid, sid, nature, nat, shiny=None):
+def new_pid(pid, tid, sid, nature, nat, shiny=None, shiny_threshold=8):
     import random
     rng = random.Random(pid ^ nature)
     lo8 = pid & 0xFF
     if shiny is None:
-        shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+        shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < shiny_threshold
+    if not shiny and shiny_threshold == 0x10000:
+        raise ValueError("Cette ROM force tous les Pokémon à être chromatiques")
     if shiny:
         low_values = range(lo8, 0x10000, 256)
         if nat == 201:
             from itertools import chain
             low_values = chain(low_values, range(pid & 1, 0x10000, 2))
         for lo16 in low_values:
-            for shiny_xor in range(8):
+            for shiny_xor in range(min(8, shiny_threshold)):
                 hi16 = tid ^ sid ^ lo16 ^ shiny_xor
                 q = hi16 << 16 | lo16
                 if q % 25 != nature:
@@ -639,7 +641,7 @@ def new_pid(pid, tid, sid, nature, nat, shiny=None):
         lo16 = rng.randrange(256) << 8 | lo8
         hi16 = rng.randrange(0x10000)
         q = hi16 << 16 | lo16
-        if q % 25 != nature or (tid ^ sid ^ hi16 ^ lo16) < 8:
+        if q % 25 != nature or (tid ^ sid ^ hi16 ^ lo16) < shiny_threshold:
             continue
         if (hi16 % 10 < 5) != ((pid >> 16) % 10 < 5):
             continue
@@ -759,14 +761,15 @@ def edit_mon(sv, where, changes, table=None):
     nature = B[0x19] if sv.gen == 5 else pid % 25
     target_nature = int(changes.get("nature", nature)) % 25
     shiny = changes.get("shiny")
-    was_shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+    shiny_threshold = getattr(sv, "shiny_threshold", 8)
+    was_shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < shiny_threshold
     new = pid
     if sv.gen == 5:
         B[0x19] = target_nature
         if shiny is not None:
-            new = G6.pid_with_shiny(tid, sid, pid, shiny, 8)
+            new = G6.pid_with_shiny(tid, sid, pid, shiny, shiny_threshold)
     elif target_nature != nature or (shiny is not None and shiny != was_shiny):
-        new = new_pid(pid, tid, sid, target_nature, nat, shiny)
+        new = new_pid(pid, tid, sid, target_nature, nat, shiny, shiny_threshold)
     if new != pid:
         head = bytearray(head)
         struct.pack_into("<I", head, 0, new)
@@ -1387,12 +1390,13 @@ def create_mon(sv, where, species, level, nature, shiny=False, moves=None, table
         moves = [33]
     moves += [0] * (4 - len(moves))
     ivs = [int(v) & 31 for v in ivs] if ivs else [rng.randrange(32) for _ in range(6)]
+    shiny_threshold = getattr(sv, "shiny_threshold", 8)
+    shiny = shiny or shiny_threshold == 0x10000
     for _ in range(10 ** 6):
         lo = rng.randrange(0x10000)
-        hi = (tid ^ sid ^ lo ^ rng.randrange(8)) if shiny else rng.randrange(0x10000)
+        shiny_xor = rng.randrange(min(8, shiny_threshold)) if shiny else rng.randrange(shiny_threshold, 0x10000)
+        hi = tid ^ sid ^ lo ^ shiny_xor
         pid = hi << 16 | lo
-        if ((tid ^ sid ^ hi ^ lo) < 8) != bool(shiny):
-            continue
         if gen < 5 and pid % 25 != nature:
             continue
         break

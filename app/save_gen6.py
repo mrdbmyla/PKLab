@@ -74,8 +74,15 @@ def pid_with_shiny(tid, sid, pid, shiny, limit=16):
     shiny_xor = tid ^ sid ^ low ^ high
     if (shiny_xor < limit) == shiny:
         return pid
-    high ^= shiny_xor & ~(limit - 1) if shiny else 0x8000
-    return high << 16 | low
+    if not shiny and limit == 0x10000:
+        raise ValueError("Cette ROM force tous les Pokémon à être chromatiques")
+    if shiny:
+        target_xor = shiny_xor % min(8, limit)
+    else:
+        target_xor = shiny_xor ^ 0x8000
+        if target_xor < limit:
+            target_xor = max(limit, 0xFFFE | (shiny_xor & 1))
+    return (tid ^ sid ^ low ^ target_xor) << 16 | low
 
 
 def decode(raw):
