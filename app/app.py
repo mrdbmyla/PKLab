@@ -22,6 +22,7 @@ try:
 except Exception:
     _PYCAW_AVAILABLE = False
 
+import discord_presence
 import paths
 import osdep
 from osdep import IS_WIN
@@ -5022,6 +5023,7 @@ def main():
     ROM_INDEX.start()
 
     atexit.register(stop_emulator)
+    atexit.register(discord_presence.start())
 
     try:
         site_version = int(os.path.getmtime(res("pklab.html")))
