@@ -7958,7 +7958,7 @@ const resKey = b => b.live ? "live" : (b.res === "run" && b.type === "wild" && !
 const resLbl = b => HT[resKey(b)];
 const foeKeys = b => b.foeOrder || [];
 const meKeys = b => b.meOrder || [];
-const battleShinies = b => [...Object.values(b.foe || {}), ...Object.values(b.me || {})].filter(m => m.shiny === true);
+const foeShinies = b => Object.values(b.foe || {}).filter(m => m.shiny === true);
 const shinyBadge = (title = "") => `<span class="hy-shiny"${title ? ` title="${esc(title)}"` : ""}><span aria-hidden="true">✦</span>${tr("Chromatique")}</span>`;
 const lastIn = (b, side) => { let k = null; (b.ev || []).forEach(e => { if (e.k === "in" && e.s === side) k = e.id; }); return k || (side === "foe" ? foeKeys(b)[0] : meKeys(b)[0]); };
 const mins = t => Math.max(0, Math.floor((Date.now() / 1000 - t) / 60));
@@ -8161,11 +8161,12 @@ const natHtml = n => {
     + `<span class="hy-fx">${fx ? `<span class="up">+${tr(SHORT[fx.increased])}</span> <span class="dn">−${tr(SHORT[fx.decreased])}</span>` : HT.neutral}</span></div>`;
 };
 const fiche = (b, key, cls) => {
-  const m = mon(b, sideOf(b, key), key);
+  const foe = cls === "foe";
+  const m = mon(b, foe ? "foe" : "me", key);
   if (!m) return "";
   const iv = m.ivs, dv = iv && iv.dv;
   const tot = iv ? ["hp", "atk", "def", "spa", "spd", "spe"].reduce((a, k) => a + (iv[k] || 0), 0) : null;
-  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${m.shiny === true ? shinyBadge() : ""}${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
+  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${foe && m.shiny === true ? shinyBadge() : ""}${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
     + natHtml(m.nat) + (iv ? renderIvs(iv) : "") + `</div>`;
 };
 const HERD_POS = [[61, 52], [73.1, 54], [85, 52], [66, 43], [80, 43]];
@@ -8192,7 +8193,7 @@ const roster = (b, side, keys) => {
   const members = keys.map(key => {
     const m = mon(b, side, key);
     if (!m) return "";
-    const shiny = m.shiny === true;
+    const shiny = side === "foe" && m.shiny === true;
     const label = spName(m.sp) + (shiny ? ` · ${tr("Chromatique")}` : "");
     return `<button type="button" class="${shiny ? "shiny" : ""}" data-key="${esc(key)}" data-pk="${m.sp}" title="${esc(label)}" aria-label="${esc(label)}">`
       + IC(m.sp, "sm") + (shiny ? '<span aria-hidden="true">✦</span>' : "") + "</button>";
@@ -8209,7 +8210,7 @@ const detail = b => {
     + (kos.length ? `<span>${HT.kos} <b>${kos.map(esc).join(", ")}</b></span>` : "") + `</div>`
     + `<div class="jm-sec">${HT.turns}</div>` + (turns.length ? `<div class="tl">${timeline(b, turns)}</div>` : `<div class="hy-empty">${HT.noTurns}</div>`) + `</div></div>`;
 };
-const shown = (b, filter = FILT) => filter === "all" || b.type === filter || (filter === "shiny" && battleShinies(b).length > 0);
+const shown = (b, filter = FILT) => filter === "all" || b.type === filter || (filter === "shiny" && foeShinies(b).length > 0);
 const summary = () => {
   const n = { vic: 0, cap: 0, run: 0, lose: 0 };
   BATTLES.forEach(b => { const k = resKey(b); if (k === "ko" || k === "vic") n.vic++; else if (k in n) n[k]++; });
@@ -8229,7 +8230,7 @@ const battleTime = new Intl.DateTimeFormat(PKLAB_LANG, { timeStyle: "short" });
 const row = (b, i, date) => {
   const lead = mon(b, "foe", lastIn(b, "foe")) || mon(b, "foe", foeKeys(b)[0]);
   const title = b.type === "wild" ? (lead ? spName(lead.sp) : HT.wild) : trName(b);
-  const shinies = battleShinies(b);
+  const shinies = foeShinies(b);
   const shiny = shinies.length ? shinyBadge(shinies.map(m => spName(m.sp)).join(", ")) : "";
   const selected = i === sel;
   return `<button type="button" class="hy-row${selected ? " on" : ""}" data-i="${i}"${selected ? ' aria-current="true"' : ""} style="--side:${RES[resKey(b)][1]};--ty:${tyc(lead?.sp)}">`

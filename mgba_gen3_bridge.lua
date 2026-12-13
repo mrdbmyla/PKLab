@@ -105,7 +105,7 @@ end
 local GEN3_CONFIG = {
     EMERALD = {
         codePrefix = "BPE",
-        battleFlags = 0x02022FEC, battleText = 0x02022E2C,
+        battleFlags = 0x02022FEC, battleText = 0x02022E2C, englishBattleText = true,
         sb1PtrAddr = 0x03005D8C, sb2PtrAddr = 0x03005D90, encKeyOffset = 0xAC,
         partyOffset = 0x238, enemyAddr = 0x02024744, moneyOffset = 0x490, repelVar = 0x139C + 0x42,
         pocketOffset = {items = 0x560, balls = 0x650},
@@ -113,7 +113,7 @@ local GEN3_CONFIG = {
     },
     FIRERED = {
         codePrefix = "BPR",
-        battleFlags = 0x02022B4C, battleText = 0x0202298C,
+        battleFlags = 0x02022B4C, battleText = 0x0202298C, englishBattleText = true,
 
         sb1PtrAddr = {0x0300378C, 0x03004F58, 0x03005308},
         encKeyOffset = 0xF20,
@@ -124,7 +124,7 @@ local GEN3_CONFIG = {
     },
     LEAFGREEN = {
         codePrefix = "BPG",
-        battleFlags = 0x02022B4C, battleText = 0x0202298C,
+        battleFlags = 0x02022B4C, battleText = 0x0202298C, englishBattleText = true,
         sb1PtrAddr = {0x0300378C, 0x03004F58, 0x03005308},
         encKeyOffset = 0xF20,
         partyOffset = 0x38, enemyAddr = 0x0202402C, moneyOffset = 0x290, repelVar = 0x1000 + 0x40,
@@ -736,6 +736,11 @@ local SEND_OUT_TEXT = {
     "\000\217\231\232\000\217\226\234\227\237\027\000\228\213\230\254",
 }
 
+local SEND_OUT_EN = {
+    {"\000\221\231\254\213\214\227\233\232\000\232\227\000\233\231\217\000", "\173"},
+    {"\000\231\217\226\232\254\227\233\232\000", "\171"},
+}
+
 local function battleName(addr, limit)
     local bytes = {}
     for i = 0, limit - 1 do
@@ -746,21 +751,29 @@ local function battleName(addr, limit)
     return table.concat(bytes)
 end
 
-local function announcedFoe(textAddr, enemyAddr, enemy)
-    local text = battleName(textAddr, 32)
+local function namesFoe(text, name, lang)
+    if lang == "F" then
+        for _, ending in ipairs(SEND_OUT_TEXT) do
+            local prefix = name .. ending
+            if text:sub(1, #prefix) == prefix then return true end
+        end
+    else
+        for _, pair in ipairs(SEND_OUT_EN) do
+            if text:find(pair[1] .. name .. pair[2], 1, true) then return true end
+        end
+    end
+    return false
+end
+
+local function announcedFoe(textAddr, enemyAddr, enemy, lang)
+    local text = battleName(textAddr, lang == "F" and 32 or 80)
     local match = nil
     for i, mon in ipairs(enemy) do
         if mon.hpCur > 0 and stagesOf(mon) then return nil end
         local name = battleName(enemyAddr + (i - 1) * 100 + 8, 10)
-        if name ~= "" then
-            for _, ending in ipairs(SEND_OUT_TEXT) do
-                local prefix = name .. ending
-                if text:sub(1, #prefix) == prefix then
-                    if match then return nil end
-                    match = mon
-                    break
-                end
-            end
+        if name ~= "" and namesFoe(text, name, lang) then
+            if match then return nil end
+            match = mon
         end
     end
     return match and match.hpCur > 0 and match or nil
@@ -826,8 +839,10 @@ local function writeSnapshot()
             local fl = emu:read32(cfg.battleFlags)
             if fl & 4 ~= 0 and fl < 0x10000000 then
                 table.insert(parts, '"trainer":' .. tostring(fl & 8 ~= 0) .. ',"safari":' .. tostring(fl & 0x80 ~= 0))
-                if fl & 9 == 8 and (emu:getGameCode() or ""):sub(4, 4) == "F" then
-                    announced = announcedFoe(cfg.battleText, enemyAddr, enemy)
+                local lang = (emu:getGameCode() or ""):sub(4, 4)
+                local english = lang == "E" and cfg.englishBattleText
+                if fl & 9 == 8 and (lang == "F" or english) then
+                    announced = announcedFoe(cfg.battleText, enemyAddr, enemy, lang)
                 end
             end
         end

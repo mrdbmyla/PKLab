@@ -3,6 +3,7 @@ import struct
 import time
 
 import engine
+import gen5_maps
 from games import GAMES, DETECT_ORDER, NUM_SLOTS
 from azahar_moves import battle_moves
 
@@ -116,7 +117,6 @@ class NdsReader:
         self.live_alias = {}
         self.live_miss = {}
         self.live_scan_at = 0.0
-        self.dialogue5_supported = None
         self.dialogue5_core = None
         self.dialogue5_scan_at = 0.0
         self.dialogue5_last = None
@@ -437,7 +437,7 @@ class NdsReader:
         if opponents and self.gen == 5:
             self._apply_live_hp5(enemy, opponents, party_addr, party)
             slot_count = self._mark_active5(party_addr, enemy, opponents)
-            if self.key in ("POKEMON B2", "POKEMON W2") and self.is_wild(opponents, party_addr) is not True:
+            if self.is_wild(opponents, party_addr) is not True:
                 self._mark_announced5(enemy, opponents, slot_count)
         elif opponents and self.gen == 4:
             self._apply_live_hp4(opponents + [m for m in party if m and m.get("pid")])
@@ -677,13 +677,15 @@ class NdsReader:
         return None
 
     def _mark_announced5(self, enemy, opponents, slot_count):
-        if self.dialogue5_supported is None:
+        send_out, action = gen5_maps.battle_dialogue_patterns(self.key)
+        french_fallback = False
+        if not send_out:
             try:
-                self.dialogue5_supported = self.pm.read_bytes(self.host(TITLE_NDS + 15), 1) == b"F"
+                french_fallback = self.pm.read_bytes(self.host(TITLE_NDS + 15), 1) == b"F"
             except Exception:
                 return
-        if not self.dialogue5_supported:
-            return
+            if not french_fallback:
+                return
         living = {i: (m["pid"], m["species"], m["ot"]) for i, m in enumerate(opponents) if (m.get("hpCur") or 0) > 0}
         field = {identity for i, identity in living.items() if opponents[i].get("active")}
         self.announced5.intersection_update(living.values())
@@ -691,25 +693,31 @@ class NdsReader:
         self.field5 = field
 
         text = self._battle_dialogue5()
-        choosing_action = bool(text and text.casefold().startswith("que doit faire "))
+        choosing_action = bool(text and (any(p.fullmatch(text) for p in action)
+                                         or (french_fallback and text.casefold().startswith("que doit faire "))))
         if not text and self.dialogue5_last is None:
             return
         if text is not None and text != self.dialogue5_last and (not choosing_action or field):
             self.dialogue5_last = text
             if choosing_action:
                 self.announced5 = field.copy()
-            match = SEND_OUT5_FR.match(text)
-            if match:
-                named = set()
-                for name in re.split(r", | et ", match[1].casefold()):
-                    name = re.sub(r"^(?:un|une) ", "", name).strip()
-                    ids = self._match_announced5(enemy, opponents, living, name)
-                    if len(ids) == 1:
-                        named.add(ids[0])
-                if named:
-                    if slot_count <= 1:
-                        self.announced5.clear()
-                    self.announced5.update(named)
+            names = next((m.groups() for p in send_out if (m := p.fullmatch(text))), ())
+            if french_fallback and (match := SEND_OUT5_FR.match(text)):
+                names = tuple(re.sub(r"^(?:un|une) ", "", name).strip()
+                              for name in re.split(r", | et ", match[1].casefold()))
+            named = set()
+            for name in names:
+                name = name.casefold().strip()
+                ids = self._match_announced5(enemy, opponents, living, name)
+                bare = re.sub(r"^(?:a|an) ", "", name)
+                if not ids and bare != name:
+                    ids = self._match_announced5(enemy, opponents, living, bare)
+                if len(ids) == 1:
+                    named.add(ids[0])
+            if named:
+                if slot_count <= 1:
+                    self.announced5.clear()
+                self.announced5.update(named)
         for i, mon in enumerate(opponents):
             mon["announced"] = living.get(i) in self.announced5
 

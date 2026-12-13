@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import struct
 
 import gen4_maps
@@ -25,28 +26,33 @@ SEASON_LABELS = {"fr": ["Printemps", "Été", "Automne", "Hiver"], "en": ["Sprin
 
 _ROM_PATHS = {k: None for k in GAMES}
 _rom_data = {}
+_battle_texts = {}
 
 
 def set_rom_path(game_key, path):
     if _ROM_PATHS.get(game_key) != path:
         _rom_data.pop(game_key, None)
+        _battle_texts.pop(game_key, None)
     _ROM_PATHS[game_key] = path
 
 
+def _text_units(data, block, index):
+    off, length, _ = struct.unpack_from("<IHH", data, block + 4 + 8 * index)
+    enc = struct.unpack_from(f"<{length}H", data, block + off)
+    key = enc[-1] ^ 0xFFFF
+    dec = [0] * length
+    for j in range(length - 1, -1, -1):
+        dec[j] = enc[j] ^ key
+        key = ((key >> 3) | (key << 13)) & 0xFFFF
+    return unpack9(dec[1:]) if dec[0] == 0xF100 else dec
+
+
 def _decode_text_bank(data):
-    nblocks, nentries = struct.unpack_from("<HH", data, 0)
+    _, nentries = struct.unpack_from("<HH", data, 0)
     block = struct.unpack_from("<I", data, 12)[0]
     out = []
     for i in range(nentries):
-        off, ln, _ = struct.unpack_from("<IHH", data, block + 4 + 8 * i)
-        enc = struct.unpack_from(f"<{ln}H", data, block + off)
-        key = enc[-1] ^ 0xFFFF
-        dec = [0] * ln
-        for j in range(ln - 1, -1, -1):
-            dec[j] = enc[j] ^ key
-            key = ((key >> 3) | (key << 13)) & 0xFFFF
-        if dec and dec[0] == 0xF100:
-            dec = unpack9(dec[1:])
+        dec = _text_units(data, block, i)
         s = []
         for c in dec:
             if c == 0xFFFF:
@@ -69,6 +75,55 @@ def unpack9(words):
                 return out
             out.append(c)
     return out
+
+
+def _battle_pattern(units, capture_names):
+    parts = []
+    i = 0
+    while i < len(units):
+        unit = units[i]
+        i += 1
+        if unit == 0xFFFF:
+            break
+        if unit == 0xF000:
+            kind, argc = units[i:i + 2]
+            i += 2 + argc
+            if argc and kind < 0x0200:
+                parts.append("\x02" if capture_names and kind == 0x0102 else "\x01")
+        else:
+            parts.append(" " if unit == 0xFFFE else chr(unit))
+    text = " ".join("".join(parts).split())
+    if not any(c.isalpha() for c in text) or (capture_names and "\x02" not in text):
+        return None
+    pattern = re.escape(text).replace("\x01", r".+?").replace("\x02", r"(.+?)")
+    return re.compile(pattern, re.I)
+
+
+def battle_dialogue_patterns(game_key):
+    path = _ROM_PATHS.get(game_key)
+    if not path:
+        return (), ()
+    cached = _battle_texts.get(game_key)
+    if cached and cached[0] == path:
+        return cached[1]
+    send_out, action = [], []
+    try:
+        with open(path, "rb") as f:
+            archive = gen4_maps._narc_files(gen4_maps._rom_file(f.read(), "a/0/0/2"))
+        for bank in archive:
+            if len(bank) < 16 or struct.unpack_from("<H", bank, 2)[0] <= 70:
+                continue
+            block = struct.unpack_from("<I", bank, 12)[0]
+            patterns = [_battle_pattern(_text_units(bank, block, i), True) for i in range(14, 21)]
+            if tuple(p.groups if p else 0 for p in patterns) != (1, 2, 3, 1, 2, 3, 1):
+                continue
+            send_out.extend(patterns)
+            action.extend(p for i in (69, 70) if (p := _battle_pattern(_text_units(bank, block, i), False)))
+    except (OSError, ValueError, IndexError, TypeError, struct.error):
+        pass
+    result = tuple(dict.fromkeys(send_out)), tuple(dict.fromkeys(action))
+    _battle_texts[game_key] = path, result
+    return result
 
 
 _TR_FILES = {"BW": ("a/0/9/2", "a/0/9/3", 190, 191), "B2W2": ("a/0/9/1", "a/0/9/2", 382, 383)}
