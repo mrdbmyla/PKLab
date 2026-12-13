@@ -3705,7 +3705,9 @@ class State:
                 player_entries.append({"label": str(slot + 1), "mon": mon, "name": name, "t1": t1, "t2": t2})
         opp = self.ctr.opponents(party, now)
         wild = self.ctr.is_wild(opp) if opp else None
-        if len(opp) == 1 and wild is not False:
+        if opp and wild is not True:
+            self.ctr.mark_active_foe(opp)
+        if len(opp) == 1 and (wild is True or (wild is None and opp[0].get("active"))):
             entries, battle_type = [("Wild", opp[0])], "wild"
         elif wild:
             entries, battle_type = [(str(i + 1), m) for i, m in enumerate(opp)], "wild"
@@ -3806,7 +3808,7 @@ class State:
         battle_type = None
         if in_battle and opponents:
             wild = self.nds.is_wild(opponents, party_addr)
-            if wild if wild is not None else len(opponents) == 1:
+            if wild is True or (wild is None and len(opponents) == 1 and opponents[0].get("active")):
                 entries = [("Wild", opponents[0])] if len(opponents) == 1 else [(str(i + 1), m) for i, m in enumerate(opponents)]
                 battle_type = "wild"
             else:
@@ -4034,7 +4036,7 @@ class State:
         entries = _visible_foes(entries, battle_type)
         signature = ",".join(f'{l}:{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for l, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
 
-        signature += f"|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
+        signature += f"|{active_key}|{battle_type}|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
 
         now = time.time()
         if signature != self.last_signature or (now - self.last_write_time) >= HEARTBEAT_INTERVAL:
@@ -4083,24 +4085,11 @@ def _game_month():
     return _game_clock()[0]
 
 
-_FOE_SHOWN = {"labels": set(), "seen": False}
-
-
 def _visible_foes(entries, battle_type):
-    if not entries:
-        _FOE_SHOWN.update(labels=set(), seen=False)
-        return entries
-    alive = [(l, m) for l, m in entries if not (m.get("hpMax") and (m.get("hpCur") or 0) <= 0)]
-    if battle_type != "trainer":
-        return alive if len(entries) > 1 and alive else entries
-    active = {l for l, m in entries if m.get("active")}
-    if active:
-        _FOE_SHOWN.update(labels=active, seen=True)
-    elif _FOE_SHOWN["seen"]:
-        active = _FOE_SHOWN["labels"]
-    else:
-        return alive
-    return [(l, m) for l, m in alive if l in active]
+    alive = [(label, mon) for label, mon in entries if not (mon.get("hpMax") and (mon.get("hpCur") or 0) <= 0)]
+    if battle_type == "trainer":
+        return [(label, mon) for label, mon in alive if mon.get("active") is True]
+    return alive if len(entries) > 1 and alive else entries
 
 
 def _catch_targets(entries):

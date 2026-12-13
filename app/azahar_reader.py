@@ -18,22 +18,22 @@ HEAD = 0x50
 
 GAMES = {
     0x0004000000055E00: {"key": "POKEMON Y", "party": 0x08CE1CE8, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x081F0000, 0x08220000), "money": 0x08C6A69C,
+                         "battle": (0x081F0000, 0x08220000), "active_foe": 0x084208C8, "money": 0x08C6A69C,
                          "pockets": {1: (0x08C67554, 400), 50: (0x08C67EBC, 64)}, "pos": (0x08C67180, 0x08C67190), "repel": (0x08C7D22A, 250), "me": 0x08C79C2C, "expall": (0x08C6A6C0, 8),
                          "expcode": 0x34EF30, "keyitems": (0x08C67B94, 96),
                          "dex": (0x08C7A8D0, 8, 721)},
     0x000400000011C400: {"key": "POKEMON OR", "party": 0x08CF727C, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x081F0000, 0x08220000), "money": 0x08C6DDD0,
+                         "battle": (0x081F0000, 0x08220000), "active_foe": 0x08432D80, "money": 0x08C6DDD0,
                          "pockets": {1: (0x08C6AC80, 400), 50: (0x08C6B5F0, 64)}, "pos": (0x08C6A7B2, 0x08C6A7C0), "repel": (0x08C8147E, 250), "me": 0x08C7D350, "expall": (0x08C6DDF4, 8),
                          "expcode": 0x3674D4, "keyitems": (0x08C6B2C0, 96),
                          "dex": (0x08C7DFF4, 8, 721)},
     0x00040000001B5000: {"key": "POKEMON US", "party": 0x33F7FA44, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x30000000, 0x30020000), "money": 0x33015210,
+                         "battle": (0x30000000, 0x30020000), "active_foe": 0x33F40D70, "money": 0x33015210,
                          "pockets": {1: (0x33011934, 427, 7), 50: (0x330124A8, 60, 7)}, "pos": (0x300019CC, None), "repel": (0x33013958, 500), "me": 0x33012818, "clock": 0x330154B0, "expall": (0x33015214, 1),
                          "expcode": 0x31BC00, "keyitems": (0x33011FE0, 198),
                          "dex": (0x33013D08, 0x88, 807)},
     0x0004000000164800: {"key": "POKEMON S", "party": 0x34195E10, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x30000000, 0x30020000), "money": 0x330D8FC0,
+                         "battle": (0x30000000, 0x30020000), "active_foe": 0x34156920, "money": 0x330D8FC0,
                          "pockets": {1: (0x330D5934, 430, 7), 50: (0x330D647C, 64, 7)}, "pos": (0x3038244A, None), "repel": (0x330D7898, 500), "me": 0x330D67D0, "clock": 0x330D9238, "expall": (0x330D8FC4, 1),
                          "expcode": 0x313AE8, "keyitems": (0x330D5FEC, 184),
                          "dex": (0x330D7CC0, 0x88, 802)},
@@ -394,6 +394,16 @@ class AzaharReader:
                     p["moves"], p["pp"] = m["moves"], m["pp"]
                 if m.get("stages") is not None:
                     p["stages"] = m["stages"]
+
+    def mark_active_foe(self, opponents):
+        addr = (self.game or {}).get("active_foe")
+        raw = self.rpc.read(addr, 2) if addr else None
+        if not raw or len(raw) != 2:
+            return
+        species = struct.unpack("<H", raw)[0]
+        matches = [mon for mon in opponents if mon["species"] == species]
+        if len(matches) == 1:
+            matches[0]["active"] = True
 
     def is_wild(self, opponents):
         addr = (self.game or {}).get("me")

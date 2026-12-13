@@ -124,7 +124,7 @@ local function readEnemy()
     local mode = r8(cfg.battleMode)
     if mode ~= 1 and mode ~= 2 then return {}, nil end
     local active = readMon(cfg.enemyMon, true)
-    if active then active = active:sub(1, -2) .. stagesJson(cfg.statLevels + 8) .. "}" end
+    if active then active = active:sub(1, -2) .. stagesJson(cfg.statLevels + 8) .. ',"active":true}' end
     if mode == 1 then
         return active and {active} or {}, "wild"
     end
@@ -135,7 +135,6 @@ local function readEnemy()
     for i = 0, n - 1 do
         local m
         if i == cur and active then m = active else m = readMon(cfg.otPartyCount + 8 + i * MON_SIZE, false) end
-        if m and i == cur then m = m:sub(1, -2) .. ',"active":true}' end
         if m then table.insert(party, m) end
     end
     return party, "trainer"

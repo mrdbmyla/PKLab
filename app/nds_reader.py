@@ -425,6 +425,7 @@ class NdsReader:
             in_battle = bool(opponents)
         if opponents and self.gen == 5:
             self._apply_live_hp5(enemy, opponents, party_addr, party)
+            self._mark_active5(party_addr, enemy, opponents)
         elif opponents and self.gen == 4:
             self._apply_live_hp4(opponents + [m for m in party if m and m.get("pid")])
         elif not opponents:
@@ -541,6 +542,68 @@ class NdsReader:
                         break
                 i = ram.find(needle, i + 1)
 
+    @staticmethod
+    def _put5(mon, got):
+        mon["hpCur"], mon["status"] = got[0], got[1]
+        if got[2]:
+            mon["moves"], mon["pp"] = got[2]
+        if got[3] is not None:
+            mon["stages"] = got[3]
+
+    def _battle_slots5(self, party_addr):
+        if self.key in ("POKEMON B2", "POKEMON W2"):
+            table_offset, style_offset = 0x38F80, 0x76978
+        else:
+            table_offset, style_offset = 0x34E84, 0x71944
+        try:
+            table = self.pm.read_bytes(self.host(party_addr + table_offset), 6 * 0x1C)
+            style = self.pm.read_bytes(self.host(party_addr + style_offset), 1)[0]
+        except Exception:
+            return []
+        groups = 0
+        for offset in range(0x18, len(table), 0x1C):
+            if struct.unpack_from("<I", table, offset)[0] == 0:
+                break
+            groups += 1
+        if groups == 2 and style <= 3:
+            return struct.unpack_from("<3I", table, 0x1C)[:min(3, style + 1)]
+        if groups in (4, 6):
+            return [struct.unpack_from("<I", table, group * 0x1C)[0] for group in range(1, groups, 2)]
+        return []
+
+    def _mark_active5(self, party_addr, enemy, opponents):
+        size = self.game["slot_size"]
+        slots = {enemy + i * size: mon for i, mon in enumerate(opponents)}
+        for bpp in self._battle_slots5(party_addr):
+            if not self.in_ram(bpp) or bpp % 4:
+                continue
+            try:
+                pp = self.u32(bpp)
+            except Exception:
+                continue
+            if not self.in_ram(pp) or pp % 4:
+                continue
+            mon = slots.get(pp)
+            new_foe = False
+            if mon is None:
+                try:
+                    decoded = self.decode(pp)
+                except Exception:
+                    continue
+                if not decoded or not decoded.get("hpMax") or not decoded.get("level"):
+                    continue
+                matches = [m for m in opponents if all(m.get(k) == decoded.get(k) for k in ("pid", "ot", "species", "hpMax"))]
+                if len(matches) > 1:
+                    continue
+                new_foe = not matches
+                mon = matches[0] if matches else decoded
+            got = self._live_at(bpp, pp, mon)
+            if got is not None:
+                self._put5(mon, got)
+                mon["active"] = True
+                if new_foe:
+                    opponents.append(mon)
+
     def _apply_live_hp5(self, enemy, opponents, party_addr, party):
         size = self.game["slot_size"]
         slots = [(enemy + i * size, m) for i, m in enumerate(opponents)]
@@ -552,11 +615,7 @@ class NdsReader:
             if got is None:
                 missing.append((pp, mon))
             else:
-                mon["hpCur"], mon["status"] = got[0], got[1]
-                if got[2]:
-                    mon["moves"], mon["pp"] = got[2]
-                if got[3] is not None:
-                    mon["stages"] = got[3]
+                self._put5(mon, got)
         if not missing:
             return
         now = time.time()
@@ -586,10 +645,5 @@ class NdsReader:
             self.live_miss.pop(pp, None)
             self.live_hp[pp] = NDS_RAM + i
             head = ram[i:i + 0x13C]
-            mon["hpCur"], mon["status"] = struct.unpack_from("<H", head, 0x10)[0], self._status5(head[:0x34])
-            mv = battle_moves(head, 0x104)
-            if mv:
-                mon["moves"], mon["pp"] = mv
-            sg = self._stages5(head)
-            if sg is not None:
-                mon["stages"] = sg
+            self._put5(mon, (struct.unpack_from("<H", head, 0x10)[0], self._status5(head),
+                             battle_moves(head, 0x104), self._stages5(head)))
