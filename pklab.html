@@ -1307,6 +1307,9 @@ if (I18N) {
     .evo-mon.current { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
     .evo-mon img { width: 56px; height: 56px; image-rendering: pixelated; }
     .evo-mon span { font-size: 11px; color: var(--text); text-align: center; }
+    .evo-mon.evo-hidden { cursor: default; border-style: dashed; }
+    .evo-mon.evo-hidden:hover { border-color: var(--card-border); }
+    .evo-q { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; color: var(--text-dim); }
 
     .stats-btn {
         display: block;
@@ -7174,8 +7177,8 @@ function renderFiche(id, data, vgKnown) {
     }
     const evoOn = ficheEvoShown();
     html += ficheSection(evoOn ? `Évolutions <small>· cliquer pour ouvrir la fiche</small><button type="button" class="fiche-evo-tg" data-evo="0">${tr("Masquer")}</button>`
-        : `Évolutions <small>· masquées</small><button type="button" class="fiche-evo-tg" data-evo="1">${tr("Afficher")}</button>`,
-        evoOn ? renderEvolutions(id, data) : `<div class="fiche-empty">Évolutions masquées pour ne pas te gâcher la surprise.</div>`);
+        : `Évolutions <small>· noms cachés</small><button type="button" class="fiche-evo-tg" data-evo="1">${tr("Afficher")}</button>`,
+        renderEvolutions(id, data, !evoOn));
     const abil = sp.ab.map(([n, hidden]) =>
         `<span class="fiche-chip ability${hidden ? " hidden-ab" : ""}" data-tip="${escapeAttr(abilityDescription(n))}">${n}${hidden ? " (caché)" : ""}</span>`).join("");
     if (data.gen !== 2) html += ficheSection("Talents possibles <small>· survoler pour l'explication</small>",
@@ -7201,7 +7204,7 @@ function renderFiche(id, data, vgKnown) {
 const SHINY_SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/";
 let ficheLastId = 0;
 function ficheEvoShown() {
-    try { return localStorage.getItem("pklab.ficheEvo") !== "0"; } catch (e) { return true; }
+    try { return localStorage.getItem("pklab.ficheEvo") === "1"; } catch (e) { return false; }
 }
 function movePP(data, mid) {
     const g = data && data.gen ? String(data.gen) : String(GEN_OF_VG[GAME_VG[currentGameKey]] || 5);
@@ -7259,13 +7262,16 @@ ficheModal.addEventListener("click", (e) => {
     if (evo) openFiche(Number(evo.dataset.ficheId));
 });
 
-function renderEvolutions(id, data) {
+function renderEvolutions(id, data, hide) {
     const S = data.species;
     let root = id;
-    for (let i = 0; i < 5 && S[root] && S[root].pre; i++) root = S[root].pre;
+    const known = new Set([id]);
+    for (let i = 0; i < 5 && S[root] && S[root].pre; i++) { root = S[root].pre; known.add(root); }
     const node = (sid) => {
         const sp = S[sid] || { name: "#" + sid };
-        const box = `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
+        const box = hide && !known.has(sid)
+            ? `<div class="evo-mon evo-hidden"><div class="evo-q">?</div><span>???</span></div>`
+            : `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
             + `<img src="/data/sprites/${sid}.png" alt="" onerror="${SPRITE_FALLBACK}"><span>${sp.name}</span></div>`;
         const kids = (sp.ev || []).map(([to, how]) =>
             `<div class="evo-branch"><div class="evo-arrow"><span>${how}</span>&#10140;</div>${node(to)}</div>`).join("");
