@@ -3481,7 +3481,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
                 </fieldset>
                 </div>
                 </div>
-                <div class="rando-actions"><button id="randoGo" type="button">Créer la ROM aléatoire</button><span id="randoHint"></span></div>
+                <div class="rando-actions"><button id="randoGo" type="button">Créer la ROM aléatoire</button><button id="randoTradeRom" type="button" class="rando-small-btn">Créer une ROM sans échanges</button><span id="randoHint"></span></div>
             </div>
         </div>
         <div id="shinyDock" class="tool-dock">
@@ -3524,6 +3524,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
             <div id="savePanel" class="rando-panel">
                 <div class="rando-row"><span>Sauvegarde</span><select id="saveFile"></select>
                     <button id="savePick" type="button" class="rando-small-btn">Choisir une sauvegarde...</button></div>
+                <div id="seTradeRomRow" class="rando-actions" hidden><button id="seTradeRom" type="button" class="rando-small-btn">Créer une ROM sans échanges</button></div>
                 <div id="seTabs" class="se-tabs" hidden>
                     <button type="button" data-tab="mon" class="sel">Pokémon</button>
                     <button type="button" data-tab="bag">Sac</button>
@@ -5092,9 +5093,12 @@ function updateCreatedSelection() {
 
 function renderCreatedRoms() {
     renderSideRoms();
-    const n = k => createdRoms.filter(r => r.kind === k).length;
-    const list = createdRoms.filter(r => createdFilter === "all" || r.kind === createdFilter);
-    createdFilt.innerHTML = createdRoms.length ? [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer", n("rando")], ["shiny", "Shiny", n("shiny")]]
+    const kindOf = r => r.tradeOnly ? "trade" : r.kind;
+    const n = k => createdRoms.filter(r => kindOf(r) === k).length;
+    const list = createdRoms.filter(r => createdFilter === "all" || kindOf(r) === createdFilter);
+    const filters = [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer", n("rando")], ["shiny", "Shiny", n("shiny")]];
+    if (n("trade")) filters.push(["trade", tr("Évolutions sans échange"), n("trade")]);
+    createdFilt.innerHTML = createdRoms.length ? filters
         .map(([k, l, c]) => `<button type="button" data-k="${k}" class="${k === createdFilter ? "on" : ""}">${l} · ${c}</button>`).join("") : "";
     if (list.length) {
         createdFilt.insertAdjacentHTML("beforeend", `<label class="lx-select-all"><input type="checkbox">${tr("Tout sélectionner")}</label>
@@ -5107,7 +5111,8 @@ function renderCreatedRoms() {
     }
     const cards = list.map(r => {
         const shiny = r.odds !== "1 / 8192" ? (r.kind === "rando" ? " · shiny " : " · ") + r.odds : "";
-        const kind = r.kind === "rando" ? "Randomizer" + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
+        const kind = r.tradeOnly ? tr("Évolutions sans échange") + (r.odds !== (r.engine === "azahar" ? "1 / 4096" : "1 / 8192") ? shiny : "")
+            : r.kind === "rando" ? "Randomizer" + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
             : tr("Chances de shiny") + shiny;
         const art = GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "";
         return `<div class="lx-rom k-${r.kind}" data-path="${escapeAttr(r.path)}">
@@ -5223,7 +5228,7 @@ createdList.addEventListener("click", async e => {
 async function playCreatedRom(r, hint) {
     hint.className = "lx-hint";
     hint.textContent = tr("lancement...");
-    const result = await launchGame(r.engine, r.path, gameLabel(r.game) + (r.kind === "rando" ? " (aléatoire)" : " (shiny)"), false, r.game);
+    const result = await launchGame(r.engine, r.path, gameLabel(r.game) + (r.tradeOnly ? "" : r.kind === "rando" ? " (aléatoire)" : " (shiny)"), false, r.game);
     if (!result.ok) { hint.className = "lx-hint error"; hint.textContent = result.error || tr("erreur"); return; }
     resetStatsOverlay();
     const outcome = await waitForDetection();
@@ -5535,6 +5540,45 @@ document.getElementById("randoPick").addEventListener("click", async () => {
 document.getElementById("randoToggle").addEventListener("click", () => {
     const open = randoDock.classList.toggle("expanded");
     if (open) loadRandoRoms();
+});
+async function createTradeRom(request, button, hint) {
+    button.disabled = true;
+    hint.className = "";
+    hint.textContent = tr("Création en cours...");
+    try {
+        const d = await (await fetch("/api/trade-rom", {
+            method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+        })).json();
+        if (!d.ok) throw new Error(d.error || tr("erreur"));
+        const saveLabel = d.saveCopied ? tr("Sauvegarde reprise") : d.saveWarning ? tr("Sauvegarde non copiée") : tr("Nouvelle partie");
+        hint.className = d.saveWarning ? "error" : "saved";
+        hint.textContent = d.out.split(/[\\/]/).pop() + " · " + tr("Évolutions modifiées") + " " + d.count + " · " + saveLabel;
+        const play = document.createElement("button");
+        play.type = "button";
+        play.className = "rando-small-btn";
+        play.textContent = tr("Jouer");
+        play.addEventListener("click", async () => {
+            play.disabled = true;
+            const result = await launchGame(d.engine, d.out, gameLabel(d.game), false, d.game);
+            if (!result.ok) {
+                hint.className = "error";
+                hint.textContent = result.error || tr("erreur");
+                return;
+            }
+            resetStatsOverlay();
+            if (await waitForDetection() !== "back") await finishLaunch(hint);
+        });
+        hint.append(" ", play);
+        loadCreatedRoms();
+    } catch (e) {
+        hint.className = "error";
+        hint.textContent = tr("Échec") + " · " + e.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+document.getElementById("randoTradeRom").addEventListener("click", e => {
+    if (randoRom.value) createTradeRom({ path: randoRom.value }, e.currentTarget, randoHint);
 });
 randoGo.addEventListener("click", async () => {
     if (!randoRom.value) return;
@@ -6113,6 +6157,7 @@ function seWireCreate() {
 
 async function seOpen(path) {
     seData = null; seSel = null; seEdits = {}; seBox = 0;
+    document.getElementById("seTradeRomRow").hidden = true;
     document.getElementById("seRestore").hidden = true;
     seBag = null; seBagDirty = new Set(); seDexDirty = false;
     document.getElementById("saveBody").hidden = true;
@@ -6126,6 +6171,7 @@ async function seOpen(path) {
             body: JSON.stringify({ path }) })).json();
         if (!d.ok) throw new Error(d.error || "erreur");
         seData = d;
+        document.getElementById("seTradeRomRow").hidden = !d.tradeRom;
         const vg = GAME_VG[d.game] || { 2: 4, 3: 6, 4: 9, 5: 14, 6: d.family === "ORAS" ? 16 : 15, 7: d.family === "SM" ? 17 : 18 }[d.gen];
         seFiche = await loadFicheData(vg);
         seNames = { sp: {}, mv: {}, it: {} };
@@ -6159,6 +6205,15 @@ document.getElementById("saveToggle").addEventListener("click", () => {
     if (saveDock.classList.toggle("expanded")) seLoadList(saveFile.value);
 });
 saveFile.addEventListener("change", () => seOpen(saveFile.value));
+document.getElementById("seTradeRom").addEventListener("click", e => {
+    if (!seData?.tradeRom || !saveFile.value) return;
+    if (seIsDirty()) {
+        seHint.className = "error";
+        seHint.textContent = tr("Enregistre ou annule les changements avant de créer la ROM.");
+        return;
+    }
+    createTradeRom({ save: saveFile.value }, e.currentTarget, seHint);
+});
 document.getElementById("savePick").addEventListener("click", async () => {
     const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
     if (d.ok) { await seLoadList(d.path); seOpen(d.path); }
@@ -7570,7 +7625,7 @@ try {
 (() => {
     const N = {
       fr: { h: "Dernières nouveautés", items: [
-        ["v1.0.2", "new", "Évolutions sans échange", "Dans le Randomizer et l’Éditeur de sauvegarde, de la 2G à la 7G."],
+        ["v1.0.2", "new", "Évolutions sans échange", "Un bouton crée une copie sans évolutions par échange pour tous les Pokémon de la ROM, de la 2G à la 7G."],
         ["v1.0.2", "new", "Historique des combats", "Combats regroupés par date avec heure, lieu et résultat. Un filtre retrouve les adversaires chromatiques."],
         ["v1.0.2", "fix", "Combats de dresseur", "PKLab affiche les Pokémon déjà sur le terrain ou révélés par le dialogue dans les versions prises en charge."],
         ["v1.0.2", "new", "Mes ROMs créées", "Tri de la plus récente à la plus ancienne et sélection de plusieurs ROMs à supprimer. Les sauvegardes sont conservées."],
@@ -7580,7 +7635,7 @@ try {
         ["v1.0.0", "new", "Bibliothèque", "Les jaquettes se retournent : « Jouer » ou « State 1 », avec l'image de ta State 1 au dos."],
         ["v1.0.0", "fix", "Corrections", "Manette branchée après le lancement reconnue, deux melonDS ouverts : PKLab lit celui qu'il a lancé, dresseur à un seul Pokémon reconnu en 4G et 3DS."]] },
       en: { h: "Latest changes", items: [
-        ["v1.0.2", "new", "Evolutions without trading", "Available in the Randomizer and Save Editor from Gen 2 through Gen 7."],
+        ["v1.0.2", "new", "Evolutions without trading", "One button creates a copy with trade evolutions replaced across the whole ROM, from Gen 2 through Gen 7."],
         ["v1.0.2", "new", "Battle history", "Battles are grouped by date and show their time, location, and result. Filter for shiny opponents."],
         ["v1.0.2", "fix", "Trainer battles", "PKLab shows opponents already on the field or revealed by dialogue in supported versions."],
         ["v1.0.2", "new", "My created ROMs", "Sort newest first and select multiple ROMs for deletion. Save files are kept."],
@@ -7590,7 +7645,7 @@ try {
         ["v1.0.0", "new", "Library", "Cards flip over: \"Play\" or \"State 1\", with your State 1 picture on the back."],
         ["v1.0.0", "fix", "Fixes", "Controller plugged in after launch detected, with two melonDS open PKLab reads the one it launched, single-Pokémon trainers recognized in Gen 4 and 3DS."]] },
       es: { h: "Últimas novedades", items: [
-        ["v1.0.2", "new", "Evoluciones sin intercambio", "Disponible en el Randomizer y el Editor de partidas, de la 2.ª a la 7.ª generación."],
+        ["v1.0.2", "new", "Evoluciones sin intercambio", "Un botón crea una copia con las evoluciones por intercambio reemplazadas en toda la ROM, de la 2.ª a la 7.ª generación."],
         ["v1.0.2", "new", "Historial de combates", "Combates agrupados por fecha con hora, lugar y resultado. Un filtro muestra los rivales variocolor."],
         ["v1.0.2", "fix", "Combates de entrenadores", "PKLab muestra los rivales que ya están en el campo o se anuncian en el diálogo en las versiones compatibles."],
         ["v1.0.2", "new", "Mis ROMs creadas", "Ordena por fecha y selecciona varias ROMs para eliminarlas. Las partidas guardadas se conservan."],
@@ -7758,7 +7813,7 @@ function renderSideRoms() {
     document.getElementById("sideRoms").style.setProperty("--roms-bg", `url("${snapUrl(latest && genRank(latest.game) < 999 ? latest.game : "POKEMON PL")}")`);
     list.innerHTML = createdRoms.slice(0, 12).map((r, i) => `<div class="sr k-${r.kind === "shiny" ? "shiny" : "rando"}">`
         + (GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "")
-        + `<div class="sr-t"><b title="${esc(r.name)}">${esc(r.name)}</b><span><i>${r.kind === "shiny" ? tr("Chances de shiny") : "Randomizer"}</i> · ${esc(createdDate(r.date))}</span></div>`
+        + `<div class="sr-t"><b title="${esc(r.name)}">${esc(r.name)}</b><span><i>${r.tradeOnly ? tr("Évolutions sans échange") : r.kind === "shiny" ? tr("Chances de shiny") : "Randomizer"}</i> · ${esc(createdDate(r.date))}</span></div>`
         + `<button type="button" data-i="${i}" title="${esc(libT("play"))}" aria-label="${esc(libT("play"))}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button></div>`).join("")
         || `<div class="sr-none">${esc(libT("noRoms"))}</div>`;
     fitSideRoms();

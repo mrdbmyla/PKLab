@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -423,6 +424,12 @@ GBA_RANDO_KEYS = {"POKEMON EMER": "EMERALD", "POKEMON FIRE": "FIRERED", "POKEMON
                   "POKEMON RUBY": "RUBY", "POKEMON SAPP": "SAPPHIRE"}
 
 
+RANDO_FICHE_VG = {"POKEMON B2": 14, "POKEMON W2": 14, "POKEMON D": 8, "POKEMON P": 8, "POKEMON PL": 9,
+                 "POKEMON HG": 10, "POKEMON SS": 10, "RUBY": 5, "SAPPHIRE": 5, "EMERALD": 6, "FIRERED": 7,
+                 "LEAFGREEN": 7, "GOLD": 3, "SILVER": 3, "CRYSTAL": 4, "POKEMON X": 15, "POKEMON Y": 15, "POKEMON OR": 16,
+                 "POKEMON AS": 16, "POKEMON S": 17, "POKEMON M": 17, "POKEMON US": 18, "POKEMON UM": 18}
+
+
 def run_randomizer(data):
     path = data.get("path") or ""
     roms = {r["path"]: r for r in rando_roms()}
@@ -435,10 +442,7 @@ def run_randomizer(data):
             options[k] = int(options.get(k) or 0)
     except ValueError:
         return {"ok": False, "error": "La graine et les pourcentages doivent être des nombres"}
-    vg = {"POKEMON B2": 14, "POKEMON W2": 14, "POKEMON D": 8, "POKEMON P": 8, "POKEMON PL": 9,
-          "POKEMON HG": 10, "POKEMON SS": 10, "RUBY": 5, "SAPPHIRE": 5, "EMERALD": 6, "FIRERED": 7,
-          "LEAFGREEN": 7, "GOLD": 3, "SILVER": 3, "CRYSTAL": 4, "POKEMON X": 15, "POKEMON Y": 15, "POKEMON OR": 16,
-          "POKEMON AS": 16, "POKEMON S": 17, "POKEMON M": 17, "POKEMON US": 18, "POKEMON UM": 18}.get(roms[path]["game"], 11)
+    vg = RANDO_FICHE_VG.get(roms[path]["game"], 11)
     base = None
     try:
         with open(res("data", "fiche", f"vg_{vg}.json"), encoding="utf-8") as f:
@@ -605,6 +609,80 @@ def run_shiny_tool(data):
             "engine": roms[path]["engine"], "game": roms[path]["game"]}
 
 
+_TRADE_ROM_LOCK = threading.Lock()
+
+
+def run_trade_rom_tool(data):
+    path = data.get("path") or ""
+    save = data.get("save") or ""
+    if save:
+        if not _allowed_save(save):
+            return {"ok": False, "error": "Sauvegarde introuvable"}
+        path = _save_rom(save)[0]
+        rom = shiny_rom_entry(path)
+    else:
+        rom = next((r for r in rando_roms() if r["path"] == path), None)
+    if not rom:
+        return {"ok": False, "error": "ROM introuvable ou non prise en charge"}
+    try:
+        vg = RANDO_FICHE_VG.get(rom["game"], 11)
+        root, ext = os.path.splitext(path)
+        source_sheet = shiny_patch.side_path(root)
+        sheet_path = source_sheet if os.path.isfile(source_sheet) else res("data", "fiche", f"vg_{vg}.json")
+        with open(sheet_path, encoding="utf-8") as f:
+            fiche = json.load(f)
+        ctr = rom["engine"] == "azahar"
+        with _TRADE_ROM_LOCK:
+            dest = f"{root} (Sans échange)"
+            n = 2
+            def destinations(stem):
+                return (stem + ext, shiny_patch.side_path(stem), stem + ".sav",
+                        stem + ext + ".exefsdir", stem + ext + ".romfsdir")
+            while any(os.path.lexists(p) for p in destinations(dest)):
+                dest = f"{root} (Sans échange {n})"
+                n += 1
+            out, side, sav, exefs, romfs = destinations(dest)
+            used = _ctr_used_tids(path, out) if ctr else set()
+            save_copied = False
+            with tempfile.TemporaryDirectory(prefix=".pklab-evo-", dir=os.path.dirname(os.path.abspath(out))) as temp:
+                staged = os.path.join(temp, os.path.basename(out))
+                stages = [(shiny_patch.side_path(os.path.splitext(staged)[0]), side)]
+                count = randomizer.make_trade_rom(path, staged, rom["game"], fiche, AZAHAR_DIR, used)
+                if ctr:
+                    for suffix, dst in ((".exefsdir", exefs), (".romfsdir", romfs)):
+                        if os.path.isdir(path + suffix):
+                            shutil.copytree(path + suffix, staged + suffix)
+                            stages.append((staged + suffix, dst))
+                elif os.path.isfile(save or root + ".sav"):
+                    save_stage = os.path.join(temp, os.path.basename(sav))
+                    shutil.copy2(save or root + ".sav", save_stage)
+                    stages.append((save_stage, sav))
+                    save_copied = True
+                moved = []
+                try:
+                    for source, target in stages + [(staged, out)]:
+                        if os.path.lexists(target):
+                            raise FileExistsError(target)
+                        os.rename(source, target)
+                        moved.append((source, target))
+                except OSError:
+                    for source, target in reversed(moved):
+                        os.rename(target, source)
+                    raise
+            save_warning = False
+            if ctr:
+                try:
+                    save_copied = _copy_ctr_save(path, out)
+                except OSError:
+                    _log_ignored()
+                    save_warning = True
+            remember_created(out)
+        return {"ok": True, "out": out, "count": count, "saveCopied": save_copied, "saveWarning": save_warning,
+                "engine": rom["engine"], "game": rom["game"]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 CREATED_DIRS_PATH = os.path.join(BASE_DIR, "created_roms_dirs.json")
 _CREATED_ROM_DELETE_LOCK = threading.Lock()
 
@@ -639,6 +717,10 @@ def created_rom_entry(path):
     if not e:
         return None
     seed, report = None, stem + ".txt"
+    trade_only = False
+    if rando:
+        with open(shiny_patch.side_path(stem), encoding="utf-8") as f:
+            trade_only = f.read(50).startswith('{"tradeOnly":true,')
     if rando and os.path.isfile(report):
         try:
             with open(report, encoding="utf-8") as f:
@@ -652,7 +734,7 @@ def created_rom_entry(path):
     info = os.stat(path)
     created = getattr(info, "st_birthtime", info.st_ctime if sys.platform == "win32" else info.st_mtime)
     return {"path": path, "name": os.path.splitext(os.path.basename(path))[0], "game": e["game"], "engine": e["engine"],
-            "kind": "rando" if rando else "shiny", "odds": e["odds"], "seed": seed,
+            "kind": "rando" if rando else "shiny", "tradeOnly": trade_only, "odds": e["odds"], "seed": seed,
             "report": report if rando and os.path.isfile(report) else None,
             "date": int(created * 1000)}
 
@@ -697,8 +779,9 @@ def _to_recycle_bin(paths):
 def _trash_created_rom(path):
     stem = os.path.splitext(path)[0]
     files = [path] + [f for f in (shiny_patch.side_path(stem), stem + ".shiny.json", stem + ".txt") if os.path.isfile(f)]
-    if os.path.isdir(path + ".exefsdir"):
-        files.append(path + ".exefsdir")
+    for suffix in (".exefsdir", ".romfsdir"):
+        if os.path.isdir(path + suffix):
+            files.append(path + suffix)
     try:
         return _to_recycle_bin([os.path.abspath(f) for f in files])
     except OSError:
@@ -979,6 +1062,7 @@ def save_load(data):
         return {"ok": True, "gen": sv.gen, "game": game, "family": sv.family, "problems": sv.problems,
                 "bag": bag, "dex": save_editor.dex(sv), "ext": save_editor.MON_EXT[sv.gen],
                 "baseStats": {k: v[:6] for k, v in table.items()}, "tradeEvolutions": trade_evolutions,
+                "tradeRom": bool(rom),
                 "trainer": sv.trainer(), "party": [_mon_json(m, warn) for m in sv.party()],
                 "boxes": [[_mon_json(m, warn) for m in b] for b in boxes], "boxNames": names,
                 "backup": _save_backup_info(path)}
@@ -4688,6 +4772,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/pick-rom":
             self._send_json({"path": pick_rom_dialog()})
+            return
+        if self.path == "/api/trade-rom":
+            self._send_json(run_trade_rom_tool(self._read_json_body() or {}))
             return
         if self.path == "/api/randomize":
             body = self._read_json_body()

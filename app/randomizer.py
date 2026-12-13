@@ -644,6 +644,106 @@ def _randomize_evolutions(g, rng, opts, bst, pool, log, names, max_species=None,
     return changes
 
 
+def native_evolution_table(path, gen, family, writable=False):
+    if gen >= 6:
+        import ctr_rom
+        import randomizer_gen6 as R6
+        import randomizer_gen7 as R7
+
+        fs = ctr_rom.RomFS(path)
+        try:
+            name = R6.EVOLUTION[family] if gen == 6 else R7.GARCS[family]["evo"]
+            if writable and os.path.isfile(os.path.join(path + ".romfsdir", name)):
+                raise ValueError("Un mod externe remplace la table des évolutions de cette ROM")
+            entries = ctr_rom.garc(fs.read(name))
+            archive = R7.Garc(fs, name) if writable else None
+        finally:
+            fs.close()
+        limit = 721 if gen == 6 else R7.MAX[family]
+        reader = R6.CtrEvos(entries, 6 if gen == 6 else 8, limit, None)
+        return reader, limit, archive
+    with open(path, "rb") as f:
+        raw = bytearray(f.read())
+    if gen == 2:
+        import randomizer_gen2 as R2
+
+        reader = R2.Gen2Rom(raw)
+        return (R2.Gen2Core(reader) if writable else reader), 251, None
+    if gen == 3:
+        return R3.Gen3Rom(raw, R3.gba_title(path)), 386, None
+    key = gen4_maps._rom_title(path)
+    if gen == 4:
+        return R4.Gen4Rom(raw, key), 493, None
+    return Gen5Rom(raw, key), 649, None
+
+
+def make_trade_rom(src, out, game, fiche, azahar_dir, used_tids):
+    import ctr_rom
+    import randomizer_gen6 as R6
+    import randomizer_gen7 as R7
+    import rom_finder
+
+    if family := R7.FAMILY.get(game):
+        gen = 7
+    elif family := R6.FAMILY.get(game):
+        gen = 6
+    elif game in GAME_FAMILY:
+        gen = 5
+    elif game in R4.PATHS4:
+        gen = 4
+    elif src.lower().endswith(".gba"):
+        gen = 3
+    else:
+        gen = 2
+    table, limit, archive = native_evolution_table(src, gen, family, writable=True)
+    total = min(archive.count - 1, len(table.data) - 1) if archive else limit
+    affected = {}
+    for species in range(1, total + 1):
+        targets = [target for method, _, target in table.evolutions(species) if method in (5, 6, 7) and target]
+        if targets:
+            affected[species] = targets
+    if not affected:
+        raise ValueError("Aucune évolution par échange à modifier dans cette ROM")
+    _randomize_evolutions(table, None, dict(DEFAULTS, evoImpossible=True), None, None, [], None, total, gen)
+    if archive:
+        tid = R6.pick_tid(rom_finder.base_tid(R6.read_tid(src)), azahar_dir, used_tids)
+        R6.copy_with_tid(src, out, tid)
+        changed = table.changed()
+        with open(out, "r+b") as f:
+            for index in changed:
+                if not archive.patch(f, index, table.data[index]):
+                    raise ValueError("Table des évolutions trop grande pour cette ROM")
+        check = ctr_rom.RomFS(out)
+        try:
+            if any(archive.read(check, index) != table.data[index] for index in changed):
+                raise ValueError("Vérification de la ROM créée échouée")
+        finally:
+            check.close()
+    else:
+        if gen == 2:
+            shiny_patch.gbc_checksum(table.rom)
+        with open(out, "xb") as f:
+            f.write(table.rom)
+    for species, targets in affected.items():
+        sheet = fiche.get("species", {}).get(str(species))
+        if not sheet:
+            continue
+        evs = {target: [text] for target, text in sheet.get("ev", ()) if target not in targets}
+        for method, param, target in table.evolutions(species):
+            if target in targets and method:
+                label = _evo_text(fiche, method, param)
+                if label and label not in evs.setdefault(target, []):
+                    evs[target].append(label)
+        sheet["ev"] = [[target, " ou ".join(labels)] for target, labels in sorted(evs.items())]
+    fiche = {"tradeOnly": True, **{k: v for k, v in fiche.items() if k != "tradeOnly"}}
+    threshold = shiny_patch.side_threshold(src)
+    if threshold != 8:
+        fiche["shinyThreshold"] = threshold
+    with open(shiny_patch.side_path(os.path.splitext(out)[0]), "x", encoding="utf-8") as f:
+        json.dump(fiche, f, ensure_ascii=False, separators=(",", ":"))
+    return sum(map(len, affected.values()))
+
+
 def _randomize_learnsets(g, rng, opts, log):
     skip = {STRUGGLE} | set(getattr(g, "banned_moves", ()))
     moves = {m: g.move(m) for m in range(1, MAX_MOVE + 1) if m not in skip}

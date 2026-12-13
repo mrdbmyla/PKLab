@@ -481,33 +481,8 @@ def trade_evolution_rules(rom_path, version, gen, family):
 
     import randomizer as R
     import randomizer_gen2 as R2
-    import randomizer_gen3 as R3
-    import randomizer_gen4 as R4
-    import randomizer_gen6 as R6
-    import randomizer_gen7 as R7
-    import gen4_maps
-    if gen >= 6:
-        import ctr_rom
-        fs = ctr_rom.RomFS(rom_path)
-        try:
-            path = R6.EVOLUTION[family] if gen == 6 else R7.GARCS[family]["evo"]
-            entries = ctr_rom.garc(fs.read(path))
-        finally:
-            fs.close()
-        limit = 721 if gen == 6 else R7.MAX[family]
-        reader = R6.CtrEvos(entries, 6 if gen == 6 else 8, limit, None)
-    else:
-        with open(rom_path, "rb") as f:
-            raw = bytearray(f.read())
-        limit = DEX_MAX[gen]
-        if gen == 2:
-            reader = R2.Gen2Rom(raw)
-        elif gen == 3:
-            reader = R3.Gen3Rom(raw, R3.gba_title(rom_path))
-        elif gen == 4:
-            reader = R4.Gen4Rom(raw, gen4_maps._rom_title(rom_path))
-        else:
-            reader = R.Gen5Rom(raw, gen4_maps._rom_title(rom_path))
+
+    reader, limit, _ = R.native_evolution_table(rom_path, gen, family)
     rules = {}
     for species in range(1, limit + 1):
         for method, param, target in reader.evolutions(species):
