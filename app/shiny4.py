@@ -13,10 +13,16 @@ MENU = 25
 DS = {1: (256, 384), 2: (512, 192)}
 GRIDS = ((2, 2),)
 STAGGER = (0.5, 1.2)
-VK_KEYS = (0x58, 0x5A, 0x53, 0x41, 0x51, 0x57, 0x0D, 0x08, 0x25, 0x26, 0x27, 0x28)
+DEFAULT_KEYS = {"A": 0x58, "B": 0x5A, "X": 0x53, "Y": 0x41, "L": 0x51, "R": 0x57, "Start": 0x0D, "Select": 0x08,
+                "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28}
+KEYS = dict(DEFAULT_KEYS)
+QT_SPECIAL = {0x01000000: 0x1B, 0x01000001: 0x09, 0x01000003: 0x08, 0x01000004: 0x0D, 0x01000005: 0x0D,
+              0x01000006: 0x2D, 0x01000007: 0x2E, 0x01000010: 0x24, 0x01000011: 0x23, 0x01000012: 0x25,
+              0x01000013: 0x26, 0x01000014: 0x27, 0x01000015: 0x28, 0x01000016: 0x21, 0x01000017: 0x22,
+              0x01000020: 0x10, 0x01000021: 0x11, 0x01000023: 0x12}
 VK_F1, VK_SHIFT = 0x70, 0x10
-PAD_MAP = ((0x2000, 0x58), (0x1000, 0x5A), (0x8000, 0x53), (0x4000, 0x41), (0x0100, 0x51), (0x0200, 0x57),
-           (0x0010, 0x0D), (0x0020, 0x08), (0x0001, 0x26), (0x0002, 0x28), (0x0004, 0x25), (0x0008, 0x27))
+PAD_MAP = ((0x2000, "A"), (0x1000, "B"), (0x8000, "X"), (0x4000, "Y"), (0x0100, "L"), (0x0200, "R"),
+           (0x0010, "Start"), (0x0020, "Select"), (0x0001, "Up"), (0x0002, "Down"), (0x0004, "Left"), (0x0008, "Right"))
 STICK = 16000
 JITTER = 0.0
 
@@ -101,6 +107,32 @@ def _place_exe(src, dst):
         shutil.copyfile(src, dst)
 
 
+def _qt_to_vk(code):
+    if 0x30 <= code <= 0x39 or 0x41 <= code <= 0x5A or code == 0x20:
+        return code
+    if 0x01000030 <= code <= 0x0100003B:
+        return 0x70 + code - 0x01000030
+    return QT_SPECIAL.get(code)
+
+
+def keyboard_map(lines):
+    keys, inside = dict(DEFAULT_KEYS), False
+    for line in lines:
+        t = line.strip()
+        if t.startswith("["):
+            inside = t == "[Instance0.Keyboard]"
+        elif inside and "=" in t:
+            name, _, val = (x.strip() for x in t.partition("="))
+            if name in keys:
+                try:
+                    vk = _qt_to_vk(int(val))
+                except ValueError:
+                    vk = None
+                if vk:
+                    keys[name] = vk
+    return keys
+
+
 def prepare(root, exe, rom, state, layout=1, mute_others=True):
     stem = os.path.splitext(os.path.basename(rom))[0]
     sav = os.path.splitext(rom)[0] + ".sav"
@@ -109,6 +141,9 @@ def prepare(root, exe, rom, state, layout=1, mute_others=True):
             base = f.readlines()
     except OSError:
         base = []
+    KEYS.clear()
+    KEYS.update(keyboard_map(base))
+    _log("touches recopiées : " + " ".join(f"{k}={v:#x}" for k, v in KEYS.items()))
     dirs = []
     for i in range(N):
         d = os.path.join(root, "shiny4", str(i + 1))
@@ -440,6 +475,25 @@ def _xinput():
     return None
 
 
+_LOGGED = set()
+
+
+def _log(msg):
+    try:
+        path = os.path.join(os.environ.get("PKLAB_BASE_DIR", "."), "detection.log")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"[{time.strftime('%H:%M:%S')}] [Shiny x4] {msg}\n")
+    except Exception:
+        pass
+
+
+def _log_once(where, e):
+    key = (where, type(e).__name__)
+    if key not in _LOGGED:
+        _LOGGED.add(key)
+        _log(f"erreur dans la {where} : {type(e).__name__}: {str(e)[:160]}")
+
+
 def _ours(u):
     fg = u.GetForegroundWindow()
     if not fg or S["own"] is None:
@@ -457,56 +511,59 @@ def _input_loop(g):
     queue = []
     delays = {}
     while S["gen"] == g and S["active"]:
-        want = set()
-        mine = _ours(u)
-        if mine:
-            for vk in VK_KEYS:
-                if u.GetAsyncKeyState(vk) & 0x8000:
-                    want.add(vk)
-            down = bool(u.GetAsyncKeyState(VK_F1) & 0x8000)
-            if down and not f1 and not (u.GetAsyncKeyState(VK_SHIFT) & 0x8000):
-                threading.Thread(target=load_all, args=(g,), daemon=True).start()
-            f1 = down
-        if xi is not None:
-            now = time.time()
-            for i in range(4):
-                if not pads_ok[i] and now < next_pad_scan:
-                    continue
-                st = _XS()
-                if xi.XInputGetState(i, ctypes.byref(st)) != 0:
-                    pads_ok[i] = False
-                    continue
-                pads_ok[i] = True
-                b = st.g.b
-                for mask, vk in PAD_MAP:
-                    if b & mask:
+        try:
+            want = set()
+            mine = _ours(u)
+            if mine:
+                for vk in set(KEYS.values()):
+                    if u.GetAsyncKeyState(vk) & 0x8000:
                         want.add(vk)
-                if st.g.lx < -STICK:
-                    want.add(0x25)
-                if st.g.lx > STICK:
-                    want.add(0x27)
-                if st.g.ly > STICK:
-                    want.add(0x26)
-                if st.g.ly < -STICK:
-                    want.add(0x28)
-            if now >= next_pad_scan:
-                next_pad_scan = now + 2.0
-        hs = list(S["hwnds"])
-        now = time.time()
-        for vk in want - held:
-            for h in hs:
-                d = random.uniform(0, JITTER)
-                delays[(h, vk)] = d
-                queue.append((now + d, h, vk, False))
-        for vk in held - want:
-            for h in hs:
-                queue.append((now + delays.pop((h, vk), 0.0), h, vk, True))
-        held = want
-        if queue:
-            queue.sort(key=lambda e: e[0])
-            while queue and queue[0][0] <= now:
-                _, h, vk, up = queue.pop(0)
-                _post_key([h], vk, up)
+                down = bool(u.GetAsyncKeyState(VK_F1) & 0x8000)
+                if down and not f1 and not (u.GetAsyncKeyState(VK_SHIFT) & 0x8000):
+                    threading.Thread(target=load_all, args=(g,), daemon=True).start()
+                f1 = down
+            if xi is not None:
+                now = time.time()
+                for i in range(4):
+                    if not pads_ok[i] and now < next_pad_scan:
+                        continue
+                    st = _XS()
+                    if xi.XInputGetState(i, ctypes.byref(st)) != 0:
+                        pads_ok[i] = False
+                        continue
+                    pads_ok[i] = True
+                    b = st.g.b
+                    for mask, name in PAD_MAP:
+                        if b & mask:
+                            want.add(KEYS[name])
+                    if st.g.lx < -STICK:
+                        want.add(KEYS["Left"])
+                    if st.g.lx > STICK:
+                        want.add(KEYS["Right"])
+                    if st.g.ly > STICK:
+                        want.add(KEYS["Up"])
+                    if st.g.ly < -STICK:
+                        want.add(KEYS["Down"])
+                if now >= next_pad_scan:
+                    next_pad_scan = now + 2.0
+            hs = list(S["hwnds"])
+            now = time.time()
+            for vk in want - held:
+                for h in hs:
+                    d = random.uniform(0, JITTER)
+                    delays[(h, vk)] = d
+                    queue.append((now + d, h, vk, False))
+            for vk in held - want:
+                for h in hs:
+                    queue.append((now + delays.pop((h, vk), 0.0), h, vk, True))
+            held = want
+            if queue:
+                queue.sort(key=lambda e: e[0])
+                while queue and queue[0][0] <= now:
+                    _, h, vk, up = queue.pop(0)
+                    _post_key([h], vk, up)
+        except Exception as e:
+            _log_once("boucle des touches", e)
         time.sleep(0.004)
     for _, h, vk, up in queue:
         if up:
