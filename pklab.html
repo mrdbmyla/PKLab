@@ -698,6 +698,7 @@ if (I18N) {
     .se-ok { color: var(--ok); font-size: 12px; }
     .se-slot .se-w { position: absolute; top: 1px; right: 4px; color: #e0a030; font-weight: 700; }
     .se-slot { position: relative; }
+    .se-slot .se-shiny { position: absolute; top: 1px; left: 4px; color: #e0a030; font-weight: 700; }
     .se-slot.sel { border: 2px solid var(--accent); color: var(--text); }
     .se-slot.changed { box-shadow: inset 0 0 0 2px #e0a030; }
     .se-boxbar { display: flex; justify-content: space-between; align-items: center; }
@@ -1308,6 +1309,9 @@ if (I18N) {
     .evo-mon.current { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
     .evo-mon img { width: 56px; height: 56px; image-rendering: pixelated; }
     .evo-mon span { font-size: 11px; color: var(--text); text-align: center; }
+    .evo-mon.evo-hidden { cursor: default; border-style: dashed; }
+    .evo-mon.evo-hidden:hover { border-color: var(--card-border); }
+    .evo-q { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; color: var(--text-dim); }
 
     .stats-btn {
         display: block;
@@ -5839,6 +5843,13 @@ function seName(kind, id) {
     if (kind === "mv") return id ? ((seFiche.moves[String(id)] || [])[0] || "#" + id) : "";
     return id ? ((seFiche.items || {})[String(id)] || "#" + id) : "";
 }
+function seSprite(mon) {
+    const normal = `/data/sprites/${mon.species}.png`;
+    const src = mon.shiny ? SHINY_SPRITE_URL + mon.species + ".png" : normal;
+    const fallback = mon.shiny ? `this.onerror=null;this.src='${normal}'` : SPRITE_FALLBACK;
+    return `<img src="${src}" alt="" onerror="${fallback}">`;
+}
+
 function seSlot(w) {
     const m = seMonAt(w);
     const key = seWhereKey(w);
@@ -5849,8 +5860,9 @@ function seSlot(w) {
     const wn = (m.warnings || []).length ? `<span class="se-w" title="${escapeAttr(m.warnings.join(" ; "))}">!</span>` : "";
     const name = escapeAttr(m.nickname || seName("sp", m.species));
     const label = name + (m.shiny ? " ★" : "") + (m.level ? " Nv." + m.level : "");
-    return `<div class="se-slot${sel}${ch}" data-where="${key}" title="${label}"><img src="/data/sprites/${m.species}.png" alt="">${wn}`
-        + `${w[0] === "party" ? `<span translate="no">${name}</span>${m.shiny ? " ★" : ""}${m.level ? " Nv." + m.level : ""}` : ""}</div>`;
+    const shiny = m.shiny ? `<span class="se-shiny" role="img" aria-label="${escapeAttr(tr("Chromatique"))}">★</span>` : "";
+    return `<div class="se-slot${sel}${ch}" data-where="${key}" title="${label}">${seSprite(m)}${shiny}${wn}`
+        + `${w[0] === "party" ? `<span translate="no">${name}</span>${m.level ? " Nv." + m.level : ""}` : ""}</div>`;
 }
 function seRender() {
     const t = seData.trainer;
@@ -5926,7 +5938,7 @@ function seRenderMon() {
           <option value="spa">Atq. Spé. + Vitesse</option><option value="phys">PV + Défense</option>
           <option value="spec">PV + Déf. Spé.</option><option value="all">réparti (85 partout)</option></select>
         <span class="se-dim" id="seEvTot">EV : ${evTotal} / 510</span></div>`;
-    box.innerHTML = `<div class="se-head"><img src="/data/sprites/${m.species}.png" alt="">
+    box.innerHTML = `<div class="se-head">${seSprite(m)}
         <div><b id="seMonName" translate="no">${escapeAttr(m.nickname || seName("sp", m.species))}</b>${m.shiny ? " ★" : ""}${m.egg ? " (œuf)" : ""}
         <div class="se-dim">${escapeAttr(types.map(typeLabel).join(" / "))}${m.level ? " · Nv." + m.level : ""}${g2 ? "" : " · Nature " + (SE_NATURES[m.nature] || "?")}</div></div></div>
       ${tradeHtml}
@@ -7285,11 +7297,10 @@ function renderFiche(id, data, vgKnown) {
         ficheBody.innerHTML = html + `<div class="fiche-sec fiche-empty">Attaques indisponibles (fichier data/fiche manquant).</div>`;
         return;
     }
-    const evoRoot = evolutionRoot(id, data.species);
-    const hasEvolutions = !!data.species[evoRoot]?.ev?.length;
-    const showEvolutions = hasEvolutions ? `<button type="button" class="fiche-evo-tg" aria-controls="ficheEvolutions" aria-expanded="false">${tr("Afficher")}</button>` : "";
-    html += ficheSection("Évolutions" + showEvolutions,
-        `<div id="ficheEvolutions">${renderEvolutionConditions(evoRoot, data.species)}</div>`);
+    const evoOn = ficheEvoShown();
+    html += ficheSection(evoOn ? `Évolutions <small>· cliquer pour ouvrir la fiche</small><button type="button" class="fiche-evo-tg" data-evo="0">${tr("Masquer")}</button>`
+        : `Évolutions <small>· noms cachés</small><button type="button" class="fiche-evo-tg" data-evo="1">${tr("Afficher")}</button>`,
+        renderEvolutions(id, data, !evoOn));
     const abil = sp.ab.map(([n, hidden]) =>
         `<span class="fiche-chip ability${hidden ? " hidden-ab" : ""}" data-tip="${escapeAttr(abilityDescription(n))}">${n}${hidden ? " (caché)" : ""}</span>`).join("");
     if (data.gen !== 2) html += ficheSection("Talents possibles <small>· survoler pour l'explication</small>",
@@ -7310,18 +7321,13 @@ function renderFiche(id, data, vgKnown) {
     html += ficheSection(`Peut apprendre avec les CT et CS <small>· ${sp.tm.length} capacités</small>`,
         `<div class="fiche-chips fiche-tm">${tms || '<span class="fiche-empty">Aucune</span>'}</div>`);
     ficheBody.innerHTML = html;
-    const toggle = ficheBody.querySelector(".fiche-evo-tg");
-    toggle?.addEventListener("click", () => {
-        const show = toggle.getAttribute("aria-expanded") === "false";
-        toggle.setAttribute("aria-expanded", String(show));
-        toggle.textContent = tr(show ? "Masquer" : "Afficher");
-        document.getElementById("ficheEvolutions").innerHTML = show
-            ? renderEvolutions(id, data, evoRoot) : renderEvolutionConditions(evoRoot, data.species);
-    });
 }
 
 const SHINY_SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/";
-let ficheRequest = 0;
+let ficheLastId = 0;
+function ficheEvoShown() {
+    try { return localStorage.getItem("pklab.ficheEvo") === "1"; } catch (e) { return false; }
+}
 function movePP(data, mid) {
     const g = data && data.gen ? String(data.gen) : String(GEN_OF_VG[GAME_VG[currentGameKey]] || 5);
     const t = (window.__hyPP || {})[g];
@@ -7334,7 +7340,7 @@ function loadMovePP() {
 }
 function openFiche(id) {
     if (!id) return;
-    const request = ++ficheRequest;
+    ficheLastId = id;
     const vgKnown = GAME_VG[currentGameKey];
     const vg = vgKnown || 14;
     ficheBody.innerHTML = `<div class="fiche-empty">Chargement…</div>`;
@@ -7344,11 +7350,7 @@ function openFiche(id) {
         body: JSON.stringify({ visible: false }),
     }).catch(() => {});
     const src = currentRomFiche ? loadRomFiche(currentRomFiche).catch(() => loadFicheData(vg)) : loadFicheData(vg);
-    Promise.all([src, loadMovePP()]).then(([d]) => {
-        if (request === ficheRequest) renderFiche(id, d, !!vgKnown);
-    }).catch(() => {
-        if (request === ficheRequest) renderFiche(id, null, !!vgKnown);
-    });
+    Promise.all([src, loadMovePP()]).then(([d]) => renderFiche(id, d, !!vgKnown)).catch(() => renderFiche(id, null, !!vgKnown));
 }
 const romFicheCache = {};
 function loadRomFiche(name) {
@@ -7362,7 +7364,6 @@ function loadRomFiche(name) {
 }
 
 function closeFiche() {
-    ++ficheRequest;
     ficheModal.hidden = true;
     if (!mapModal.hidden) return;
     fetch("/api/embed-visibility", {
@@ -7373,41 +7374,34 @@ function closeFiche() {
 document.getElementById("ficheClose").addEventListener("click", closeFiche);
 ficheModal.addEventListener("click", (e) => {
     if (e.target === ficheModal) { closeFiche(); return; }
+    const tg = e.target.closest(".fiche-evo-tg");
+    if (tg) {
+        try { localStorage.setItem("pklab.ficheEvo", tg.dataset.evo); } catch (err) {}
+        openFiche(ficheLastId);
+        return;
+    }
     const evo = e.target.closest(".evo-mon[data-fiche-id]");
     if (evo) openFiche(Number(evo.dataset.ficheId));
 });
 
-function evolutionRoot(id, species) {
-    let root = id;
-    for (let i = 0; i < 5 && species[root]?.pre; i++) root = species[root].pre;
-    return root;
-}
-
-function renderEvolutionConditions(root, species) {
-    if (!species[root]?.ev?.length) return `<div class="fiche-empty">N'évolue pas</div>`;
-    const paths = (id, visited) => {
-        const next = new Set([...visited, id]);
-        const children = (species[id]?.ev || []).filter(([to]) => !next.has(to));
-        if (!children.length) return [[]];
-        return children.flatMap(([to, how]) => paths(to, next).map(rest => [how, ...rest]));
-    };
-    const labels = new Set(paths(root, new Set()).map(steps => steps.join(" → ")).filter(Boolean));
-    return `<div class="fiche-chips">${[...labels].map(label => `<span class="fiche-chip">${escapeAttr(label)}</span>`).join("")}</div>`;
-}
-
-function renderEvolutions(id, data, root) {
+function renderEvolutions(id, data, hide) {
     const S = data.species;
-    const node = (sid, visited) => {
-        const next = new Set([...visited, sid]);
+    let root = id;
+    const known = new Set([id]);
+    for (let i = 0; i < 5 && S[root] && S[root].pre; i++) { root = S[root].pre; known.add(root); }
+    const node = (sid) => {
         const sp = S[sid] || { name: "#" + sid };
-        const box = `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
+        const box = hide && !known.has(sid)
+            ? `<div class="evo-mon evo-hidden"><div class="evo-q">?</div><span>???</span></div>`
+            : `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
             + `<img src="/data/sprites/${sid}.png" alt="" onerror="${SPRITE_FALLBACK}"><span>${sp.name}</span></div>`;
-        const kids = (sp.ev || []).filter(([to]) => !next.has(to)).map(([to, how]) =>
-            `<div class="evo-branch"><div class="evo-arrow"><span>${escapeAttr(how)}</span>&#10140;</div>${node(to, next)}</div>`).join("");
+        const kids = (sp.ev || []).map(([to, how]) =>
+            `<div class="evo-branch"><div class="evo-arrow"><span>${how}</span>&#10140;</div>${node(to)}</div>`).join("");
         const many = (sp.ev || []).length >= 4 ? " many" : "";
         return `<div class="evo-node">${box}${kids ? `<div class="evo-kids${many}">${kids}</div>` : ""}</div>`;
     };
-    return `<div class="evo-tree">${node(root, new Set())}</div>`;
+    if (!(S[root] && S[root].ev)) return `<div class="fiche-empty">N'évolue pas</div>`;
+    return `<div class="evo-tree">${node(root)}</div>`;
 }
 
 const infoPopover = document.getElementById("infoPopover");
