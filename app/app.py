@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import unicodedata
 import time
 import webbrowser
 
@@ -612,13 +613,36 @@ def run_shiny_tool(data):
 _TRADE_ROM_LOCK = threading.Lock()
 
 
-def run_trade_rom_tool(data):
+def _is_trade_rom(path):
+    try:
+        with open(shiny_patch.side_path(os.path.splitext(path)[0]), "rb") as f:
+            return f.read(18) == b'{"tradeOnly":true,'
+    except OSError:
+        return False
+
+
+def _ds_ascii_stem(stem):
+    name = unicodedata.normalize("NFKD", stem).encode("ascii", "ignore").decode("ascii").strip(" .")
+    return name or "Pokemon"
+
+
+def _trade_copy_name(root, windows_ds, legacy):
+    folder, stem = os.path.split(root)
+    if windows_ds:
+        name = _ds_ascii_stem(stem)
+        return os.path.join(folder, name if legacy else name + " (Sans echange)")
+    return root + " (Sans échange)"
+
+
+def run_trade_rom_tool(data, legacy=False):
     path = data.get("path") or ""
     save = data.get("save") or ""
     if save:
         if not _allowed_save(save):
             return {"ok": False, "error": "Sauvegarde introuvable"}
         path = _save_rom(save)[0]
+        rom = shiny_rom_entry(path)
+    elif legacy:
         rom = shiny_rom_entry(path)
     else:
         rom = next((r for r in rando_roms() if r["path"] == path), None)
@@ -633,21 +657,43 @@ def run_trade_rom_tool(data):
             fiche = json.load(f)
         ctr = rom["engine"] == "azahar"
         with _TRADE_ROM_LOCK:
-            dest = f"{root} (Sans échange)"
+            base = _trade_copy_name(root, IS_WIN and rom["engine"] == "melonds", legacy)
+            dest = base
+            legacy_key = os.path.normcase(os.path.abspath(path)) if legacy else None
             n = 2
             def destinations(stem):
                 return (stem + ext, shiny_patch.side_path(stem), stem + ".sav",
-                        stem + ext + ".exefsdir", stem + ext + ".romfsdir")
+                        stem + ext + ".exefsdir", stem + ext + ".romfsdir", stem + ".ml1")
             while any(os.path.lexists(p) for p in destinations(dest)):
-                dest = f"{root} (Sans échange {n})"
+                if legacy:
+                    candidate, info, save_copy, *_ = destinations(dest)
+                    if os.path.isfile(candidate) and _is_trade_rom(candidate):
+                        with open(info, encoding="utf-8") as f:
+                            if json.load(f).get("legacyTradeSource") == legacy_key:
+                                return {"ok": True, "out": candidate, "count": 0, "saveCopied": os.path.isfile(save_copy),
+                                        "engine": rom["engine"], "game": rom["game"]}
+                dest = f"{base} {n}"
                 n += 1
-            out, side, sav, exefs, romfs = destinations(dest)
+            out, side, sav, exefs, romfs, state_copy = destinations(dest)
             used = _ctr_used_tids(path, out) if ctr else set()
             save_copied = False
             with tempfile.TemporaryDirectory(prefix=".pklab-evo-", dir=os.path.dirname(os.path.abspath(out))) as temp:
                 staged = os.path.join(temp, os.path.basename(out))
-                stages = [(shiny_patch.side_path(os.path.splitext(staged)[0]), side)]
-                count = randomizer.make_trade_rom(path, staged, rom["game"], fiche, AZAHAR_DIR, used)
+                staged_side = shiny_patch.side_path(os.path.splitext(staged)[0])
+                stages = [(staged_side, side)]
+                if legacy:
+                    shutil.copy2(path, staged)
+                    fiche["legacyTradeSource"] = legacy_key
+                    with open(staged_side, "x", encoding="utf-8") as f:
+                        json.dump(fiche, f, ensure_ascii=False, separators=(",", ":"))
+                    old_state = state1_path("melonds", path)
+                    if old_state and os.path.isfile(old_state):
+                        staged_state = os.path.join(temp, os.path.basename(state_copy))
+                        shutil.copy2(old_state, staged_state)
+                        stages.append((staged_state, state_copy))
+                    count = 0
+                else:
+                    count = randomizer.make_trade_rom(path, staged, rom["game"], fiche, AZAHAR_DIR, used)
                 if ctr:
                     for suffix, dst in ((".exefsdir", exefs), (".romfsdir", romfs)):
                         if os.path.isdir(path + suffix):
@@ -717,10 +763,7 @@ def created_rom_entry(path):
     if not e:
         return None
     seed, report = None, stem + ".txt"
-    trade_only = False
-    if rando:
-        with open(shiny_patch.side_path(stem), encoding="utf-8") as f:
-            trade_only = f.read(50).startswith('{"tradeOnly":true,')
+    trade_only = rando and _is_trade_rom(path)
     if rando and os.path.isfile(report):
         try:
             with open(report, encoding="utf-8") as f:
@@ -3319,8 +3362,13 @@ def launch_emulator(engine_key, rom_path, load_state=False):
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
         return False, "Moteur inconnu"
-    if not rom_path or not os.path.exists(rom_path):
+    if not rom_path or not os.path.isfile(rom_path):
         return False, "ROM introuvable"
+    if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
+        compatible = run_trade_rom_tool({"path": rom_path}, legacy=True)
+        if not compatible["ok"]:
+            return False, compatible["error"]
+        rom_path = compatible["out"]
     state = state1_path(engine_key, rom_path) if load_state else None
     if load_state and not (state and os.path.isfile(state)):
         return False, "Aucune sauvegarde dans le state 1 pour ce jeu"
@@ -3360,7 +3408,12 @@ def launch_emulator(engine_key, rom_path, load_state=False):
     else:
         gen3_maps.set_rom_path(rom_path)
     load_rom_side_data(rom_path)
-    args = [exe, rom_path]
+    cwd = AZAHAR_DIR if engine_key == "azahar" else None
+    rom_arg = rom_path
+    if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
+        cwd, name = os.path.split(os.path.abspath(rom_path))
+        rom_arg = os.path.join(os.curdir, name)
+    args = [exe, rom_arg]
     if cfg["needs_script"]:
         args += ["--script", _bridge_script(rom_path)]
     if state and engine_key == "mgba":
@@ -3372,7 +3425,7 @@ def launch_emulator(engine_key, rom_path, load_state=False):
     if engine_key == "azahar":
         _prepare_azahar_config()
     try:
-        proc = osdep.popen_emulator(args, cwd=AZAHAR_DIR if engine_key == "azahar" else None)
+        proc = osdep.popen_emulator(args, cwd=cwd)
         global CURRENT_EMULATOR_PROC
         CURRENT_EMULATOR_PROC = proc
         _write_emulator_pid_file(proc.pid, os.path.basename(exe))
@@ -4737,8 +4790,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             ok, err = launch_emulator(engine_key, rom_path, load_state)
             if ok and STATE:
                 STATE.request_redetect()
-            new_game = ok and not load_state and not rom_has_save(rom_path)
-            self._send_json({"ok": ok, "error": err, "newGame": new_game})
+            launched_rom = CURRENT_ROM_PATH if ok else rom_path
+            new_game = ok and not load_state and not rom_has_save(launched_rom)
+            self._send_json({"ok": ok, "error": err, "newGame": new_game, "rom": launched_rom})
             return
         if self.path == "/api/save-load":
             self._send_json(save_load(self._read_json_body()))

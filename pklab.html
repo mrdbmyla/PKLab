@@ -4759,7 +4759,8 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null)
         if (data.ok) {
             ["randoDock", "shinyDock", "saveDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
 
-            saveLastLaunch(engineKey, rom, label || rom.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""), game);
+            const launchedRom = data.rom || rom;
+            saveLastLaunch(engineKey, launchedRom, label || launchedRom.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""), game);
 
             let attempts = 0;
             const tryLoad = async () => {
