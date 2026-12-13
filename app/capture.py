@@ -84,7 +84,7 @@ def gen3_status_name(status):
     return None
 
 
-FISH = {"oldRod", "goodRod", "superRod", "fishing"}
+FISH = {"oldRod", "goodRod", "superRod", "fishing", "fishSpots"}
 
 
 def where_met(species, level, encounters):
@@ -92,7 +92,7 @@ def where_met(species, level, encounters):
     for cat, rows in (encounters or {}).items():
         for r in rows:
             if r.get("species") == species and (r.get("minLevel") or 0) <= level <= (r.get("maxLevel") or 100):
-                cats.add("fish" if cat in FISH else "surf" if cat == "water" else "land")
+                cats.add("fish" if cat in FISH else "surf" if cat in ("water", "waterSpots") else "land")
     return cats
 
 

@@ -358,10 +358,18 @@ def _encounters(rom, table, month):
     out = {}
     if rates[0]:
         out["land"] = slots(8, 12, GRASS_RATES)
+    if rates[1]:
+        out["darkGrass"] = slots(56, 12, GRASS_RATES)
+    if rates[2]:
+        out["rustling"] = slots(104, 12, GRASS_RATES)
     if rates[3]:
         out["water"] = slots(152, 5, SURF_RATES)
+    if rates[4]:
+        out["waterSpots"] = slots(172, 5, SURF_RATES)
     if rates[5]:
-        out["superRod"] = slots(192, 5, FISH_RATES)
+        out["fishing"] = slots(192, 5, FISH_RATES)
+    if rates[6]:
+        out["fishSpots"] = slots(212, 5, FISH_RATES)
     out = {k: v for k, v in out.items() if v}
     return out or None
 
