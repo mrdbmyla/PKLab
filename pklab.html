@@ -1546,12 +1546,18 @@ if (I18N) {
     .lx-filt button { background: var(--plate); color: var(--text-dim); border: 0; font-family: var(--cond); font-weight: 700; text-transform: uppercase;
         font-size: 13px; padding: 3px 10px; cursor: pointer; }
     .lx-filt button.on { background: var(--accent); color: #fff; }
-    .lx-filt .lx-delete-selection { margin-left: auto; color: var(--text); }
+    .lx-select-all { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--text); font-size: 13px; cursor: pointer; }
+    .lx-filt .lx-delete-selection { color: var(--text); }
     .lx-filt .lx-delete-selection:disabled { opacity: .5; cursor: default; }
-    .lx-rom input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0 0 0 4px; accent-color: var(--accent); cursor: pointer; }
-    .lx-roms { display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow-y: auto; }
+    .lx-select-all input, .lx-rom-select input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+    .lx-roms { display: grid; grid-template-columns: repeat(3, minmax(280px, 1fr)); align-content: start; gap: 8px; max-height: 330px; overflow: auto; }
+    .lx-rom-column { display: flex; flex-direction: column; gap: inherit; min-width: 0; }
+    .lx-roms > .lx-empty { grid-column: 1 / -1; }
     .lx-empty { font-size: 13px; color: var(--text-dim); padding: 6px 2px; }
     .lx-rom { display: flex; align-items: center; gap: 12px; background: var(--plate); padding: 6px 12px 6px 6px; clip-path: var(--cut); border-left: 3px solid var(--c); }
+    .lx-rom:hover { background: var(--plate-hover); }
+    .lx-rom.is-selected { background: color-mix(in srgb, var(--accent) 18%, var(--plate)); }
+    .lx-rom-select { flex: 1; min-width: 0; display: flex; align-items: center; align-self: stretch; gap: 8px; padding-left: 4px; cursor: pointer; }
     .lx-rom.k-rando { --c: #9b6bff; } .lx-rom.k-shiny { --c: #f2b22e; }
     html[data-fond="clair"] .lx-rom.k-rando { --c: #6a3fd0; } html[data-fond="clair"] .lx-rom.k-shiny { --c: #a87400; }
     .lx-rom img { width: 44px; height: 44px; object-fit: cover; flex: none; }
@@ -1650,7 +1656,7 @@ if (I18N) {
     #libTabs #createdPanel { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; column-gap: 14px; }
     #libTabs #createdPanel .lx-filt { grid-row: 1; grid-column: 1; margin: 0 0 6px; }
     #libTabs #createdPanel .lx-head { grid-row: 1; grid-column: 2; }
-    #libTabs #createdPanel .lx-roms { grid-row: 2; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); align-content: start; }
+    #libTabs #createdPanel .lx-roms { grid-row: 2; grid-column: 1 / -1; }
     #libTabs #majPanel { display: grid; grid-template-columns: auto auto auto 1fr; justify-content: start; align-items: center; gap: 10px 22px; }
     #libTabs[data-tab="roms"] #majPanel { display: none; }
     #libTabs #majPanel .lx-head { display: none; }
@@ -2046,7 +2052,7 @@ if (I18N) {
     #libRomsView h1 { margin: 0; font-family: var(--cond); font-weight: 800; font-style: italic; text-transform: uppercase; }
     #libraryScreen #libRomsView #libExtras { display: flex; flex-direction: column; margin: 0; height: auto; min-height: 0; flex: 1 1 auto; }
     #libRomsView #createdPanel { flex: 1 1 auto; min-height: 0; }
-    #libRomsView #createdPanel .lx-roms { flex: 1 1 auto; max-height: none; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); align-content: start; }
+    #libRomsView #createdPanel .lx-roms { flex: 1 1 auto; max-height: none; }
 
     #libSide { --rando: #9b6bff; --shiny: #f2b22e; flex: none; width: 310px; background: var(--window); border-left: 1px solid var(--card-border);
         padding: 18px 16px 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
@@ -5054,14 +5060,24 @@ function createdDate(ms) {
 }
 
 function updateCreatedSelection() {
-    const button = createdFilt.querySelector(".lx-delete-selection");
-    if (button) {
-        button.textContent = `${tr("Supprimer la sélection")} (${createdSelection.size})`;
-        button.disabled = createdRemoving || !createdSelection.size;
-    }
-    createdList.querySelectorAll("input[type=checkbox], button[data-a=delete]").forEach(input => {
-        input.disabled = createdRemoving;
+    const selectAll = createdFilt.querySelector(".lx-select-all input");
+    if (!selectAll) return;
+    const rows = createdList.querySelectorAll(".lx-rom");
+    rows.forEach(row => {
+        const selected = createdSelection.has(row.dataset.path);
+        const checkbox = row.querySelector("input");
+        checkbox.checked = selected;
+        checkbox.disabled = createdRemoving;
+        row.querySelector('[data-a="delete"]').disabled = createdRemoving;
+        row.classList.toggle("is-selected", selected);
     });
+
+    selectAll.checked = createdSelection.size === rows.length;
+    selectAll.indeterminate = createdSelection.size > 0 && !selectAll.checked;
+    selectAll.disabled = createdRemoving;
+    const button = createdFilt.querySelector(".lx-delete-selection");
+    button.textContent = `${tr("Supprimer la sélection")} (${createdSelection.size})`;
+    button.disabled = createdRemoving || !createdSelection.size;
 }
 
 function renderCreatedRoms() {
@@ -5070,25 +5086,36 @@ function renderCreatedRoms() {
     const list = createdRoms.filter(r => createdFilter === "all" || r.kind === createdFilter);
     createdFilt.innerHTML = createdRoms.length ? [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer", n("rando")], ["shiny", "Shiny", n("shiny")]]
         .map(([k, l, c]) => `<button type="button" data-k="${k}" class="${k === createdFilter ? "on" : ""}">${l} · ${c}</button>`).join("") : "";
-    if (list.length) createdFilt.insertAdjacentHTML("beforeend", '<button type="button" class="lx-delete-selection" disabled></button>');
+    if (list.length) {
+        createdFilt.insertAdjacentHTML("beforeend", `<label class="lx-select-all"><input type="checkbox">${tr("Tout sélectionner")}</label>
+            <button type="button" class="lx-delete-selection" disabled></button>`);
+    }
     if (!list.length) {
         createdList.innerHTML = `<div class="lx-empty">${createdRoms.length ? tr("Rien dans cette catégorie.")
             : tr("Aucune ROM créée pour l'instant : utilise le Randomizer ou Chances de shiny juste au-dessus.")}</div>`;
         return;
     }
-    createdList.innerHTML = list.map(r => {
+    const cards = list.map(r => {
         const shiny = r.odds !== "1 / 8192" ? (r.kind === "rando" ? " · shiny " : " · ") + r.odds : "";
         const kind = r.kind === "rando" ? "Randomizer" + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
             : tr("Chances de shiny") + shiny;
         const art = GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "";
         return `<div class="lx-rom k-${r.kind}" data-path="${escapeAttr(r.path)}">
-            <input type="checkbox" aria-label="${escapeAttr(tr("Sélectionner") + " " + r.name)}"${createdSelection.has(r.path) ? " checked" : ""}>${art}
-            <div class="lx-rom-txt"><b title="${escapeAttr(r.name)}">${escapeAttr(r.name)}</b><span class="lx-kind">${escapeAttr(kind)}</span>
-            <span class="lx-dim">${escapeAttr(gameLabel(r.game))} · ${createdDate(r.date)}</span></div>
+            <label class="lx-rom-select"><input type="checkbox" aria-label="${escapeAttr(tr("Sélectionner") + " " + r.name)}">${art}
+                <span class="lx-rom-txt"><b title="${escapeAttr(r.name)}">${escapeAttr(r.name)}</b><span class="lx-kind">${escapeAttr(kind)}</span>
+                <span class="lx-dim">${escapeAttr(gameLabel(r.game))} · ${createdDate(r.date)}</span></span>
+            </label>
             <div class="lx-acts">${r.report ? `<button type="button" class="lx-ico" data-a="report" title="${tr("Détails")}">${LX_ICO.info}</button>` : ""}
             <button type="button" class="lx-ico" data-a="folder" title="${tr("Ouvrir le dossier")}">${LX_ICO.folder}</button>
             <button type="button" class="lx-ico del" data-a="delete" title="${tr("Mettre à la corbeille")}">${LX_ICO.trash}</button></div>
             <button type="button" class="lx-btn" data-a="play">${tr("Jouer")}</button></div>`;
+    });
+    const perColumn = Math.floor(cards.length / 3);
+    const extra = cards.length % 3;
+    createdList.innerHTML = Array.from({ length: 3 }, (_, column) => {
+        const start = column * perColumn + Math.min(column, extra);
+        const count = perColumn + (column < extra ? 1 : 0);
+        return `<div class="lx-rom-column">${cards.slice(start, start + count).join("")}</div>`;
     }).join("");
     updateCreatedSelection();
 }
@@ -5150,6 +5177,15 @@ createdFilt.addEventListener("click", e => {
         createdSelection.clear();
         renderCreatedRoms();
     }
+});
+
+createdFilt.addEventListener("change", e => {
+    if (!e.target.matches(".lx-select-all input")) return;
+    createdSelection.clear();
+    if (e.target.checked) {
+        createdList.querySelectorAll(".lx-rom").forEach(row => createdSelection.add(row.dataset.path));
+    }
+    updateCreatedSelection();
 });
 
 createdList.addEventListener("change", e => {
