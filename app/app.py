@@ -3872,7 +3872,8 @@ class State:
                           "owned": owned, "status": (enemy_raw[0].get("status") if enemy_raw else 0) or 0,
                           "fish": raw.get("fish"), "contest": raw.get("contest") is True, "safari": raw.get("safari") is True}
 
-    def _catch_odds(self, ctx, key, foe, player_entries):
+    def _catch_odds(self, ctx, key, foe, player_entries, status):
+        status = status if isinstance(status, int) else 0
         gen, rom = ctx["gen"], CURRENT_ROM_PATH
         bundle = self.minimap_bundle or {}
         now = time.localtime()
@@ -3894,16 +3895,16 @@ class State:
                "lead": {"species": lead["species"], "level": lead.get("level"), "gender": gender(lead)} if lead else None}
         if gen == 2:
             env.update(fish=ctx.get("fish"), contest=ctx.get("contest"))
-            return capture.gen2_odds(rom, species, hp, hpmax, ctx["status"], ctx["balls"], env)
+            return capture.gen2_odds(rom, species, hp, hpmax, status, ctx["balls"], env)
         if gen == 3:
             env.update(underwater=bundle.get("underwater"), safari=ctx.get("safari"))
-            return capture.gen3_odds(rom, species, level, hp, hpmax, ctx["status"], ctx["balls"], ctx["owned"], env)
+            return capture.gen3_odds(rom, species, level, hp, hpmax, status, ctx["balls"], ctx["owned"], env)
         enc = bundle.get("encounters")
         if bundle.get("gen4Raw"):
             enc = gen4_maps.build_encounters(key, bundle["gen4Raw"], now.tm_hour)
         env.update(met=capture.where_met(species, level, enc), cave=bundle.get("cave"),
                    night=capture.is_night(gen, ctr_maps.game_hour(key), now.tm_mon))
-        return capture.modern_odds(gen, rom, key, species, level, hp, hpmax, ctx["status"], ctx["balls"], ctx["owned"], env)
+        return capture.modern_odds(gen, rom, key, species, level, hp, hpmax, status, ctx["balls"], ctx["owned"], env)
 
     def _store_catch_ctx(self, gen, balls, owned, player_entries, status):
         sp = {pe["mon"]["species"] for pe in player_entries}
@@ -4012,12 +4013,15 @@ class State:
             self.tick += 1
             mons_json = [engine.serialize_mon(label, mon, hack_mode, player_entries) for label, mon in entries]
             ctx = self.catch_ctx
-            target = _catch_target(entries) if battle_type == "wild" else None
-            if target is not None and mons_json[target] and ctx and now - ctx["t"] < 3 and ctx["balls"] is not None:
-                try:
-                    mons_json[target]["catch"] = self._catch_odds(ctx, active_key, entries[target][1], player_entries)
-                except Exception as e:
-                    self.log(f"[Capture] {e!r}")
+            targets = _catch_targets(entries) if battle_type == "wild" else []
+            for target in targets:
+                if mons_json[target] and ctx and now - ctx["t"] < 3 and ctx["balls"] is not None:
+                    foe = entries[target][1]
+                    status = ctx["status"] if len(targets) == 1 else foe.get("rawStatus", foe.get("status"))
+                    try:
+                        mons_json[target]["catch"] = self._catch_odds(ctx, active_key, foe, player_entries, status)
+                    except Exception as e:
+                        self.log(f"[Capture] {e!r}")
             player_json = [engine.serialize_mon(pe["label"], pe["mon"], hack_mode, None) for pe in player_entries]
             data = {
                 "game": active_key,
@@ -4055,6 +4059,12 @@ def _visible_foes(entries, battle_type):
     else:
         return alive
     return [(l, m) for l, m in alive if l in active]
+
+
+def _catch_targets(entries):
+    if len(entries) == 1:
+        return [0]
+    return [i for i, (_, m) in enumerate(entries) if (m.get("hpCur") or 0) > 0]
 
 
 def _catch_target(entries):
