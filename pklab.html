@@ -3350,6 +3350,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
                         <label><input type="checkbox" id="simpleNoLegend" checked> Pas de légendaires</label>
                         <label><input type="checkbox" id="simpleHarder"> Dresseurs plus forts <small>(+20 % de niveaux)</small></label>
                         <label><input type="checkbox" id="simpleEvo"> Évolution aléatoire à chaque évolution</label>
+                        <label><input type="checkbox" id="simpleTradeEvo"> Rendre possibles les évolutions par échange</label>
                         <label><input type="checkbox" id="simpleHM"> Toutes les CS pour tous <small>(Coupe, Surf... sans chercher le bon Pokémon)</small></label>
                         <label><input type="checkbox" id="simpleLeague"> Ligue unique <small>(champions, Conseil 4 et Maître ont des Pokémon que personne d'autre n'a)</small></label>
                         <label><input type="checkbox" id="simpleShops"> Magasins aléatoires <small>(objets vendus changés, CT et Poké Ball de base gardés)</small></label>
@@ -5379,7 +5380,7 @@ const RANDO_OFF = { wild: "off", trainers: "off", tmMoves: "off", starters: "off
     stats: "off", learnsets: "off", tms: "off", evolutions: "off", trades: "off", statics: "off", gifts: "off",
     fossils: "off", eggs: "off", fieldItems: "off", shops: "off", expCurve: "off", tutorMoves: "off", tutorCompat: "off", minCatchRate: "0", wildLevels: 0, trainerLevels: 0,
     fullyEvolvedAt: 0, extraBoss: 0, extraImportant: 0, extraRegular: 0 };
-let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false };
+let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false };
 try { Object.assign(randoSimple, JSON.parse(localStorage.getItem(RANDO_SIMPLE_KEY) || "{}")); } catch (e) {  }
 function saveRandoSimple() {
     try { localStorage.setItem(RANDO_SIMPLE_KEY, JSON.stringify(randoSimple)); } catch (e) {  }
@@ -5402,6 +5403,7 @@ function applySimple() {
     setOpt("noLegendaries", randoSimple.noLegend);
     if (randoSimple.harder) setOpt("trainerLevels", 20);
     if (randoSimple.evo) setOpt("evolutions", "random");
+    if (randoSimple.tradeEvo) setOpt("evoImpossible", true);
     if (randoSimple.hm) setOpt("fullHM", true);
     if (randoSimple.total) {
         ["wildSimilar", "trainerSimilar", "sameStage", "evolveByLevel", "bossTheme", "rivalStarter", "giftSimilar",
@@ -5429,6 +5431,7 @@ function renderRandoMode() {
     document.getElementById("simpleNoLegend").checked = !!randoSimple.noLegend;
     document.getElementById("simpleHarder").checked = !!randoSimple.harder;
     document.getElementById("simpleEvo").checked = !!randoSimple.evo;
+    document.getElementById("simpleTradeEvo").checked = !!randoSimple.tradeEvo;
     document.getElementById("simpleHM").checked = !!randoSimple.hm;
     document.getElementById("simpleLeague").checked = !!randoSimple.league;
     document.getElementById("simpleShops").checked = !!randoSimple.shops;
@@ -5449,7 +5452,7 @@ document.querySelectorAll(".rando-level").forEach(b => b.addEventListener("click
     saveRandoSimple();
     renderRandoMode();
 }));
-[["simpleTotal", "total"], ["simpleNoLegend", "noLegend"], ["simpleHarder", "harder"], ["simpleEvo", "evo"], ["simpleHM", "hm"], ["simpleLeague", "league"], ["simpleShops", "shops"], ["simpleRun", "run"], ["simpleText", "text"], ["simpleShoes", "shoes"], ["simpleCopySave", "copySave"]].forEach(([id, key]) => {
+[["simpleTotal", "total"], ["simpleNoLegend", "noLegend"], ["simpleHarder", "harder"], ["simpleEvo", "evo"], ["simpleTradeEvo", "tradeEvo"], ["simpleHM", "hm"], ["simpleLeague", "league"], ["simpleShops", "shops"], ["simpleRun", "run"], ["simpleText", "text"], ["simpleShoes", "shoes"], ["simpleCopySave", "copySave"]].forEach(([id, key]) => {
     document.getElementById(id).addEventListener("change", e => { randoSimple[key] = e.target.checked; saveRandoSimple(); });
 });renderRandoMode();
 
@@ -5723,10 +5726,23 @@ async function seLoadList(keep) {
     } catch (e) {  }
 }
 function seWhereKey(w) { return w.join(":"); }
+function seBaseMon(w) {
+    return w[0] === "party" ? seData.party[w[1]] : seData.boxes[w[1]][w[2]];
+}
+function seTradeRules(species) {
+    return (seData.tradeEvolutions || {})[species] || [];
+}
 function seMonAt(w) {
-    const base = w[0] === "party" ? seData.party[w[1]] : seData.boxes[w[1]][w[2]];
+    const base = seBaseMon(w);
     if (!base) return null;
-    return Object.assign({}, base, seEdits[seWhereKey(w)] || {});
+    const m = Object.assign({}, base, seEdits[seWhereKey(w)] || {});
+    if (m.tradeEvolution) {
+        const [source, target] = m.tradeEvolution;
+        const rule = seTradeRules(source).find(([to, item]) => to === target && (!item || item === m.item));
+        m.species = target;
+        if (rule && rule[1]) m.item = 0;
+    }
+    return m;
 }
 function seName(kind, id) {
     if (!seFiche) return "#" + id;
@@ -5789,6 +5805,15 @@ function seRenderMon() {
         return;
     }
     const types = ((seFiche && seFiche.species[String(m.species)]) || {}).types || [];
+    const base = seBaseMon(seSel);
+    const trade = m.tradeEvolution;
+    const tradeRules = !trade && !m.egg && m.species === base.species ? seTradeRules(m.species) : [];
+    const tradeHtml = trade ? `<div class="se-actions"><button type="button" class="rando-small-btn" id="seUndoTrade">${tr("Annuler l'évolution")}</button></div>`
+        : tradeRules.length ? `<div class="se-actions">${tradeRules.map(([target, item]) => {
+            const label = tr("Évoluer sans échange") + " → " + seName("sp", target);
+            return `<button type="button" class="rando-small-btn se-trade" data-target="${target}"${item && m.item !== item ? " disabled" : ""}>${escapeAttr(label)}</button>`
+                + (item ? `<small class="se-dim">${tr("Objet requis")} · ${escapeAttr(seName("it", item))}</small>` : "");
+        }).join("")}</div>` : "";
     const evTotal = m.evs.reduce((a, b) => a + b, 0);
     const g2 = seData.gen === 2;
     const hpDv = iv => ((iv[0] & 1) << 3) | ((iv[1] & 1) << 2) | ((iv[2] & 1) << 1) | (iv[3] & 1);
@@ -5813,9 +5838,10 @@ function seRenderMon() {
     box.innerHTML = `<div class="se-head"><img src="/data/sprites/${m.species}.png" alt="">
         <div><b>${escapeAttr(m.nickname || seName("sp", m.species))}</b>${m.shiny ? " ★" : ""}${m.egg ? " (œuf)" : ""}
         <div class="se-dim">${escapeAttr(types.map(typeLabel).join(" / "))}${m.level ? " · Nv." + m.level : ""}${g2 ? "" : " · Nature " + (SE_NATURES[m.nature] || "?")}</div></div></div>
+      ${tradeHtml}
       <div class="se-grid2">
-        <span class="se-dim">Espèce</span><input id="seSp" list="seSpeciesList" value="${escapeAttr(seName("sp", m.species))}">
-        <span class="se-dim">Objet</span><input id="seIt" list="seItemList" value="${escapeAttr(seName("it", m.item))}" placeholder="aucun">
+        <span class="se-dim">Espèce</span><input id="seSp" list="seSpeciesList" value="${escapeAttr(seName("sp", m.species))}"${trade ? " disabled" : ""}>
+        <span class="se-dim">Objet</span><input id="seIt" list="seItemList" value="${escapeAttr(seName("it", m.item))}" placeholder="aucun"${trade ? " disabled" : ""}>
         <span class="se-dim">Niveau</span><input id="seLv" type="number" min="1" max="100" value="${m.level || ""}" style="width:80px">
         ${g2 ? "" : `<span class="se-dim">Nature</span><select id="seNat">${SE_NATURES.map((n, k) => `<option value="${k}"${k === m.nature ? " selected" : ""}>${n}${SE_NATURE_FX(k)}</option>`).join("")}</select>`}
         <span class="se-dim">Bonheur</span><input id="seFr" type="number" min="0" max="255" value="${m.friendship}" style="width:80px">
@@ -5836,14 +5862,25 @@ function seRenderMon() {
         seEdits[key] = Object.assign(seEdits[key] || {}, { [k]: v });
         seRender();
     };
+    box.querySelectorAll(".se-trade").forEach(button => button.addEventListener("click", () => {
+        edit("tradeEvolution", [base.species, +button.dataset.target]);
+        seRenderMon();
+    }));
+    box.querySelector("#seUndoTrade")?.addEventListener("click", () => {
+        const key = seWhereKey(seSel);
+        delete seEdits[key].tradeEvolution;
+        if (!Object.keys(seEdits[key]).length) delete seEdits[key];
+        seRender();
+        seRenderMon();
+    });
     const byName = (kind, input, field, allowEmpty) => input.addEventListener("change", () => {
         const v = input.value.trim().toLowerCase();
-        if (!v && allowEmpty) { edit(field, 0); err.textContent = ""; return; }
+        if (!v && allowEmpty) { edit(field, 0); seRenderMon(); return; }
         const id = seNames[kind][v];
         if (id === undefined) { err.textContent = `« ${input.value} » : introuvable dans ce jeu`; return; }
         err.textContent = "";
         edit(field, id);
-        if (field === "species") seRenderMon();
+        if (field === "species" || field === "item") seRenderMon();
     });
     byName("sp", document.getElementById("seSp"), "species", false);
     byName("it", document.getElementById("seIt"), "item", true);
@@ -6174,6 +6211,12 @@ function seChangeList() {
         const place = p[0] === "party" ? `${tr("Équipe")} ${+p[1] + 1}`
             : `${seData.boxNames[+p[1]] || tr("Boîte") + " " + (+p[1] + 1)}, ${tr("place")} ${+p[2] + 1}`;
         const parts = [];
+        if (ch.tradeEvolution) {
+            const m = seMonAt(p[0] === "party" ? ["party", +p[1]] : ["box", +p[1], +p[2]]);
+            parts.push(`${seName("sp", base.species)} → ${seName("sp", m.species)}`);
+            const held = ch.item ?? base.item;
+            if (!m.item && held) parts.push(`${tr("Objet utilisé")} · ${seName("it", held)}`);
+        }
         if ("species" in ch && ch.species !== base.species) parts.push(`${seName("sp", base.species)} → ${seName("sp", ch.species)}`);
         if ("level" in ch && ch.level !== base.level) parts.push(`${tr("niveau")} ${base.level} → ${ch.level}`);
         if ("nature" in ch && ch.nature !== base.nature) parts.push(`${tr("nature")} ${tr(SE_NATURES[base.nature] || "?")} → ${tr(SE_NATURES[ch.nature] || "?")}`);
@@ -6227,9 +6270,9 @@ document.getElementById("seSave").addEventListener("click", async () => {
          <div class="sa-note">${tr("Une copie de la sauvegarde d'origine est gardée (.sav.bak). Relance le jeu pour voir les changements.")}</div>`,
         tr("Enregistrer"));
     if (!ok) return;
-    const edits = Object.entries(seEdits).map(([k, changes]) => {
+    const edits = Object.entries(seEdits).map(([k, {tradeEvolution, ...changes}]) => {
         const p = k.split(":");
-        return { where: p[0] === "party" ? ["party", +p[1]] : ["box", +p[1], +p[2]], changes };
+        return { where: p[0] === "party" ? ["party", +p[1]] : ["box", +p[1], +p[2]], changes, tradeEvolution };
     });
     seHint.className = ""; seHint.textContent = "Enregistrement...";
     try {

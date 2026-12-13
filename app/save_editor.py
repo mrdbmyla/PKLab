@@ -1,5 +1,7 @@
+import json
 import os
 import struct
+from functools import lru_cache
 
 import save_gen2 as G2
 import save_gen6 as G6
@@ -460,6 +462,90 @@ def _data_dir():
     return res("data")
 
 
+@lru_cache(maxsize=12)
+def trade_evolution_rules(rom_path, version, gen, family):
+    if not rom_path:
+        vg = {2: 4, 3: 6, 4: 9, 5: 14, 6: 15 if family == "XY" else 16, 7: 17 if family == "SM" else 18}[gen]
+        with open(os.path.join(_data_dir(), "fiche", f"vg_{vg}.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        items = {name: int(item) for item, name in data["items"].items()}
+        rules = {}
+        for species, entry in data["species"].items():
+            for target, label in entry.get("ev", ()):
+                for method in label.split(" ou "):
+                    if method == "Échange" or method.startswith("Échange contre "):
+                        rules.setdefault(int(species), []).append((target, 0))
+                    elif method.startswith("Échange en tenant ") and (item := items.get(method.removeprefix("Échange en tenant "))):
+                        rules.setdefault(int(species), []).append((target, item))
+        return rules
+
+    import randomizer as R
+    import randomizer_gen2 as R2
+    import randomizer_gen3 as R3
+    import randomizer_gen4 as R4
+    import randomizer_gen6 as R6
+    import randomizer_gen7 as R7
+    import gen4_maps
+    if gen >= 6:
+        import ctr_rom
+        fs = ctr_rom.RomFS(rom_path)
+        try:
+            path = R6.EVOLUTION[family] if gen == 6 else R7.GARCS[family]["evo"]
+            entries = ctr_rom.garc(fs.read(path))
+        finally:
+            fs.close()
+        limit = 721 if gen == 6 else R7.MAX[family]
+        reader = R6.CtrEvos(entries, 6 if gen == 6 else 8, limit, None)
+    else:
+        with open(rom_path, "rb") as f:
+            raw = bytearray(f.read())
+        limit = DEX_MAX[gen]
+        if gen == 2:
+            reader = R2.Gen2Rom(raw)
+        elif gen == 3:
+            reader = R3.Gen3Rom(raw, R3.gba_title(rom_path))
+        elif gen == 4:
+            reader = R4.Gen4Rom(raw, gen4_maps._rom_title(rom_path))
+        else:
+            reader = R.Gen5Rom(raw, gen4_maps._rom_title(rom_path))
+    rules = {}
+    for species in range(1, limit + 1):
+        for method, param, target in reader.evolutions(species):
+            if not 0 < target <= limit:
+                continue
+            if gen == 2:
+                if method == R2.EVO_TRADE:
+                    rules.setdefault(species, []).append((target, param if param != 0xFF else 0))
+            elif method in (5, 6, 7):
+                rules.setdefault(species, []).append((target, param if method == 6 else 0))
+    return rules
+
+
+def trade_evolve(sv, where, source, target, changes, rules, table, names=None):
+    if where[0] == "party" and len(where) == 2 and 0 <= where[1] < 6:
+        party = sv.party()
+        mon = party[where[1]] if where[1] < len(party) else None
+    elif where[0] == "box" and len(where) == 3 and where[1] >= 0 and where[2] >= 0:
+        boxes, _ = sv.pc()
+        mon = boxes[where[1]][where[2]]
+    else:
+        raise ValueError("Emplacement du Pokémon invalide")
+    if not mon or mon.get("bad") or mon.get("egg") or mon["species"] != source or "species" in changes:
+        raise ValueError("Le Pokémon sélectionné ne peut plus évoluer depuis cet emplacement")
+    held = changes.get("item", mon.get("item"))
+    rule = next((r for r in rules.get(source, ()) if r[0] == target and (not r[1] or r[1] == held)), None)
+    if not rule or source not in table or target not in table:
+        raise ValueError("Évolution par échange indisponible : vérifie le Pokémon et son objet tenu")
+    changes = dict(changes, species=target, trade_evolution=True)
+    if rule[1]:
+        changes["item"] = 0
+    if names and source in names and target in names:
+        changes["trade_names"] = names[source], names[target]
+    elif not names:
+        changes["trade_names_text"] = _species_name(sv, source), _species_name(sv, target)
+    edit_mon(sv, where, changes, table)
+
+
 def species_table(rom_path):
     import randomizer as R
     import randomizer_gen3 as R3
@@ -584,6 +670,14 @@ def edit_mon(sv, where, changes, table=None):
         exp_at = (G, 4)
         if "species" in changes:
             struct.pack_into("<H", G, 0, _gen3_internal(changes["species"]))
+        if changes.get("trade_evolution"):
+            head = bytearray(head)
+        if names := changes.get("trade_names"):
+            if bytes(head[8:18]).split(b"\xFF")[0] == bytes(names[0]).split(b"\xFF")[0][:10]:
+                head[8:18] = (bytes(names[1]) + b"\xFF" * 10)[:10]
+        elif names := changes.get("trade_names_text"):
+            if g3_text(head[8:18]).casefold() == names[0].casefold():
+                head[8:18] = _encode_name(3, names[1], 10)
         if "item" in changes:
             struct.pack_into("<H", G, 2, changes["item"])
         if "friendship" in changes:
@@ -615,6 +709,21 @@ def edit_mon(sv, where, changes, table=None):
         exp_at = (A, 8)
         if "species" in changes:
             struct.pack_into("<H", A, 0, changes["species"])
+        if changes.get("trade_evolution"):
+            C = blk["C"]
+            if not B[19] & 0x80:
+                if names := changes.get("trade_names"):
+                    old = tuple(c for c in struct.unpack_from("<11H", C) if c not in (0xFFFF, 0))
+                    if old == tuple(names[0][:10]):
+                        codes = list(names[1])[:10] + [0xFFFF]
+                        C[0:22] = struct.pack("<11H", *(codes + [0] * (11 - len(codes))))
+                elif names := changes.get("trade_names_text"):
+                    if _u16_text(C[:22], sv.gen == 4).casefold() == names[0].casefold():
+                        C[0:22] = _encode_name(sv.gen, names[1], 11)
+            pid = struct.unpack_from("<I", head, 0)[0]
+            slot = (2 if B[0x18] & 1 else (pid >> 16) & 1) if sv.gen == 5 else pid & 1
+            abilities = table[changes["species"]][9:12]
+            A[13] = abilities[slot] or abilities[0]
         if "item" in changes:
             struct.pack_into("<H", A, 2, changes["item"])
         if "friendship" in changes:
@@ -656,7 +765,8 @@ def edit_mon(sv, where, changes, table=None):
         level = tail[4] if party and tail[4] else level_for_exp(table[nat0][6], exp)
         if "level" in changes:
             level = max(1, min(100, int(changes["level"])))
-        if "level" in changes or nat != nat0:
+        changed_growth = nat != nat0 and table[nat][6] != table[nat0][6]
+        if "level" in changes or (nat != nat0 and (changed_growth or not changes.get("trade_evolution"))):
             exp = exp_for_level(table[nat][6], level)
             struct.pack_into("<I", buf, off, exp)
         stat_keys = {"species", "ivs", "evs", "level", "nature", "recalc"}

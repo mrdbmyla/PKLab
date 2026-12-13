@@ -546,7 +546,7 @@ def _randomize_personal(g, rng, opts, order, pre, log):
         log.append("Objets tenus par les Pokémon sauvages : aléatoires (objets utiles en combat)")
 
 
-def _randomize_evolutions(g, rng, opts, bst, pool, log, names, max_species=None):
+def _randomize_evolutions(g, rng, opts, bst, pool, log, names, max_species=None, gen=None):
     max_species = max_species or MAX_SPECIES
     changes = []
     if opts["evolutions"] == "everyLevel":
@@ -606,18 +606,31 @@ def _randomize_evolutions(g, rng, opts, bst, pool, log, names, max_species=None)
                    + (", partageant un type" if opts["evoSameType"] else "") + ")")
     fixed = 0
     for s in range(1, max_species + 1):
-        for slot, (method, param, target) in enumerate(g.evolutions(s)):
+        entries = g.evolutions(s)
+        free_slots = iter(i for i, (method, _, _) in enumerate(entries) if not method)
+        for slot, (method, param, target) in enumerate(entries):
             new_m, new_p = method, param
-            if opts["evoImpossible"] and method in (5, 7, 16):
+            if opts["evoImpossible"] and method in (5, 7):
                 new_m, new_p = 4, 37
             elif opts["evoImpossible"] and method == 6:
-                new_m = 8
+                if gen in (2, 3):
+                    if s == 79:
+                        new_m, new_p = 8, 24 if gen == 2 else 97
+                    elif gen == 3 and s == 366 and param in (192, 193):
+                        new_m, new_p = 8, 97 if param == 192 else 94
+                    else:
+                        new_m, new_p = 4, 37
+                else:
+                    new_m = 19
+                    other = next(free_slots, None)
+                    if other is not None:
+                        g.set_evo(s, other, 20, param, target)
             if opts["evoNoTime"]:
                 if new_m in (2, 3):
                     new_m = 1
                 elif new_m in (32, 33):
                     new_m = 4
-                elif new_m in (19, 20):
+                elif new_m in (19, 20) and not (opts["evoImpossible"] and method == 6):
                     new_m = 8
             if opts["evoEasier"] and new_m in (4, 9, 10, 11, 12, 13, 14, 15, 23, 24, 32, 33) and new_p > 40:
                 new_p = 40
@@ -625,7 +638,7 @@ def _randomize_evolutions(g, rng, opts, bst, pool, log, names, max_species=None)
                 g.set_evo(s, slot, new_m, new_p, target)
                 fixed += 1
     if fixed:
-        what = [t for k, t in (("evoImpossible", "échanges/beauté remplacés (Nv. 37 ou objet)"),
+        what = [t for k, t in (("evoImpossible", "échanges remplacés (gain de niveau, objet tenu ou pierre)"),
                                ("evoNoTime", "sans condition d'heure"), ("evoEasier", "niveaux plafonnés à 40")) if opts[k]]
         log.append(f"Évolutions plus simples : {fixed} méthodes changées (" + ", ".join(what) + ")")
     return changes
@@ -1721,7 +1734,7 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
     _randomize_moves_data(g, rng, opts, log)
     _randomize_personal(g, rng, opts, order, pre, log)
     bst = {s: g.bst(s) for s in range(1, MAX_SPECIES + 1)}
-    evo_changes = _randomize_evolutions(g, rng, opts, bst, pool, log, names)
+    evo_changes = _randomize_evolutions(g, rng, opts, bst, pool, log, names, gen=3 if gen3 else None)
     _randomize_learnsets(g, rng, opts, log)
     if gen3:
         starters = R3.randomize_starters(g, rng, opts, pool, pre, log, names)

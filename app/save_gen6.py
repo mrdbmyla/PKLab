@@ -300,6 +300,9 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, calc_stats
     if "species" in changes:
         struct.pack_into("<H", pk, 8, int(changes["species"]))
     nat = struct.unpack_from("<H", pk, 8)[0]
+    if names := changes.get("trade_names_text"):
+        if not pk[0x77] & 0x80 and text(pk[0x40:0x5A]).casefold() == names[0].casefold():
+            pk[0x40:0x5A] = encode(names[1])
     if nat != nat0 and nat in table:
         ab = table[nat][9:12]
         slot = {1: 0, 2: 1, 4: 2}.get(pk[0x15], 0)
@@ -330,7 +333,8 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, calc_stats
         level = stats[4] if stats and stats[4] else level_for_exp(table[nat0][6], exp)
         if "level" in changes:
             level = max(1, min(100, int(changes["level"])))
-        if "level" in changes or nat != nat0:
+        changed_growth = nat != nat0 and table[nat][6] != table[nat0][6]
+        if "level" in changes or (nat != nat0 and (changed_growth or not changes.get("trade_evolution"))):
             struct.pack_into("<I", pk, 0x10, exp_for_level(table[nat][6], level))
         if stats is not None and {"species", "ivs", "evs", "level", "nature", "recalc"} & set(changes):
             iv = struct.unpack_from("<I", pk, 0x74)[0]

@@ -948,12 +948,16 @@ def _save_pockets(path, sv):
     return save_editor.item_pockets_default(save_editor.save_family(sv))
 
 
+def _save_trade_rules(rom, sv):
+    return save_editor.trade_evolution_rules(rom or None, os.path.getmtime(rom) if rom else None, sv.gen, sv.family)
+
+
 def save_load(data):
     path = data.get("path") or ""
     if not _allowed_save(path):
         return {"ok": False, "error": "Sauvegarde introuvable"}
     try:
-        _, game, title = _save_rom(path)
+        rom, game, title = _save_rom(path)
         sv = save_editor.open_save(path, title)
         boxes, names = sv.pc()
         table = _save_table(path, sv.gen)
@@ -967,9 +971,14 @@ def save_load(data):
             pk["allowed"] = sorted({i for i, c in pockets.items() if pk["code"] is None or c == pk["code"]} |
                                    {it for it, _ in pk["items"]})
         warn = lambda m: save_editor.check_mon(sv.gen, m, table, pockets, sv.family)
+        try:
+            trade_evolutions = _save_trade_rules(rom, sv)
+        except Exception:
+            _log_ignored()
+            trade_evolutions = {}
         return {"ok": True, "gen": sv.gen, "game": game, "family": sv.family, "problems": sv.problems,
                 "bag": bag, "dex": save_editor.dex(sv), "ext": save_editor.MON_EXT[sv.gen],
-                "baseStats": {k: v[:6] for k, v in table.items()},
+                "baseStats": {k: v[:6] for k, v in table.items()}, "tradeEvolutions": trade_evolutions,
                 "trainer": sv.trainer(), "party": [_mon_json(m, warn) for m in sv.party()],
                 "boxes": [[_mon_json(m, warn) for m in b] for b in boxes], "boxNames": names,
                 "backup": _save_backup_info(path)}
@@ -1004,7 +1013,7 @@ def save_write(data):
     if not _allowed_save(path):
         return {"ok": False, "error": "Sauvegarde introuvable"}
     try:
-        _, _, title = _save_rom(path)
+        rom, _, title = _save_rom(path)
         sv = save_editor.open_save(path, title)
         if data.get("money") is not None:
             save_editor.set_money(sv, int(data["money"]))
@@ -1020,11 +1029,26 @@ def save_write(data):
             save_editor.set_bag(sv, data["bag"])
         if data.get("dex"):
             save_editor.set_dex(sv, data["dex"].get("seen", []), data["dex"].get("caught", []), table)
+        evolved = set()
+        names = None
+        rules = None
         for e in data.get("edits") or []:
             changes = {k: v for k, v in (e.get("changes") or {}).items() if k in allowed}
             where = tuple(e.get("where") or ())
-            if changes and where:
+            if trade := e.get("tradeEvolution"):
+                if not where:
+                    raise ValueError("Emplacement du Pokémon invalide")
+                if rules is None:
+                    rules = _save_trade_rules(rom, sv)
+                    names = _save_names(path)
+                source, target = map(int, trade)
+                save_editor.trade_evolve(sv, where, source, target, changes, rules, table, names)
+                evolved.add(target)
+            elif changes and where:
                 save_editor.edit_mon(sv, where, changes, table)
+        if evolved:
+            dex = save_editor.dex(sv)
+            save_editor.set_dex(sv, set(dex["seen"]) | evolved, set(dex["caught"]) | evolved, table)
         save_editor.write_save(sv, path)
         return {"ok": True}
     except Exception as e:

@@ -1265,7 +1265,7 @@ def randomize(src_path, options, out_path=None, fiche_base=None):
         R._randomize_moves_data(d, rng, opts, log)
         R._randomize_personal(d, rng, opts, order, pre_core, log)
         bst = {s: g.bst(s) for s in range(1, MAX_SPECIES + 1)}
-        R._randomize_evolutions(d, rng, opts, bst, pool, log, names)
+        R._randomize_evolutions(d, rng, opts, bst, pool, log, names, gen=2)
         R._randomize_learnsets(d, rng, opts, log)
         labels = _tm_moves2(d, rng, opts, log, R)
         R._tm_compat_after(d, rng, opts, log, labels or d.tm_labels(), fiche_base)

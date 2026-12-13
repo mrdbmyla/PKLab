@@ -293,7 +293,8 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
         level = raw[31] if raw[31] else level_for_exp(table[nat0][6], exp)
         if "level" in changes:
             level = max(1, min(100, int(changes["level"])))
-        if "level" in changes or nat != nat0:
+        changed_growth = nat != nat0 and table[nat][6] != table[nat0][6]
+        if "level" in changes or (nat != nat0 and (changed_growth or not changes.get("trade_evolution"))):
             raw[8:11] = exp_for_level(table[nat][6], level).to_bytes(3, "big")
         raw[31] = level
         if where[0] == "party" and {"species", "ivs", "evs", "level", "recalc"} & set(changes):
@@ -304,7 +305,13 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
             struct.pack_into(">HH5H", raw, 34, hp, st[0], st[1], st[2], st[3], st[4], st[5])
     elif "level" in changes:
         raise ValueError(f"données de l'espèce {nat} absentes : niveau non modifiable")
-    write_mon(sv, where, bytes(raw), egg=egg)
+    if names := changes.get("trade_names"):
+        if bytes(nick).split(b"\x50")[0] == bytes(names[0]).split(b"\x50")[0]:
+            nick = (bytes(names[1]) + b"\x50" * NAME_LEN)[:NAME_LEN]
+    elif names := changes.get("trade_names_text"):
+        if text(nick).casefold() == names[0].casefold():
+            nick = encode(names[1])
+    write_mon(sv, where, bytes(raw), nick=nick, egg=egg)
 
 
 def set_money(sv, value):
