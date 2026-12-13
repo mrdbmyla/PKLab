@@ -691,8 +691,13 @@ class NdsReader:
         self.field5 = field
 
         text = self._battle_dialogue5()
-        if text is not None and text != self.dialogue5_last:
+        choosing_action = bool(text and text.casefold().startswith("que doit faire "))
+        if not text and self.dialogue5_last is None:
+            return
+        if text is not None and text != self.dialogue5_last and (not choosing_action or field):
             self.dialogue5_last = text
+            if choosing_action:
+                self.announced5 = field.copy()
             match = SEND_OUT5_FR.match(text)
             if match:
                 named = set()
