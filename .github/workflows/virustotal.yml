@@ -42,6 +42,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add docs/index.html docs/fr/index.html docs/es/index.html
-          git commit -m "Site : VirusTotal de PKLab.exe $TAG"
+          git commit -m "Update website with VirusTotal results for PKLab.exe $TAG"
           git pull --rebase origin main
           git push origin HEAD:main
