@@ -1145,7 +1145,7 @@ def save_write(data):
         sv = save_editor.open_save(path, title)
         if data.get("money") is not None:
             save_editor.set_money(sv, int(data["money"]))
-        allowed = {"species", "item", "moves", "ivs", "evs", "friendship", "level", "nature"}
+        allowed = {"species", "item", "moves", "ivs", "evs", "friendship", "level", "nature", "nickname", "shiny"}
         table = _save_table(path, sv.gen)
         if data.get("bag"):
             pockets = _save_pockets(path, sv)
@@ -4797,6 +4797,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/save-load":
             self._send_json(save_load(self._read_json_body()))
+            return
+        if self.path == "/api/save-reveal":
+            path = (self._read_json_body() or {}).get("path")
+            ok = False
+            if isinstance(path, str) and _allowed_save(path):
+                try:
+                    ok = osdep.reveal(path)
+                except OSError:
+                    pass
+            self._send_json({"ok": ok})
             return
         if self.path == "/api/save-write":
             self._send_json(save_write(self._read_json_body()))

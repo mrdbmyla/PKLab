@@ -160,15 +160,17 @@ def _crc16_ccitt(data):
     return c
 
 
+@lru_cache(maxsize=1)
+def _gen4_save_charset():
+    from paths import res
+
+    with open(res("data", "gen4_save_charset.json"), encoding="utf-8") as file:
+        return {int(code): glyph for code, glyph in json.load(file).items()}
+
+
 def _u16_text(raw, gen4):
     out = []
-    cm = None
-    if gen4:
-        try:
-            import gen4_maps
-            cm = gen4_maps._charmap()
-        except Exception:
-            cm = {}
+    cm = _gen4_save_charset() if gen4 else None
     for i in range(0, len(raw) - 1, 2):
         c = struct.unpack_from("<H", raw, i)[0]
         if c == 0xFFFF or (not gen4 and c == 0):
@@ -610,16 +612,34 @@ def _unown_form(pid):
     return (((pid >> 24) & 3) << 6 | ((pid >> 16) & 3) << 4 | ((pid >> 8) & 3) << 2 | (pid & 3)) % 28
 
 
-def new_pid(pid, tid, sid, nature, nat):
+def new_pid(pid, tid, sid, nature, nat, shiny=None):
     import random
     rng = random.Random(pid ^ nature)
     lo8 = pid & 0xFF
-    shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+    if shiny is None:
+        shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+    if shiny:
+        low_values = range(lo8, 0x10000, 256)
+        if nat == 201:
+            from itertools import chain
+            low_values = chain(low_values, range(pid & 1, 0x10000, 2))
+        for lo16 in low_values:
+            for shiny_xor in range(8):
+                hi16 = tid ^ sid ^ lo16 ^ shiny_xor
+                q = hi16 << 16 | lo16
+                if q % 25 != nature:
+                    continue
+                if nat == 201 and _unown_form(q) != _unown_form(pid):
+                    continue
+                if nat == 265 and (hi16 % 10 < 5) != ((pid >> 16) % 10 < 5):
+                    continue
+                return q
+        raise ValueError("Aucun PID chromatique compatible trouvé")
     for _ in range(2000000):
         lo16 = rng.randrange(256) << 8 | lo8
-        hi16 = (tid ^ sid ^ lo16 ^ rng.randrange(8)) if shiny else rng.randrange(0x10000)
+        hi16 = rng.randrange(0x10000)
         q = hi16 << 16 | lo16
-        if q % 25 != nature or ((tid ^ sid ^ hi16 ^ lo16) < 8) != shiny:
+        if q % 25 != nature or (tid ^ sid ^ hi16 ^ lo16) < 8:
             continue
         if (hi16 % 10 < 5) != ((pid >> 16) % 10 < 5):
             continue
@@ -631,12 +651,20 @@ def new_pid(pid, tid, sid, nature, nat):
 
 def edit_mon(sv, where, changes, table=None):
     table = table or base_table(sv.gen)
+    if "shiny" in changes and not isinstance(changes["shiny"], bool):
+        raise ValueError("Valeur chromatique invalide")
+    if "nickname" in changes:
+        changes = dict(changes, nickname_raw=_encode_nickname(sv.gen, changes["nickname"]))
     if sv.gen == 2:
         return G2.edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, _move_pp)
     if sv.gen in (6, 7):
         return G6.edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, calc_stats, _move_pp)
     raw = read_mon(sv, where)
     gen3 = isinstance(sv, Gen3Save)
+    if {"shiny", "nickname"} & changes.keys():
+        mon = decode_pk3(raw) if gen3 else decode_pk45(raw, sv.gen)
+        if not mon or not mon.get("species") or mon["bad"]:
+            raise ValueError("place vide ou Pokémon abîmé")
     if gen3:
         head, sub, tail = pk3_unpack(raw)
         G, A, E, M = sub["G"], sub["A"], sub["E"], sub["M"]
@@ -645,9 +673,11 @@ def edit_mon(sv, where, changes, table=None):
         exp_at = (G, 4)
         if "species" in changes:
             struct.pack_into("<H", G, 0, _gen3_internal(changes["species"]))
-        if changes.get("trade_evolution"):
+        if changes.get("trade_evolution") or changes.get("nickname_raw"):
             head = bytearray(head)
-        if names := changes.get("trade_names"):
+        if nickname := changes.get("nickname_raw"):
+            head[8:18] = nickname
+        elif names := changes.get("trade_names"):
             if bytes(head[8:18]).split(b"\xFF")[0] == bytes(names[0]).split(b"\xFF")[0][:10]:
                 head[8:18] = (bytes(names[1]) + b"\xFF" * 10)[:10]
         elif names := changes.get("trade_names_text"):
@@ -699,6 +729,9 @@ def edit_mon(sv, where, changes, table=None):
             slot = (2 if B[0x18] & 1 else (pid >> 16) & 1) if sv.gen == 5 else pid & 1
             abilities = table[changes["species"]][9:12]
             A[13] = abilities[slot] or abilities[0]
+        if nickname := changes.get("nickname_raw"):
+            blk["C"][:22] = nickname
+            B[19] |= 0x80
         if "item" in changes:
             struct.pack_into("<H", A, 2, changes["item"])
         if "friendship" in changes:
@@ -724,14 +757,20 @@ def edit_mon(sv, where, changes, table=None):
         tid, sid = struct.unpack_from("<HH", A, 4)
 
     nature = B[0x19] if sv.gen == 5 else pid % 25
-    if "nature" in changes and int(changes["nature"]) != nature:
-        nature = int(changes["nature"]) % 25
-        if sv.gen == 5:
-            B[0x19] = nature
-        else:
-            pid = new_pid(pid, tid, sid, nature, nat)
-            head = bytearray(head)
-            struct.pack_into("<I", head, 0, pid)
+    target_nature = int(changes.get("nature", nature)) % 25
+    shiny = changes.get("shiny")
+    was_shiny = (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 8
+    new = pid
+    if sv.gen == 5:
+        B[0x19] = target_nature
+        if shiny is not None:
+            new = G6.pid_with_shiny(tid, sid, pid, shiny, 8)
+    elif target_nature != nature or (shiny is not None and shiny != was_shiny):
+        new = new_pid(pid, tid, sid, target_nature, nat, shiny)
+    if new != pid:
+        head = bytearray(head)
+        struct.pack_into("<I", head, 0, new)
+    nature = target_nature
 
     buf, off = exp_at
     exp = struct.unpack_from("<I", buf, off)[0]
@@ -1215,6 +1254,35 @@ def _encode_name(gen, name, size):
         codes = [ord(c) for c in name]
     codes = codes[:size - 1] + [0xFFFF]
     return struct.pack(f"<{size}H", *(codes + [0] * (size - len(codes))))
+
+
+def _encode_nickname(gen, name):
+    from unicodedata import normalize
+
+    size = 12 if gen >= 6 else 10
+    if not isinstance(name, str):
+        raise ValueError("Surnom invalide")
+    name = normalize("NFC", name.strip())
+    if not 1 <= len(name) <= size:
+        raise ValueError(f"Surnom : 1 à {size} caractères")
+    if gen == 2:
+        charset, terminator = G2.CHARS, 0x50
+    elif gen == 3:
+        charset, terminator = _G3, 0xFF
+    elif gen == 4:
+        charset, terminator = _gen4_save_charset(), 0xFFFF
+    else:
+        if all(c.isprintable() and ord(c) < 0xFFFF for c in name):
+            return G6.encode(name) if gen >= 6 else _encode_name(5, name, 11)
+        raise ValueError("Caractère non pris en charge dans ce surnom")
+
+    codes = {c: number for number, c in charset.items() if len(c) == 1 and number != terminator}
+    if any(c not in codes for c in name):
+        raise ValueError("Caractère non pris en charge dans ce surnom")
+    out = [codes[c] for c in name]
+    if gen == 4:
+        return struct.pack("<11H", *(out + [terminator] + [0] * (10 - len(out))))
+    return bytes(out + [terminator] * ((10 if gen == 3 else G2.NAME_LEN) - len(out)))
 
 
 def _template_mon(sv):

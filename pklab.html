@@ -693,6 +693,7 @@ if (I18N) {
     .se-slot img { width: 36px; height: 36px; image-rendering: pixelated; }
     .se-slot.empty { border-style: dashed; }
     .se-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    #seSaveLocation[hidden] { display: none; }
     .se-warn { color: #e0a030; font-size: 12px; }
     .se-ok { color: var(--ok); font-size: 12px; }
     .se-slot .se-w { position: absolute; top: 1px; right: 4px; color: #e0a030; font-weight: 700; }
@@ -1307,9 +1308,6 @@ if (I18N) {
     .evo-mon.current { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.12); }
     .evo-mon img { width: 56px; height: 56px; image-rendering: pixelated; }
     .evo-mon span { font-size: 11px; color: var(--text); text-align: center; }
-    .evo-mon.evo-hidden { cursor: default; border-style: dashed; }
-    .evo-mon.evo-hidden:hover { border-color: var(--card-border); }
-    .evo-q { width: 56px; height: 56px; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; color: var(--text-dim); }
 
     .stats-btn {
         display: block;
@@ -3525,8 +3523,13 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
                 <span class="tool-toggle-arrow">&rsaquo;</span>
             </button>
             <div id="savePanel" class="rando-panel">
-                <div class="rando-row"><span>Sauvegarde</span><select id="saveFile"></select>
-                    <button id="savePick" type="button" class="rando-small-btn">Choisir une sauvegarde...</button></div>
+                <div class="rando-row"><span><label for="saveFile">Sauvegarde</label></span><select id="saveFile"></select>
+                    <button id="savePick" type="button" class="rando-small-btn">Choisir une sauvegarde...</button>
+                    <button id="seRefresh" type="button" class="rando-small-btn">Actualiser la liste</button></div>
+                <div id="seSaveLocation" class="se-actions" hidden>
+                    <button id="seReveal" type="button" class="rando-small-btn">Ouvrir le dossier</button>
+                    <span id="seSavePath" class="se-dim" style="overflow-wrap:anywhere" translate="no"></span>
+                </div>
                 <div id="seTradeRomRow" class="rando-actions" hidden><button id="seTradeRom" type="button" class="rando-small-btn">Créer une ROM sans échanges</button></div>
                 <div id="seTabs" class="se-tabs" hidden>
                     <button type="button" data-tab="mon" class="sel">Pokémon</button>
@@ -5764,14 +5767,41 @@ const SE_NATURE_FX = k => Math.floor(k / 5) === k % 5 ? " (neutre)"
 let seTab = "mon", seBag = null, seBagDirty = new Set(), sePocket = 0, seDexSeen = new Set(), seDexCaught = new Set(),
     seDexDirty = false;
 let seData = null, seFiche = null, seBox = 0, seSel = null, seEdits = {}, seNames = { sp: {}, mv: {}, it: {} };
+let sePath = "", seLoadId = 0;
+const seRefresh = document.getElementById("seRefresh");
 
-async function seLoadList(keep) {
+function seSetLocation(path) {
+    document.getElementById("seSaveLocation").hidden = !path;
+    document.getElementById("seSavePath").textContent = path;
+}
+
+async function seLoadList(picked) {
+    const d = await (await fetch("/api/saves", { cache: "no-store" })).json();
+    const keep = picked || saveFile.value;
+    const previous = saveFile.selectedOptions[0];
+    const dirty = seData && seIsDirty();
+    saveFile.innerHTML = `<option value="">Choisis une sauvegarde</option>` + d.saves.map(x =>
+        `<option value="${escapeAttr(x.path)}">${escapeAttr(x.name)}${x.game ? " (" + escapeAttr(gameLabel(x.game)) + ")" : ""}</option>`).join("");
+    if (dirty && previous?.value === keep && !d.saves.some(x => x.path === keep)) saveFile.append(previous);
+    saveFile.value = d.saves.some(x => x.path === keep) || (dirty && previous?.value === keep) ? keep : "";
+}
+
+function seShowError(error) {
+    seHint.className = "error";
+    seHint.textContent = error.message;
+}
+
+async function seRefreshList() {
+    if (seRefresh.disabled) return;
+    seRefresh.disabled = true;
     try {
-        const d = await (await fetch("/api/saves")).json();
-        saveFile.innerHTML = `<option value="">Choisis une sauvegarde</option>` + d.saves.map(x =>
-            `<option value="${escapeAttr(x.path)}">${escapeAttr(x.name)}${x.game ? " (" + escapeAttr(gameLabel(x.game)) + ")" : ""}</option>`).join("");
-        if (keep && d.saves.some(x => x.path === keep)) saveFile.value = keep;
-    } catch (e) {  }
+        await seLoadList();
+        if (saveFile.value !== sePath || (saveFile.value && (!seData || !seIsDirty()))) await seOpen(saveFile.value, true);
+    } catch (error) {
+        seShowError(error);
+    } finally {
+        seRefresh.disabled = false;
+    }
 }
 function seWhereKey(w) { return w.join(":"); }
 function seBaseMon(w) {
@@ -5780,10 +5810,21 @@ function seBaseMon(w) {
 function seTradeRules(species) {
     return (seData.tradeEvolutions || {})[species] || [];
 }
+function seShinyDvs([atk, def, speed, special]) {
+    return !!(atk & 2) && def === 10 && speed === 10 && special === 10;
+}
 function seMonAt(w) {
     const base = seBaseMon(w);
     if (!base) return null;
-    const m = Object.assign({}, base, seEdits[seWhereKey(w)] || {});
+    const changes = seEdits[seWhereKey(w)] || {};
+    const m = Object.assign({}, base, changes);
+    if (seData.gen === 2 && !m.bad) {
+        const [atk, , speed, special] = m.ivs;
+        const shiny = seShinyDvs(m.ivs);
+        if (changes.shiny === true) m.ivs = [atk | 2, 10, 10, 10];
+        else if (changes.shiny === false && shiny) m.ivs = [atk, 11, speed, special];
+        m.shiny = seShinyDvs(m.ivs);
+    }
     if (m.tradeEvolution) {
         const [source, target] = m.tradeEvolution;
         const rule = seTradeRules(source).find(([to, item]) => to === target && (!item || item === m.item));
@@ -5806,8 +5847,10 @@ function seSlot(w) {
     if (m.bad) return `<div class="se-slot${sel}" data-where="${key}" title="Pokémon illisible">?</div>`;
     const ch = seEdits[key] ? " changed" : "";
     const wn = (m.warnings || []).length ? `<span class="se-w" title="${escapeAttr(m.warnings.join(" ; "))}">!</span>` : "";
-    return `<div class="se-slot${sel}${ch}" data-where="${key}" title="${escapeAttr(seName("sp", m.species))}${m.level ? " Nv." + m.level : ""}"><img src="/data/sprites/${m.species}.png" alt="">${wn}`
-        + `${w[0] === "party" ? escapeAttr(seName("sp", m.species)) + (m.level ? " Nv." + m.level : "") : ""}</div>`;
+    const name = escapeAttr(m.nickname || seName("sp", m.species));
+    const label = name + (m.shiny ? " ★" : "") + (m.level ? " Nv." + m.level : "");
+    return `<div class="se-slot${sel}${ch}" data-where="${key}" title="${label}"><img src="/data/sprites/${m.species}.png" alt="">${wn}`
+        + `${w[0] === "party" ? `<span translate="no">${name}</span>${m.shiny ? " ★" : ""}${m.level ? " Nv." + m.level : ""}` : ""}</div>`;
 }
 function seRender() {
     const t = seData.trainer;
@@ -5884,7 +5927,7 @@ function seRenderMon() {
           <option value="spec">PV + Déf. Spé.</option><option value="all">réparti (85 partout)</option></select>
         <span class="se-dim" id="seEvTot">EV : ${evTotal} / 510</span></div>`;
     box.innerHTML = `<div class="se-head"><img src="/data/sprites/${m.species}.png" alt="">
-        <div><b>${escapeAttr(m.nickname || seName("sp", m.species))}</b>${m.shiny ? " ★" : ""}${m.egg ? " (œuf)" : ""}
+        <div><b id="seMonName" translate="no">${escapeAttr(m.nickname || seName("sp", m.species))}</b>${m.shiny ? " ★" : ""}${m.egg ? " (œuf)" : ""}
         <div class="se-dim">${escapeAttr(types.map(typeLabel).join(" / "))}${m.level ? " · Nv." + m.level : ""}${g2 ? "" : " · Nature " + (SE_NATURES[m.nature] || "?")}</div></div></div>
       ${tradeHtml}
       <div class="se-grid2">
@@ -5892,6 +5935,8 @@ function seRenderMon() {
         <span class="se-dim">Objet</span><input id="seIt" list="seItemList" value="${escapeAttr(seName("it", m.item))}" placeholder="aucun"${trade ? " disabled" : ""}>
         <span class="se-dim">Niveau</span><input id="seLv" type="number" min="1" max="100" value="${m.level || ""}" style="width:80px">
         ${g2 ? "" : `<span class="se-dim">Nature</span><select id="seNat">${SE_NATURES.map((n, k) => `<option value="${k}"${k === m.nature ? " selected" : ""}>${n}${SE_NATURE_FX(k)}</option>`).join("")}</select>`}
+        <label class="se-dim" for="seNickname">Surnom</label><input id="seNickname" translate="no" maxlength="${seData.gen >= 6 ? 12 : 10}" value="${escapeAttr(m.nickname || "")}" placeholder="${escapeAttr(seName("sp", m.species))}">
+        <label class="se-dim" for="seShiny">Chromatique</label><label style="justify-self:start"><input id="seShiny" type="checkbox"${m.shiny ? " checked" : ""}> ${g2 ? tr("Ajuste les DV en 2G") : ""}</label>
         <span class="se-dim">Bonheur</span><input id="seFr" type="number" min="0" max="255" value="${m.friendship}" style="width:80px">
       </div>
       <div class="se-dim">Attaques</div>
@@ -5907,9 +5952,23 @@ function seRenderMon() {
     const err = document.getElementById("seErr");
     const edit = (k, v) => {
         const key = seWhereKey(seSel);
-        seEdits[key] = Object.assign(seEdits[key] || {}, { [k]: v });
+        const changes = seEdits[key] || {};
+        changes[k] = v;
+        if (g2 && k === "ivs") delete changes.shiny;
+        const original = g2 && k === "shiny" ? seShinyDvs(changes.ivs || base.ivs) : base[k];
+        if (Object.is(v, original)) delete changes[k];
+        if (Object.keys(changes).length) seEdits[key] = changes;
+        else delete seEdits[key];
         seRender();
     };
+    document.getElementById("seNickname").addEventListener("input", e => {
+        edit("nickname", e.target.value.trim() || base.nickname);
+        document.getElementById("seMonName").textContent = seMonAt(seSel).nickname || seName("sp", m.species);
+    });
+    document.getElementById("seShiny").addEventListener("change", e => {
+        edit("shiny", e.target.checked);
+        seRenderMon();
+    });
     box.querySelectorAll(".se-trade").forEach(button => button.addEventListener("click", () => {
         edit("tradeEvolution", [base.species, +button.dataset.target]);
         seRenderMon();
@@ -6159,8 +6218,29 @@ function seWireCreate() {
     });
 }
 
-async function seOpen(path) {
+function seResetDraft() {
+    seEdits = {};
+    document.getElementById("seMoney").value = seData.trainer.money;
+    seBag = seData.bag.map(pk => ({ ...pk, items: pk.items.map(x => x.slice()) }));
+    if (sePocket >= seBag.length) sePocket = 0;
+    seBagDirty = new Set();
+    seDexSeen = new Set(seData.dex.seen);
+    seDexCaught = new Set(seData.dex.caught);
+    seDexDirty = false;
+    seShowTab(seTab);
+    seRender();
+    seRenderMon();
+}
+
+async function seOpen(path, keepSelection = false) {
+    const request = ++seLoadId;
+    const slot = keepSelection && path === sePath ? seSel : null;
+    const box = keepSelection && path === sePath ? seBox : 0;
+    sePath = path;
+    seSetLocation(path);
     seData = null; seSel = null; seEdits = {}; seBox = 0;
+    document.getElementById("seSave").disabled = true;
+    document.getElementById("seCancel").disabled = true;
     document.getElementById("seTradeRomRow").hidden = true;
     document.getElementById("seRestore").hidden = true;
     seBag = null; seBagDirty = new Set(); seDexDirty = false;
@@ -6174,10 +6254,14 @@ async function seOpen(path) {
         const d = await (await fetch("/api/save-load", { method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ path }) })).json();
         if (!d.ok) throw new Error(d.error || "erreur");
-        seData = d;
-        document.getElementById("seTradeRomRow").hidden = !d.tradeRom;
         const vg = GAME_VG[d.game] || { 2: 4, 3: 6, 4: 9, 5: 14, 6: d.family === "ORAS" ? 16 : 15, 7: d.family === "SM" ? 17 : 18 }[d.gen];
-        seFiche = await loadFicheData(vg);
+        const fiche = await loadFicheData(vg);
+        if (request !== seLoadId) return;
+        seData = d;
+        seBox = Math.min(box, d.boxes.length - 1);
+        seSel = slot?.[0] === "box" && slot[2] >= (d.boxes[slot[1]]?.length || 0) ? null : slot;
+        seFiche = fiche;
+        document.getElementById("seTradeRomRow").hidden = !d.tradeRom;
         seNames = { sp: {}, mv: {}, it: {} };
         const maxSp = { 2: 251, 3: 386, 4: 493, 5: 649, 6: 721, 7: d.family === "SM" ? 802 : 807 }[d.gen];
         document.getElementById("seSpeciesList").innerHTML = Object.entries(seFiche.species).filter(([id]) => +id <= maxSp).map(([id, sp]) => {
@@ -6189,26 +6273,36 @@ async function seOpen(path) {
             if (k in seNames.it) return "";
             seNames.it[k] = +id; return `<option value="${escapeAttr(nm)}">`; }).join("");
         document.getElementById("seMoney").max = d.gen >= 6 ? 9999999 : 999999;
-        document.getElementById("seMoney").value = d.trainer.money;
-        seBag = d.bag.map(pk => Object.assign({}, pk, { items: pk.items.map(x => x.slice()) }));
-        if (sePocket >= seBag.length) sePocket = 0;
-        seDexSeen = new Set(d.dex.seen); seDexCaught = new Set(d.dex.caught);
         document.getElementById("seRestore").hidden = !(d.backup && d.backup.exists);
         document.getElementById("seTabs").hidden = false;
-        seShowTab(seTab);
         seHint.className = d.problems.length ? "error" : "";
         seHint.textContent = d.problems.length ? "Attention : " + d.problems.join(", ") : "";
-        seRender();
-        seRenderMon();
-    } catch (e) {
-        seHint.className = "error";
-        seHint.textContent = "Échec : " + e.message;
+        seResetDraft();
+    } catch (error) {
+        if (request === seLoadId) seShowError(error);
     }
 }
 document.getElementById("saveToggle").addEventListener("click", () => {
-    if (saveDock.classList.toggle("expanded")) seLoadList(saveFile.value);
+    if (saveDock.classList.toggle("expanded")) seRefreshList();
 });
-saveFile.addEventListener("change", () => seOpen(saveFile.value));
+seRefresh.addEventListener("click", seRefreshList);
+saveFile.addEventListener("change", () => {
+    if (seData && seIsDirty() && !confirm(tr("Annuler les modifications en cours ?"))) {
+        saveFile.value = sePath;
+        return;
+    }
+    seOpen(saveFile.value);
+});
+document.getElementById("seReveal").addEventListener("click", async () => {
+    if (!saveFile.value) return;
+    try {
+        const d = await (await fetch("/api/save-reveal", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: saveFile.value }) })).json();
+        if (!d.ok) throw new Error(tr("Impossible d’ouvrir le dossier de la sauvegarde."));
+    } catch (error) {
+        seShowError(error);
+    }
+});
 document.getElementById("seTradeRom").addEventListener("click", e => {
     if (!seData?.tradeRom || !saveFile.value) return;
     if (seIsDirty()) {
@@ -6219,13 +6313,25 @@ document.getElementById("seTradeRom").addEventListener("click", e => {
     createTradeRom({ save: saveFile.value }, e.currentTarget, seHint);
 });
 document.getElementById("savePick").addEventListener("click", async () => {
-    const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
-    if (d.ok) { await seLoadList(d.path); seOpen(d.path); }
+    try {
+        const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
+        if (!d.ok) return;
+        if (d.path !== sePath && seData && seIsDirty() && !confirm(tr("Annuler les modifications en cours ?"))) return;
+        await seLoadList(d.path);
+        if (d.path !== sePath || !seData) await seOpen(saveFile.value);
+    } catch (error) {
+        seShowError(error);
+    }
 });
 document.getElementById("seBoxPrev").addEventListener("click", () => { if (seData) { seBox = (seBox + seData.boxes.length - 1) % seData.boxes.length; seRender(); } });
 document.getElementById("seBoxNext").addEventListener("click", () => { if (seData) { seBox = (seBox + 1) % seData.boxes.length; seRender(); } });
 document.getElementById("seMoney").addEventListener("input", () => { if (seData) seRender(); });
-document.getElementById("seCancel").addEventListener("click", () => seOpen(saveFile.value));
+document.getElementById("seCancel").addEventListener("click", () => {
+    if (!seData) return;
+    seResetDraft();
+    seHint.className = "";
+    seHint.textContent = tr("Modifications annulées.");
+});
 
 function seAsk(title, html, okLabel, danger) {
     let modal = document.getElementById("seAskModal");
@@ -6276,12 +6382,16 @@ function seChangeList() {
             const held = ch.item ?? base.item;
             if (!m.item && held) parts.push(`${tr("Objet utilisé")} · ${seName("it", held)}`);
         }
+        if ("nickname" in ch && ch.nickname !== base.nickname) parts.push(`${tr("Surnom")} · ${ch.nickname}`);
+        const pending = seMonAt(p[0] === "party" ? ["party", +p[1]] : ["box", +p[1], +p[2]]);
+        if (pending.shiny !== base.shiny) parts.push(`${tr("Chromatique")} · ${tr(pending.shiny ? "oui" : "Non")}`);
+        if (seData.gen === 2 && !same(pending.ivs, base.ivs)) parts.push(`DV ${pending.ivs.join("/")}`);
         if ("species" in ch && ch.species !== base.species) parts.push(`${seName("sp", base.species)} → ${seName("sp", ch.species)}`);
         if ("level" in ch && ch.level !== base.level) parts.push(`${tr("niveau")} ${base.level} → ${ch.level}`);
         if ("nature" in ch && ch.nature !== base.nature) parts.push(`${tr("nature")} ${tr(SE_NATURES[base.nature] || "?")} → ${tr(SE_NATURES[ch.nature] || "?")}`);
         if ("item" in ch && ch.item !== base.item) parts.push(`${tr("objet")} ${seName("it", base.item) || tr("aucun")} → ${seName("it", ch.item) || tr("aucun")}`);
         if ("moves" in ch && !same(ch.moves, base.moves)) parts.push(`${tr("attaques")} : ${ch.moves.filter(Boolean).map(m => seName("mv", m)).join(" / ")}`);
-        if ("ivs" in ch && !same(ch.ivs, base.ivs)) parts.push(`${seData.gen === 2 ? "DV" : "IV"} ${ch.ivs.join("/")}`);
+        if (seData.gen !== 2 && "ivs" in ch && !same(ch.ivs, base.ivs)) parts.push(`IV ${ch.ivs.join("/")}`);
         if ("evs" in ch && !same(ch.evs, base.evs)) parts.push(`${seData.gen === 2 ? tr("Exp. de stat") : "EV"} ${ch.evs.join("/")}`);
         if ("friendship" in ch && ch.friendship !== base.friendship) parts.push(`${tr("bonheur")} ${base.friendship} → ${ch.friendship}`);
         if (parts.length) out.push(`<b>${escapeAttr(place)} · ${escapeAttr(seName("sp", base.species))}</b> : ${escapeAttr(parts.join(" ; "))}`);
@@ -7175,10 +7285,11 @@ function renderFiche(id, data, vgKnown) {
         ficheBody.innerHTML = html + `<div class="fiche-sec fiche-empty">Attaques indisponibles (fichier data/fiche manquant).</div>`;
         return;
     }
-    const evoOn = ficheEvoShown();
-    html += ficheSection(evoOn ? `Évolutions <small>· cliquer pour ouvrir la fiche</small><button type="button" class="fiche-evo-tg" data-evo="0">${tr("Masquer")}</button>`
-        : `Évolutions <small>· noms cachés</small><button type="button" class="fiche-evo-tg" data-evo="1">${tr("Afficher")}</button>`,
-        renderEvolutions(id, data, !evoOn));
+    const evoRoot = evolutionRoot(id, data.species);
+    const hasEvolutions = !!data.species[evoRoot]?.ev?.length;
+    const showEvolutions = hasEvolutions ? `<button type="button" class="fiche-evo-tg" aria-controls="ficheEvolutions" aria-expanded="false">${tr("Afficher")}</button>` : "";
+    html += ficheSection("Évolutions" + showEvolutions,
+        `<div id="ficheEvolutions">${renderEvolutionConditions(evoRoot, data.species)}</div>`);
     const abil = sp.ab.map(([n, hidden]) =>
         `<span class="fiche-chip ability${hidden ? " hidden-ab" : ""}" data-tip="${escapeAttr(abilityDescription(n))}">${n}${hidden ? " (caché)" : ""}</span>`).join("");
     if (data.gen !== 2) html += ficheSection("Talents possibles <small>· survoler pour l'explication</small>",
@@ -7199,13 +7310,18 @@ function renderFiche(id, data, vgKnown) {
     html += ficheSection(`Peut apprendre avec les CT et CS <small>· ${sp.tm.length} capacités</small>`,
         `<div class="fiche-chips fiche-tm">${tms || '<span class="fiche-empty">Aucune</span>'}</div>`);
     ficheBody.innerHTML = html;
+    const toggle = ficheBody.querySelector(".fiche-evo-tg");
+    toggle?.addEventListener("click", () => {
+        const show = toggle.getAttribute("aria-expanded") === "false";
+        toggle.setAttribute("aria-expanded", String(show));
+        toggle.textContent = tr(show ? "Masquer" : "Afficher");
+        document.getElementById("ficheEvolutions").innerHTML = show
+            ? renderEvolutions(id, data, evoRoot) : renderEvolutionConditions(evoRoot, data.species);
+    });
 }
 
 const SHINY_SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/";
-let ficheLastId = 0;
-function ficheEvoShown() {
-    try { return localStorage.getItem("pklab.ficheEvo") === "1"; } catch (e) { return false; }
-}
+let ficheRequest = 0;
 function movePP(data, mid) {
     const g = data && data.gen ? String(data.gen) : String(GEN_OF_VG[GAME_VG[currentGameKey]] || 5);
     const t = (window.__hyPP || {})[g];
@@ -7218,7 +7334,7 @@ function loadMovePP() {
 }
 function openFiche(id) {
     if (!id) return;
-    ficheLastId = id;
+    const request = ++ficheRequest;
     const vgKnown = GAME_VG[currentGameKey];
     const vg = vgKnown || 14;
     ficheBody.innerHTML = `<div class="fiche-empty">Chargement…</div>`;
@@ -7228,7 +7344,11 @@ function openFiche(id) {
         body: JSON.stringify({ visible: false }),
     }).catch(() => {});
     const src = currentRomFiche ? loadRomFiche(currentRomFiche).catch(() => loadFicheData(vg)) : loadFicheData(vg);
-    Promise.all([src, loadMovePP()]).then(([d]) => renderFiche(id, d, !!vgKnown)).catch(() => renderFiche(id, null, !!vgKnown));
+    Promise.all([src, loadMovePP()]).then(([d]) => {
+        if (request === ficheRequest) renderFiche(id, d, !!vgKnown);
+    }).catch(() => {
+        if (request === ficheRequest) renderFiche(id, null, !!vgKnown);
+    });
 }
 const romFicheCache = {};
 function loadRomFiche(name) {
@@ -7242,6 +7362,7 @@ function loadRomFiche(name) {
 }
 
 function closeFiche() {
+    ++ficheRequest;
     ficheModal.hidden = true;
     if (!mapModal.hidden) return;
     fetch("/api/embed-visibility", {
@@ -7252,34 +7373,41 @@ function closeFiche() {
 document.getElementById("ficheClose").addEventListener("click", closeFiche);
 ficheModal.addEventListener("click", (e) => {
     if (e.target === ficheModal) { closeFiche(); return; }
-    const tg = e.target.closest(".fiche-evo-tg");
-    if (tg) {
-        try { localStorage.setItem("pklab.ficheEvo", tg.dataset.evo); } catch (err) {}
-        openFiche(ficheLastId);
-        return;
-    }
     const evo = e.target.closest(".evo-mon[data-fiche-id]");
     if (evo) openFiche(Number(evo.dataset.ficheId));
 });
 
-function renderEvolutions(id, data, hide) {
-    const S = data.species;
+function evolutionRoot(id, species) {
     let root = id;
-    const known = new Set([id]);
-    for (let i = 0; i < 5 && S[root] && S[root].pre; i++) { root = S[root].pre; known.add(root); }
-    const node = (sid) => {
+    for (let i = 0; i < 5 && species[root]?.pre; i++) root = species[root].pre;
+    return root;
+}
+
+function renderEvolutionConditions(root, species) {
+    if (!species[root]?.ev?.length) return `<div class="fiche-empty">N'évolue pas</div>`;
+    const paths = (id, visited) => {
+        const next = new Set([...visited, id]);
+        const children = (species[id]?.ev || []).filter(([to]) => !next.has(to));
+        if (!children.length) return [[]];
+        return children.flatMap(([to, how]) => paths(to, next).map(rest => [how, ...rest]));
+    };
+    const labels = new Set(paths(root, new Set()).map(steps => steps.join(" → ")).filter(Boolean));
+    return `<div class="fiche-chips">${[...labels].map(label => `<span class="fiche-chip">${escapeAttr(label)}</span>`).join("")}</div>`;
+}
+
+function renderEvolutions(id, data, root) {
+    const S = data.species;
+    const node = (sid, visited) => {
+        const next = new Set([...visited, sid]);
         const sp = S[sid] || { name: "#" + sid };
-        const box = hide && !known.has(sid)
-            ? `<div class="evo-mon evo-hidden"><div class="evo-q">?</div><span>???</span></div>`
-            : `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
+        const box = `<div class="evo-mon${sid === id ? " current" : ""}" data-fiche-id="${sid}" title="${escapeAttr(sp.name)}">`
             + `<img src="/data/sprites/${sid}.png" alt="" onerror="${SPRITE_FALLBACK}"><span>${sp.name}</span></div>`;
-        const kids = (sp.ev || []).map(([to, how]) =>
-            `<div class="evo-branch"><div class="evo-arrow"><span>${how}</span>&#10140;</div>${node(to)}</div>`).join("");
+        const kids = (sp.ev || []).filter(([to]) => !next.has(to)).map(([to, how]) =>
+            `<div class="evo-branch"><div class="evo-arrow"><span>${escapeAttr(how)}</span>&#10140;</div>${node(to, next)}</div>`).join("");
         const many = (sp.ev || []).length >= 4 ? " many" : "";
         return `<div class="evo-node">${box}${kids ? `<div class="evo-kids${many}">${kids}</div>` : ""}</div>`;
     };
-    if (!(S[root] && S[root].ev)) return `<div class="fiche-empty">N'évolue pas</div>`;
-    return `<div class="evo-tree">${node(root)}</div>`;
+    return `<div class="evo-tree">${node(root, new Set())}</div>`;
 }
 
 const infoPopover = document.getElementById("infoPopover");

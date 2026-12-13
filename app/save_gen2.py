@@ -267,6 +267,8 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
     raw, ot, nick, egg = read_mon(sv, where)
     raw = bytearray(raw)
     nat0 = raw[0]
+    if {"shiny", "nickname"} & changes.keys() and not 1 <= nat0 <= DEX_MAX:
+        raise ValueError("place vide ou Pokémon abîmé")
     if "species" in changes:
         s = int(changes["species"])
         if not 1 <= s <= DEX_MAX:
@@ -285,6 +287,12 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
     if "ivs" in changes:
         d = [max(0, min(15, int(v))) for v in list(changes["ivs"])[:4]]
         raw[21], raw[22] = d[0] << 4 | d[1], d[2] << 4 | d[3]
+    if "shiny" in changes:
+        atk, de, spe, spc = raw[21] >> 4, raw[21] & 15, raw[22] >> 4, raw[22] & 15
+        if changes["shiny"]:
+            raw[21], raw[22] = (atk | 2) << 4 | 10, 0xAA
+        elif shiny_dvs(atk, de, spe, spc):
+            raw[21] = atk << 4 | 11
     if "evs" in changes:
         struct.pack_into(">5H", raw, 11, *[max(0, min(65535, int(v))) for v in list(changes["evs"])[:5]])
     nat = raw[0]
@@ -297,7 +305,7 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
         if "level" in changes or (nat != nat0 and (changed_growth or not changes.get("trade_evolution"))):
             raw[8:11] = exp_for_level(table[nat][6], level).to_bytes(3, "big")
         raw[31] = level
-        if where[0] == "party" and {"species", "ivs", "evs", "level", "recalc"} & set(changes):
+        if where[0] == "party" and {"species", "ivs", "evs", "level", "recalc", "shiny"} & set(changes):
             st = calc_stats(table[nat][:6], [raw[21] >> 4, raw[21] & 15, raw[22] >> 4, raw[22] & 15],
                             list(struct.unpack_from(">5H", raw, 11)), level)
             hp, hp_max = struct.unpack_from(">HH", raw, 34)
@@ -305,7 +313,9 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, move_pp):
             struct.pack_into(">HH5H", raw, 34, hp, st[0], st[1], st[2], st[3], st[4], st[5])
     elif "level" in changes:
         raise ValueError(f"données de l'espèce {nat} absentes : niveau non modifiable")
-    if names := changes.get("trade_names"):
+    if nickname := changes.get("nickname_raw"):
+        nick = nickname
+    elif names := changes.get("trade_names"):
         if bytes(nick).split(b"\x50")[0] == bytes(names[0]).split(b"\x50")[0]:
             nick = (bytes(names[1]) + b"\x50" * NAME_LEN)[:NAME_LEN]
     elif names := changes.get("trade_names_text"):

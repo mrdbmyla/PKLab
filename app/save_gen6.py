@@ -68,6 +68,16 @@ def is_shiny(tid, sid, pid):
     return (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < 16
 
 
+def pid_with_shiny(tid, sid, pid, shiny, limit=16):
+    low = pid & 0xFFFF
+    high = pid >> 16
+    shiny_xor = tid ^ sid ^ low ^ high
+    if (shiny_xor < limit) == shiny:
+        return pid
+    high ^= shiny_xor & ~(limit - 1) if shiny else 0x8000
+    return high << 16 | low
+
+
 def decode(raw):
     if len(raw) < SIZE or not any(raw[:SIZE]):
         return None
@@ -300,7 +310,10 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, calc_stats
     if "species" in changes:
         struct.pack_into("<H", pk, 8, int(changes["species"]))
     nat = struct.unpack_from("<H", pk, 8)[0]
-    if names := changes.get("trade_names_text"):
+    if nickname := changes.get("nickname_raw"):
+        pk[0x40:0x5A] = nickname
+        pk[0x77] |= 0x80
+    elif names := changes.get("trade_names_text"):
         if not pk[0x77] & 0x80 and text(pk[0x40:0x5A]).casefold() == names[0].casefold():
             pk[0x40:0x5A] = encode(names[1])
     if nat != nat0 and nat in table:
@@ -328,6 +341,10 @@ def edit_mon(sv, where, changes, table, exp_for_level, level_for_exp, calc_stats
         struct.pack_into("<I", pk, 0x74, w)
     if "nature" in changes:
         pk[0x1C] = int(changes["nature"]) % 25
+    if "shiny" in changes:
+        tid, sid = struct.unpack_from("<HH", pk, 0x0C)
+        pid = struct.unpack_from("<I", pk, 0x18)[0]
+        struct.pack_into("<I", pk, 0x18, pid_with_shiny(tid, sid, pid, changes["shiny"]))
     exp = struct.unpack_from("<I", pk, 0x10)[0]
     if nat0 in table and nat in table:
         level = stats[4] if stats and stats[4] else level_for_exp(table[nat0][6], exp)
