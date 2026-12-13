@@ -774,7 +774,7 @@ local function writeSnapshot()
             local items = {}
             for _, mon in ipairs(party) do
                 local sg = battling and mon.pid and stagesOf(mon) or nil
-                local extra = sg and string.format(',"stages":[%d,%d,%d,%d,%d,%d,%d]', sg[1], sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]) or ""
+                local extra = sg and string.format(',"stages":[%d,%d,%d,%d,%d,%d,%d],"active":true', sg[1], sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]) or ""
                 table.insert(items, string.format(
                     '{"species":%d,"level":%d,"hpCur":%d,"hpMax":%d,"pid":%d,"otid":%d,"abilitySlot":%d,"status":%d,"ivs":{"hp":%d,"atk":%d,"def":%d,"spa":%d,"spd":%d,"spe":%d},"moves":[%d,%d,%d,%d],"pp":[%d,%d,%d,%d]}',
                     mon.species, mon.level, mon.hpCur, mon.hpMax, mon.pid, mon.otid, mon.abilitySlot, mon.status or 0,

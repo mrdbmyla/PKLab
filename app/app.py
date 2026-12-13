@@ -3782,7 +3782,7 @@ class State:
         if in_battle and opponents:
             wild = self.nds.is_wild(opponents, party_addr)
             if wild if wild is not None else len(opponents) == 1:
-                entries = [("Wild", opponents[0])]
+                entries = [("Wild", opponents[0])] if len(opponents) == 1 else [(str(i + 1), m) for i, m in enumerate(opponents)]
                 battle_type = "wild"
             else:
                 entries = [(str(i + 1), m) for i, m in enumerate(opponents)]
@@ -3792,8 +3792,9 @@ class State:
         if now - getattr(self, "catch_read_t", 0) >= 1.0:
             self.catch_read_t = now
             self.catch_cache = self.nds.catch_info(party_addr)
+        target = _catch_target(entries) if battle_type == "wild" else None
         self._store_catch_ctx(self.nds.gen, *getattr(self, "catch_cache", (None, None)), player_entries,
-                              opponents[0].get("status") if battle_type == "wild" else 0)
+                              entries[target][1].get("status") if target is not None else 0)
         self._write_output(self.nds_game_key, entries, player_entries, battle_type)
         loc = self.nds.read_location(party_addr)
         if loc is not None:
@@ -3833,9 +3834,16 @@ class State:
         battle_type = None
         enemy_raw = raw.get("enemy") or []
         if enemy_raw:
-            mon = gen3_engine.finalize_gen3_mon(enemy_raw[0])
-            entries.append(("Wild", mon))
             battle_type = "trainer" if raw.get("trainer") is True else "wild"
+            foes = []
+            for r in enemy_raw:
+                mon = gen3_engine.finalize_gen3_mon(r)
+                mon["active"] = r.get("active") is True
+                foes.append(mon)
+            if battle_type == "trainer":
+                entries = [(str(i + 1), m) for i, m in enumerate(foes)]
+            else:
+                entries.append(("Wild", foes[0]))
 
         self._set_catch_ctx(3, raw, 98, 386, player_entries, enemy_raw)
         active_key = gen3_game_key_from_code(raw.get("game")) or "EMERALD"
@@ -3993,7 +4001,8 @@ class State:
             else:
                 self.last_player_entries = []
 
-        signature = ",".join(f'{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for _, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
+        entries = _visible_foes(entries, battle_type)
+        signature = ",".join(f'{l}:{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for l, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
 
         signature += f"|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
 
@@ -4028,6 +4037,26 @@ PRESSURE = "Pression"
 SHINY_ATK_DV = {2, 3, 6, 7, 10, 11, 14, 15}
 
 
+_FOE_SHOWN = {"labels": set(), "seen": False}
+
+
+def _visible_foes(entries, battle_type):
+    if not entries:
+        _FOE_SHOWN.update(labels=set(), seen=False)
+        return entries
+    alive = [(l, m) for l, m in entries if not (m.get("hpMax") and (m.get("hpCur") or 0) <= 0)]
+    if battle_type != "trainer":
+        return alive if len(entries) > 1 and alive else entries
+    active = {l for l, m in entries if m.get("active")}
+    if active:
+        _FOE_SHOWN.update(labels=active, seen=True)
+    elif _FOE_SHOWN["seen"]:
+        active = _FOE_SHOWN["labels"]
+    else:
+        return alive
+    return [(l, m) for l, m in alive if l in active]
+
+
 def _catch_target(entries):
     if len(entries) == 1:
         return 0
@@ -4041,7 +4070,7 @@ def finalize_gen2_mon(r):
     hp = (atk & 1) << 3 | (df & 1) << 2 | (spe & 1) << 1 | (spc & 1)
     return {"species": r["species"], "hpCur": r["hpCur"], "hpMax": r["hpMax"], "level": r["level"],
             "ability": None, "nature": None, "pid": None,
-            "ivs": {"hp": hp, "atk": atk, "def": df, "spa": spc, "spd": spc, "spe": spe, "dv": True},
+            "ivs": {"hp": hp, "atk": atk, "def": df, "spa": spc, "spd": spc, "spe": spe, "dv": True}, "active": r.get("active") is True,
             "shiny": df == 10 and spe == 10 and spc == 10 and atk in SHINY_ATK_DV,
             "rawStatus": r.get("status") or 0, "moves": r.get("moves"), "pp": r.get("pp"), "stages": r.get("stages")}
 

@@ -6625,7 +6625,7 @@ async function poll() {
         statusEl.classList.remove("stale");
         statusEl.classList.add("live");
 
-        renderColumn(monsEl, data.mons, "(aucun combat en cours)", "opponent");
+        renderColumn(monsEl, data.mons, data.battleType === "trainer" ? "(le dresseur va envoyer un Pokémon)" : "(aucun combat en cours)", "opponent");
         renderColumn(playerMonsEl, data.playerMons, "(équipe non détectée)", "player");
         checkForShinyAlert(data.mons);
         saveLeadMon(data.playerMons);

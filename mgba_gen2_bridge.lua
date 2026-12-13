@@ -135,6 +135,7 @@ local function readEnemy()
     for i = 0, n - 1 do
         local m
         if i == cur and active then m = active else m = readMon(cfg.otPartyCount + 8 + i * MON_SIZE, false) end
+        if m and i == cur then m = m:sub(1, -2) .. ',"active":true}' end
         if m then table.insert(party, m) end
     end
     return party, "trainer"

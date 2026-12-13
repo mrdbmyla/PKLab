@@ -342,15 +342,24 @@ class NdsReader:
             p = data.find(b"btl_setup.c\x00", p + 1)
         return out
 
+    def _second_wild4(self, enemy):
+        try:
+            kind, _, first, _, other = struct.unpack("<5I", self.pm.read_bytes(self.host(enemy - self.game["enemy_sub_offset"]), 20))
+            if first != enemy - 8 or kind & 1 or not kind & 8 or not self.in_ram(other):
+                return []
+            return self.read_party(other + 8) or []
+        except Exception:
+            return []
+
     def _is_wild4(self, opponents, party_addr):
         money = self.save_addr(party_addr, "money") if party_addr else None
-        if money is None or len(opponents) != 1 or None in opponents[0]["ot"]:
+        if money is None or not 1 <= len(opponents) <= 2 or any(None in m["ot"] for m in opponents):
             return None
         try:
             me = struct.unpack("<HH", self.pm.read_bytes(self.host(money - 4), 4))
         except Exception:
             return None
-        return opponents[0]["ot"] == me
+        return all(m["ot"] == me for m in opponents)
 
     def is_wild(self, opponents, party_addr=None):
         if self.gen == 4 and opponents:
@@ -363,7 +372,8 @@ class NdsReader:
             return None
         if not m or m.get("pid") is None or not m.get("species"):
             return None
-        return m["pid"] == opponents[0].get("pid")
+        return m["pid"] == opponents[0].get("pid") or (len(opponents) == 2 and m["pid"] == opponents[1].get("pid")
+                                                         and opponents[0].get("ot") == m.get("ot"))
 
     def snapshot(self):
         if self.gen == 4:
@@ -383,6 +393,8 @@ class NdsReader:
         opponents = []
         if (in_battle or in_battle is None) and enemy is not None:
             opponents = self.read_party(enemy) or []
+            if self.gen == 4 and len(opponents) == 1:
+                opponents += self._second_wild4(enemy)
         if in_battle is None:
             in_battle = bool(opponents)
         if opponents and self.gen == 5:
@@ -478,6 +490,7 @@ class NdsReader:
                 missing.append(mon)
             else:
                 self._put4(mon, got)
+                mon["active"] = True
         if not missing:
             return
         now = time.time()
@@ -498,6 +511,7 @@ class NdsReader:
                     if got is not None:
                         self.live_hp[mon["pid"]] = NDS_RAM + base
                         self._put4(mon, got)
+                        mon["active"] = True
                         break
                 i = ram.find(needle, i + 1)
 
