@@ -606,6 +606,7 @@ def run_shiny_tool(data):
 
 
 CREATED_DIRS_PATH = os.path.join(BASE_DIR, "created_roms_dirs.json")
+_CREATED_ROM_DELETE_LOCK = threading.Lock()
 
 
 def _created_dirs():
@@ -648,10 +649,12 @@ def created_rom_entry(path):
                         break
         except Exception:
             _log_ignored()
+    info = os.stat(path)
+    created = getattr(info, "st_birthtime", info.st_ctime if sys.platform == "win32" else info.st_mtime)
     return {"path": path, "name": os.path.splitext(os.path.basename(path))[0], "game": e["game"], "engine": e["engine"],
             "kind": "rando" if rando else "shiny", "odds": e["odds"], "seed": seed,
             "report": report if rando and os.path.isfile(report) else None,
-            "date": int(os.path.getmtime(path) * 1000)}
+            "date": int(created * 1000)}
 
 
 def created_roms():
@@ -691,17 +694,39 @@ def _to_recycle_bin(paths):
     return osdep.to_trash(paths)
 
 
+def _trash_created_rom(path):
+    stem = os.path.splitext(path)[0]
+    files = [path] + [f for f in (shiny_patch.side_path(stem), stem + ".shiny.json", stem + ".txt") if os.path.isfile(f)]
+    if os.path.isdir(path + ".exefsdir"):
+        files.append(path + ".exefsdir")
+    try:
+        return _to_recycle_bin([os.path.abspath(f) for f in files])
+    except OSError:
+        _log_ignored()
+        return False
+
+
 def created_rom_delete(data):
-    e = _created_by_path(data.get("path"))
-    if not e:
-        return {"ok": False, "error": "ROM introuvable"}
-    stem = os.path.splitext(e["path"])[0]
-    files = [e["path"]] + [f for f in (shiny_patch.side_path(stem), stem + ".shiny.json", stem + ".txt") if os.path.isfile(f)]
-    if os.path.isdir(e["path"] + ".exefsdir"):
-        files.append(e["path"] + ".exefsdir")
-    if not _to_recycle_bin([os.path.abspath(f) for f in files]):
-        return {"ok": False, "error": "Impossible de la mettre à la corbeille (ROM ouverte ?)"}
-    return {"ok": True}
+    multiple = "paths" in data
+    paths = data.get("paths") if multiple else [data.get("path")]
+    missing = "ROM introuvable"
+    if not isinstance(paths, list) or not paths or any(not isinstance(path, str) or not path for path in paths):
+        return {"ok": False, "error": missing}
+    requested = {os.path.normcase(os.path.abspath(path)): path for path in paths}
+    deleted, failed = [], []
+    with _CREATED_ROM_DELETE_LOCK:
+        available = {os.path.normcase(os.path.abspath(e["path"])): e["path"] for e in created_roms()}
+        for key, path in requested.items():
+            target = available.get(key)
+            if not target:
+                failed.append({"path": path, "error": missing})
+            elif _trash_created_rom(target):
+                deleted.append(path)
+            else:
+                failed.append({"path": path, "error": "Impossible de la mettre à la corbeille (ROM ouverte ?)"})
+    if multiple:
+        return {"ok": not failed, "deleted": deleted, "failed": failed}
+    return {"ok": False, "error": failed[0]["error"]} if failed else {"ok": True}
 
 
 def created_rom_action(data):

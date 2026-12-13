@@ -1546,6 +1546,9 @@ if (I18N) {
     .lx-filt button { background: var(--plate); color: var(--text-dim); border: 0; font-family: var(--cond); font-weight: 700; text-transform: uppercase;
         font-size: 13px; padding: 3px 10px; cursor: pointer; }
     .lx-filt button.on { background: var(--accent); color: #fff; }
+    .lx-filt .lx-delete-selection { margin-left: auto; color: var(--text); }
+    .lx-filt .lx-delete-selection:disabled { opacity: .5; cursor: default; }
+    .lx-rom input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0 0 0 4px; accent-color: var(--accent); cursor: pointer; }
     .lx-roms { display: flex; flex-direction: column; gap: 8px; max-height: 330px; overflow-y: auto; }
     .lx-empty { font-size: 13px; color: var(--text-dim); padding: 6px 2px; }
     .lx-rom { display: flex; align-items: center; gap: 12px; background: var(--plate); padding: 6px 12px 6px 6px; clip-path: var(--cut); border-left: 3px solid var(--c); }
@@ -3260,7 +3263,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         <div id="libExtras">
             <div class="lx-pn" id="createdPanel">
                 <div class="lx-head"><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M8 3v4h8V3"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="15" y2="16"/></svg></span><b>Mes ROMs créées</b>
-                    <span id="createdHint" class="lx-hint"></span><span class="lx-right">L'original n'est jamais modifié</span></div>
+                    <span id="createdHint" class="lx-hint" role="status"></span><span class="lx-right">L'original n'est jamais modifié</span></div>
                 <div class="lx-filt" id="createdFilt"></div>
                 <div class="lx-roms" id="createdList"></div>
             </div>
@@ -5033,7 +5036,8 @@ document.fonts && document.fonts.ready.then(pklabFitSoon);
 const createdList = document.getElementById("createdList");
 const createdFilt = document.getElementById("createdFilt");
 const createdHint = document.getElementById("createdHint");
-let createdRoms = [], createdFilter = "all";
+let createdRoms = [], createdFilter = "all", createdRemoving = false;
+const createdSelection = new Set();
 function setLibView(v) {
     libraryScreen.dataset.view = v;
     if (v !== "roms") pklabFitSoon();
@@ -5049,12 +5053,24 @@ function createdDate(ms) {
     return tr("Créée le") + " " + d.toLocaleDateString(document.documentElement.lang || "fr", { day: "numeric", month: "long" });
 }
 
+function updateCreatedSelection() {
+    const button = createdFilt.querySelector(".lx-delete-selection");
+    if (button) {
+        button.textContent = `${tr("Supprimer la sélection")} (${createdSelection.size})`;
+        button.disabled = createdRemoving || !createdSelection.size;
+    }
+    createdList.querySelectorAll("input[type=checkbox], button[data-a=delete]").forEach(input => {
+        input.disabled = createdRemoving;
+    });
+}
+
 function renderCreatedRoms() {
     renderSideRoms();
     const n = k => createdRoms.filter(r => r.kind === k).length;
+    const list = createdRoms.filter(r => createdFilter === "all" || r.kind === createdFilter);
     createdFilt.innerHTML = createdRoms.length ? [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer", n("rando")], ["shiny", "Shiny", n("shiny")]]
         .map(([k, l, c]) => `<button type="button" data-k="${k}" class="${k === createdFilter ? "on" : ""}">${l} · ${c}</button>`).join("") : "";
-    const list = createdRoms.filter(r => createdFilter === "all" || r.kind === createdFilter);
+    if (list.length) createdFilt.insertAdjacentHTML("beforeend", '<button type="button" class="lx-delete-selection" disabled></button>');
     if (!list.length) {
         createdList.innerHTML = `<div class="lx-empty">${createdRoms.length ? tr("Rien dans cette catégorie.")
             : tr("Aucune ROM créée pour l'instant : utilise le Randomizer ou Chances de shiny juste au-dessus.")}</div>`;
@@ -5065,7 +5081,8 @@ function renderCreatedRoms() {
         const kind = r.kind === "rando" ? "Randomizer" + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
             : tr("Chances de shiny") + shiny;
         const art = GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "";
-        return `<div class="lx-rom k-${r.kind}" data-path="${escapeAttr(r.path)}">${art}
+        return `<div class="lx-rom k-${r.kind}" data-path="${escapeAttr(r.path)}">
+            <input type="checkbox" aria-label="${escapeAttr(tr("Sélectionner") + " " + r.name)}"${createdSelection.has(r.path) ? " checked" : ""}>${art}
             <div class="lx-rom-txt"><b title="${escapeAttr(r.name)}">${escapeAttr(r.name)}</b><span class="lx-kind">${escapeAttr(kind)}</span>
             <span class="lx-dim">${escapeAttr(gameLabel(r.game))} · ${createdDate(r.date)}</span></div>
             <div class="lx-acts">${r.report ? `<button type="button" class="lx-ico" data-a="report" title="${tr("Détails")}">${LX_ICO.info}</button>` : ""}
@@ -5073,22 +5090,74 @@ function renderCreatedRoms() {
             <button type="button" class="lx-ico del" data-a="delete" title="${tr("Mettre à la corbeille")}">${LX_ICO.trash}</button></div>
             <button type="button" class="lx-btn" data-a="play">${tr("Jouer")}</button></div>`;
     }).join("");
+    updateCreatedSelection();
 }
 
 async function loadCreatedRoms() {
     try {
-        createdRoms = ((await (await fetch("/api/created-roms", { cache: "no-store" })).json()).roms || [])
-            .sort((a, b) => genRank(a.game) - genRank(b.game) || (b.date || 0) - (a.date || 0));
-    } catch (e) { createdRoms = []; }
+        createdRoms = (await (await fetch("/api/created-roms", { cache: "no-store" })).json()).roms || [];
+        const remaining = new Set(createdRoms.map(r => r.path));
+        for (const path of createdSelection) {
+            if (!remaining.has(path)) createdSelection.delete(path);
+        }
+    } catch (e) { }
     renderCreatedRoms();
     pklabFitSoon();
 }
 
+function postCreatedRom(url, body) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
+}
+
+async function removeCreatedRoms(roms) {
+    if (createdRemoving || !roms.length) return;
+    const single = roms.length === 1;
+    const question = single ? tr("Mettre cette ROM à la corbeille ?") + "\n\n" + roms[0].name
+        : tr("Mettre les {n} ROMs sélectionnées à la corbeille ?").replace("{n}", roms.length);
+    if (!confirm(question + "\n\n" + tr("Les sauvegardes (.sav) sont conservées."))) return;
+
+    createdRemoving = true;
+    updateCreatedSelection();
+    createdHint.className = "lx-hint";
+    createdHint.textContent = "";
+    try {
+        const d = await postCreatedRom("/api/created-rom-delete", { paths: roms.map(r => r.path) });
+        const deleted = new Set(d.deleted || []);
+        createdRoms = createdRoms.filter(r => !deleted.has(r.path));
+        for (const path of deleted) createdSelection.delete(path);
+        if (!d.ok) {
+            createdHint.className = "lx-hint error";
+            const failed = d.failed || [];
+            createdHint.textContent = d.error ? tr(d.error) : single ? tr(failed[0]?.error || "erreur")
+                : `${tr("ROMs non mises à la corbeille")} (${failed.length})`;
+        }
+    } catch (e) {
+        createdHint.className = "lx-hint error";
+        createdHint.textContent = tr("erreur");
+    } finally {
+        createdRemoving = false;
+        await loadCreatedRoms();
+    }
+}
+
 createdFilt.addEventListener("click", e => {
-    const b = e.target.closest("button[data-k]");
+    const b = e.target.closest("button");
     if (!b) return;
-    createdFilter = b.dataset.k;
-    renderCreatedRoms();
+    if (b.classList.contains("lx-delete-selection")) {
+        removeCreatedRoms(createdRoms.filter(r => createdSelection.has(r.path)));
+    } else if (b.dataset.k && b.dataset.k !== createdFilter) {
+        createdFilter = b.dataset.k;
+        createdSelection.clear();
+        renderCreatedRoms();
+    }
+});
+
+createdList.addEventListener("change", e => {
+    if (!e.target.matches("input[type=checkbox]")) return;
+    const path = e.target.closest(".lx-rom").dataset.path;
+    if (e.target.checked) createdSelection.add(path);
+    else createdSelection.delete(path);
+    updateCreatedSelection();
 });
 
 createdList.addEventListener("click", async e => {
@@ -5097,15 +5166,10 @@ createdList.addEventListener("click", async e => {
     const row = b.closest(".lx-rom");
     const r = createdRoms.find(x => x.path === row.dataset.path);
     if (!r) return;
-    const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(x => x.json());
-    createdHint.className = "lx-hint";
     if (b.dataset.a === "report" || b.dataset.a === "folder") {
-        post("/api/created-rom-action", { path: r.path, what: b.dataset.a }).catch(() => {});
+        postCreatedRom("/api/created-rom-action", { path: r.path, what: b.dataset.a }).catch(() => {});
     } else if (b.dataset.a === "delete") {
-        if (!confirm(tr("Mettre cette ROM à la corbeille ?") + "\n\n" + r.name + "\n\n" + tr("Sa sauvegarde (.sav) est gardée. Tu peux la récupérer dans la corbeille de Windows."))) return;
-        const d = await post("/api/created-rom-delete", { path: r.path }).catch(() => ({ ok: false }));
-        if (!d.ok) { createdHint.className = "lx-hint error"; createdHint.textContent = d.error || tr("erreur"); }
-        loadCreatedRoms();
+        await removeCreatedRoms([r]);
     } else if (b.dataset.a === "play") {
         await playCreatedRom(r, createdHint);
     }
