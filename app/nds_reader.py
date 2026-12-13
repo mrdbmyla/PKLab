@@ -12,6 +12,11 @@ CLOCK_PAT = re.compile(rb"(([\x14-\x1e])\0\0\0([\x01-\x0c])\0\0\0([\x01-\x1f])\0
                        rb"([\x00-\x17])\0\0\0[\x00-\x3b]\0\0\0[\x00-\x3b]\0\0\0\1", re.S)
 TITLE_NDS = 0x023FFE00
 SEARCH = 0x2000
+BATTLE_VIEW5 = b"btlv_core.c\x00"
+BATTLE_TEXT5_OFFSET = 0xC4
+BATTLE_TEXT5_MAGIC = 0xB6F8D2EC
+BATTLE_TEXT5_CAPACITY = 0x300
+SEND_OUT5_FR = re.compile(r"^(?:(?:un|une) )?(.+?) (?:va être|est|sont) envoyée?s? par\b", re.I)
 
 DEX_REL = {"POKEMON D": (0x1244, 4, 493), "POKEMON P": (0x1244, 4, 493), "POKEMON PL": (0x1288, 4, 493),
            "POKEMON HG": (0x1220, 4, 493), "POKEMON SS": (0x1220, 4, 493),
@@ -111,6 +116,12 @@ class NdsReader:
         self.live_alias = {}
         self.live_miss = {}
         self.live_scan_at = 0.0
+        self.dialogue5_supported = None
+        self.dialogue5_core = None
+        self.dialogue5_scan_at = 0.0
+        self.dialogue5_last = None
+        self.announced5 = set()
+        self.field5 = set()
         self._view = _NdsView(self)
 
     def host(self, nds_addr):
@@ -425,13 +436,20 @@ class NdsReader:
             in_battle = bool(opponents)
         if opponents and self.gen == 5:
             self._apply_live_hp5(enemy, opponents, party_addr, party)
-            self._mark_active5(party_addr, enemy, opponents)
+            slot_count = self._mark_active5(party_addr, enemy, opponents)
+            if self.key in ("POKEMON B2", "POKEMON W2") and self.is_wild(opponents, party_addr) is not True:
+                self._mark_announced5(enemy, opponents, slot_count)
         elif opponents and self.gen == 4:
             self._apply_live_hp4(opponents + [m for m in party if m and m.get("pid")])
         elif not opponents:
             self.live_hp = {}
             self.live_alias = {}
             self.live_miss = {}
+            self.dialogue5_core = None
+            self.dialogue5_scan_at = 0.0
+            self.dialogue5_last = None
+            self.announced5.clear()
+            self.field5.clear()
         return party_addr, party, opponents, in_battle
 
     @staticmethod
@@ -574,7 +592,8 @@ class NdsReader:
     def _mark_active5(self, party_addr, enemy, opponents):
         size = self.game["slot_size"]
         slots = {enemy + i * size: mon for i, mon in enumerate(opponents)}
-        for bpp in self._battle_slots5(party_addr):
+        active_slots = self._battle_slots5(party_addr)
+        for bpp in active_slots:
             if not self.in_ram(bpp) or bpp % 4:
                 continue
             try:
@@ -603,6 +622,110 @@ class NdsReader:
                 mon["active"] = True
                 if new_foe:
                     opponents.append(mon)
+        return len(active_slots)
+
+    def _dialogue_from_core5(self, core):
+        try:
+            if self.pm.read_bytes(self.host(core), len(BATTLE_VIEW5)) != BATTLE_VIEW5:
+                return None
+            ptr = self.u32(core + BATTLE_TEXT5_OFFSET)
+            if not self.in_ram(ptr) or ptr % 4:
+                return None
+            capacity, length, magic = struct.unpack("<HHI", self.pm.read_bytes(self.host(ptr), 8))
+            if capacity != BATTLE_TEXT5_CAPACITY or magic != BATTLE_TEXT5_MAGIC or length >= capacity:
+                return None
+            units = struct.unpack(f"<{length + 1}H", self.pm.read_bytes(self.host(ptr + 8), 2 * (length + 1)))
+        except Exception:
+            return None
+        if units[-1] != 0xFFFF:
+            return None
+        text = []
+        i = 0
+        while i < length:
+            unit = units[i]
+            if unit == 0xF000:
+                if i + 2 >= length:
+                    return None
+                i += 3 + units[i + 2]
+            else:
+                text.append(" " if unit == 0xFFFE else chr(unit))
+                i += 1
+        return " ".join("".join(text).split())
+
+    def _battle_dialogue5(self):
+        if self.dialogue5_core is not None:
+            text = self._dialogue_from_core5(self.dialogue5_core)
+            if text is not None:
+                return text
+            self.dialogue5_core = None
+        now = time.monotonic()
+        if now - self.dialogue5_scan_at < 0.3:
+            return None
+        self.dialogue5_scan_at = now
+        try:
+            ram = self.pm.read_bytes(self.host(NDS_RAM), NDS_RAM_SIZE)
+        except Exception:
+            return None
+        for match in re.finditer(re.escape(BATTLE_VIEW5), ram):
+            if match.start() % 4:
+                continue
+            core = NDS_RAM + match.start()
+            text = self._dialogue_from_core5(core)
+            if text is not None:
+                self.dialogue5_core = core
+                return text
+        return None
+
+    def _mark_announced5(self, enemy, opponents, slot_count):
+        if self.dialogue5_supported is None:
+            try:
+                self.dialogue5_supported = self.pm.read_bytes(self.host(TITLE_NDS + 15), 1) == b"F"
+            except Exception:
+                return
+        if not self.dialogue5_supported:
+            return
+        living = {i: (m["pid"], m["species"], m["ot"]) for i, m in enumerate(opponents) if (m.get("hpCur") or 0) > 0}
+        field = {identity for i, identity in living.items() if opponents[i].get("active")}
+        self.announced5.intersection_update(living.values())
+        self.announced5.difference_update(self.field5 - field)
+        self.field5 = field
+
+        text = self._battle_dialogue5()
+        if text is not None and text != self.dialogue5_last:
+            self.dialogue5_last = text
+            match = SEND_OUT5_FR.match(text)
+            if match:
+                named = set()
+                for name in re.split(r", | et ", match[1].casefold()):
+                    name = re.sub(r"^(?:un|une) ", "", name).strip()
+                    ids = self._match_announced5(enemy, opponents, living, name)
+                    if len(ids) == 1:
+                        named.add(ids[0])
+                if named:
+                    if slot_count <= 1:
+                        self.announced5.clear()
+                    self.announced5.update(named)
+        for i, mon in enumerate(opponents):
+            mon["announced"] = living.get(i) in self.announced5
+
+    def _match_announced5(self, enemy, opponents, living, name):
+        from save_editor import decode_pk45
+        matches = []
+        for i, identity in living.items():
+            mon = opponents[i]
+            species_name = (engine.SPECIES.get(mon["species"]) or ("",))[0]
+            if species_name.casefold() == name:
+                matches.append(identity)
+                continue
+            try:
+                ptr = enemy + i * self.game["slot_size"]
+                raw = self.pm.read_bytes(self.host(ptr), self.game["slot_size"])
+                decoded = decode_pk45(raw, 5)
+            except Exception:
+                continue
+            if decoded and decoded["pid"] == mon["pid"] and decoded["nickname"].casefold() == name:
+                matches.append(identity)
+        return matches
 
     def _apply_live_hp5(self, enemy, opponents, party_addr, party):
         size = self.game["slot_size"]

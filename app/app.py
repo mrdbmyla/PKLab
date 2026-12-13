@@ -3808,7 +3808,8 @@ class State:
         battle_type = None
         if in_battle and opponents:
             wild = self.nds.is_wild(opponents, party_addr)
-            if wild is True or (wild is None and len(opponents) == 1 and opponents[0].get("active")):
+            if wild is True or (wild is None and len(opponents) == 1 and opponents[0].get("active")
+                                and "announced" not in opponents[0]):
                 entries = [("Wild", opponents[0])] if len(opponents) == 1 else [(str(i + 1), m) for i, m in enumerate(opponents)]
                 battle_type = "wild"
             else:
@@ -4088,7 +4089,7 @@ def _game_month():
 def _visible_foes(entries, battle_type):
     alive = [(label, mon) for label, mon in entries if not (mon.get("hpMax") and (mon.get("hpCur") or 0) <= 0)]
     if battle_type == "trainer":
-        return [(label, mon) for label, mon in alive if mon.get("active") is True]
+        return [(label, mon) for label, mon in alive if mon.get("announced", mon.get("active")) is True]
     return alive if len(entries) > 1 and alive else entries
 
 
