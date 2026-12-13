@@ -2816,8 +2816,8 @@ html #columns #histBtn .cat-icon-sm svg { width: 15px; height: 15px; color: var(
 #histBox .hy-sum-i { padding: 2px 8px; border-radius: 999px; font: 500 11.5px Inter, sans-serif; color: var(--text-dim); background: var(--plate); }
 #histBox .hy-sum-i b { font-weight: 700; color: var(--text); }
 #histBox .hy-sum-i.vic b { color: var(--accent); } #histBox .hy-sum-i.cap b { color: #6fd36f; } #histBox .hy-sum-i.lose b { color: #ff5f57; }
-#histBox .hy-flts { display: flex; gap: 4px; }
-#histBox .hy-flt { flex: 1; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--card-border); background: transparent; color: var(--text-dim); font: 600 11.5px Inter, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+#histBox .hy-flts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#histBox .hy-flt { padding: 6px; border-radius: 8px; border: 1px solid var(--card-border); background: transparent; color: var(--text-dim); font: 600 11.5px Inter, sans-serif; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 #histBox .hy-flt small { font: 500 10px var(--mono); opacity: .75; }
 #histBox .hy-flt:hover:not(:disabled) { color: var(--text); }
 #histBox .hy-flt:disabled { opacity: .45; cursor: default; }
@@ -2834,18 +2834,22 @@ html #columns #histBtn .cat-icon-sm svg { width: 15px; height: 15px; color: var(
 html #columns.collapsed { width: 0; padding: 0; border: 0; overflow: hidden; }
 html #columns.collapsed > * { display: none !important; }
 .hy-card { width: min(900px, 94vw); height: min(720px, 88vh); grid-template-rows: auto 1fr; overflow: hidden; }
-#histBox { display: grid; grid-template-columns: 250px 1fr; gap: 14px; min-height: 0; }
-.hy-list { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden auto; padding-right: 2px; scrollbar-width: thin; }
-.hy-row:hover { background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 14%, transparent), transparent 60%), var(--plate-hover); }
-.hy-row.on { border-color: color-mix(in srgb, var(--side) 60%, var(--card-border)); background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 18%, transparent), transparent 70%), var(--plate-hover); }
-.hy-row > div { min-width: 0; }
-.hy-row b { display: block; font: 700 14px var(--cond); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hy-row small { display: block; font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hy-row time { font: 600 10px var(--mono); color: var(--text-dim); align-self: start; margin-top: 2px; }
+#histBox { display: grid; grid-template-columns: minmax(270px, 30%) minmax(0, 1fr); gap: 14px; min-height: 0; }
+.hy-browser { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hy-list { flex: 1 1 0; min-height: 0; overflow: hidden auto; padding: 0 4px 4px 2px; scrollbar-width: thin; }
+.hy-day { display: grid; gap: 6px; }
+.hy-day + .hy-day { margin-top: 12px; }
+.hy-date { margin: 4px 0 1px; color: var(--text-dim); font: 600 12px/1.35 Inter, sans-serif; }
+.hy-row > span { min-width: 0; }
+.hy-row .hy-row-main { display: grid; gap: 4px; align-content: center; }
+.hy-row-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.hy-row-title b { font: 700 15px/1.2 Inter, sans-serif; overflow-wrap: anywhere; }
+.hy-row small { color: var(--text-dim); font: 500 12px/1.35 Inter, sans-serif; overflow-wrap: anywhere; }
+.hy-row-meta { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; font: 600 11px/1.4 Inter, sans-serif; }
+.hy-row time { color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .hy-res { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font: 600 11px var(--mono); color: var(--side); background: color-mix(in srgb, var(--side) 12%, transparent); }
 .hy-res::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 6px currentColor; }
 .hy-res img { width: 18px; height: 18px; margin: -4px -2px -4px 0; image-rendering: pixelated; }
-.hy-note { margin-top: auto; padding: 8px 4px 0; font-size: 11px; color: var(--text-dim); }
 .hy-arena { --sky1: #9fd6f2; --sky2: #e4f5ff; --gr1: #8fd172; --gr2: #6db457; --pl1: #b9ea8f; --pl2: #74b85c; --pl3: #4f8f3f; position: relative; height: 236px; border-radius: 14px; overflow: hidden; border: 1px solid var(--card-border); isolation: isolate; background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(0,0,0,.045) 22px 24px) 0 56% / 100% 44% no-repeat,
     linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 54%, var(--gr1) 54.2%, var(--gr2) 100%); }
 .hy-arena[data-bg="cave"] { --sky1: #2b2320; --sky2: #4d3b30; --gr1: #7a5d45; --gr2: #5b4433; --pl1: #b08a66; --pl2: #85674c; --pl3: #5e4835; }
@@ -2881,7 +2885,7 @@ html #columns.collapsed > * { display: none !important; }
 .hy-spr.me { left: 25.6%; bottom: 6%; width: 38%; height: auto; transform: translate(-50%, var(--pad, 25%)) scaleX(-1); }
 .hy-fis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hy-fi.foe { --side: #ff5f57; }
-.hy-fi-h { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.hy-fi-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
 .hy-fi-h img { width: 34px; height: 34px; image-rendering: pixelated; margin: -6px -2px -6px -4px; }
 .hy-fi-h b { font: 700 14px var(--cond); }
 .hy-fi-h small { margin-left: auto; font: 600 10px var(--mono); color: var(--text-dim); }
@@ -2917,14 +2921,22 @@ html #columns.collapsed > * { display: none !important; }
 .hy-mmt .pk-ic { margin: -4px -2px; }
 .hy-tyb { display: none; gap: 3px; margin-left: 4px; }
 .hy-tyb .type-badge, .hy-tyb > * { transform: scale(.85); transform-origin: left center; }
-.hy-row { --side: var(--accent); position: relative; display: grid; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; padding: 7px 10px 7px 12px; border-radius: 12px; border: 1px solid var(--card-border); color: var(--text); font: inherit; text-align: left; cursor: pointer; background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 9%, transparent), transparent 60%), var(--plate); box-shadow: inset 3px 0 0 var(--side); transition: border-color .15s, background .15s; grid-template-columns: 40px 1fr auto; }
-.hy-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: color-mix(in srgb, var(--ty) 16%, rgba(255,255,255,.03)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ty) 35%, transparent); }
-.hy-teams { display: flex; align-items: center; gap: 4px; margin-top: 3px; }
-.hy-teams .t { display: flex; gap: 0; }
-.hy-teams em { font: 700 8.5px var(--mono); font-style: normal; color: var(--text-dim); opacity: .7; text-transform: uppercase; }
-#histBox .hy-row { position: relative; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ty) 45%, transparent); background: linear-gradient(110deg, color-mix(in srgb, var(--ty) 42%, #12161c) 0%, color-mix(in srgb, var(--ty2) 16%, #12161c) 70%); }
-#histBox .hy-row.on { box-shadow: inset 3px 0 0 var(--side), 0 0 0 1px color-mix(in srgb, var(--ty) 70%, transparent); }
-#histBox .hy-ico { background: rgba(255,255,255,.88); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ty) 80%, #000); }
+.hy-row { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 10px; box-sizing: border-box; width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--card-border); color: var(--text); font: inherit; text-align: left; cursor: pointer; background: var(--plate); }
+.hy-row:hover, .hy-row.on { background: var(--plate-hover); }
+.hy-row.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.hy-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hy-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 9px; background: color-mix(in srgb, var(--ty) 16%, var(--plate-hover)); }
+.hy-outcome { color: var(--text); }
+.hy-outcome::before { content: ""; display: inline-block; vertical-align: 1px; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; background: var(--side); }
+.hy-shiny, .hy-roster .shiny { --hy-gold: #ffd86a; color: var(--hy-gold); }
+html[data-fond="clair"] :is(.hy-shiny, .hy-roster .shiny) { --hy-gold: #805100; }
+.hy-shiny { display: inline-flex; gap: 4px; align-items: center; width: max-content; max-width: 100%; padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, var(--hy-gold) 16%, var(--plate)); font: 700 10.5px/1.3 Inter, sans-serif; }
+.hy-rosters, .hy-roster { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.hy-rosters { gap: 8px 14px; }
+.hy-roster { color: var(--text-dim); font-size: 11px; }
+.hy-roster button { position: relative; display: grid; place-items: center; padding: 2px 4px; border-radius: 6px; border: 1px solid var(--card-border); color: var(--text); background: var(--plate); cursor: pointer; }
+.hy-roster button.on { border-color: var(--accent); }
+.hy-roster button > span { position: absolute; top: -4px; right: -3px; color: var(--hy-gold); line-height: 1; }
 #histBox .hy-fi { background: linear-gradient(135deg, color-mix(in srgb, var(--ty) 30%, var(--plate)), var(--plate) 65%); box-shadow: inset 3px 0 0 var(--ty); }
 #histBox .hy-tyb { display: inline-flex; }
 .hy-mmt { display: flex; align-items: center; gap: 6px; margin-top: 6px; font: 400 12px inherit; font-family: inherit; text-transform: none; letter-spacing: 0; color: var(--text-dim); }
@@ -2939,13 +2951,10 @@ html #columns.collapsed > * { display: none !important; }
 .hy-hb.me { left: 52.5%; top: 50%; }
 @media (max-width: 720px) {
   .hy-fis { grid-template-columns: 1fr; } .hy-spr.me { width: 110px; height: 110px; }
-  #histBox { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
-  .hy-list { flex-direction: row; overflow: auto hidden; padding-bottom: 4px; }
-  .hy-row { width: 210px; flex: none; }
-  .hy-note { display: none; }
+  #histBox { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 36%) minmax(0, 1fr); }
   .hy-duo, .hy-det .jm-tiles { grid-template-columns: 1fr 1fr; }
-}.hy-card { width: min(1180px, 96vw); height: min(820px, 92vh); }
-#histBox { grid-template-columns: 230px minmax(0, 1fr); }
+}
+.hy-card { width: min(1180px, 96vw); height: min(820px, 92vh); }
 #histBox .hy-det { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-auto-rows: auto; align-content: stretch; gap: 16px; height: 100%; min-height: 0; overflow: hidden; padding-right: 0; }
 .hy-colA, .hy-colB { min-width: 0; min-height: 0; overflow: hidden auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; padding-right: 6px; scrollbar-width: thin; }
 .hy-colB .jm-sec { margin-top: 2px; }
@@ -7853,7 +7862,7 @@ setInterval(poll, 1000);
 const HT_ALL = {
   fr: { hp: "PV", btn: "Historique des combats", n1: "combat", nN: "combats", kick: "Historique", title: "Combats de cette partie", empty: "Aucun combat enregistré pour cette partie. Lance un combat : il apparaîtra ici.",
         wild: "Sauvage", trainer: "Dresseur", wildOf: "sauvage", live: "En cours", cap: "Capturé", vic: "Victoire", ko: "Adversaire K.O.", run: "Fuite", lose: "Défaite",
-        note: "Gardé pour cette partie, même après avoir fermé PKLab.", turns: "Déroulé du combat", fx: "Effets", stats: ["Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé.", "Précision", "Esquive"], lvl: ["niveau", "niveaux"], noDmg: "aucun dégât", noTurns: "Aucune action enregistrée pour ce combat.", dur: "Durée", dealt: "PV infligés", taken: "PV subis",
+        turns: "Déroulé du combat", fx: "Effets", stats: ["Attaque", "Défense", "Vitesse", "Atq. Spé.", "Déf. Spé.", "Précision", "Esquive"], lvl: ["niveau", "niveaux"], noDmg: "aucun dégât", noTurns: "Aucune action enregistrée pour ce combat.", dur: "Durée", dealt: "PV infligés", taken: "PV subis",
         kos: "K.O.", turn: "Tour", 
         movesOf: "Attaques de", clickMon: "Clique sur un Pokémon pour voir ses attaques", noMoves: "Attaques non lues pour ce jeu", nature: "Nature", neutral: "neutre",
         enters: "entre", ko_: "est K.O.", heal: "récupère", lvUp: "monte au niveau", st: { slp: "s'endort", par: "est paralysé", brn: "est brûlé", frz: "est gelé", psn: "est empoisonné", tox: "est gravement empoisonné" },
@@ -7864,7 +7873,7 @@ const HT_ALL = {
         clear: "Effacer l'historique", clearQ: n => `Effacer ${n > 1 ? `les ${n} combats` : "le combat"} de cette partie ? Impossible à annuler.`, clearOk: "Effacer", cancel: "Annuler", clearErr: "Impossible d'effacer l'historique." },
   en: { hp: "HP", btn: "Battle history", n1: "battle", nN: "battles", kick: "History", title: "Battles in this game", empty: "No battle recorded for this game yet. Start a battle: it will show up here.",
         wild: "Wild", trainer: "Trainer", wildOf: "wild", live: "Ongoing", cap: "Caught", vic: "Victory", ko: "Foe fainted", run: "Ran away", lose: "Defeat",
-        note: "Kept for this game, even after closing PKLab.", turns: "Battle log", fx: "Effects", stats: ["Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def", "Accuracy", "Evasion"], lvl: ["stage", "stages"], noDmg: "no damage", noTurns: "No action recorded for this battle.", dur: "Duration", dealt: "HP dealt", taken: "HP taken",
+        turns: "Battle log", fx: "Effects", stats: ["Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def", "Accuracy", "Evasion"], lvl: ["stage", "stages"], noDmg: "no damage", noTurns: "No action recorded for this battle.", dur: "Duration", dealt: "HP dealt", taken: "HP taken",
         kos: "Fainted", turn: "Turn", 
         movesOf: "Moves of", clickMon: "Click a Pokémon to see its moves", noMoves: "Moves not read for this game", nature: "Nature", neutral: "neutral",
         enters: "comes in", ko_: "fainted", heal: "recovers", lvUp: "grew to level", st: { slp: "fell asleep", par: "is paralyzed", brn: "is burned", frz: "is frozen", psn: "is poisoned", tox: "is badly poisoned" },
@@ -7875,7 +7884,7 @@ const HT_ALL = {
         clear: "Clear history", clearQ: n => `Delete ${n > 1 ? `the ${n} battles` : "the battle"} of this game? This can't be undone.`, clearOk: "Delete", cancel: "Cancel", clearErr: "Couldn't clear the history." },
   es: { hp: "PS", btn: "Historial de combates", n1: "combate", nN: "combates", kick: "Historial", title: "Combates de esta partida", empty: "Ningún combate guardado en esta partida. Empieza un combate: aparecerá aquí.",
         wild: "Salvaje", trainer: "Entrenador", wildOf: "salvaje", live: "En curso", cap: "Capturado", vic: "Victoria", ko: "Rival debilitado", run: "Huida", lose: "Derrota",
-        note: "Guardado para esta partida, incluso tras cerrar PKLab.", turns: "Desarrollo del combate", fx: "Efectos", stats: ["Ataque", "Defensa", "Velocidad", "At. Esp.", "Def. Esp.", "Precisión", "Evasión"], lvl: ["nivel", "niveles"], noDmg: "sin daño", noTurns: "No se registró ninguna acción en este combate.", dur: "Duración", dealt: "PS causados", taken: "PS recibidos",
+        turns: "Desarrollo del combate", fx: "Efectos", stats: ["Ataque", "Defensa", "Velocidad", "At. Esp.", "Def. Esp.", "Precisión", "Evasión"], lvl: ["nivel", "niveles"], noDmg: "sin daño", noTurns: "No se registró ninguna acción en este combate.", dur: "Duración", dealt: "PS causados", taken: "PS recibidos",
         kos: "Debilitados", turn: "Turno", 
         movesOf: "Movimientos de", clickMon: "Haz clic en un Pokémon para ver sus movimientos", noMoves: "Movimientos no leídos en este juego", nature: "Naturaleza", neutral: "neutra",
         enters: "sale", ko_: "se debilita", heal: "recupera", lvUp: "sube al nivel", st: { slp: "se duerme", par: "está paralizado", brn: "se quema", frz: "se congela", psn: "está envenenado", tox: "está gravemente envenenado" },
@@ -7949,6 +7958,8 @@ const resKey = b => b.live ? "live" : (b.res === "run" && b.type === "wild" && !
 const resLbl = b => HT[resKey(b)];
 const foeKeys = b => b.foeOrder || [];
 const meKeys = b => b.meOrder || [];
+const battleShinies = b => [...Object.values(b.foe || {}), ...Object.values(b.me || {})].filter(m => m.shiny === true);
+const shinyBadge = (title = "") => `<span class="hy-shiny"${title ? ` title="${esc(title)}"` : ""}><span aria-hidden="true">✦</span>${tr("Chromatique")}</span>`;
 const lastIn = (b, side) => { let k = null; (b.ev || []).forEach(e => { if (e.k === "in" && e.s === side) k = e.id; }); return k || (side === "foe" ? foeKeys(b)[0] : meKeys(b)[0]); };
 const mins = t => Math.max(0, Math.floor((Date.now() / 1000 - t) / 60));
 const fmtDur = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -8154,7 +8165,7 @@ const fiche = (b, key, cls) => {
   if (!m) return "";
   const iv = m.ivs, dv = iv && iv.dv;
   const tot = iv ? ["hp", "atk", "def", "spa", "spd", "spe"].reduce((a, k) => a + (iv[k] || 0), 0) : null;
-  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
+  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${m.shiny === true ? shinyBadge() : ""}${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
     + natHtml(m.nat) + (iv ? renderIvs(iv) : "") + `</div>`;
 };
 const HERD_POS = [[61, 52], [73.1, 54], [85, 52], [66, 43], [80, 43]];
@@ -8162,7 +8173,7 @@ const herdOf = b => b.type === "wild" && b.n > 1 ? (b.foeOrder || []).slice(0, 5
 const arena = b => {
   const fk = lastIn(b, "foe"), mk = lastIn(b, "me");
   const fm = mon(b, "foe", fk), mm = mon(b, "me", mk);
-  const where = b.type === "wild" ? `${fm ? esc(spName(fm.sp)) : ""} ${HT.wildOf}` : trName(b);
+  const where = b.type === "wild" ? `${fm ? esc(spName(fm.sp)) : ""} ${HT.wildOf}` : esc(trName(b));
   const bg = bgOf(b), rk = resKey(b);
   return `<div class="hy-where"><b>${where}</b>${b.area ? esc(b.area) + " · " : ""}${HT.ago(mins(b.t))}</div><div class="hy-arena${herdOf(b).length > 1 ? " herd" : ""}" data-bg="${bg}" style="--img:url(${H}bg_${bg}.png)">`
     + (herdOf(b).length > 1 ? herdOf(b).map((k, i) => { const m = mon(b, "foe", k), [x, y] = HERD_POS[i]; return m ? `<img class="hy-spr foe herd" data-key="${esc(k)}" data-pk="${m.sp}" src="${S(m.sp)}" alt="" style="--hx:${x}%;--hy:${y}%;z-index:${y < 50 ? 3 : 2}">` : ""; }).join("")
@@ -8177,36 +8188,68 @@ const totals = b => {
   (b.ev || []).forEach(e => { if (e.k === "hit") { if (e.s === "me") d += e.v; else k += e.v; } });
   return [d, k];
 };
+const roster = (b, side, keys) => {
+  const members = keys.map(key => {
+    const m = mon(b, side, key);
+    if (!m) return "";
+    const shiny = m.shiny === true;
+    const label = spName(m.sp) + (shiny ? ` · ${tr("Chromatique")}` : "");
+    return `<button type="button" class="${shiny ? "shiny" : ""}" data-key="${esc(key)}" data-pk="${m.sp}" title="${esc(label)}" aria-label="${esc(label)}">`
+      + IC(m.sp, "sm") + (shiny ? '<span aria-hidden="true">✦</span>' : "") + "</button>";
+  }).join("");
+  return members ? `<div class="hy-roster">${tr(side === "me" ? "Équipe" : "Adversaire")}${members}</div>` : "";
+};
 const detail = b => {
   const turns = turnsOf(b), [d, k] = totals(b);
   const kos = (b.ev || []).filter(e => e.k === "ko").map(e => nameOf(b, e.id));
   return `<div class="hy-det"><div class="hy-colA">` + arena(b)
+    + `<div class="hy-rosters">${roster(b, "me", meKeys(b))}${roster(b, "foe", foeKeys(b))}</div>`
     + `<div class="hy-fis">${lastIn(b, "me") ? fiche(b, lastIn(b, "me"), "") : ""}${lastIn(b, "foe") ? fiche(b, lastIn(b, "foe"), "foe") : ""}</div></div>`
     + `<div class="hy-colB"><div class="hy-end"><span>${HT.dur} <b>${fmtDur(b.dur || 0)}</b></span><span>${HT.dealt} <b class="dealt">${d}</b></span><span>${HT.taken} <b class="taken">${k}</b></span>`
     + (kos.length ? `<span>${HT.kos} <b>${kos.map(esc).join(", ")}</b></span>` : "") + `</div>`
     + `<div class="jm-sec">${HT.turns}</div>` + (turns.length ? `<div class="tl">${timeline(b, turns)}</div>` : `<div class="hy-empty">${HT.noTurns}</div>`) + `</div></div>`;
 };
-const shown = b => FILT === "all" || b.type === FILT;
+const shown = (b, filter = FILT) => filter === "all" || b.type === filter || (filter === "shiny" && battleShinies(b).length > 0);
 const summary = () => {
   const n = { vic: 0, cap: 0, run: 0, lose: 0 };
   BATTLES.forEach(b => { const k = resKey(b); if (k === "ko" || k === "vic") n.vic++; else if (k in n) n[k]++; });
   const chips = Object.entries(n).filter(([, v]) => v).map(([k, v]) => `<span class="hy-sum-i ${k}"><b>${v}</b> ${HT.sum[k][v > 1 ? 1 : 0]}</span>`).join("");
-  const cnt = t => BATTLES.filter(b => t === "all" || b.type === t).length;
-  const f = ["all", "wild", "trainer"].map(t => `<button type="button" class="hy-flt${FILT === t ? " on" : ""}" data-f="${t}"${cnt(t) ? "" : " disabled"}>${t === "all" ? HT.all : HT[t]} <small>${cnt(t)}</small></button>`).join("");
+  const labels = { all: HT.all, wild: HT.wild, trainer: HT.trainer, shiny: tr("Chromatique") };
+  const f = Object.entries(labels).map(([key, label]) => {
+    const count = BATTLES.filter(b => shown(b, key)).length;
+    return `<button type="button" class="hy-flt${FILT === key ? " on" : ""}" data-f="${key}" aria-pressed="${FILT === key}"${count ? "" : " disabled"}>${label} <small>${count}</small></button>`;
+  }).join("");
   return `<div class="hy-top"><div class="hy-sum">${chips}</div><div class="hy-flts">${f}</div></div>`;
 };
 const clearHtml = () => ASK
   ? `<div class="hy-clr ask"><span>${HT.clearQ(BATTLES.filter(b => !b.live).length)}</span><span class="hy-clr-b"><button type="button" class="hy-clr-no">${HT.cancel}</button><button type="button" class="hy-clr-ok">${HT.clearOk}</button></span></div>`
   : `<div class="hy-clr"><button type="button" class="hy-clr-go">${HT.clear}</button></div>`;
-const list = () => `<div class="hy-list">` + summary() + BATTLES.map((b, i) => {
-  if (!shown(b)) return "";
-  const fk = foeKeys(b), lead = mon(b, "foe", lastIn(b, "foe")) || mon(b, "foe", fk[0]) || { sp: 0 };
-  const title = b.type === "wild" ? spName(lead.sp) : trName(b);
-  return `<button type="button" class="hy-row${i === sel ? " on" : ""}" data-i="${i}" style="--side:${RES[resKey(b)][1]};--ty:${tyc(lead.sp)};--ty2:${tyc(lead.sp, 1)}">`
-    + `<span class="hy-ico">${lead.sp ? IC(lead.sp) : ""}</span><div><b>${esc(title)}</b><small>${b.type === "wild" ? HT.wild : HT.trainer}${b.area ? " · " + esc(b.area) : ""}</small>`
-    + `<span class="hy-teams"><span class="t">${meKeys(b).map(k => IC(b.me[k].sp, "xs")).join("")}</span><em>vs</em><span class="t">${fk.map(k => IC(b.foe[k].sp, "xs")).join("")}</span></span></div>`
-    + `<time>${b.live ? HT.live : HT.ago(mins(b.t)).replace(/^il y a |^hace | ago$/g, "")}</time></button>`;
-}).join("") + `<div class="hy-note">${HT.note}</div>` + (BATTLES.some(b => !b.live) ? clearHtml() : "") + `</div>`;
+const battleDate = new Intl.DateTimeFormat(PKLAB_LANG, { dateStyle: "long" });
+const battleTime = new Intl.DateTimeFormat(PKLAB_LANG, { timeStyle: "short" });
+const row = (b, i, date) => {
+  const lead = mon(b, "foe", lastIn(b, "foe")) || mon(b, "foe", foeKeys(b)[0]);
+  const title = b.type === "wild" ? (lead ? spName(lead.sp) : HT.wild) : trName(b);
+  const shinies = battleShinies(b);
+  const shiny = shinies.length ? shinyBadge(shinies.map(m => spName(m.sp)).join(", ")) : "";
+  const selected = i === sel;
+  return `<button type="button" class="hy-row${selected ? " on" : ""}" data-i="${i}"${selected ? ' aria-current="true"' : ""} style="--side:${RES[resKey(b)][1]};--ty:${tyc(lead?.sp)}">`
+    + `<span class="hy-ico" aria-hidden="true">${lead ? IC(lead.sp) : ""}</span><span class="hy-row-main">`
+    + `<span class="hy-row-title"><b>${esc(title)}</b>${shiny}</span>`
+    + `<small>${HT[b.type]}${b.area ? " · " + esc(b.area) : ""}</small>`
+    + `<span class="hy-row-meta"><span class="hy-outcome">${resLbl(b)}</span><time datetime="${date.toISOString()}">${battleTime.format(date)}</time></span></span></button>`;
+};
+const list = () => {
+  const days = new Map();
+  BATTLES.forEach((b, i) => {
+    if (!shown(b)) return;
+    const date = new Date(b.t * 1000);
+    const day = battleDate.format(date);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(row(b, i, date));
+  });
+  const groups = Array.from(days, ([day, rows]) => `<section class="hy-day"><h3 class="hy-date">${esc(day)}</h3>${rows.join("")}</section>`).join("");
+  return `<aside class="hy-browser">${summary()}<div class="hy-list">${groups}</div>${BATTLES.some(b => !b.live) ? clearHtml() : ""}</aside>`;
+};
 
 const tip = document.createElement("div");
 tip.id = "hyTip"; tip.className = "info-popover"; tip.hidden = true;
@@ -8286,7 +8329,7 @@ box.addEventListener("click", e => {
   const f = e.target.closest(".hy-flt");
   if (f) {
     FILT = f.dataset.f;
-    const i = shown(BATTLES[sel]) ? sel : BATTLES.findIndex(shown);
+    const i = shown(BATTLES[sel]) ? sel : BATTLES.findIndex(b => shown(b));
     show(i < 0 ? 0 : i);
     return;
   }

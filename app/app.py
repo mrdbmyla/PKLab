@@ -3871,6 +3871,8 @@ class State:
             for r in enemy_raw:
                 mon = gen3_engine.finalize_gen3_mon(r)
                 mon["active"] = r.get("active") is True
+                if r.get("announced") is True:
+                    mon["announced"] = True
                 foes.append(mon)
             if battle_type == "trainer":
                 entries = [(str(i + 1), m) for i, m in enumerate(foes)]
@@ -4017,10 +4019,12 @@ class State:
         self.cur_battle, self.cur_battle_t = battle_type, time.time()
         hack_mode = self.hack_mode if hack_mode is None else hack_mode
         player_entries = [pe for pe in player_entries if (pe["mon"]["hpMax"] or 0) > 1]
+        visible = _visible_foes(entries, battle_type)
         try:
             b = self.minimap_bundle or {}
             TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
-                           getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None)
+                           getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None,
+                           visible=visible)
         except Exception as e:
             self.log(f"[Journal] {e!r}")
 
@@ -4034,7 +4038,7 @@ class State:
             else:
                 self.last_player_entries = []
 
-        entries = _visible_foes(entries, battle_type)
+        entries = visible
         signature = ",".join(f'{l}:{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for l, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
 
         signature += f"|{active_key}|{battle_type}|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"

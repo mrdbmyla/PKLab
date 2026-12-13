@@ -111,7 +111,7 @@ class Tracker:
         except Exception:
             return f"#{species}"
 
-    def update(self, rom_path, entries, player_entries, battle_type, area, game=None, foes=None, trainer=None):
+    def update(self, rom_path, entries, player_entries, battle_type, area, game=None, foes=None, trainer=None, visible=None):
         with self.lock:
             self._switch(rom_path)
             if game:
@@ -149,7 +149,7 @@ class Tracker:
                 self.dirty = True
             try:
                 if not (self.battle and self.battle["type"] == "trainer" and battle_type == "wild"):
-                    self._log(entries, party, now, foes)
+                    self._log(entries, party, now, foes, visible)
             except Exception:
                 pass
             if self.battle is None:
@@ -355,7 +355,18 @@ class Tracker:
                 cur.pop("pend", None)
                 cur.pop("act", None)
                 out.append(cur)
-            return out[::-1]
+            return [self._public_battle(rec) for rec in reversed(out)]
+
+    @staticmethod
+    def _public_battle(rec):
+        seen = rec.get("foeSeen")
+        if seen is None:
+            return rec
+        foes = rec["foe"]
+        hidden = foes.keys() - set(seen)
+        return dict(rec, foe={k: m for k, m in foes.items() if k not in hidden},
+                    foeOrder=[k for k in seen if k in foes],
+                    ev=[e for e in rec["ev"] if e.get("id") not in hidden and e.get("tg") not in hidden])
 
     def _mon(self, m):
         ivs = m.get("ivs") or None
@@ -385,6 +396,7 @@ class Tracker:
         other = "foe" if side == "me" else "me"
         act = rec["act"]
         herd = side == "foe" and rec["type"] == "wild" and (rec.get("n") or 1) > 1
+        seen = rec.get("foeSeen") if side == "foe" else None
         for m in mons:
             k = mon_key(m)
             hp = m.get("hpCur") or 0
@@ -393,11 +405,17 @@ class Tracker:
             if k not in bag:
                 bag[k] = self._mon(m)
                 order.append(k)
-                if act[side] is None and hp > 0:
+                if act[side] is None and hp > 0 and (seen is None or k in seen):
                     act[side] = k
                     self._ev(rec, now, k="in", s=side, id=k)
                 continue
             o = bag[k]
+            if m.get("shiny"):
+                o["shiny"] = True
+            if seen is not None and k not in seen:
+                if hp != o["hp"] and self._stable(rec, k + "hp", hp):
+                    o["hp"] = hp
+                continue
             if not o["moves"] and any(m.get("moves") or []):
                 o["moves"] = [x for x in m["moves"] if x]
                 o["pp0"], o["pp"] = list(pp), list(pp)
@@ -454,14 +472,14 @@ class Tracker:
                     self._ev(rec, now, k="st", s=side, id=k, st=st)
         if act[side] is None:
             for k in order:
-                if bag[k]["hp"] > 0:
+                if bag[k]["hp"] > 0 and (seen is None or k in seen):
                     act[side] = k
                     if not herd:
                         bag[k]["sg"] = None
                         self._ev(rec, now, k="in", s=side, id=k)
                     break
 
-    def _log(self, entries, party, now, foes=None):
+    def _log(self, entries, party, now, foes=None, visible=None):
         b = self.battle
         if not b or not b.get("rec") or not entries:
             return
@@ -476,6 +494,12 @@ class Tracker:
             rec["n"] = max(rec.get("n") or 1, len(entries))
         if len(foe_mons) > len(entries):
             rec["type"] = "trainer"
+        if rec["type"] == "trainer" and visible is not None:
+            seen = rec.setdefault("foeSeen", [])
+            for _, mon in visible:
+                k = mon_key(mon)
+                if k not in seen:
+                    seen.append(k)
         self._side(rec, "foe", foe_mons, now)
         self._side(rec, "me", party, now)
 

@@ -105,7 +105,7 @@ end
 local GEN3_CONFIG = {
     EMERALD = {
         codePrefix = "BPE",
-        battleFlags = 0x02022FEC,
+        battleFlags = 0x02022FEC, battleText = 0x02022E2C,
         sb1PtrAddr = 0x03005D8C, sb2PtrAddr = 0x03005D90, encKeyOffset = 0xAC,
         partyOffset = 0x238, enemyAddr = 0x02024744, moneyOffset = 0x490, repelVar = 0x139C + 0x42,
         pocketOffset = {items = 0x560, balls = 0x650},
@@ -113,7 +113,7 @@ local GEN3_CONFIG = {
     },
     FIRERED = {
         codePrefix = "BPR",
-        battleFlags = 0x02022B4C,
+        battleFlags = 0x02022B4C, battleText = 0x0202298C,
 
         sb1PtrAddr = {0x0300378C, 0x03004F58, 0x03005308},
         encKeyOffset = 0xF20,
@@ -124,7 +124,7 @@ local GEN3_CONFIG = {
     },
     LEAFGREEN = {
         codePrefix = "BPG",
-        battleFlags = 0x02022B4C,
+        battleFlags = 0x02022B4C, battleText = 0x0202298C,
         sb1PtrAddr = {0x0300378C, 0x03004F58, 0x03005308},
         encKeyOffset = 0xF20,
         partyOffset = 0x38, enemyAddr = 0x0202402C, moneyOffset = 0x290, repelVar = 0x1000 + 0x40,
@@ -134,7 +134,7 @@ local GEN3_CONFIG = {
     },
     RUBY = {
         codePrefix = "AXV",
-        battleFlags = 0x020239F8,
+        battleFlags = 0x020239F8, battleText = 0x020238CC,
         sb1Fixed = 0x02025734, sb2Fixed = 0x02024EA4, enemyAddr = 0x030045C0,
         partyOffset = 0x238, moneyOffset = 0x490, enemyFromParty = 0x260, repelVar = 0x1340 + 0x42,
         inBattleOffset = 0x43D,
@@ -143,7 +143,7 @@ local GEN3_CONFIG = {
     },
     SAPPHIRE = {
         codePrefix = "AXP",
-        battleFlags = 0x020239F8,
+        battleFlags = 0x020239F8, battleText = 0x020238CC,
         sb1Fixed = 0x02025734, sb2Fixed = 0x02024EA4, enemyAddr = 0x030045C0,
         partyOffset = 0x238, moneyOffset = 0x490, enemyFromParty = 0x260, repelVar = 0x1340 + 0x42,
         inBattleOffset = 0x43D,
@@ -731,6 +731,41 @@ local function stagesOf(mon)
     return battleMonsAddr and stagesAt({battleMonsAddr}, mon) or stagesAt(BATTLE_MONS, mon)
 end
 
+local SEND_OUT_TEXT = {
+    "\000\234\213\000\028\232\230\217\000\217\226\234\227\237\027\000\228\213\230\254",
+    "\000\217\231\232\000\217\226\234\227\237\027\000\228\213\230\254",
+}
+
+local function battleName(addr, limit)
+    local bytes = {}
+    for i = 0, limit - 1 do
+        local v = emu:read8(addr + i)
+        if v == 0xFF then break end
+        bytes[#bytes + 1] = string.char(v)
+    end
+    return table.concat(bytes)
+end
+
+local function announcedFoe(textAddr, enemyAddr, enemy)
+    local text = battleName(textAddr, 32)
+    local match = nil
+    for i, mon in ipairs(enemy) do
+        if mon.hpCur > 0 and stagesOf(mon) then return nil end
+        local name = battleName(enemyAddr + (i - 1) * 100 + 8, 10)
+        if name ~= "" then
+            for _, ending in ipairs(SEND_OUT_TEXT) do
+                local prefix = name .. ending
+                if text:sub(1, #prefix) == prefix then
+                    if match then return nil end
+                    match = mon
+                    break
+                end
+            end
+        end
+    end
+    return match and match.hpCur > 0 and match or nil
+end
+
 local function writeSnapshot()
     local ok, err = pcall(function()
         local cfg = currentConfig()
@@ -770,11 +805,12 @@ local function writeSnapshot()
         end
 
         local battling = cfg and inBattle(cfg) ~= false
-        local function partyJson(party)
+        local function partyJson(party, announced)
             local items = {}
             for _, mon in ipairs(party) do
                 local sg = battling and mon.pid and stagesOf(mon) or nil
                 local extra = sg and string.format(',"stages":[%d,%d,%d,%d,%d,%d,%d],"active":true', sg[1], sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]) or ""
+                if mon == announced then extra = extra .. ',"announced":true' end
                 table.insert(items, string.format(
                     '{"species":%d,"level":%d,"hpCur":%d,"hpMax":%d,"pid":%d,"otid":%d,"abilitySlot":%d,"status":%d,"ivs":{"hp":%d,"atk":%d,"def":%d,"spa":%d,"spd":%d,"spe":%d},"moves":[%d,%d,%d,%d],"pp":[%d,%d,%d,%d]}',
                     mon.species, mon.level, mon.hpCur, mon.hpMax, mon.pid, mon.otid, mon.abilitySlot, mon.status or 0,
@@ -785,15 +821,19 @@ local function writeSnapshot()
             return "[" .. table.concat(items, ",") .. "]"
         end
 
+        local announced = nil
         if cfg and #enemy > 0 then
             local fl = emu:read32(cfg.battleFlags)
             if fl & 4 ~= 0 and fl < 0x10000000 then
                 table.insert(parts, '"trainer":' .. tostring(fl & 8 ~= 0) .. ',"safari":' .. tostring(fl & 0x80 ~= 0))
+                if fl & 9 == 8 and (emu:getGameCode() or ""):sub(4, 4) == "F" then
+                    announced = announcedFoe(cfg.battleText, enemyAddr, enemy)
+                end
             end
         end
         table.insert(parts, '"player":' .. partyJson(player))
         table.insert(parts, '"expAll":' .. tostring(expAllOn()))
-        table.insert(parts, '"enemy":' .. partyJson(enemy))
+        table.insert(parts, '"enemy":' .. partyJson(enemy, announced))
         local json = "{" .. table.concat(parts, ",")
         if cfg then
             local okBag, bag = pcall(bagJson, cfg, saveBlock1)
