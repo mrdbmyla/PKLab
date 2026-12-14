@@ -110,7 +110,7 @@ def _create(db, me, data):
 def _checkpoint(db, row, data):
     revision = _revision(data.get("revision"))
     event = _match(data.get("event"), r"[a-z0-9][a-z0-9_.-]{0,79}")
-    if event.startswith("live."):
+    if event.startswith("live.") or _live_wins(db, row):
         raise CoopError("invalid")
     existing = db.execute("SELECT revision FROM coop_checkpoints WHERE session = ? AND event = ?",
                           (row["id"], event)).fetchone()

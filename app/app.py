@@ -3766,7 +3766,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             story = BW2Story(SOCIAL, coop_session, rom_path)
             if story.game != "POKEMON W2":
                 return False, "Cette session exige Blanc 2 FR"
-            story._state()
+            if not isinstance(story._state().get("live_wins"), list):
+                return False, "Le relais ne prend pas en charge la coop en direct"
         except (OSError, SocialError) as error:
             return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
