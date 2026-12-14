@@ -1,19 +1,75 @@
 #libraryScreen #socialLibrary {
-    min-height: 54px;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 96px;
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 16px;
-    color: var(--text);
+    padding: 14px 16px;
+    color: #fff;
     text-align: left;
-    font: 700 17px var(--cond);
+    font: 700 22px var(--cond);
+    text-shadow: 0 1px 6px #000b;
     cursor: pointer;
+    transition: border-color .2s, box-shadow .2s;
+}
+#libraryScreen #socialLibrary::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+    image-rendering: pixelated;
+    background:
+        linear-gradient(90deg, #0a0e14f5 0%, #0a0e14db 34%, #0a0e1466 72%, #0a0e1459 100%),
+        url("/data/snaps/POKEMON_PL.png");
+    background-position: 0 0, 50% 30%;
+    background-size: cover;
+    background-repeat: no-repeat;
+    animation: roms-pan 24s ease-in-out infinite alternate;
 }
 #libraryScreen #socialLibrary:is(:hover, :focus-visible) {
     border-color: var(--accent);
-    background: var(--plate);
+    box-shadow: var(--lab-shadow), inset 0 0 0 1px rgba(var(--accent-rgb), .24);
 }
-.social-library-arrow { color: var(--accent); font-size: 24px; line-height: 1; }
+.social-library-sprites {
+    position: absolute;
+    inset: auto 40px 8px auto;
+    z-index: -1;
+    display: flex;
+    align-items: end;
+    pointer-events: none;
+}
+.social-library-sprites img {
+    width: 58px;
+    height: 58px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 3px 4px #0008);
+    animation: lab-bob 2.8s ease-in-out infinite;
+}
+.social-library-sprites img + img { margin-left: -10px; animation-delay: -1.35s; }
+.social-library-arrow {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    color: var(--accent);
+    background: #0a0e14b3;
+    border-radius: 8px;
+    font-size: 24px;
+    line-height: 1;
+    text-shadow: none;
+}
+@media (max-width: 1100px) {
+    #libraryScreen #socialLibrary { min-height: 84px; font-size: 20px; }
+    .social-library-sprites img { width: 46px; height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #libraryScreen #socialLibrary { transition: none; }
+    #libraryScreen #socialLibrary::before, .social-library-sprites img { animation: none; }
+}
 
 #socialDialog {
     width: min(940px, calc(100vw - 32px));
