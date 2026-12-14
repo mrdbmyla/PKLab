@@ -359,18 +359,44 @@
     }
 
     function open(event) {
+        if (dialog.open) return;
         opener = event.currentTarget;
+        opener.setAttribute("aria-expanded", "true");
         dialog.showModal();
-        embed(false);
+        if (opener === $("socialPlay")) embed(false);
         run(sync, false);
+    }
+
+    function closeDrawer() {
+        if (!dialog.open || dialog.classList.contains("social-drawer-closing")) return;
+        dialog.classList.add("social-drawer-closing");
+        const animation = dialog.getAnimations().find(item => item.animationName === "social-drawer-out");
+        const finish = () => {
+            if (dialog.open && dialog.classList.contains("social-drawer-closing")) dialog.close();
+        };
+        if (animation) animation.finished.then(finish, finish);
+        else finish();
     }
 
     $("socialPlay").addEventListener("click", open);
     $("socialLibrary").addEventListener("click", open);
-    $("socialClose").addEventListener("click", () => dialog.close());
+    $("socialClose").addEventListener("click", closeDrawer);
+    dialog.addEventListener("cancel", event => {
+        event.preventDefault();
+        closeDrawer();
+    });
+    dialog.addEventListener("click", event => {
+        if (event.target !== dialog) return;
+        const bounds = dialog.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX >= bounds.right ||
+            event.clientY < bounds.top || event.clientY >= bounds.bottom) closeDrawer();
+    });
     dialog.addEventListener("close", () => {
+        dialog.classList.remove("social-drawer-closing");
         if (opener === $("socialPlay")) embed(true);
+        opener?.setAttribute("aria-expanded", "false");
         opener?.focus();
+        opener = null;
     });
     $("socialSetup").addEventListener("submit", event => {
         event.preventDefault();

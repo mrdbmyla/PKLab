@@ -3064,7 +3064,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         </div>
         <div id="embeddedMenuBar"></div>
         <div id="topbarSpacer"></div>
-        <button id="socialPlay" class="bar-btn" type="button" translate="no">Amis</button>
+        <button id="socialPlay" class="bar-btn" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">Amis</button>
         <div id="shiny4Bar" hidden>
             <div id="shiny4Slots"></div>
             <button id="shiny4Reset" class="bar-btn" type="button" title="Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)">Reset ×4</button>
@@ -3588,7 +3588,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
             <div id="sideRomList"></div>
             <span id="sideRomHint" class="lx-hint"></span>
         </div>
-        <button id="socialLibrary" class="lab-panel" type="button" translate="no" aria-haspopup="dialog">
+        <button id="socialLibrary" class="lab-panel" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">
             <span class="social-scene-sprites" aria-hidden="true">
                 <img src="/data/sprites/25.png" alt="" draggable="false">
                 <img src="/data/sprites/133.png" alt="" draggable="false">

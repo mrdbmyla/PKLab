@@ -77,20 +77,34 @@
 
 
 #socialDialog {
-    width: min(1040px, calc(100vw - 32px));
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    width: min(760px, calc(100vw - 44px));
     max-width: none;
-    max-height: calc(100dvh - 32px);
+    height: 100dvh;
+    max-height: none;
     overflow: auto;
+    overscroll-behavior: contain;
     background: var(--window);
     color: var(--text);
-    border: 1px solid var(--card-border);
-    border-radius: 20px;
-    padding: 16px;
-    box-shadow: 0 24px 60px #0008;
+    border: 0;
+    border-left: 1px solid var(--card-border);
+    border-radius: 20px 0 0 20px;
+    padding: 14px;
+    box-shadow: -16px 0 54px #0008;
 }
-#socialDialog::backdrop { background: #070a12b8; }
+#socialDialog[open] { animation: social-drawer-in .26s cubic-bezier(.22, 1, .36, 1) both; }
+#socialDialog[open].social-drawer-closing { animation: social-drawer-out .18s ease-in both; }
+#socialDialog::backdrop { background: #070a1270; animation: social-drawer-fade .24s ease-out both; }
+#socialDialog.social-drawer-closing::backdrop { animation: social-drawer-fade .18s ease-in reverse both; }
+@keyframes social-drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes social-drawer-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes social-drawer-fade { from { opacity: 0; } to { opacity: 1; } }
 #socialDialog .social-banner {
-    position: relative;
+    position: sticky;
+    top: 0;
+    z-index: 1;
     isolation: isolate;
     overflow: hidden;
     min-height: 100px;
@@ -311,7 +325,7 @@
 @media (max-width: 740px) {
     .social-columns { grid-template-columns: 1fr; }
     .social-profile label { margin-left: 0; }
-    #socialDialog { padding: 10px; }
+    #socialDialog { width: min(760px, calc(100vw - 22px)); padding: 10px; }
     #socialDialog .social-banner { min-height: 82px; padding-inline: 12px; }
     #socialDialog .social-banner h2 { font-size: 24px; }
     .social-banner .social-scene-sprites { right: 82px; bottom: 6px; }
@@ -321,4 +335,6 @@
 @media (prefers-reduced-motion: reduce) {
     #libraryScreen #socialLibrary { transition: none; }
     #libraryScreen #socialLibrary::before, #socialDialog .social-banner::before, .social-scene-sprites img { animation: none; }
+    #socialDialog[open], #socialDialog[open].social-drawer-closing,
+    #socialDialog::backdrop, #socialDialog.social-drawer-closing::backdrop { animation: none; }
 }
