@@ -4,6 +4,8 @@
     const renderText = text => escapeAttr(tr(text));
     const safe = escapeAttr;
     let activeRoom = null;
+    let activePeer = null;
+    let conversationRevision = 0;
     let connected = false;
     let ready = false;
     let busy = false;
@@ -18,6 +20,11 @@
         input.placeholder = tr(input.dataset.socialPlaceholder);
         input.setAttribute("aria-label", input.placeholder);
     }
+    for (const element of dialog.querySelectorAll("[data-social-label]")) {
+        element.setAttribute("aria-label", tr(element.dataset.socialLabel));
+        element.title = tr(element.dataset.socialLabel);
+    }
+
     function showFriendsOnline(friends = []) {
         const online = friends.filter(friend => friend.online).length;
         for (const button of [$("socialPlay"), $("socialLibrary")]) {
@@ -39,6 +46,8 @@
         limit: "La limite de membres, de groupes ou d’amis est atteinte.",
         slow_down: "Attends quelques secondes avant de renvoyer un message.",
         shiny_missing: "Ce shiny n’est plus disponible. Choisis-en un autre.",
+        invalid_avatar: "Choisis un avatar dans la liste.",
+        private_friend_required: "Tu peux écrire en privé à tes amis qui ont accepté ta demande.",
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
@@ -160,12 +169,67 @@
             (running && selected.owner ? action("Terminer le défi", "close_challenge", challenge.id) : ''));
     }
 
+    function avatarHtml(species, nickname = "") {
+        return '<span class="social-avatar" aria-hidden="true">' +
+            (species ? '<img src="/data/sprites/' + Number(species) + '.png" alt="">' :
+                safe(Array.from(nickname)[0]?.toLocaleUpperCase() || "•")) + '</span>';
+    }
+
+    function avatarOptions(data) {
+        const choices = data.avatarChoices || [];
+        $("socialAvatarToggle").hidden = !choices.length;
+        update("socialOwnAvatar", avatarHtml(data.avatar, data.nickname));
+        const none = tr("Sans avatar");
+        const option = (id, label) => '<button class="bar-btn" type="button" data-social-action="avatar" data-id="' +
+            id + '" title="' + safe(label) + '" aria-label="' + safe(label) + '" aria-pressed="' +
+            (data.avatar === (id || null)) + '">' + avatarHtml(id, data.nickname) + '</button>';
+        update("socialAvatarGrid", option(0, none) +
+            choices.map(id => option(id, I18N?.names[data.names?.[id]] || data.names?.[id] || "#" + id)).join(""));
+    }
+
+    function togglePanel(button, panel, open) {
+        $(panel).hidden = !open;
+        $(button).setAttribute("aria-expanded", String(open));
+    }
+
+    const emojis = ["😀", "😂", "😅", "😍", "😎", "😭", "😮", "😴", "🤔", "👋", "👍", "👏",
+        "❤️", "💜", "🎉", "🔥", "✨", "⭐", "⚡", "💧", "🌿", "💀", "🥚", "🏆"];
+    $("socialEmojiPicker").innerHTML = emojis.map(emoji =>
+        '<button class="bar-btn" type="button" data-emoji="' + emoji +
+        '" aria-label="' + renderText("Ajouter un emoji") + ' ' + emoji + '">' + emoji + '</button>').join("");
+    $("socialEmojiToggle").addEventListener("click", () =>
+        togglePanel("socialEmojiToggle", "socialEmojiPicker", $("socialEmojiPicker").hidden));
+    $("socialAvatarToggle").addEventListener("click", () =>
+        togglePanel("socialAvatarToggle", "socialAvatarOptions", $("socialAvatarOptions").hidden));
+    $("socialEmojiPicker").addEventListener("click", event => {
+        const emoji = event.target.closest("[data-emoji]")?.dataset.emoji;
+        if (!emoji) return;
+        const field = $("socialMessage");
+        const start = field.selectionStart;
+        const end = field.selectionEnd;
+        if (field.value.length - (end - start) + emoji.length > field.maxLength) return;
+        field.setRangeText(emoji, start, end, "end");
+        togglePanel("socialEmojiToggle", "socialEmojiPicker", false);
+        field.focus();
+    });
+
+    function selectConversation(room, peer) {
+        activeRoom = room;
+        activePeer = peer;
+        conversationRevision++;
+        $("socialChat").hidden = true;
+        $("socialMessage").value = "";
+        $("socialShinyChoice").value = "";
+        togglePanel("socialEmojiToggle", "socialEmojiPicker", false);
+    }
+
     function render() {
         const data = current;
         $("socialSetup").hidden = true;
         $("socialContent").hidden = false;
         $("socialOwnCode").textContent = data.me;
         $("socialNickDisplay").textContent = data.nickname;
+        avatarOptions(data);
         $("socialShareTeam").checked = data.share;
         if (!$("socialProgressView").hidden) renderProgress(data);
         update("socialFriends", data.friends.map(friend => {
@@ -174,9 +238,14 @@
                 friend.state === "outgoing" ? tr("Demande envoyée") :
                 friend.online ? (friend.game ? gameLabel(friend.game) : tr("En ligne")) : tr("Hors ligne");
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
-            return '<div class="social-row"><div><b>' + safe(friend.nickname) + '</b><div class="' +
+            const unread = friend.unread ? ' (' + Number(friend.unread) + ')' : "";
+            const direct = accepted ? '<button class="bar-btn" type="button" data-social-action="private" data-id="' +
+                safe(friend.id) + '" aria-pressed="' + (friend.id === activePeer) + '">' +
+                renderText("Message") + unread + '</button>' : "";
+            return '<div class="social-row"><div><div class="social-person">' + avatarHtml(friend.avatar, friend.nickname) +
+                '<b>' + safe(friend.nickname) + '</b></div><div class="' +
                 (friend.online ? "social-online" : "social-muted") + '">' + safe(presence) +
-                '</div><div class="social-party">' + team + '</div></div><div class="social-line">' +
+                '</div><div class="social-party">' + team + '</div></div><div class="social-line">' + direct +
                 (friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) : "") +
                 action(accepted ? "Retirer" : friend.state === "incoming" ? "Refuser" : "Annuler",
                     "remove_friend", friend.id) + '</div></div>';
@@ -186,21 +255,31 @@
             '" data-social-action="select" data-id="' + safe(room.id) + '">' + safe(room.name) + '</button>'
         ).join(""));
         const selected = data.rooms.find(room => room.id === activeRoom);
-        $("socialChat").hidden = !selected;
-        $("socialGroupHint").hidden = !!selected;
-        if (!selected) return;
+        const peer = data.friends.find(friend => friend.id === activePeer);
+        const hasConversation = !!(peer || selected);
+        $("socialChat").hidden = !hasConversation;
+        $("socialGroupHint").hidden = hasConversation;
+        if (!hasConversation) return;
 
-        $("socialRoomTitle").textContent = selected.name;
-        renderChallenge(data, selected);
-        $("socialInviteLine").hidden = !selected.invite;
-        $("socialInviteCode").textContent = selected.invite || "";
+        $("socialRoomTitle").textContent = peer ? peer.nickname : selected.name;
+        $("socialPrivateHint").hidden = !peer;
+        $("socialChatAvatar").hidden = !peer;
+        if (peer) update("socialChatAvatar", avatarHtml(peer.avatar, peer.nickname));
+        $("socialChallengeBox").hidden = !selected;
+        $("socialShinyForm").hidden = !selected;
+        $("socialLeaveRoom").hidden = !selected;
+        if (selected) renderChallenge(data, selected);
+        $("socialInviteLine").hidden = !selected?.invite;
+        $("socialInviteCode").textContent = selected?.invite || "";
         const messages = $("socialMessages");
         const atEnd = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 42;
-        const changedRoom = messages.dataset.room !== activeRoom;
-        messages.dataset.room = activeRoom;
+        const thread = activePeer ? "peer:" + activePeer : "room:" + activeRoom;
+        const changedRoom = messages.dataset.thread !== thread;
+        messages.dataset.thread = thread;
         const fmt = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
         update("socialMessages", data.messages.map(msg =>
-            '<article class="social-message"><b>' + safe(msg.nickname) + '</b><time>' + fmt.format(msg.at * 1000) +
+            '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) + ' <b>' +
+            safe(msg.nickname) + '</b><time>' + fmt.format(msg.at * 1000) +
             '</time><div>' + (msg.shiny ? monHtml(msg.shiny, true) : safe(msg.body)) + '</div></article>'
         ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
@@ -214,22 +293,28 @@
     }
 
     async function sync() {
+        const revision = conversationRevision;
         const compare = dialog.open && !$("socialProgressView").hidden;
-        const request = {room: dialog.open ? activeRoom : null, compare,
+        const viewChat = dialog.open && !compare && !document.hidden;
+        const request = {room: viewChat ? activeRoom : null, peer: viewChat ? activePeer : null, compare,
             rankGame: compare ? $("socialRankGame").value : null, rankMetric: $("socialRankMetric").value};
         let data = await api("sync", request);
+        if (revision !== conversationRevision) return;
         ready = data.ready;
         if (!ready) {
             $("socialSetup").hidden = false;
             return;
         }
-        if (dialog.open && !data.rooms.some(room => room.id === activeRoom)) {
+        if (viewChat && activePeer && data.peer !== activePeer) selectConversation(null, null);
+        if (viewChat && !activePeer && !data.rooms.some(room => room.id === activeRoom)) {
             activeRoom = data.rooms[0]?.id || null;
-            if (activeRoom) data = await api("sync", {...request, room: activeRoom});
+            const currentRevision = conversationRevision;
+            if (activeRoom) data = await api("sync", {...request, room: activeRoom, peer: null});
+            if (currentRevision !== conversationRevision) return;
         }
         current = data;
         showFriendsOnline(data.friends);
-        if (dialog.open) render();
+        if (dialog.open && (!activePeer || viewChat || compare)) render();
     }
 
     async function run(task, refresh = true, pulse = false) {
@@ -300,6 +385,7 @@
         });
     });
     function showProgress(show) {
+        conversationRevision++;
         $("socialMainView").hidden = show;
         $("socialProgressView").hidden = !show;
         $("socialMainTab").setAttribute("aria-pressed", String(!show));
@@ -353,10 +439,13 @@
             const field = $(input);
             const value = field.value;
             const room = activeRoom;
+            const peer = activePeer;
+            const revision = conversationRevision;
+            const actionName = command === "send" && peer ? "send_dm" : command;
             run(async () => {
-                const result = await api(command, {[key]: value, room, nonce: crypto.randomUUID()});
-                if (result.room) activeRoom = result.room;
-                if (field.value === value) field.value = "";
+                const result = await api(actionName, {[key]: value, room, peer, nonce: crypto.randomUUID()});
+                if (result.room) selectConversation(result.room, null);
+                if (field.value === value && (command !== "send" || revision === conversationRevision)) field.value = "";
             });
         });
     }
@@ -373,13 +462,18 @@
         if (!btn) return;
         const command = btn.dataset.socialAction;
         const id = btn.dataset.id;
-        if (command === "select") {
-            if (id === activeRoom) return;
-            activeRoom = id;
-            $("socialChat").hidden = true;
-            $("socialMessage").value = "";
-            $("socialShinyChoice").value = "";
+        if (command === "select" || command === "private") {
+            const room = command === "select" ? id : null;
+            const peer = command === "private" ? id : null;
+            if (room === activeRoom && peer === activePeer) return;
+            selectConversation(room, peer);
             run(sync, false);
+        } else if (command === "avatar") {
+            run(async () => {
+                await api("set_avatar", {species: Number(id) || null});
+                togglePanel("socialAvatarToggle", "socialAvatarOptions", false);
+                $("socialAvatarToggle").focus();
+            });
         } else if (command === "join_challenge" || command === "close_challenge") {
             const room = activeRoom;
             run(() => api(command, {room, challenge: id}));

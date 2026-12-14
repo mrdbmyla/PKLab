@@ -30,6 +30,35 @@
 @media (max-width: 740px) { .social-progress-grid { grid-template-columns: 1fr; } }
 #socialChallengeForm { flex-wrap: wrap; }
 #socialChallengeForm select { width: auto; }
+
+.social-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--plate, var(--card-border));
+    color: var(--text);
+    vertical-align: middle;
+    font-weight: 700;
+}
+.social-avatar img { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
+#socialAvatarToggle { display: inline-flex; align-items: center; gap: 6px; }
+.social-avatar-options { margin: 0 0 12px; }
+.social-avatar-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(37px, 1fr)); gap: 5px; margin-top: 6px; }
+.social-avatar-grid button { display: grid; place-items: center; min-height: 37px; padding: 3px; }
+.social-avatar-grid button[aria-pressed=true], button[data-social-action=private][aria-pressed=true] {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.social-person { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.social-message .social-avatar { width: 25px; height: 25px; }
+.social-message .social-avatar img { width: 25px; height: 25px; }
+.social-emoji-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border: 1px solid var(--card-border); border-radius: 10px; }
+.social-emoji-picker button { min-width: 32px; min-height: 32px; padding: 3px; font-size: 17px; }
+
 #socialDialog h2, #socialDialog h3, #socialDialog p { margin: 0; }
 #socialDialog h2 { font-size: 1.4em; }
 #socialDialog h3 { font-size: 1.05em; }

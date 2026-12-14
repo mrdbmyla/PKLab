@@ -8646,11 +8646,18 @@ document.addEventListener("keydown", e => {
     </form>
     <div id="socialContent" hidden>
         <div class="social-profile">
+            <button id="socialAvatarToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialAvatarOptions">
+                <span id="socialOwnAvatar"></span><span data-social-text="Avatar"></span>
+            </button>
             <b id="socialNickDisplay"></b>
             <span data-social-text="Mon code ami"></span>
             <code id="socialOwnCode"></code>
             <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
             <label><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
+        </div>
+        <div id="socialAvatarOptions" class="social-avatar-options" hidden aria-labelledby="socialAvatarLabel">
+            <h3 id="socialAvatarLabel" data-social-text="Choisir un avatar Pokémon"></h3>
+            <div id="socialAvatarGrid" class="social-avatar-grid"></div>
         </div>
         <div class="social-rooms social-tabs" aria-label="PKLab">
             <button id="socialMainTab" class="bar-btn" type="button" aria-pressed="true" data-social-text="Amis et groupes"></button>
@@ -8710,11 +8717,12 @@ document.addEventListener("keydown", e => {
                 </section>
             </div>
             <section class="social-box social-stack">
-                <p id="socialGroupHint" class="social-muted" data-social-text="Crée ou rejoins un groupe pour discuter."></p>
+                <p id="socialGroupHint" class="social-muted" data-social-text="Choisis un ami ou un groupe pour discuter."></p>
                 <div id="socialChat" class="social-stack" hidden>
                     <div class="social-head">
-                        <h3 id="socialRoomTitle"></h3>
-                        <button class="bar-btn" type="button" data-social-action="leave_room" data-social-text="Quitter le groupe"></button>
+                        <div class="social-person"><span id="socialChatAvatar" hidden></span><h3 id="socialRoomTitle"></h3></div>
+                        <span id="socialPrivateHint" class="social-muted" data-social-text="Message privé" hidden></span>
+                        <button id="socialLeaveRoom" class="bar-btn" type="button" data-social-action="leave_room" data-social-text="Quitter le groupe"></button>
                     </div>
                     <div id="socialInviteLine" class="social-line">
                         <code id="socialInviteCode"></code>
@@ -8734,8 +8742,10 @@ document.addEventListener("keydown", e => {
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
+                        <button id="socialEmojiToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialEmojiPicker" data-social-label="Ajouter un emoji">🙂</button>
                         <button class="bar-btn" type="submit" data-social-text="Envoyer"></button>
                     </form>
+                    <div id="socialEmojiPicker" class="social-emoji-picker" hidden></div>
                     <form id="socialShinyForm" class="social-compose">
                         <select id="socialShinyChoice" required data-social-placeholder="Choisir un shiny"></select>
                         <button id="socialShinyButton" class="bar-btn" type="submit" data-social-text="Partager le shiny" disabled></button>

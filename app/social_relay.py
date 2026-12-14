@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 
+import social_messages
 import social_progress
 
 
@@ -70,6 +71,7 @@ class SocialStore:
                 CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id DESC);
             """)
             social_progress.install(db)
+            social_messages.install(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -98,6 +100,18 @@ class SocialStore:
                 self.friend(db, me, action, code(data.get("code")))
             elif action in ("create_room", "join_room"):
                 return self.join(db, me, action, data)
+            elif action == "set_avatar":
+                species = data.get("species")
+                if species is not None and (type(species) is not int or species not in social_messages.AVATARS):
+                    raise SocialError("invalid_avatar")
+                social_messages.set_avatar(db, me, species)
+            elif action == "send_dm":
+                peer = code(data.get("peer"))
+                if not social_messages.is_friend(db, me, peer):
+                    raise SocialError("private_friend_required")
+                if not social_messages.send(db, me, peer, text(data.get("body"), 500),
+                                            text(data.get("nonce"), 40), int(time.time())):
+                    raise SocialError("slow_down")
             elif action in ("create_challenge", "join_challenge", "close_challenge"):
                 room = self.member_room(db, me, code(data.get("room")))
                 error = social_progress.challenge_action(db, me, room, action, data)
@@ -205,10 +219,16 @@ class SocialStore:
         db.execute("UPDATE profiles SET seen = ?, game = ?, team = ? WHERE id = ?",
                    (now, game, json.dumps(team) if team is not None else None, me))
         social_progress.record(db, me, game, data.get("progress"), now)
+        peer = data.get("peer")
+        if not isinstance(peer, str) or not social_messages.is_friend(db, me, peer):
+            peer = None
+        messages = social_messages.thread(db, me, peer) if peer else []
+        unread = social_messages.unread(db, me) if data.get("inbox") is True else {}
         friends = []
         for row in db.execute("""
-            SELECT p.id, p.nickname, p.seen, p.game, p.team, f.accepted, f.recipient
+            SELECT p.id, p.nickname, p.seen, p.game, p.team, f.accepted, f.recipient, a.species AS avatar
             FROM friends f JOIN profiles p ON p.id = CASE WHEN f.sender = ? THEN f.recipient ELSE f.sender END
+            LEFT JOIN profile_avatars a ON a.profile = p.id
             WHERE f.sender = ? OR f.recipient = ? ORDER BY p.nickname COLLATE NOCASE
         """, (me, me, me)):
             online = bool(row["accepted"] and row["seen"] >= now - 20)
@@ -216,6 +236,7 @@ class SocialStore:
                             "state": "friend" if row["accepted"] else "incoming" if row["recipient"] == me else "outgoing",
                             "game": row["game"] if online else None,
                             "team": json.loads(row["team"]) if online and row["team"] else None,
+                            "avatar": row["avatar"], "unread": unread.get(row["id"], 0) if row["accepted"] else 0,
                             "progress": social_progress.shared(db, row["id"])
                             if row["accepted"] and data.get("compare") is True else None})
         rooms = [dict(row) for row in db.execute("""
@@ -224,21 +245,22 @@ class SocialStore:
             FROM rooms r JOIN members m ON r.id = m.room WHERE m.profile = ? ORDER BY r.name COLLATE NOCASE
         """, (me,))]
         selected = data.get("room")
-        messages = []
         challenge = None
-        if any(room["id"] == selected for room in rooms):
+        if peer is None and any(room["id"] == selected for room in rooms):
             challenge = social_progress.active(db, selected)
             messages = [dict(row) for row in db.execute("""
-                SELECT m.id, m.at, m.body, m.shiny, p.nickname FROM messages m
-                JOIN profiles p ON p.id = m.sender WHERE m.room = ? ORDER BY m.id DESC LIMIT 100
-            """, (selected,))]
+                SELECT m.id, m.at, m.body, m.shiny, p.nickname, a.species AS avatar FROM messages m
+                JOIN profiles p ON p.id = m.sender LEFT JOIN profile_avatars a ON a.profile = p.id
+                WHERE m.room = ? ORDER BY m.id DESC LIMIT 100
+            """, (selected,))][::-1]
             for message in messages:
                 if message["shiny"]:
                     message["shiny"] = json.loads(message["shiny"])
         trophies = [row["trophy"] for row in db.execute(
             "SELECT trophy FROM challenge_trophies WHERE profile = ?", (me,))]
         leaders = social_progress.ranking(db, data.get("rankGame"), data.get("rankMetric"))
-        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages[::-1],
+        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer,
+                "avatar": social_messages.avatar(db, me), "avatarChoices": social_messages.AVATARS,
                 "challenge": challenge, "trophies": trophies, "ranking": leaders}
 
 

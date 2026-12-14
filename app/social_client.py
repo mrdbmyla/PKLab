@@ -221,6 +221,7 @@ class SocialClient:
                 published = stats if friends else {key: stats[key] for key in METRICS} if community and stats else None
                 choices = self.shiny_choices(team, journal)
                 result = self.send(cfg, "sync", room=data.get("room"), game=game,
+                                   peer=data.get("peer"), inbox=True,
                                    team=[{**mon, "shiny": False} for mon in team] if cfg["share"] else None,
                                    progress={"friends": friends, "community": community,
                                              "run": run if friends or community else None,
@@ -242,6 +243,7 @@ class SocialClient:
                 "add_friend": ("code",), "accept_friend": ("code",), "remove_friend": ("code",),
                 "create_room": ("name",), "join_room": ("code",), "leave_room": ("room",),
                 "rotate_invite": ("room",), "send": ("room", "body", "nonce"),
+                "send_dm": ("peer", "body", "nonce"), "set_avatar": ("species",),
                 "create_challenge": ("room", "game", "metric", "goal"),
                 "join_challenge": ("room", "challenge"), "close_challenge": ("room", "challenge"),
             }

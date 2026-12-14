@@ -4798,12 +4798,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:
                 result = SOCIAL.request(data, json.loads(snapshot) if snapshot else None,
                                         TRACKER.get(CURRENT_ROM_PATH) if CURRENT_ROM_PATH else None)
-                mons = [choice["pokemon"] for choice in result.get("shinies", [])]
-                mons.extend(message["shiny"] for message in result.get("messages", []) if message["shiny"])
+                species = set(result.get("avatarChoices", []))
+                species.update(choice["pokemon"]["id"] for choice in result.get("shinies", []))
+                species.update(message["shiny"]["id"] for message in result.get("messages", []) if message.get("shiny"))
                 for friend in result.get("friends", []):
-                    mons.extend(friend.get("team") or [])
-                if mons:
-                    result["names"] = {mon["id"]: TRACKER._name(mon["id"]) for mon in mons}
+                    species.update(mon["id"] for mon in friend.get("team") or [])
+                if species:
+                    result["names"] = {mon: TRACKER._name(mon) for mon in species}
             except SocialError as error:
                 result = {"ok": False, "error": str(error)}
             self._send_json(result)
