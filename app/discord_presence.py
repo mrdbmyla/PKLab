@@ -11,7 +11,9 @@ import uuid
 APP_ID = "1581768379394564228"
 ACTIVITY = {
     "type": 0,
-    "details": "Multi-outil Pokémon",
+    "details": "Multi-tools Pokémon",
+    "state": "www.pklab.fr",
+    "buttons": [{"label": "Visitez le site", "url": "https://www.pklab.fr/"}],
     "assets": {"large_image": "pklab", "large_text": "PKLab"},
 }
 HEADER = struct.Struct("<II")
