@@ -19,6 +19,8 @@ TM83 = 410
 CHEREN = LIVE_WINS[-1]
 CHEREN_SET_FLAGS = (0x96E, 0x2E3, 0x3F7)
 CHEREN_CLEAR_FLAG = 0x2E6
+CHEREN_MEDAL = 0x25300 + 130 * 4
+DISCOVERED_MEDAL = 0x90000
 
 COMPARE_STORE = struct.pack(
     "<16H", 0xB5F0, 0x0003, 0x0014, 0xCBE0, 0x682F, 0x42B7, 0xD107, 0x3C01,
@@ -128,6 +130,8 @@ class White2LiveStory(BW2Story):
             _set_flag(changed, CHEREN_CLEAR_FLAG, False)
             struct.pack_into("<H", changed, GYM_STAGE - EVENT_WORK[0], 2)
             records.append((base + BADGE, badges, badges | 1))
+            if self.field._word(base + CHEREN_MEDAL) == 0:
+                records.append((base + CHEREN_MEDAL, 0, DISCOVERED_MEDAL))
         for index, ((before,), (after,)) in enumerate(zip(
                 struct.iter_unpack("<I", event_work), struct.iter_unpack("<I", changed))):
             if before != after:
