@@ -94,6 +94,23 @@
     padding: 14px;
     box-shadow: -16px 0 54px #0008;
 }
+.social-game-preview { --social-game-drawer-width: min(620px, 42vw); }
+.social-game-preview #socialDialog { width: var(--social-game-drawer-width); }
+#socialGamePreview:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    width: calc(100% - var(--social-game-drawer-width));
+    height: 100%;
+    background: #000;
+    object-fit: contain;
+    pointer-events: none;
+}
+#gameViewPlaceholder:has(#socialGamePreview:not([hidden])) > span { visibility: hidden; }
+.social-game-preview #socialDialog::backdrop { background: #070a1240; }
+@media (max-width: 760px) {
+    .social-game-preview { --social-game-drawer-width: 54vw; }
+    .social-game-preview #gameViewPlaceholder { left: 0 !important; }
+}
 #socialDialog[open] { animation: social-drawer-in .26s cubic-bezier(.22, 1, .36, 1) both; }
 #socialDialog[open].social-drawer-closing { animation: social-drawer-out .18s ease-in both; }
 #socialDialog::backdrop { background: #070a1270; animation: social-drawer-fade .24s ease-out both; }
@@ -181,6 +198,7 @@
 .social-message .social-avatar img { width: 25px; height: 25px; }
 .social-emoji-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border: 1px solid var(--card-border); border-radius: 10px; }
 .social-emoji-picker button { min-width: 32px; min-height: 32px; padding: 3px; font-size: 17px; }
+.social-pokemon-emoji { width: 1.6em; height: 1.6em; object-fit: contain; image-rendering: pixelated; vertical-align: middle; }
 
 #socialDialog h2, #socialDialog h3, #socialDialog p { margin: 0; }
 #socialDialog h3 { font: 700 18px var(--cond); }

@@ -13,6 +13,10 @@
     let current = null;
     let pollTimer = null;
     let embedUpdate = Promise.resolve();
+    const gamePreview = $("socialGamePreview");
+    const pikachuEmoji = ":pikachu:";
+    const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
+    const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
 
     for (const element of dialog.querySelectorAll("[data-social-text]")) {
         element.textContent = tr(element.dataset.socialText);
@@ -197,7 +201,9 @@
         "❤️", "💜", "🎉", "🔥", "✨", "⭐", "⚡", "💧", "🌿", "💀", "🥚", "🏆"];
     $("socialEmojiPicker").innerHTML = emojis.map(emoji =>
         '<button class="bar-btn" type="button" data-emoji="' + emoji +
-        '" aria-label="' + renderText("Ajouter un emoji") + ' ' + emoji + '">' + emoji + '</button>').join("");
+        '" aria-label="' + renderText("Ajouter un emoji") + ' ' + emoji + '">' + emoji + '</button>').join("") +
+        '<button class="bar-btn" type="button" data-emoji="' + pikachuEmoji +
+        '" title="Pikachu">' + pikachuImage + '</button>';
     $("socialEmojiToggle").addEventListener("click", () =>
         togglePanel("socialEmojiToggle", "socialEmojiPicker", $("socialEmojiPicker").hidden));
     $("socialAvatarToggle").addEventListener("click", () =>
@@ -283,7 +289,7 @@
             '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) +
             '<div class="social-message-card"><div class="social-message-meta"><b>' + safe(msg.nickname) +
             '</b><time>' + fmt.format(msg.at * 1000) + '</time></div><div>' +
-            (msg.shiny ? monHtml(msg.shiny, true) : safe(msg.body)) + '</div></div></article>'
+            (msg.shiny ? monHtml(msg.shiny, true) : messageHtml(msg.body)) + '</div></div></article>'
         ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
         const choices = $("socialShinyChoice");
@@ -349,10 +355,18 @@
     }
 
     function embed(visible) {
-        embedUpdate = embedUpdate.then(() => fetch("/api/embed-visibility", {
-            method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({visible}),
-        })).catch(() => {});
+        embedUpdate = embedUpdate.then(async () => {
+            const response = await fetch("/api/embed-visibility", {
+                method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({visible, snapshot: !visible}),
+            });
+            if (response.ok && response.headers.get("Content-Type") === "image/png") {
+                gamePreview.src = URL.createObjectURL(await response.blob());
+                gamePreview.hidden = false;
+                document.body.classList.add("social-game-preview");
+            }
+        }).catch(() => {});
+        return embedUpdate;
     }
 
     function startPolling() {
@@ -361,12 +375,12 @@
         }, 4000);
     }
 
-    function open(event) {
-        if (dialog.open) return;
+    async function open(event) {
+        if (opener || dialog.open) return;
         opener = event.currentTarget;
         opener.setAttribute("aria-expanded", "true");
+        if (opener === $("socialPlay")) await embed(false);
         dialog.showModal();
-        if (opener === $("socialPlay")) embed(false);
         run(sync, false);
     }
 
@@ -400,7 +414,15 @@
         dialog.classList.remove("social-drawer-closing");
         const trigger = opener;
         opener = null;
-        if (trigger === $("socialPlay")) embed(true);
+        if (trigger === $("socialPlay")) {
+            gamePreview.hidden = true;
+            if (gamePreview.hasAttribute("src")) {
+                URL.revokeObjectURL(gamePreview.src);
+                gamePreview.removeAttribute("src");
+            }
+            document.body.classList.remove("social-game-preview");
+            embed(true);
+        }
         trigger?.setAttribute("aria-expanded", "false");
         trigger?.focus();
     }

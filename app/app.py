@@ -4519,6 +4519,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return
+        self._send_png_bytes(body)
+
+    def _send_png_bytes(self, body):
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(body)))
@@ -4875,10 +4878,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             global EMBED_DESIRED_VISIBLE
             EMBED_DESIRED_VISIBLE = visible
             ok = False
-            if IS_WIN and CURRENT_CANVAS_HWND and _user32().IsWindow(CURRENT_CANVAS_HWND):
-                _user32().ShowWindow(CURRENT_CANVAS_HWND, SW_SHOW if visible else SW_HIDE)
+            frame = None
+            hwnd = CURRENT_CANVAS_HWND
+            if IS_WIN and hwnd and _user32().IsWindow(hwnd):
+                if not visible and data.get("snapshot") is True and _user32().IsWindowVisible(hwnd):
+                    try:
+                        frame = ui_backgrounds.capture_hwnd(hwnd)
+                    except Exception:
+                        _log_ignored()
+                _user32().ShowWindow(hwnd, SW_SHOW if visible else SW_HIDE)
                 ok = True
-            self._send_json({"ok": ok})
+            if frame is not None:
+                step = max(1, (max(frame.shape[:2]) + 1279) // 1280)
+                self._send_png_bytes(ui_backgrounds.to_png(frame[::step, ::step]))
+            else:
+                self._send_json({"ok": ok})
             return
         if self.path == "/api/confirm-quit-to-library":
             choice = ask_save_state_choice()
