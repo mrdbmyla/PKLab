@@ -972,6 +972,55 @@ def load_rom_side_data(rom_path):
 
 
 SAVE_PICKED = []
+_SAVE_LAUNCH_LOCK = threading.RLock()
+_SAVE_EDITS_PATH = os.path.join(BASE_DIR, "save-editor-edits.json")
+_SAVE_EDIT_TIMES = None
+
+
+def _save_identity(path):
+    return os.path.normcase(os.path.realpath(path))
+
+
+def _save_edit_times():
+    global _SAVE_EDIT_TIMES
+    if _SAVE_EDIT_TIMES is None:
+        try:
+            with open(_SAVE_EDITS_PATH, encoding="utf-8") as file:
+                edits = json.load(file)
+            _SAVE_EDIT_TIMES = edits if isinstance(edits, dict) else {}
+        except (OSError, ValueError):
+            _SAVE_EDIT_TIMES = {}
+    return _SAVE_EDIT_TIMES
+
+
+def _battery_save_path(engine_key, rom_path):
+    if not rom_path:
+        return None
+    if engine_key == "azahar":
+        tid = _ctr_title_id(rom_path)
+        return _azahar_save_path(tid) if tid else None
+    return os.path.splitext(rom_path)[0] + ".sav"
+
+
+def _save_editor_mutation(action, data):
+    path = data.get("path")
+    with _SAVE_LAUNCH_LOCK:
+        proc = CURRENT_EMULATOR_PROC
+        if isinstance(path, str) and path and proc is not None and proc.poll() is None:
+            current = _battery_save_path(CURRENT_ENGINE_KEY, CURRENT_ROM_PATH)
+            if current and _save_identity(path) == _save_identity(current):
+                return {"ok": False, "error": "Quitte la partie avant de modifier cette sauvegarde."}
+        result = action(data)
+        if result.get("ok"):
+            edits = _save_edit_times()
+            edits[_save_identity(path)] = time.time_ns()
+            try:
+                with open(_SAVE_EDITS_PATH + ".tmp", "w", encoding="utf-8") as file:
+                    json.dump(edits, file)
+                os.replace(_SAVE_EDITS_PATH + ".tmp", _SAVE_EDITS_PATH)
+            except OSError:
+                _log_ignored()
+        return result
 
 
 SAVE6_TITLES = {"POKEMON X", "POKEMON Y", "POKEMON OR", "POKEMON AS", "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM"}
@@ -1759,6 +1808,20 @@ def state1_path(engine_key, rom_path):
     return os.path.splitext(rom_path)[0] + ext if ext and rom_path else None
 
 
+def _state1_for_resume(engine_key, rom_path):
+    state = state1_path(engine_key, rom_path)
+    if not state:
+        return None
+    with _SAVE_LAUNCH_LOCK:
+        try:
+            stamp = os.stat(state).st_mtime_ns
+            save_path = _battery_save_path(engine_key, rom_path)
+            edited = _save_edit_times().get(_save_identity(save_path), 0) if save_path else 0
+            return state if stamp >= edited or not os.path.isfile(save_path) else None
+        except OSError:
+            return None
+
+
 def _ml1_main_ram(path, key):
     try:
         with open(path, "rb") as f:
@@ -1882,9 +1945,12 @@ def _load_state1_when_ready(proc):
             _log_ignored()
             probe = None
     for attempt in range(1, 5):
-        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
-            return
-        _send_load_state1(None if attempt == 1 else 1.0)
+        with _SAVE_LAUNCH_LOCK:
+            if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
+                return
+            if not _state1_for_resume(engine_key, rom):
+                return
+            _send_load_state1(None if attempt == 1 else 1.0)
         sent = time.time()
         if probe is None:
             if attempt < (1 if engine_key == "azahar" else 3):
@@ -2754,6 +2820,11 @@ def _kill_stale_emulator():
 
 
 def stop_emulator():
+    with _SAVE_LAUNCH_LOCK:
+        _stop_emulator()
+
+
+def _stop_emulator():
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
     if shiny4.active():
         shiny4.stop()
@@ -3373,6 +3444,11 @@ def _install_bundled_linux_emulator(engine_key, local):
 
 
 def launch_emulator(engine_key, rom_path, load_state=False):
+    with _SAVE_LAUNCH_LOCK:
+        return _launch_emulator(engine_key, rom_path, load_state)
+
+
+def _launch_emulator(engine_key, rom_path, load_state):
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
         return False, "Moteur inconnu"
@@ -3383,9 +3459,12 @@ def launch_emulator(engine_key, rom_path, load_state=False):
         if not compatible["ok"]:
             return False, compatible["error"]
         rom_path = compatible["out"]
-    state = state1_path(engine_key, rom_path) if load_state else None
-    if load_state and not (state and os.path.isfile(state)):
-        return False, "Aucune sauvegarde dans le state 1 pour ce jeu"
+    state = None
+    if load_state:
+        old_state = state1_path(engine_key, rom_path)
+        if not (old_state and os.path.isfile(old_state)):
+            return False, "Aucune sauvegarde dans le state 1 pour ce jeu"
+        state = _state1_for_resume(engine_key, rom_path)
     if not IS_WIN:
         local = AZAHAR_DIR if engine_key == "azahar" else os.path.join(BASE_DIR, engine_key)
         _install_bundled_linux_emulator(engine_key, local)
@@ -4506,8 +4585,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/api/state1"):
             from urllib.parse import urlparse, parse_qs
             qs = parse_qs(urlparse(self.path).query)
-            st = state1_path((qs.get("engine") or [""])[0], (qs.get("rom") or [""])[0])
-            self._send_json({"exists": bool(st and os.path.isfile(st))})
+            st = _state1_for_resume((qs.get("engine") or [""])[0], (qs.get("rom") or [""])[0])
+            self._send_json({"exists": bool(st)})
             return
         if self.path.startswith("/api/battles"):
             from urllib.parse import urlparse, parse_qs
@@ -4788,8 +4867,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             for it in (self._read_json_body().get("items") or [])[:200]:
                 st = None
                 try:
-                    st = state1_path(str(it.get("engine", "")), str(it.get("rom", "")))
-                    t = os.path.getmtime(st) if st and os.path.isfile(st) else None
+                    st = _state1_for_resume(str(it.get("engine", "")), str(it.get("rom", "")))
+                    t = os.path.getmtime(st) if st else None
                 except Exception:
                     _log_ignored()
                     t = None
@@ -4822,22 +4901,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json({"ok": ok})
             return
         if self.path == "/api/save-write":
-            self._send_json(save_write(self._read_json_body()))
+            self._send_json(_save_editor_mutation(save_write, self._read_json_body()))
             return
         if self.path == "/api/save-export-mon":
             self._send_json(save_export_mon(self._read_json_body()))
             return
         if self.path == "/api/save-import-mon":
-            self._send_json(save_import_mon(self._read_json_body()))
+            self._send_json(_save_editor_mutation(save_import_mon, self._read_json_body()))
             return
         if self.path == "/api/save-create-mon":
-            self._send_json(save_create_mon(self._read_json_body()))
+            self._send_json(_save_editor_mutation(save_create_mon, self._read_json_body()))
             return
         if self.path == "/api/save-remove-mon":
-            self._send_json(save_remove_mon(self._read_json_body()))
+            self._send_json(_save_editor_mutation(save_remove_mon, self._read_json_body()))
             return
         if self.path == "/api/save-restore":
-            self._send_json(save_restore(self._read_json_body()))
+            self._send_json(_save_editor_mutation(save_restore, self._read_json_body()))
             return
         if self.path == "/api/save-pick":
             path = pick_save_dialog()

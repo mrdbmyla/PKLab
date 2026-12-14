@@ -6448,7 +6448,7 @@ document.getElementById("seSave").addEventListener("click", async () => {
          <div class="se-party">${[0, 1, 2, 3, 4, 5].map(i => seSlot(["party", i])).join("")}</div>
          <div class="sa-h">${tr("Changements")}</div>
          ${changes.length ? `<ul>${changes.map(c => `<li>${c}</li>`).join("")}</ul>` : `<div>${tr("Aucun changement réel.")}</div>`}
-         <div class="sa-note">${tr("Une copie de la sauvegarde d'origine est gardée (.sav.bak). Relance le jeu pour voir les changements.")}</div>`,
+         <div class="sa-note">${tr("Une copie de la sauvegarde d'origine est gardée (.sav.bak). Lance une partie normale pour charger les changements.")}</div>`,
         tr("Enregistrer"));
     if (!ok) return;
     const edits = Object.entries(seEdits).map(([k, {tradeEvolution, ...changes}]) => {
@@ -6465,7 +6465,7 @@ document.getElementById("seSave").addEventListener("click", async () => {
         const keep = saveFile.value;
         await seOpen(keep);
         seHint.className = "saved";
-        seHint.textContent = "Sauvegarde enregistrée (copie de l'originale : .sav.bak). Relance le jeu pour voir les changements.";
+        seHint.textContent = "Sauvegarde enregistrée (copie de l'originale : .sav.bak). Les changements seront chargés en partie normale.";
     } catch (e) {
         seHint.className = "error";
         seHint.textContent = "Échec : " + e.message;

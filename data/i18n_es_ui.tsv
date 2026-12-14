@@ -1475,3 +1475,6 @@ Impossible d’ouvrir le dossier de la sauvegarde.	No se pudo abrir la carpeta d
 Modifications annulées.	Cambios descartados.
 Caractère non pris en charge dans ce surnom	Carácter no admitido en el apodo
 Surnom invalide	Apodo no válido
+Quitte la partie avant de modifier cette sauvegarde.	Sal de la partida antes de editar este guardado.
+Une copie de la sauvegarde d'origine est gardée (.sav.bak). Lance une partie normale pour charger les changements.	Se guarda una copia del archivo original (.sav.bak). Inicia una partida normal para cargar los cambios.
+Sauvegarde enregistrée (copie de l'originale : .sav.bak). Les changements seront chargés en partie normale.	Partida guardada (copia del original: .sav.bak). Los cambios se cargarán al iniciar una partida normal.

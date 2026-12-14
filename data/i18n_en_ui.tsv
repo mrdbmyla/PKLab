@@ -1266,3 +1266,6 @@ Impossible d’ouvrir le dossier de la sauvegarde.	Could not open the save folde
 Modifications annulées.	Changes discarded.
 Caractère non pris en charge dans ce surnom	Unsupported character in nickname
 Surnom invalide	Invalid nickname
+Quitte la partie avant de modifier cette sauvegarde.	Exit the game before editing this save.
+Une copie de la sauvegarde d'origine est gardée (.sav.bak). Lance une partie normale pour charger les changements.	The original save is backed up as .sav.bak. Start the game normally to load your changes.
+Sauvegarde enregistrée (copie de l'originale : .sav.bak). Les changements seront chargés en partie normale.	Save written (original backed up as .sav.bak). Your changes will load on a normal start.
