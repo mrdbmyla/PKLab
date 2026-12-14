@@ -13,6 +13,10 @@ from paths import RES_DIR
 from social_relay import SocialError, pokemon
 
 
+DEFAULT_RELAY = "https://social.pklab.fr"
+LEGACY_PILOT_RELAY = "https://bfba822639a297.app.lhr.life"
+
+
 def configured_relay():
     override = os.environ.get("PKLAB_SOCIAL_RELAY")
     if override:
@@ -20,7 +24,7 @@ def configured_relay():
     try:
         packaged = (Path(RES_DIR) / "social_endpoint.txt").read_text(encoding="utf-8")
     except FileNotFoundError:
-        packaged = "https://social.pklab.fr"
+        packaged = DEFAULT_RELAY
     return relay_url(packaged)
 
 
@@ -118,9 +122,18 @@ class SocialClient:
                 choices[f"catch-{event.get('t')}-{index}-{mon['id']}"] = {"pokemon": mon, "source": "catch"}
         return choices
 
+    def migrate_pilot(self, cfg):
+        if (cfg.get("registered") and cfg.get("relay") == LEGACY_PILOT_RELAY
+                and configured_relay() == DEFAULT_RELAY):
+            migrated = {**cfg, "relay": DEFAULT_RELAY}
+            self.send(migrated, "sync")
+            self.save(migrated)
+            return migrated
+        return cfg
+
     def request(self, data, snapshot=None, journal=None):
         with self.lock:
-            cfg = self.load()
+            cfg = self.migrate_pilot(self.load())
             action = data.get("action")
             if action == "setup":
                 if cfg.get("registered"):
