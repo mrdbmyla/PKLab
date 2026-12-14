@@ -12,6 +12,7 @@
     let opener = null;
     let current = null;
     let pollTimer = null;
+    let embedUpdate = Promise.resolve();
 
     for (const element of dialog.querySelectorAll("[data-social-text]")) {
         element.textContent = tr(element.dataset.socialText);
@@ -348,8 +349,10 @@
     }
 
     function embed(visible) {
-        fetch("/api/embed-visibility", {method: "POST", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({visible})}).catch(() => {});
+        embedUpdate = embedUpdate.then(() => fetch("/api/embed-visibility", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({visible}),
+        })).catch(() => {});
     }
 
     function startPolling() {
@@ -372,7 +375,9 @@
         dialog.classList.add("social-drawer-closing");
         const animation = dialog.getAnimations().find(item => item.animationName === "social-drawer-out");
         const finish = () => {
-            if (dialog.open && dialog.classList.contains("social-drawer-closing")) dialog.close();
+            if (!dialog.open || !dialog.classList.contains("social-drawer-closing")) return;
+            dialog.close();
+            finishClose();
         };
         if (animation) animation.finished.then(finish, finish);
         else finish();
@@ -391,12 +396,17 @@
         if (event.clientX < bounds.left || event.clientX >= bounds.right ||
             event.clientY < bounds.top || event.clientY >= bounds.bottom) closeDrawer();
     });
-    dialog.addEventListener("close", () => {
+    function finishClose() {
         dialog.classList.remove("social-drawer-closing");
-        if (opener === $("socialPlay")) embed(true);
-        opener?.setAttribute("aria-expanded", "false");
-        opener?.focus();
+        const trigger = opener;
         opener = null;
+        if (trigger === $("socialPlay")) embed(true);
+        trigger?.setAttribute("aria-expanded", "false");
+        trigger?.focus();
+    }
+
+    dialog.addEventListener("close", () => {
+        if (!dialog.open) finishClose();
     });
     $("socialSetup").addEventListener("submit", event => {
         event.preventDefault();
