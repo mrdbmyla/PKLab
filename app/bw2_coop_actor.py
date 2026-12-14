@@ -1,0 +1,208 @@
+import hashlib
+import struct
+import time
+
+
+ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
+FRAME_CALL = 0x02005342
+FRAME_TARGET = 0x02013424
+SCRATCH = 0x02003000
+REQUEST = SCRATCH + 0x100
+PAYLOAD = REQUEST + 0x24
+SCRATCH_SIZE = 0x160
+GAME_SYSTEM = 0x021DBC9C
+ACTOR_TEMPLATE = 0x021CFCF4
+SPAWN = 0x021668A5
+MOVE = 0x02167BFD
+REMOVE = 0x02166971
+PARTNER_ID = 0xFD
+
+
+def _thumb_bl(origin, target):
+    delta = target - origin - 4
+    return struct.pack("<HH", 0xF000 | ((delta >> 12) & 0x7FF), 0xF800 | ((delta >> 1) & 0x7FF))
+
+
+ORIGINAL_FRAME_CALL = _thumb_bl(FRAME_CALL, FRAME_TARGET)
+PARTNER_FRAME_CALL = _thumb_bl(FRAME_CALL, SCRATCH)
+
+
+def _hook_code():
+    code = bytearray()
+    labels = {}
+    branches = []
+    literals = []
+
+    def op(value):
+        code.extend(struct.pack("<H", value))
+
+    def branch(condition, label):
+        branches.append((len(code), condition, label))
+        op(0)
+
+    def literal(register, label):
+        literals.append((len(code), register, label))
+        op(0)
+
+    def mark(label):
+        labels[label] = len(code)
+
+    op(0xB508)
+    op(0xB43F)
+    literal(4, "request")
+    op(0x6825)
+    op(0x2D01)
+    branch(1, "resume")
+
+    literal(0, "system")
+    op(0x6800)
+    op(0x2800)
+    branch(0, "reject")
+    op(0x6940)
+    op(0x69E1)
+    op(0x4288)
+    branch(1, "reject")
+    op(0x30E8)
+    op(0x6800)
+    op(0x6A21)
+    op(0x4288)
+    branch(1, "reject")
+
+    op(0x2504)
+    op(0x6025)
+    op(0x6860)
+    op(0x68A1)
+    op(0x68E2)
+    op(0x6923)
+    op(0x4798)
+    op(0x6160)
+    op(0x2502)
+    branch(None, "acknowledge")
+    mark("reject")
+    op(0x2503)
+    mark("acknowledge")
+    op(0x6025)
+    mark("resume")
+    op(0xBC3F)
+    code.extend(_thumb_bl(SCRATCH + len(code), FRAME_TARGET))
+    op(0xBD08)
+    if len(code) % 4:
+        op(0x46C0)
+    mark("request")
+    code.extend(struct.pack("<I", REQUEST))
+    mark("system")
+    code.extend(struct.pack("<I", GAME_SYSTEM))
+
+    for offset, register, label in literals:
+        delta = labels[label] - ((offset + 4) & ~3)
+        struct.pack_into("<H", code, offset, 0x4800 | (register << 8) | (delta >> 2))
+    for offset, condition, label in branches:
+        delta = (labels[label] - offset - 4) >> 1
+        instruction = 0xE000 | (delta & 0x7FF) if condition is None else 0xD000 | (condition << 8) | (delta & 0xFF)
+        struct.pack_into("<H", code, offset, instruction)
+    return bytes(code)
+
+
+class White2Partner:
+    def __init__(self, reader, rom_path):
+        with open(rom_path, "rb") as rom:
+            if hashlib.file_digest(rom, "sha256").hexdigest() != ROM_SHA256:
+                raise ValueError("This partner adapter requires the verified French White 2 ROM")
+        self.reader = reader
+        self.actor = None
+        self.scene = None
+        self.disabled = False
+
+    def _read(self, address, size):
+        if not self.reader.in_ram(address) or not self.reader.in_ram(address + size - 1):
+            raise ValueError("Invalid DS address")
+        return self.reader.pm.read_bytes(self.reader.host(address), size)
+
+    def _write(self, address, data):
+        if not self.reader.in_ram(address) or not self.reader.in_ram(address + len(data) - 1):
+            raise ValueError("Invalid DS address")
+        self.reader.pm.write_bytes(self.reader.host(address), data, len(data))
+
+    def _word(self, address):
+        return struct.unpack("<I", self._read(address, 4))[0]
+
+    def _call(self, scene, function, actor, payload=b"", direction=0):
+        available = bytes(SCRATCH_SIZE)
+        if self.disabled or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL or self._read(SCRATCH, SCRATCH_SIZE) != available:
+            raise RuntimeError("The White 2 frame hook is unavailable")
+        field, zone = scene
+        command = struct.pack("<9I", 0, actor, PAYLOAD, direction, function, 0, 0, field, zone)
+        self._write(SCRATCH, _hook_code())
+        try:
+            self._write(REQUEST, command + payload)
+            self._write(FRAME_CALL, PARTNER_FRAME_CALL)
+            self._write(REQUEST, struct.pack("<I", 1))
+            end = time.monotonic() + 1
+            while time.monotonic() < end:
+                status = self._word(REQUEST)
+                if status == 2:
+                    return self._word(REQUEST + 20)
+                if status == 3:
+                    raise RuntimeError("The White 2 scene changed")
+                time.sleep(0.01)
+            self.disabled = True
+            raise RuntimeError("The White 2 frame hook did not finish")
+        finally:
+            self._write(FRAME_CALL, ORIGINAL_FRAME_CALL)
+            if not self.disabled:
+                time.sleep(0.04)
+                self._write(SCRATCH, available)
+
+    def _owned(self):
+        return (self.actor is not None
+                and self._word(self.actor) & 1
+                and struct.unpack("<H", self._read(self.actor + 8, 2))[0] == PARTNER_ID)
+
+    def update(self, pose):
+        active = self.reader.read_coop_field()
+        if active is None:
+            return
+        field, local_actor, local_pose = active
+        scene = (field, local_pose["zone"])
+        if self.scene != scene:
+            self.actor = None
+        self.scene = scene
+        if pose is None or pose["zone"] != scene[1]:
+            if self._owned():
+                self._call(scene, REMOVE, self.actor)
+            self.actor = None
+            return
+        x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
+        if any(type(value) is not int for value in (x, height, z, direction)):
+            raise ValueError("Invalid White 2 partner position")
+        bound = 0x2000 << 16
+        if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):
+            raise ValueError("Invalid White 2 partner position")
+        if not self._owned():
+            manager = self._word(local_actor + 0x88)
+            if manager != self._word(field + 0x40):
+                raise RuntimeError("The White 2 actor manager changed")
+            count = struct.unpack("<H", self._read(manager + 4, 2))[0]
+            slots = self._word(manager + 0x1C)
+            if not 1 <= count <= 64 or not slots <= local_actor < slots + 0x100 * count:
+                raise RuntimeError("Invalid White 2 actor slots")
+            entries = self._read(slots, count * 0x100)
+            actors = [struct.unpack_from("<I4xH", entries, offset) for offset in range(0, len(entries), 0x100)]
+            if any(flags & 1 and actor_id == PARTNER_ID for flags, actor_id in actors):
+                raise RuntimeError("The White 2 partner slot is already occupied")
+            if all(flags & 1 for flags, _ in actors):
+                raise RuntimeError("The White 2 actor manager is full")
+            descriptor = bytearray(self._read(ACTOR_TEMPLATE, 36))
+            if descriptor[:4] != bytes.fromhex("ff00e700"):
+                raise RuntimeError("The White 2 actor template changed")
+            struct.pack_into("<H", descriptor, 0, PARTNER_ID)
+            struct.pack_into("<H", descriptor, 0xC, direction)
+            struct.pack_into("<HHi", descriptor, 0x1C, x >> 16, z >> 16, height)
+            actor = self._call(scene, SPAWN, manager, descriptor)
+            if not slots <= actor < slots + 0x100 * count or (actor - slots) % 0x100:
+                raise RuntimeError("The White 2 actor could not be created")
+            self.actor = actor
+            if not self._owned():
+                self.actor = None
+                raise RuntimeError("The White 2 partner actor was not initialized")
+        self._call(scene, MOVE, self.actor, struct.pack("<3i", x, height, z), direction)

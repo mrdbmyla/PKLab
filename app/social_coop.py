@@ -1,5 +1,6 @@
 import re
 import secrets
+import time
 
 from social_messages import is_friend
 from social_progress import valid_game
@@ -7,7 +8,7 @@ from social_progress import valid_game
 
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
-    "coop_checkpoint", "coop_saved", "coop_close",
+    "coop_checkpoint", "coop_saved", "coop_close", "coop_move",
 })
 
 
@@ -27,6 +28,13 @@ def install(db):
             session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
             revision INTEGER NOT NULL, event TEXT NOT NULL,
             PRIMARY KEY(session, revision), UNIQUE(session, event)
+        );
+        CREATE TABLE IF NOT EXISTS coop_positions (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            player TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            sequence INTEGER NOT NULL, received REAL NOT NULL,
+            zone INTEGER, x INTEGER, height INTEGER, z INTEGER, facing INTEGER,
+            PRIMARY KEY(session, player)
         );
     """)
 
@@ -120,6 +128,44 @@ def _saved(db, row, me, data):
         db.execute("UPDATE coop_sessions SET guest_saved = ? WHERE id = ?", (revision, row["id"]))
 
 
+def _movement(db, row, me, data):
+    if row["game"] != "POKEMON W2":
+        raise CoopError("coop_movement_unsupported")
+    sequence = data.get("sequence")
+    if type(sequence) is not int or not 1 <= sequence <= 2**53 - 1:
+        raise CoopError("invalid")
+    pose = data.get("pose")
+    if pose is None:
+        values = (None,) * 5
+    else:
+        if not isinstance(pose, dict):
+            raise CoopError("invalid")
+        limits = {
+            "zone": (2, 614), "x": (0, (0x2000 << 16) - 1),
+            "height": (-(0x2000 << 16), (0x2000 << 16) - 1),
+            "z": (0, (0x2000 << 16) - 1), "facing": (0, 3),
+        }
+        values = tuple(pose.get(key) for key in limits)
+        if any(type(value) is not int or not low <= value <= high
+               for value, (low, high) in zip(values, limits.values())):
+            raise CoopError("invalid")
+    now = time.time()
+    db.execute("""
+        INSERT INTO coop_positions(session, player, sequence, received, zone, x, height, z, facing)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(session, player) DO UPDATE SET sequence = excluded.sequence, received = excluded.received,
+            zone = excluded.zone, x = excluded.x, height = excluded.height, z = excluded.z, facing = excluded.facing
+        WHERE excluded.sequence > coop_positions.sequence
+    """, (row["id"], me, sequence, now, *values))
+    local = db.execute("SELECT zone, sequence, received FROM coop_positions WHERE session = ? AND player = ?",
+                       (row["id"], me)).fetchone()
+    peer = db.execute("""
+        SELECT zone, x, height, z, facing, sequence FROM coop_positions
+        WHERE session = ? AND player <> ? AND zone = ? AND received BETWEEN ? AND ?
+    """, (row["id"], me, local["zone"], now - 3, now)).fetchone() if 0 <= now - local["received"] <= 3 else None
+    return {"sequence": local["sequence"], "peer": dict(peer) if peer else None}
+
+
 def request(db, me, action, data):
     if action == "coop_list":
         rows = db.execute(
@@ -154,4 +200,6 @@ def request(db, me, action, data):
             _checkpoint(db, row, data)
         elif action == "coop_saved":
             _saved(db, row, me, data)
+        elif action == "coop_move":
+            return _movement(db, row, me, data)
     return {"session": _view(db, _find(db, session, me))}

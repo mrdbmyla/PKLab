@@ -278,6 +278,56 @@ class NdsReader:
             return None
         return {"zone": zone, "x": x, "y": y}
 
+    def read_coop_pose(self):
+        field = self.read_coop_field()
+        return field[2] if field else None
+
+    def read_coop_field(self):
+        if self.key != "POKEMON W2":
+            return None
+
+        def read(address, size):
+            if not self.in_ram(address) or not self.in_ram(address + size - 1):
+                raise ValueError("Invalid DS address")
+            return self.pm.read_bytes(self.host(address), size)
+
+        def word(address):
+            return struct.unpack("<I", read(address, 4))[0]
+
+        try:
+            if read(0x023FFE0C, 4) != b"IRDF":
+                return None
+            if read(0x021804F8, 8) != bytes.fromhex("406c704740697047"):
+                return None
+            system = word(0x021DBC9C)
+            if not system or system % 4:
+                return None
+            field = word(system + 0x14)
+            if not field or field % 4 or word(system + 0x20) != field or word(field + 4) != system:
+                return None
+            zone = word(field + 0xE8)
+            if not 2 <= zone < self.game["zone_count"] or word(field + 0xD4) != 3:
+                return None
+            player = word(field + 0x94)
+            core = word(player + 4)
+            if word(player) != field or word(core + 8) != field:
+                return None
+            actor = word(core + 0x1C)
+            state = read(actor, 0x50)
+            if (struct.unpack_from("<I", state)[0] & 1 == 0
+                    or struct.unpack_from("<H", state, 8)[0] != 0xFF):
+                return None
+            facing = struct.unpack_from("<H", state, 0x18)[0]
+            x, height, z = struct.unpack_from("<3i", state, 0x44)
+            if (facing > 3 or not 0 <= x < (0x2000 << 16)
+                    or not 0 <= z < (0x2000 << 16) or not -(0x2000 << 16) <= height < (0x2000 << 16)):
+                return None
+            if word(system + 0x14) != field or word(field + 0xE8) != zone or word(core + 0x1C) != actor:
+                return None
+            return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing}
+        except Exception:
+            return None
+
     def decode(self, nds_addr):
         return engine.decode_pokemon(self._view, nds_addr, self.gen)
 
