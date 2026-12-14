@@ -3589,11 +3589,11 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
             <span id="sideRomHint" class="lx-hint"></span>
         </div>
         <button id="socialLibrary" class="lab-panel" type="button" translate="no" aria-haspopup="dialog">
-            <span class="social-library-sprites" aria-hidden="true">
+            <span class="social-scene-sprites" aria-hidden="true">
                 <img src="/data/sprites/25.png" alt="" draggable="false">
                 <img src="/data/sprites/133.png" alt="" draggable="false">
             </span>
-            <span id="socialLibraryLabel">Amis</span><span class="social-library-arrow" aria-hidden="true">›</span>
+            <span id="socialLibraryLabel">Amis</span><span class="social-library-arrow" aria-hidden="true"></span>
         </button>
         </aside>
     </div>
@@ -8641,10 +8641,14 @@ document.addEventListener("keydown", e => {
 })();
 </script>
 <dialog id="socialDialog" aria-labelledby="socialTitle" translate="no">
-    <div class="social-head">
+    <header class="social-head social-banner">
         <h2 id="socialTitle" data-social-text="Amis et groupes"></h2>
+        <span class="social-scene-sprites" aria-hidden="true">
+            <img src="/data/sprites/25.png" alt="" draggable="false">
+            <img src="/data/sprites/133.png" alt="" draggable="false">
+        </span>
         <button id="socialClose" class="bar-btn" type="button" data-social-text="Fermer"></button>
-    </div>
+    </header>
     <form id="socialSetup" class="social-stack" hidden>
         <p data-social-text="Choisis un pseudo pour retrouver tes amis."></p>
         <label><span data-social-text="Pseudo"></span><input id="socialNickname" required maxlength="24" autocomplete="off"></label>
@@ -8700,7 +8704,7 @@ document.addEventListener("keydown", e => {
             </section>
         </div>
         <div id="socialMainView" class="social-columns">
-            <div>
+            <div class="social-directory">
                 <section class="social-box social-stack">
                     <h3 data-social-text="Amis"></h3>
                     <form id="socialFriendForm" class="social-line">
@@ -8722,7 +8726,7 @@ document.addEventListener("keydown", e => {
                     <div id="socialRooms" class="social-rooms"></div>
                 </section>
             </div>
-            <section class="social-box social-stack">
+            <section class="social-box social-conversation">
                 <p id="socialGroupHint" class="social-muted" data-social-text="Choisis un ami ou un groupe pour discuter."></p>
                 <div id="socialChat" class="social-stack" hidden>
                     <div class="social-head">

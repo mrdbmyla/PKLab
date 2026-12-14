@@ -236,16 +236,17 @@
             const accepted = friend.state === "friend";
             const presence = friend.state === "incoming" ? tr("Demande reçue") :
                 friend.state === "outgoing" ? tr("Demande envoyée") :
-                friend.online ? (friend.game ? gameLabel(friend.game) : tr("En ligne")) : tr("Hors ligne");
+                friend.online ? (friend.game ? names(friend.game) : tr("En ligne")) : tr("Hors ligne");
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
             const unread = friend.unread ? ' (' + Number(friend.unread) + ')' : "";
             const direct = accepted ? '<button class="bar-btn" type="button" data-social-action="private" data-id="' +
                 safe(friend.id) + '" aria-pressed="' + (friend.id === activePeer) + '">' +
                 renderText("Message") + unread + '</button>' : "";
-            return '<div class="social-row"><div><div class="social-person">' + avatarHtml(friend.avatar, friend.nickname) +
-                '<b>' + safe(friend.nickname) + '</b></div><div class="' +
+            return '<div class="social-row"><div class="social-friend">' + avatarHtml(friend.avatar, friend.nickname) +
+                '<div class="social-friend-copy"><b>' + safe(friend.nickname) + '</b><span class="' +
                 (friend.online ? "social-online" : "social-muted") + '">' + safe(presence) +
-                '</div><div class="social-party">' + team + '</div></div><div class="social-line">' + direct +
+                '</span>' + (team ? '<div class="social-party">' + team + '</div>' : '') +
+                '</div></div><div class="social-line social-friend-actions">' + direct +
                 (friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) : "") +
                 action(accepted ? "Retirer" : friend.state === "incoming" ? "Refuser" : "Annuler",
                     "remove_friend", friend.id) + '</div></div>';
@@ -278,9 +279,10 @@
         messages.dataset.thread = thread;
         const fmt = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
         update("socialMessages", data.messages.map(msg =>
-            '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) + ' <b>' +
-            safe(msg.nickname) + '</b><time>' + fmt.format(msg.at * 1000) +
-            '</time><div>' + (msg.shiny ? monHtml(msg.shiny, true) : safe(msg.body)) + '</div></article>'
+            '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) +
+            '<div class="social-message-card"><div class="social-message-meta"><b>' + safe(msg.nickname) +
+            '</b><time>' + fmt.format(msg.at * 1000) + '</time></div><div>' +
+            (msg.shiny ? monHtml(msg.shiny, true) : safe(msg.body)) + '</div></div></article>'
         ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
         const choices = $("socialShinyChoice");
