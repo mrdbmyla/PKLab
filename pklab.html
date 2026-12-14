@@ -3052,6 +3052,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
 #s4InfoGo:hover { background: rgba(245,197,66,0.26); border-color: #f5c542; color: #ffd978; }
 .hy-mmk.used::after { content: ""; position: absolute; right: 6%; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: 50%; background: var(--accent); }
 </style>
+<link rel="stylesheet" href="/data/social.css">
 </head>
 <body>
     <div id="topbar">
@@ -3063,6 +3064,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         </div>
         <div id="embeddedMenuBar"></div>
         <div id="topbarSpacer"></div>
+        <button id="socialPlay" class="bar-btn" type="button" translate="no">Amis</button>
         <div id="shiny4Bar" hidden>
             <div id="shiny4Slots"></div>
             <button id="shiny4Reset" class="bar-btn" type="button" title="Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)">Reset ×4</button>
@@ -3232,6 +3234,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
             <img class="lr-logo" src="favicon.png" alt="PKLab">
             <span class="lr-sp"></span>
             <div class="lr-bar">
+            <button id="socialLibrary" class="bar-btn" type="button" translate="no">Amis</button>
             <button id="aboutBtn" class="bar-btn" type="button" translate="no"></button>
             <button id="majBtn" class="bar-btn" type="button" translate="no"><span class="mb-txt"></span><span class="mb-ver" id="majBtnVer">-</span><em id="majDot" hidden></em></button>
             <button id="setBtn" class="bar-btn" type="button" translate="no"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
@@ -8631,5 +8634,75 @@ document.addEventListener("keydown", e => {
 });
 })();
 </script>
+<dialog id="socialDialog" aria-labelledby="socialTitle" translate="no">
+    <div class="social-head">
+        <h2 id="socialTitle" data-social-text="Amis et groupes"></h2>
+        <button id="socialClose" class="bar-btn" type="button" data-social-text="Fermer"></button>
+    </div>
+    <form id="socialSetup" class="social-stack" hidden>
+        <p data-social-text="Choisis un pseudo. Utilise la même adresse de relais que tes amis."></p>
+        <label><span data-social-text="Pseudo"></span><input id="socialNickname" required maxlength="24" autocomplete="off"></label>
+        <label><span data-social-text="Adresse du relais"></span><input id="socialRelay" required type="url" autocomplete="off"></label>
+        <button class="bar-btn" type="submit" data-social-text="Activer le mode social"></button>
+    </form>
+    <div id="socialContent" hidden>
+        <div class="social-profile">
+            <b id="socialNickDisplay"></b>
+            <span data-social-text="Mon code ami"></span>
+            <code id="socialOwnCode"></code>
+            <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
+            <label><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
+        </div>
+        <div class="social-columns">
+            <div>
+                <section class="social-box social-stack">
+                    <h3 data-social-text="Amis"></h3>
+                    <form id="socialFriendForm" class="social-line">
+                        <input id="socialFriendCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code ami">
+                        <button class="bar-btn" type="submit" data-social-text="Ajouter"></button>
+                    </form>
+                    <div id="socialFriends"></div>
+                </section>
+                <section class="social-box social-stack">
+                    <h3 data-social-text="Groupes privés"></h3>
+                    <form id="socialCreateForm" class="social-line">
+                        <input id="socialRoomName" required maxlength="40" autocomplete="off" data-social-placeholder="Nom du groupe">
+                        <button class="bar-btn" type="submit" data-social-text="Créer"></button>
+                    </form>
+                    <form id="socialJoinForm" class="social-line">
+                        <input id="socialJoinCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code d’invitation">
+                        <button class="bar-btn" type="submit" data-social-text="Rejoindre"></button>
+                    </form>
+                    <div id="socialRooms" class="social-rooms"></div>
+                </section>
+            </div>
+            <section class="social-box social-stack">
+                <p id="socialGroupHint" class="social-muted" data-social-text="Crée ou rejoins un groupe pour discuter."></p>
+                <div id="socialChat" class="social-stack" hidden>
+                    <div class="social-head">
+                        <h3 id="socialRoomTitle"></h3>
+                        <button class="bar-btn" type="button" data-social-action="leave_room" data-social-text="Quitter le groupe"></button>
+                    </div>
+                    <div id="socialInviteLine" class="social-line">
+                        <code id="socialInviteCode"></code>
+                        <button id="socialCopyInvite" class="bar-btn" type="button" data-social-text="Copier"></button>
+                        <button class="bar-btn" type="button" data-social-action="rotate_invite" data-social-text="Nouveau code"></button>
+                    </div>
+                    <div id="socialMessages" role="log" aria-live="polite"></div>
+                    <form id="socialMessageForm" class="social-compose">
+                        <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
+                        <button class="bar-btn" type="submit" data-social-text="Envoyer"></button>
+                    </form>
+                    <form id="socialShinyForm" class="social-compose">
+                        <select id="socialShinyChoice" required data-social-placeholder="Choisir un shiny"></select>
+                        <button id="socialShinyButton" class="bar-btn" type="submit" data-social-text="Partager le shiny" disabled></button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div id="socialStatus" role="status"></div>
+</dialog>
+<script src="/data/social.js"></script>
 </body>
 </html>

@@ -1269,3 +1269,40 @@ Surnom invalide	Invalid nickname
 Quitte la partie avant de modifier cette sauvegarde.	Exit the game before editing this save.
 Une copie de la sauvegarde d'origine est gardée (.sav.bak). Lance une partie normale pour charger les changements.	The original save is backed up as .sav.bak. Start the game normally to load your changes.
 Sauvegarde enregistrée (copie de l'originale : .sav.bak). Les changements seront chargés en partie normale.	Save written (original backed up as .sav.bak). Your changes will load on a normal start.
+Amis	Friends
+Amis et groupes	Friends and groups
+Choisis un pseudo. Utilise la même adresse de relais que tes amis.	Choose a nickname. Use the same relay address as your friends.
+Pseudo	Nickname
+Adresse du relais	Relay address
+Activer le mode social	Enable social features
+Mon code ami	My friend code
+Partager mon équipe en direct avec mes amis	Share my live party with friends
+Code ami	Friend code
+Groupes privés	Private groups
+Nom du groupe	Group name
+Code d’invitation	Invite code
+Crée ou rejoins un groupe pour discuter.	Create or join a group to chat.
+Quitter le groupe	Leave group
+Nouveau code	New code
+Ton message	Your message
+Choisir un shiny	Choose a shiny
+Partager le shiny	Share shiny
+Vérifie les champs saisis.	Check the values you entered.
+Le format du code est invalide.	The code format is invalid.
+Indique une adresse HTTPS valide pour le relais.	Enter a valid HTTPS relay address.
+Relais indisponible. Nouvelle tentative automatique.	Relay unavailable. PKLab will retry automatically.
+Le relais ne reconnaît plus ce profil.	The relay no longer recognizes this profile.
+Code ami introuvable.	Friend code not found.
+Groupe inaccessible ou invitation invalide.	Group unavailable or invitation invalid.
+Cette action est réservée au propriétaire.	Only the owner can do this.
+La limite de membres, de groupes ou d’amis est atteinte.	The member, group, or friend limit has been reached.
+Attends quelques secondes avant de renvoyer un message.	Wait a few seconds before sending another message.
+Ce shiny n’est plus disponible. Choisis-en un autre.	This shiny is no longer available. Choose another one.
+Demande reçue	Request received
+Demande envoyée	Request sent
+En ligne	Online
+Hors ligne	Offline
+Ajoute un ami avec son code.	Add a friend using their code.
+Envoie le premier message.	Send the first message.
+Code copié.	Code copied.
+Sélectionne le code pour le copier.	Select the code to copy it.

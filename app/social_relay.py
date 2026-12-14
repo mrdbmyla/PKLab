@@ -1,0 +1,302 @@
+import argparse
+from contextlib import closing
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import re
+import secrets
+import sqlite3
+import threading
+import time
+
+
+class SocialError(ValueError):
+    pass
+
+
+def text(value, limit):
+    value = value.strip() if isinstance(value, str) else ""
+    if not value or len(value) > limit or any(ord(char) < 32 or ord(char) == 127 or 0xD800 <= ord(char) <= 0xDFFF for char in value):
+        raise SocialError("invalid")
+    return value
+
+
+def code(value):
+    value = text(value, 16).upper().replace("-", "")
+    if not re.fullmatch(r"[0-9A-F]{16}", value):
+        raise SocialError("invalid_code")
+    return value
+
+
+def pokemon(value):
+    if not isinstance(value, dict):
+        raise SocialError("invalid")
+    species, level = value.get("id"), value.get("level")
+    if type(species) is not int or not 1 <= species <= 1025 or type(level) is not int or not 1 <= level <= 100:
+        raise SocialError("invalid")
+    return {"id": species, "level": level, "shiny": value.get("shiny") is True}
+
+
+class SocialStore:
+    def __init__(self, path):
+        self.path = path
+        with closing(self.connect()) as db, db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS profiles (
+                    id TEXT PRIMARY KEY, credential TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL,
+                    seen INTEGER NOT NULL DEFAULT 0, game TEXT, team TEXT
+                );
+                CREATE TABLE IF NOT EXISTS friends (
+                    sender TEXT REFERENCES profiles(id), recipient TEXT REFERENCES profiles(id),
+                    accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sender, recipient)
+                );
+                CREATE INDEX IF NOT EXISTS friends_recipient ON friends(recipient);
+                CREATE TABLE IF NOT EXISTS rooms (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT REFERENCES profiles(id),
+                    invite TEXT UNIQUE NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS members (
+                    room TEXT REFERENCES rooms(id) ON DELETE CASCADE,
+                    profile TEXT REFERENCES profiles(id), PRIMARY KEY(room, profile)
+                );
+                CREATE INDEX IF NOT EXISTS members_profile ON members(profile);
+                CREATE TABLE IF NOT EXISTS messages (
+                    id INTEGER PRIMARY KEY, room TEXT REFERENCES rooms(id) ON DELETE CASCADE,
+                    sender TEXT REFERENCES profiles(id), at INTEGER NOT NULL, body TEXT, shiny TEXT,
+                    nonce TEXT NOT NULL, UNIQUE(room, sender, nonce)
+                );
+                CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id DESC);
+            """)
+
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        return db
+
+    def request(self, token, action, data):
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
+            raise SocialError("identity")
+        credential = hashlib.sha256(token.encode("ascii")).hexdigest()
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
+            if action == "register":
+                if profile is None:
+                    db.execute("INSERT INTO profiles(id, credential, nickname) VALUES (?, ?, ?)",
+                               (secrets.token_hex(8).upper(), credential, text(data.get("nickname"), 24)))
+                return {}
+            if profile is None:
+                raise SocialError("identity")
+            me = profile["id"]
+            if action == "sync":
+                return self.sync(db, me, data)
+            if action in ("add_friend", "accept_friend", "remove_friend"):
+                self.friend(db, me, action, code(data.get("code")))
+            elif action in ("create_room", "join_room"):
+                return self.join(db, me, action, data)
+            elif action in ("leave_room", "rotate_invite", "send", "share_shiny"):
+                self.room_action(db, me, action, data)
+            else:
+                raise SocialError("invalid")
+            return {}
+
+    def friend(self, db, me, action, other):
+        if other == me or db.execute("SELECT 1 FROM profiles WHERE id = ?", (other,)).fetchone() is None:
+            raise SocialError("unknown_friend")
+        if action == "remove_friend":
+            db.execute("DELETE FROM friends WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)",
+                       (me, other, other, me))
+        elif action == "accept_friend":
+            db.execute("UPDATE friends SET accepted = 1 WHERE sender = ? AND recipient = ?", (other, me))
+        else:
+            incoming = db.execute("SELECT 1 FROM friends WHERE sender = ? AND recipient = ?", (other, me)).fetchone()
+            if incoming:
+                db.execute("UPDATE friends SET accepted = 1 WHERE sender = ? AND recipient = ?", (other, me))
+                return
+            count = db.execute("SELECT count(*) FROM friends WHERE sender = ? OR recipient = ?", (me, me)).fetchone()[0]
+            if count >= 100:
+                raise SocialError("limit")
+            db.execute("INSERT OR IGNORE INTO friends VALUES (?, ?, 0)", (me, other))
+
+    def join(self, db, me, action, data):
+        count = db.execute("SELECT count(*) FROM members WHERE profile = ?", (me,)).fetchone()[0]
+        if count >= 20:
+            raise SocialError("limit")
+        if action == "join_room":
+            room = db.execute("SELECT id FROM rooms WHERE invite = ?", (code(data.get("code")),)).fetchone()
+            if not room:
+                raise SocialError("unknown_room")
+            room_id = room["id"]
+            count = db.execute("SELECT count(*) FROM members WHERE room = ?", (room_id,)).fetchone()[0]
+            if count >= 50:
+                raise SocialError("limit")
+        else:
+            room_id = secrets.token_hex(8).upper()
+            db.execute("INSERT INTO rooms VALUES (?, ?, ?, ?)",
+                       (room_id, text(data.get("name"), 40), me, secrets.token_hex(8).upper()))
+        db.execute("INSERT OR IGNORE INTO members VALUES (?, ?)", (room_id, me))
+        return {"room": room_id}
+
+    def member_room(self, db, me, room):
+        found = db.execute("""
+            SELECT r.* FROM rooms r JOIN members m ON r.id = m.room
+            WHERE r.id = ? AND m.profile = ?
+        """, (room, me)).fetchone()
+        if found is None:
+            raise SocialError("unknown_room")
+        return found
+
+    def room_action(self, db, me, action, data):
+        room = self.member_room(db, me, code(data.get("room")))
+        room_id = room["id"]
+        if action == "leave_room":
+            db.execute("DELETE FROM members WHERE room = ? AND profile = ?", (room_id, me))
+            if room["owner"] == me:
+                successor = db.execute("SELECT profile FROM members WHERE room = ? ORDER BY rowid LIMIT 1",
+                                       (room_id,)).fetchone()
+                if successor:
+                    db.execute("UPDATE rooms SET owner = ?, invite = ? WHERE id = ?",
+                               (successor["profile"], secrets.token_hex(8).upper(), room_id))
+                else:
+                    db.execute("DELETE FROM rooms WHERE id = ?", (room_id,))
+        elif action == "rotate_invite":
+            if me != room["owner"]:
+                raise SocialError("forbidden")
+            db.execute("UPDATE rooms SET invite = ? WHERE id = ?", (secrets.token_hex(8).upper(), room_id))
+        else:
+            nonce = text(data.get("nonce"), 40)
+            if db.execute("SELECT 1 FROM messages WHERE room = ? AND sender = ? AND nonce = ?",
+                          (room_id, me, nonce)).fetchone():
+                return
+            now = int(time.time())
+            sent = db.execute("SELECT count(*) FROM messages WHERE room = ? AND sender = ? AND at >= ?",
+                              (room_id, me, now - 10)).fetchone()[0]
+            if sent >= 8:
+                raise SocialError("slow_down")
+            body, shiny = None, None
+            if action == "send":
+                body = text(data.get("body"), 500)
+            else:
+                mon = pokemon(data.get("pokemon"))
+                if not mon["shiny"]:
+                    raise SocialError("invalid")
+                shiny = json.dumps(mon)
+            db.execute("INSERT INTO messages(room, sender, at, body, shiny, nonce) VALUES (?, ?, ?, ?, ?, ?)",
+                       (room_id, me, now, body, shiny, nonce))
+            db.execute("""DELETE FROM messages WHERE room = ? AND id IN (
+                          SELECT id FROM messages WHERE room = ? ORDER BY id DESC LIMIT -1 OFFSET 250)""",
+                       (room_id, room_id))
+
+    def sync(self, db, me, data):
+        game = text(data["game"], 40) if data.get("game") else None
+        raw_team = data.get("team")
+        team = ([pokemon(mon) for mon in raw_team] if game and isinstance(raw_team, list)
+                and len(raw_team) <= 6 else None)
+        now = int(time.time())
+        db.execute("UPDATE profiles SET seen = ?, game = ?, team = ? WHERE id = ?",
+                   (now, game, json.dumps(team) if team is not None else None, me))
+        friends = []
+        for row in db.execute("""
+            SELECT p.id, p.nickname, p.seen, p.game, p.team, f.accepted, f.recipient
+            FROM friends f JOIN profiles p ON p.id = CASE WHEN f.sender = ? THEN f.recipient ELSE f.sender END
+            WHERE f.sender = ? OR f.recipient = ? ORDER BY p.nickname COLLATE NOCASE
+        """, (me, me, me)):
+            online = bool(row["accepted"] and row["seen"] >= now - 20)
+            friends.append({"id": row["id"], "nickname": row["nickname"], "online": online,
+                            "state": "friend" if row["accepted"] else "incoming" if row["recipient"] == me else "outgoing",
+                            "game": row["game"] if online else None,
+                            "team": json.loads(row["team"]) if online and row["team"] else None})
+        rooms = [dict(row) for row in db.execute("""
+            SELECT r.id, r.name, r.owner = m.profile AS owner,
+                CASE WHEN r.owner = m.profile THEN r.invite END AS invite
+            FROM rooms r JOIN members m ON r.id = m.room WHERE m.profile = ? ORDER BY r.name COLLATE NOCASE
+        """, (me,))]
+        selected = data.get("room")
+        messages = []
+        if any(room["id"] == selected for room in rooms):
+            messages = [dict(row) for row in db.execute("""
+                SELECT m.id, m.at, m.body, m.shiny, p.nickname FROM messages m
+                JOIN profiles p ON p.id = m.sender WHERE m.room = ? ORDER BY m.id DESC LIMIT 100
+            """, (selected,))]
+            for message in messages:
+                if message["shiny"]:
+                    message["shiny"] = json.loads(message["shiny"])
+        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages[::-1]}
+
+
+class RelayHandler(BaseHTTPRequestHandler):
+    def setup(self):
+        self.request.settimeout(8)
+        super().setup()
+
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        status, out = 200, {"ok": False}
+        try:
+            if self.path != "/v1/social":
+                self.send_error(404)
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
+                raise SocialError("invalid")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise SocialError("invalid")
+            scheme, _, token = self.headers.get("Authorization", "").partition(" ")
+            if scheme != "Bearer":
+                raise SocialError("identity")
+            result = self.server.store.request(token, data.get("action"), data)
+            out = {"ok": True, **result}
+        except SocialError as error:
+            status = 401 if str(error) == "identity" else 400
+            out["error"] = str(error)
+        except (ValueError, UnicodeError, TimeoutError):
+            status, out["error"] = 400, "invalid"
+        except sqlite3.Error:
+            status, out["error"] = 503, "unavailable"
+        payload = json.dumps(out).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+class RelayServer(ThreadingHTTPServer):
+    def __init__(self, address, store):
+        super().__init__(address, RelayHandler)
+        self.store = store
+        self.slots = threading.BoundedSemaphore(32)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--port", type=int, default=8790)
+    args = parser.parse_args()
+    with RelayServer(("127.0.0.1", args.port), SocialStore(args.db)) as server:
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

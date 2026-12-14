@@ -284,7 +284,8 @@ class Tracker:
                 if caught:
                     self._mark_capture(m["species"])
                     d["captures"] += 1
-                    self._event("capture", sp=m["species"], name=self._name(m["species"]), area=wild.get("area"))
+                    self._event("capture", sp=m["species"], name=self._name(m["species"]), area=wild.get("area"),
+                                shiny=bool(m.get("shiny")), level=m.get("level"))
                     r = d["routes"].get(wild.get("area") or "")
                     if d["nuzlocke"] and r and r["st"] == "pending" and r["sp"] == m["species"]:
                         r.update(st="alive", id=i)

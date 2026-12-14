@@ -23,6 +23,8 @@ except Exception:
     _PYCAW_AVAILABLE = False
 
 import discord_presence
+from social_client import SocialClient
+from social_relay import SocialError
 import paths
 import osdep
 from osdep import IS_WIN
@@ -4477,6 +4479,7 @@ def poll_loop(state):
 
 
 STATE = None
+SOCIAL = SocialClient()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -4785,6 +4788,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._guarded(self._post)
 
     def _post(self):
+        if self.path == "/api/social":
+            if (self.headers.get_content_type() != "application/json"
+                    or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):
+                self.send_error(400)
+                return
+            data = self._read_json_body()
+            snapshot = STATE.last_output_json if STATE else None
+            try:
+                result = SOCIAL.request(data, json.loads(snapshot) if snapshot else None,
+                                        TRACKER.get(CURRENT_ROM_PATH) if CURRENT_ROM_PATH else None)
+                mons = [choice["pokemon"] for choice in result.get("shinies", [])]
+                mons.extend(message["shiny"] for message in result.get("messages", []) if message["shiny"])
+                for friend in result.get("friends", []):
+                    mons.extend(friend.get("team") or [])
+                if mons:
+                    result["names"] = {mon["id"]: TRACKER._name(mon["id"]) for mon in mons}
+            except SocialError as error:
+                result = {"ok": False, "error": str(error)}
+            self._send_json(result)
+            return
         if self.path == "/api/hackmode":
             data = self._read_json_body()
             hack = "on" if data.get("hackMode") else "off"
