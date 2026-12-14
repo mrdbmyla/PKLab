@@ -1480,9 +1480,8 @@ Une copie de la sauvegarde d'origine est gardée (.sav.bak). Lance une partie no
 Sauvegarde enregistrée (copie de l'originale : .sav.bak). Les changements seront chargés en partie normale.	Partida guardada (copia del original: .sav.bak). Los cambios se cargarán al iniciar una partida normal.
 Amis	Amigos
 Amis et groupes	Amigos y grupos
-Choisis un pseudo. Utilise la même adresse de relais que tes amis.	Elige un apodo. Usa la misma dirección de retransmisión que tus amigos.
+Choisis un pseudo pour retrouver tes amis.	Elige un apodo para encontrar a tus amigos.
 Pseudo	Apodo
-Adresse du relais	Dirección del servidor
 Activer le mode social	Activar funciones sociales
 Mon code ami	Mi código de amigo
 Partager mon équipe en direct avec mes amis	Compartir mi equipo en directo con amigos
@@ -1498,9 +1497,8 @@ Choisir un shiny	Elige un variocolor
 Partager le shiny	Compartir variocolor
 Vérifie les champs saisis.	Revisa los campos introducidos.
 Le format du code est invalide.	El formato del código no es válido.
-Indique une adresse HTTPS valide pour le relais.	Introduce una dirección HTTPS válida.
-Relais indisponible. Nouvelle tentative automatique.	Servidor no disponible. PKLab volverá a intentarlo automáticamente.
-Le relais ne reconnaît plus ce profil.	El servidor ya no reconoce este perfil.
+Le service Amis est indisponible.	El servicio de amigos no está disponible.
+Le service Amis ne reconnaît plus ce profil.	El servicio de amigos ya no reconoce este perfil.
 Code ami introuvable.	No se encontró el código de amigo.
 Groupe inaccessible ou invitation invalide.	Grupo no disponible o invitación no válida.
 Cette action est réservée au propriétaire.	Solo el propietario puede hacerlo.

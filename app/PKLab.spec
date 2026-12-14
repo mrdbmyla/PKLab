@@ -23,6 +23,9 @@ def _res(rel_file, dest_dir):
 for _f in ("pklab.html", "mgba_gen3_bridge.lua", "mgba_gen2_bridge.lua", "favicon.png"):
     _res(_f, "")
 _res("app/assets/app_icon.ico", "app/assets")
+_social_endpoint = _os.environ.get("PKLAB_SOCIAL_ENDPOINT_FILE")
+if _social_endpoint:
+    datas.append((_social_endpoint, "pklab_res"))
 for _top in ("data", "boxart"):
     for _d, _dirs, _files in _os.walk(_os.path.join(_ROOT, _top)):
         _dirs[:] = [x for x in _dirs if ".bak" not in x and "avant" not in x]

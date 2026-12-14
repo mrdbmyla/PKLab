@@ -18,14 +18,21 @@
         input.placeholder = tr(input.dataset.socialPlaceholder);
         input.setAttribute("aria-label", input.placeholder);
     }
-    for (const button of [$("socialPlay"), $("socialLibrary")]) button.textContent = tr("Amis");
+    function showFriendsOnline(friends = []) {
+        const online = friends.filter(friend => friend.online).length;
+        for (const button of [$("socialPlay"), $("socialLibrary")]) {
+            button.textContent = tr("Amis") + (online ? " (" + online + ")" : "");
+        }
+    }
+
+    showFriendsOnline();
 
     const errors = {
         invalid: "Vérifie les champs saisis.",
         invalid_code: "Le format du code est invalide.",
-        relay_url: "Indique une adresse HTTPS valide pour le relais.",
-        unavailable: "Relais indisponible. Nouvelle tentative automatique.",
-        identity: "Le relais ne reconnaît plus ce profil.",
+        relay_url: "Le service Amis est indisponible.",
+        unavailable: "Le service Amis est indisponible.",
+        identity: "Le service Amis ne reconnaît plus ce profil.",
         unknown_friend: "Code ami introuvable.",
         unknown_room: "Groupe inaccessible ou invitation invalide.",
         forbidden: "Cette action est réservée au propriétaire.",
@@ -130,7 +137,6 @@
         ready = data.ready;
         if (!ready) {
             $("socialSetup").hidden = false;
-            if (!$("socialRelay").value) $("socialRelay").value = data.relay;
             return;
         }
         if (dialog.open && !data.rooms.some(room => room.id === activeRoom)) {
@@ -138,6 +144,7 @@
             if (activeRoom) data = await api("sync", {room: activeRoom});
         }
         current = data;
+        showFriendsOnline(data.friends);
         if (dialog.open) render();
     }
 
@@ -159,7 +166,10 @@
             if (!pulse || connected || !$("socialStatus").textContent) {
                 status(errors[error.message] || errors.unavailable, true);
             }
-            if (pulse) connected = false;
+            if (pulse) {
+                connected = false;
+                showFriendsOnline();
+            }
         } finally {
             busy = false;
             finish();
@@ -194,7 +204,7 @@
     $("socialSetup").addEventListener("submit", event => {
         event.preventDefault();
         run(async () => {
-            await api("setup", {relay: $("socialRelay").value, nickname: $("socialNickname").value});
+            await api("setup", {nickname: $("socialNickname").value});
             ready = true;
             startPolling();
         });

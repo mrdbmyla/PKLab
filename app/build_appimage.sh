@@ -102,6 +102,9 @@ for f in "$SRC"/app/*.py; do
 done
 cp "$SRC/app/assets/pklab_256.png" "$R/app/assets/"
 cp "$SRC/pklab.html" "$SRC/mgba_gen3_bridge.lua" "$SRC/mgba_gen2_bridge.lua" "$SRC/favicon.png" "$R/"
+if [ -n "${PKLAB_SOCIAL_ENDPOINT_FILE:-}" ]; then
+  cp "$PKLAB_SOCIAL_ENDPOINT_FILE" "$R/social_endpoint.txt"
+fi
 for top in data boxart; do
   (cd "$SRC" && find "$top" -type f ! -name "*.bak*" ! -name "*.tsv" ! -path "*avant*" -print0) | (cd "$SRC" && xargs -0 cp --parents -t "$R")
 done

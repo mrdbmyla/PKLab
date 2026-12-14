@@ -9,7 +9,19 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from paths import RES_DIR
 from social_relay import SocialError, pokemon
+
+
+def configured_relay():
+    override = os.environ.get("PKLAB_SOCIAL_RELAY")
+    if override:
+        return relay_url(override)
+    try:
+        packaged = (Path(RES_DIR) / "social_endpoint.txt").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        packaged = "https://social.pklab.fr"
+    return relay_url(packaged)
 
 
 def config_path():
@@ -113,7 +125,7 @@ class SocialClient:
             if action == "setup":
                 if cfg.get("registered"):
                     raise SocialError("invalid")
-                relay = relay_url(data.get("relay") or os.environ.get("PKLAB_SOCIAL_RELAY"))
+                relay = configured_relay()
                 nickname = data.get("nickname")
                 if not isinstance(nickname, str) or not 1 <= len(nickname.strip()) <= 24:
                     raise SocialError("invalid")
@@ -126,8 +138,7 @@ class SocialClient:
                 self.save(cfg)
                 return {"ok": True}
             if not cfg.get("registered"):
-                return {"ok": True, "ready": False,
-                        "relay": cfg.get("relay", os.environ.get("PKLAB_SOCIAL_RELAY", ""))}
+                return {"ok": True, "ready": False}
             if action == "status":
                 return {"ok": True, "ready": True, "share": cfg["share"]}
             game, team = self.party(snapshot)
