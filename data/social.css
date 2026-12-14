@@ -1,3 +1,20 @@
+#libraryScreen #socialLibrary {
+    min-height: 54px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    color: var(--text);
+    text-align: left;
+    font: 700 17px var(--cond);
+    cursor: pointer;
+}
+#libraryScreen #socialLibrary:is(:hover, :focus-visible) {
+    border-color: var(--accent);
+    background: var(--plate);
+}
+.social-library-arrow { color: var(--accent); font-size: 24px; line-height: 1; }
+
 #socialDialog {
     width: min(940px, calc(100vw - 32px));
     max-width: none;

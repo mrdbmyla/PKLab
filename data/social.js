@@ -27,9 +27,9 @@
 
     function showFriendsOnline(friends = []) {
         const online = friends.filter(friend => friend.online).length;
-        for (const button of [$("socialPlay"), $("socialLibrary")]) {
-            button.textContent = tr("Amis") + (online ? " (" + online + ")" : "");
-        }
+        const label = tr("Amis") + (online ? " (" + online + ")" : "");
+        $("socialPlay").textContent = label;
+        $("socialLibraryLabel").textContent = label;
     }
 
     showFriendsOnline();
