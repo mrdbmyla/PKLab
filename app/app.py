@@ -80,6 +80,7 @@ def _log_ignored():
 PORT = int(os.environ.get("PKLAB_PORT") or 8731)
 
 GEN3_RAW_PATH = os.path.join(BASE_DIR, "gen3_raw.json")
+_MGBA_SOCIAL_INPUT_LOCK = os.path.join(BASE_DIR, "mgba_social_input.lock")
 GEN3_RAW_FRESH_SECONDS = 2.0
 GEN3_CODE_PREFIX_TO_KEY = {
     "BPE": "EMERALD", "BPR": "FIRERED", "BPG": "LEAFGREEN",
@@ -2046,11 +2047,31 @@ def set_social_game_layout(layout):
         resize_embedded_canvas()
         if layout is None:
             _restore_melonds_inputs()
-        elif not was_open and CURRENT_ENGINE_KEY == "melonds":
-            processes = shiny4.S["procs"] if shiny4.active() else [CURRENT_EMULATOR_PROC]
-            for proc in processes:
-                if proc is not None and not _block_melonds_inputs(proc) and STATE:
-                    STATE.log("[Amis] Verrou des commandes melonDS indisponible")
+            _restore_azahar_inputs()
+            if was_open and CURRENT_ENGINE_KEY == "mgba":
+                _set_mgba_input_lock(False)
+        elif not was_open:
+            if CURRENT_ENGINE_KEY == "mgba":
+                _set_mgba_input_lock(True)
+            elif CURRENT_ENGINE_KEY == "azahar" and CURRENT_EMULATOR_PROC is not None:
+                if not _block_azahar_inputs(CURRENT_EMULATOR_PROC) and STATE:
+                    STATE.log("[Amis] Verrou des commandes Azahar indisponible")
+            elif CURRENT_ENGINE_KEY == "melonds":
+                processes = shiny4.S["procs"] if shiny4.active() else [CURRENT_EMULATOR_PROC]
+                for proc in processes:
+                    if proc is not None and not _block_melonds_inputs(proc) and STATE:
+                        STATE.log("[Amis] Verrou des commandes melonDS indisponible")
+
+
+def _set_mgba_input_lock(locked):
+    if locked:
+        with open(_MGBA_SOCIAL_INPUT_LOCK, "wb"):
+            pass
+    else:
+        try:
+            os.remove(_MGBA_SOCIAL_INPUT_LOCK)
+        except FileNotFoundError:
+            pass
 
 
 def resize_embedded_canvas():
@@ -2472,6 +2493,87 @@ def _find_speed_target(pm, engine_key):
             off += _SPEED_SCAN_CHUNK
             time.sleep(0)
     return hits[0] if len(hits) == 1 else None
+
+
+_AZAHAR_2126_2_SHA256 = "c248414eb5328cb8bb720775ace6959898e2f50a0a10221c3a1e7a14190183eb"
+_AZAHAR_NEUTRAL_BUTTON = 0xB99E80
+_AZAHAR_NEUTRAL_AXIS = 0xDE9A30
+_AZAHAR_NEUTRAL_TOUCH = 0xDE9AA0
+_AZAHAR_INPUT_GETTERS = (
+    ("Keyboard", 0x1CDC7C8, 0xF4A350, _AZAHAR_NEUTRAL_BUTTON),
+    ("SDL direction", 0x1CEBCF0, 0xFF3AD0, _AZAHAR_NEUTRAL_BUTTON),
+    ("SDL axis button", 0x1CEBD58, 0xFF3C20, _AZAHAR_NEUTRAL_BUTTON),
+    ("SDL button", 0x1CEBDC0, 0xFF3D80, _AZAHAR_NEUTRAL_BUTTON),
+    ("GameCube button", 0x1CEC820, 0xFFC580, _AZAHAR_NEUTRAL_BUTTON),
+    ("GameCube axis button", 0x1CEC940, 0xFFC820, _AZAHAR_NEUTRAL_BUTTON),
+    ("SDL stick", 0x1CEBFB8, 0xFF44E0, _AZAHAR_NEUTRAL_AXIS),
+    ("GameCube stick", 0x1CEC9A8, 0xFFC8F0, _AZAHAR_NEUTRAL_AXIS),
+    ("Stick from buttons", 0x1CECC90, 0xFFE2F0, _AZAHAR_NEUTRAL_AXIS),
+    ("SDL touchpad", 0x1CEC2A0, 0xFF4F30, _AZAHAR_NEUTRAL_TOUCH),
+    ("UDP touchpad", 0x1CEB260, 0xFEB170, _AZAHAR_NEUTRAL_TOUCH),
+    ("Touch from buttons", 0x1CECDC8, 0xFFF4B0, _AZAHAR_NEUTRAL_TOUCH),
+)
+_AZAHAR_INPUT_LOCKS = {}
+
+
+def _write_azahar_input_getter(pm, slot, target):
+    protect = ctypes.WinDLL("kernel32", use_last_error=True).VirtualProtectEx
+    protect.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_ulong,
+                        ctypes.POINTER(ctypes.c_ulong)]
+    protect.restype = ctypes.c_int
+    previous = ctypes.c_ulong()
+    size = ctypes.sizeof(ctypes.c_uint64)
+    if not protect(pm.process_handle, slot, size, 0x08, ctypes.byref(previous)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        pm.write_ulonglong(slot, target)
+    finally:
+        if not protect(pm.process_handle, slot, size, previous.value, ctypes.byref(previous)):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _block_azahar_inputs(proc):
+    import hashlib
+    import pymem
+    if proc.poll() is not None or not isinstance(proc.args, (list, tuple)):
+        return False
+    pm = None
+    try:
+        with open(proc.args[0], "rb") as binary:
+            if hashlib.file_digest(binary, "sha256").hexdigest() != _AZAHAR_2126_2_SHA256:
+                return False
+        pm = pymem.Pymem()
+        pm.open_process_from_id(proc.pid)
+        base = pm.base_address
+        getters = [(base + slot, base + getter, base + neutral)
+                   for _, slot, getter, neutral in _AZAHAR_INPUT_GETTERS]
+        if any(pm.read_ulonglong(slot) != getter for slot, getter, _ in getters):
+            return False
+        _AZAHAR_INPUT_LOCKS[proc] = pm, getters
+        for slot, _, neutral in getters:
+            _write_azahar_input_getter(pm, slot, neutral)
+        return True
+    except Exception:
+        _log_ignored()
+        _restore_azahar_inputs()
+        return False
+    finally:
+        if pm and pm.process_handle and proc not in _AZAHAR_INPUT_LOCKS:
+            pm.close_process()
+
+
+def _restore_azahar_inputs():
+    for proc, (pm, getters) in list(_AZAHAR_INPUT_LOCKS.items()):
+        try:
+            if proc.poll() is None:
+                for slot, getter, neutral in getters:
+                    if pm.read_ulonglong(slot) == neutral:
+                        _write_azahar_input_getter(pm, slot, getter)
+        except Exception:
+            _log_ignored()
+            continue
+        pm.close_process()
+        del _AZAHAR_INPUT_LOCKS[proc]
 
 
 _AZAHAR_LIMIT_LABEL = b"\x16frame_limit\x00" if IS_WIN else struct.pack("<Q", 11) + b"frame_limit\x00"
@@ -2982,7 +3084,7 @@ def stop_emulator():
 
 def _stop_emulator():
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
-    if _SOCIAL_GAME_LAYOUT is not None or _MELONDS_INPUT_LOCKS:
+    if _SOCIAL_GAME_LAYOUT is not None or _MELONDS_INPUT_LOCKS or _AZAHAR_INPUT_LOCKS:
         set_social_game_layout(None)
     if shiny4.active():
         shiny4.stop()
@@ -3675,6 +3777,7 @@ def _launch_emulator(engine_key, rom_path, load_state):
     _kill_stale_emulator()
     stop_emulator()
     if engine_key == "mgba":
+        _set_mgba_input_lock(False)
         _prepare_mgba_config()
     if engine_key == "azahar":
         _prepare_azahar_config()

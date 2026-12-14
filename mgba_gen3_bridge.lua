@@ -867,6 +867,19 @@ local function writeSnapshot()
     end
 end
 
+local socialInputLocked = false
+callbacks:add("frame", function()
+    local lock = io.open("C:/pkmn/mgba_social_input.lock", "r")
+    socialInputLocked = lock ~= nil
+    if lock then
+        lock:close()
+        emu:setKeys(0)
+    end
+end)
+callbacks:add("keysRead", function()
+    if socialInputLocked then emu:setKeys(0) end
+end)
+
 local frameCount = 0
 local lastWrite = -1
 callbacks:add("frame", function()
