@@ -8652,7 +8652,41 @@ document.addEventListener("keydown", e => {
             <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
             <label><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
         </div>
-        <div class="social-columns">
+        <div class="social-rooms social-tabs" aria-label="PKLab">
+            <button id="socialMainTab" class="bar-btn" type="button" aria-pressed="true" data-social-text="Amis et groupes"></button>
+            <button id="socialProgressTab" class="bar-btn" type="button" aria-pressed="false" data-social-text="Progression"></button>
+        </div>
+        <div id="socialProgressView" class="social-progress-grid" hidden>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Ma progression"></h3>
+                <label><input id="socialShareProgress" type="checkbox"> <span data-social-text="Partager ma progression avec mes amis"></span></label>
+                <label><input id="socialCommunity" type="checkbox"> <span data-social-text="Participer au classement communautaire"></span></label>
+                <div id="socialLocalProgress"></div>
+                <form id="socialBadgesForm" class="social-line" hidden>
+                    <label for="socialBadgeCount" data-social-text="Badges saisis manuellement"></label>
+                    <input id="socialBadgeCount" type="number" min="0" max="8" required>
+                    <button class="bar-btn" type="submit" data-social-text="Enregistrer"></button>
+                </form>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Trophées PKLab"></h3>
+                <div id="socialTrophies"></div>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Comparer avec mes amis"></h3>
+                <div id="socialProgressCompare" class="social-table-wrap"></div>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Classement communautaire"></h3>
+                <div class="social-line">
+                    <select id="socialRankGame" data-social-placeholder="Jeu"></select>
+                    <select id="socialRankMetric" data-social-placeholder="Statistique"></select>
+                </div>
+                <div id="socialRanking"></div>
+                <p class="social-muted" data-social-text="Scores issus des journaux des joueurs, non vérifiés."></p>
+            </section>
+        </div>
+        <div id="socialMainView" class="social-columns">
             <div>
                 <section class="social-box social-stack">
                     <h3 data-social-text="Amis"></h3>
@@ -8687,6 +8721,16 @@ document.addEventListener("keydown", e => {
                         <button id="socialCopyInvite" class="bar-btn" type="button" data-social-text="Copier"></button>
                         <button class="bar-btn" type="button" data-social-action="rotate_invite" data-social-text="Nouveau code"></button>
                     </div>
+                    <details id="socialChallengeBox" class="social-challenge">
+                        <summary data-social-text="Défis du groupe"></summary>
+                        <div id="socialChallenge"></div>
+                        <form id="socialChallengeForm" class="social-line" hidden>
+                            <select id="socialChallengeGame" data-social-placeholder="Jeu"></select>
+                            <select id="socialChallengeMetric" data-social-placeholder="Objectif"></select>
+                            <input id="socialChallengeGoal" type="number" min="1" max="100" value="1" required data-social-placeholder="Nombre">
+                            <button class="bar-btn" type="submit" data-social-text="Lancer"></button>
+                        </form>
+                    </details>
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">

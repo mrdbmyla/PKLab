@@ -39,6 +39,9 @@
         limit: "La limite de membres, de groupes ou d’amis est atteinte.",
         slow_down: "Attends quelques secondes avant de renvoyer un message.",
         shiny_missing: "Ce shiny n’est plus disponible. Choisis-en un autre.",
+        challenge_active: "Un défi est déjà en cours.",
+        challenge_missing: "Ce défi est terminé ou indisponible.",
+        challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
     };
 
     function status(message, error = false) {
@@ -81,6 +84,82 @@
             '" data-id="' + safe(id) + '">' + renderText(label) + '</button>';
     }
 
+    const metricLabels = {
+        captures: "Captures", shinies: "Shinies rencontrés", trainers: "Combats de dresseurs",
+    };
+    const trophyLabels = {
+        first_catch: "Première capture", first_shiny: "Premier shiny rencontré",
+        ten_trainers: "10 combats de dresseurs", nuzlocke_five: "5 Pokémon vivants en Nuzlocke",
+        challenge: "Défi de groupe réussi",
+    };
+    const names = game => tr(gameLabel(game));
+    const gameOptions = GAMES.map(game =>
+        '<option value="' + safe(game.value) + '">' + safe(names(game.value)) + '</option>').join("");
+    const metricOptions = Object.entries(metricLabels).map(([key, label]) =>
+        '<option value="' + key + '">' + renderText(label) + '</option>').join("");
+    $("socialRankGame").innerHTML = gameOptions;
+    $("socialChallengeGame").innerHTML = gameOptions;
+    $("socialRankMetric").innerHTML = metricOptions;
+    $("socialChallengeMetric").innerHTML = metricOptions;
+    let rankingGame = "";
+
+    function statsCells(progress) {
+        const nuz = progress.nuzlocke;
+        return '<td>' + safe(names(progress.game)) + '</td><td>' + (progress.badges ?? "—") +
+            '</td><td>' + progress.captures + '</td><td>' + progress.shinies + '</td><td>' +
+            (nuz ? nuz.alive + " " + renderText("vivants") + " · " + nuz.dead + " " +
+                renderText("perdus") + " · " + nuz.miss + " " + renderText("ratés") : "—") + '</td>';
+    }
+
+    function renderProgress(data) {
+        $("socialShareProgress").checked = data.shareProgress;
+        $("socialCommunity").checked = data.community;
+        const stats = data.localProgress;
+        update("socialLocalProgress", stats ? '<p><b>' + safe(names(stats.game)) + '</b></p>' +
+            '<p>' + stats.areas + ' ' + renderText("zones visitées") + ' · ' +
+            Math.floor(stats.play / 60) + ' min · ' + stats.trainers + ' ' + renderText("combats de dresseurs") + '</p>' :
+            '<p class="social-muted">' + renderText("Ouvre une partie suivie pour voir ta progression.") + '</p>');
+        $("socialBadgesForm").hidden = !stats || stats.badgeMax === null;
+        if (stats && stats.badgeMax !== null) {
+            const field = $("socialBadgeCount");
+            field.max = stats.badgeMax;
+            if (document.activeElement !== field) field.value = stats.badges ?? "";
+        }
+        update("socialTrophies", data.trophies.length ?
+            '<div class="social-trophies">' + data.trophies.filter(key => trophyLabels[key]).map(key =>
+                '<span>🏆 ' + renderText(trophyLabels[key]) + '</span>').join("") + '</div>' :
+            '<p class="social-muted">' + renderText("Aucun trophée pour l’instant.") + '</p>');
+        const rows = [];
+        if (stats) rows.push([data.nickname, stats]);
+        for (const friend of data.friends) {
+            if (friend.progress) rows.push([friend.nickname, friend.progress]);
+        }
+        const headers = ["Joueur", "Jeu", "Badges", "Captures", "Shinies", "Nuzlocke"];
+        update("socialProgressCompare", rows.length ? '<table class="social-table"><thead><tr>' +
+            headers.map(label => '<th scope="col">' + renderText(label) + '</th>').join("") +
+            '</tr></thead><tbody>' + rows.map(([nickname, metrics]) =>
+                '<tr><th scope="row">' + safe(nickname) + '</th>' + statsCells(metrics) + '</tr>').join("") +
+            '</tbody></table>' : '<p class="social-muted">' + renderText("Aucune progression partagée.") + '</p>');
+        update("socialRanking", data.ranking?.length ? '<ol class="social-leaders">' +
+            data.ranking.map(entry => '<li>' + safe(entry.nickname) + ' · <b>' + entry.score + '</b></li>').join("") +
+            '</ol>' : '<p class="social-muted">' + renderText("Aucun score pour cette catégorie.") + '</p>');
+    }
+
+    function renderChallenge(data, selected) {
+        const challenge = data.challenge;
+        const running = challenge && !challenge.closed;
+        const participant = challenge?.entries.some(entry => entry.id === data.me);
+        $("socialChallengeForm").hidden = !selected.owner || !!running;
+        update("socialChallenge", !challenge ? '<p class="social-muted">' + renderText("Aucun défi lancé.") + '</p>' :
+            '<p><b>' + safe(names(challenge.game)) + '</b> · ' + challenge.goal + ' ' +
+            renderText(metricLabels[challenge.metric]) + ' · ' + renderText(running ? "En cours" : "Terminé") + '</p>' +
+            (challenge.entries.length ? '<ol class="social-leaders">' + challenge.entries.map(entry =>
+                '<li>' + safe(entry.nickname) + ' · ' + entry.score + '/' + challenge.goal +
+                (entry.finished ? ' ✓' : '') + '</li>').join("") + '</ol>' : '') +
+            (running && !participant ? action("Participer", "join_challenge", challenge.id) : '') +
+            (running && selected.owner ? action("Terminer le défi", "close_challenge", challenge.id) : ''));
+    }
+
     function render() {
         const data = current;
         $("socialSetup").hidden = true;
@@ -88,6 +167,7 @@
         $("socialOwnCode").textContent = data.me;
         $("socialNickDisplay").textContent = data.nickname;
         $("socialShareTeam").checked = data.share;
+        if (!$("socialProgressView").hidden) renderProgress(data);
         update("socialFriends", data.friends.map(friend => {
             const accepted = friend.state === "friend";
             const presence = friend.state === "incoming" ? tr("Demande reçue") :
@@ -111,6 +191,7 @@
         if (!selected) return;
 
         $("socialRoomTitle").textContent = selected.name;
+        renderChallenge(data, selected);
         $("socialInviteLine").hidden = !selected.invite;
         $("socialInviteCode").textContent = selected.invite || "";
         const messages = $("socialMessages");
@@ -133,7 +214,10 @@
     }
 
     async function sync() {
-        let data = await api("sync", {room: dialog.open ? activeRoom : null});
+        const compare = dialog.open && !$("socialProgressView").hidden;
+        const request = {room: dialog.open ? activeRoom : null, compare,
+            rankGame: compare ? $("socialRankGame").value : null, rankMetric: $("socialRankMetric").value};
+        let data = await api("sync", request);
         ready = data.ready;
         if (!ready) {
             $("socialSetup").hidden = false;
@@ -141,7 +225,7 @@
         }
         if (dialog.open && !data.rooms.some(room => room.id === activeRoom)) {
             activeRoom = data.rooms[0]?.id || null;
-            if (activeRoom) data = await api("sync", {room: activeRoom});
+            if (activeRoom) data = await api("sync", {...request, room: activeRoom});
         }
         current = data;
         showFriendsOnline(data.friends);
@@ -215,6 +299,54 @@
             await api("share_team", {share, room: activeRoom});
         });
     });
+    function showProgress(show) {
+        $("socialMainView").hidden = show;
+        $("socialProgressView").hidden = !show;
+        $("socialMainTab").setAttribute("aria-pressed", String(!show));
+        $("socialProgressTab").setAttribute("aria-pressed", String(show));
+        if (show && !rankingGame) {
+            rankingGame = current?.localProgress?.game || $("socialRankGame").value;
+            $("socialRankGame").value = rankingGame;
+        }
+        run(sync, false);
+    }
+
+    $("socialMainTab").addEventListener("click", () => showProgress(false));
+    $("socialProgressTab").addEventListener("click", () => showProgress(true));
+    $("socialShareProgress").addEventListener("change", saveProgressSettings);
+    $("socialCommunity").addEventListener("change", saveProgressSettings);
+
+    function saveProgressSettings() {
+        const shareProgress = $("socialShareProgress").checked;
+        const community = $("socialCommunity").checked;
+        run(() => api("progress_settings", {shareProgress, community, room: activeRoom}));
+    }
+
+    for (const id of ["socialRankGame", "socialRankMetric"]) {
+        $(id).addEventListener("change", () => {
+            rankingGame = $("socialRankGame").value;
+            run(sync, false);
+        });
+    }
+    $("socialBadgesForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const count = $("socialBadgeCount").valueAsNumber;
+        run(() => api("set_badges", {count, room: activeRoom}));
+    });
+    $("socialChallengeBox").addEventListener("toggle", () => {
+        if ($("socialChallengeBox").open && current?.localProgress?.game) {
+            $("socialChallengeGame").value = current.localProgress.game;
+        }
+    });
+    $("socialChallengeForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const room = activeRoom;
+        const game = $("socialChallengeGame").value;
+        const metric = $("socialChallengeMetric").value;
+        const goal = $("socialChallengeGoal").valueAsNumber;
+        run(() => api("create_challenge", {room, game, metric, goal}));
+    });
+
     function bindForm(form, input, command, key) {
         $(form).addEventListener("submit", event => {
             event.preventDefault();
@@ -248,6 +380,9 @@
             $("socialMessage").value = "";
             $("socialShinyChoice").value = "";
             run(sync, false);
+        } else if (command === "join_challenge" || command === "close_challenge") {
+            const room = activeRoom;
+            run(() => api(command, {room, challenge: id}));
         } else if (command === "leave_room" || command === "rotate_invite") {
             const room = activeRoom;
             run(() => api(command, {room}));

@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -11,10 +13,13 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from paths import RES_DIR
 from social_relay import SocialError, pokemon
+from social_progress import METRICS, NUZLOCKE, counter
 
 
 DEFAULT_RELAY = "https://social.pklab.fr"
 LEGACY_PILOT_RELAY = "https://bfba822639a297.app.lhr.life"
+TWO_REGIONS = {"GOLD", "SILVER", "CRYSTAL", "POKEMON HG", "POKEMON SS"}
+ALOLA = {"POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM"}
 
 
 def configured_relay():
@@ -122,6 +127,44 @@ class SocialClient:
                 choices[f"catch-{event.get('t')}-{index}-{mon['id']}"] = {"pokemon": mon, "source": "catch"}
         return choices
 
+    @staticmethod
+    def progress(cfg, game, journal):
+        if not (game and journal and journal.get("live") and journal.get("rom")):
+            return None, None
+        path = os.path.normcase(os.path.normpath(journal["rom"]))
+        identifier = f"{game}\0{path}".encode("utf-8")
+        run = hmac.new(cfg["token"].encode("ascii"), identifier, hashlib.sha256).hexdigest()[:32]
+        badge_max = 16 if game in TWO_REGIONS else None if game in ALOLA else 8
+        badges = cfg.get("badges", {}).get(run) if badge_max is not None else None
+        nuz = None
+        if journal.get("nuzlocke"):
+            nuz = dict.fromkeys(NUZLOCKE, 0)
+            for route in dict(journal.get("routes") or {}).values():
+                state = route.get("st")
+                if state in nuz:
+                    nuz[state] += 1
+        stats = {"captures": counter(journal.get("captures")), "shinies": counter(journal.get("shiny")),
+                 "trainers": counter(journal.get("trainers")), "areas": len(journal.get("areas") or []),
+                 "play": counter(int(journal.get("play", 0))) if isinstance(journal.get("play"), (int, float)) else 0,
+                 "badges": badges, "nuzlocke": nuz}
+        return run, {"game": game, "badgeMax": badge_max, **stats}
+
+    def trophies(self, cfg, stats):
+        earned = set(cfg.get("trophies", []))
+        if stats:
+            if stats["captures"] >= 1:
+                earned.add("first_catch")
+            if stats["shinies"] >= 1:
+                earned.add("first_shiny")
+            if stats["trainers"] >= 10:
+                earned.add("ten_trainers")
+            if stats["nuzlocke"] and stats["nuzlocke"]["alive"] >= 5:
+                earned.add("nuzlocke_five")
+        if earned != set(cfg.get("trophies", [])):
+            cfg["trophies"] = sorted(earned)
+            self.save(cfg)
+        return earned
+
     def migrate_pilot(self, cfg):
         if (cfg.get("registered") and cfg.get("relay") == LEGACY_PILOT_RELAY
                 and configured_relay() == DEFAULT_RELAY):
@@ -155,14 +198,38 @@ class SocialClient:
             if action == "status":
                 return {"ok": True, "ready": True, "share": cfg["share"]}
             game, team = self.party(snapshot)
-            if action in ("sync", "share_team"):
+            if action in ("sync", "share_team", "progress_settings", "set_badges"):
+                run, stats = self.progress(cfg, game, journal)
                 if action == "share_team":
                     cfg["share"] = data.get("share") is True
                     self.save(cfg)
+                elif action == "progress_settings":
+                    cfg["shareProgress"] = data.get("shareProgress") is True
+                    cfg["community"] = data.get("community") is True
+                    self.save(cfg)
+                elif action == "set_badges":
+                    count = data.get("count")
+                    limit = stats["badgeMax"] if stats else None
+                    if limit is None or type(count) is not int or not 0 <= count <= limit:
+                        raise SocialError("invalid")
+                    cfg.setdefault("badges", {})[run] = count
+                    stats["badges"] = count
+                    self.save(cfg)
+                friends = cfg.get("shareProgress", False)
+                community = cfg.get("community", False)
+                earned = self.trophies(cfg, stats)
+                published = stats if friends else {key: stats[key] for key in METRICS} if community and stats else None
                 choices = self.shiny_choices(team, journal)
                 result = self.send(cfg, "sync", room=data.get("room"), game=game,
-                                   team=[{**mon, "shiny": False} for mon in team] if cfg["share"] else None)
+                                   team=[{**mon, "shiny": False} for mon in team] if cfg["share"] else None,
+                                   progress={"friends": friends, "community": community,
+                                             "run": run if friends or community else None,
+                                             "snapshot": published},
+                                   rankGame=data.get("rankGame"), rankMetric=data.get("rankMetric"),
+                                   compare=data.get("compare") is True)
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
+                        "shareProgress": friends, "community": community, "localProgress": stats,
+                        "trophies": sorted(earned.union(result.get("trophies", []))),
                         "shinies": [{"key": key, **choice} for key, choice in choices.items()]}
             if action == "share_shiny":
                 key = data.get("key")
@@ -175,6 +242,8 @@ class SocialClient:
                 "add_friend": ("code",), "accept_friend": ("code",), "remove_friend": ("code",),
                 "create_room": ("name",), "join_room": ("code",), "leave_room": ("room",),
                 "rotate_invite": ("room",), "send": ("room", "body", "nonce"),
+                "create_challenge": ("room", "game", "metric", "goal"),
+                "join_challenge": ("room", "challenge"), "close_challenge": ("room", "challenge"),
             }
             if action not in fields:
                 raise SocialError("invalid")

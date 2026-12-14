@@ -10,6 +10,26 @@
     box-shadow: 0 20px 70px #0007;
 }
 #socialDialog::backdrop { background: #070a12aa; }
+
+.social-tabs { margin: 0 0 12px; }
+.social-progress-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.social-progress-grid .social-box + .social-box { margin-top: 0; }
+.social-progress-grid p + p { margin-top: 4px; }
+.social-table-wrap { overflow: auto; }
+.social-table { width: 100%; border-collapse: collapse; text-align: left; }
+.social-table :is(td, th) { padding: 6px 6px 6px 0; border-bottom: 1px solid var(--card-border); }
+.social-table td:first-child { overflow-wrap: anywhere; }
+#socialBadgeCount, #socialChallengeGoal { width: 64px !important; flex: none; }
+.social-challenge { border-block: 1px solid var(--card-border); padding: 8px 0; }
+.social-challenge summary { cursor: pointer; }
+.social-challenge[open] summary { margin-bottom: 6px; }
+.social-leaders { margin: 0; padding-left: 24px; }
+.social-leaders li { padding: 4px 0; overflow-wrap: anywhere; }
+.social-trophies { display: flex; flex-wrap: wrap; gap: 6px; }
+.social-trophies span { padding: 5px 8px; border: 1px solid var(--card-border); border-radius: 8px; }
+@media (max-width: 740px) { .social-progress-grid { grid-template-columns: 1fr; } }
+#socialChallengeForm { flex-wrap: wrap; }
+#socialChallengeForm select { width: auto; }
 #socialDialog h2, #socialDialog h3, #socialDialog p { margin: 0; }
 #socialDialog h2 { font-size: 1.4em; }
 #socialDialog h3 { font-size: 1.05em; }

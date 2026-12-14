@@ -9,6 +9,8 @@ import sqlite3
 import threading
 import time
 
+import social_progress
+
 
 class SocialError(ValueError):
     pass
@@ -67,6 +69,7 @@ class SocialStore:
                 );
                 CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id DESC);
             """)
+            social_progress.install(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -95,6 +98,11 @@ class SocialStore:
                 self.friend(db, me, action, code(data.get("code")))
             elif action in ("create_room", "join_room"):
                 return self.join(db, me, action, data)
+            elif action in ("create_challenge", "join_challenge", "close_challenge"):
+                room = self.member_room(db, me, code(data.get("room")))
+                error = social_progress.challenge_action(db, me, room, action, data)
+                if error:
+                    raise SocialError(error)
             elif action in ("leave_room", "rotate_invite", "send", "share_shiny"):
                 self.room_action(db, me, action, data)
             else:
@@ -196,6 +204,7 @@ class SocialStore:
         now = int(time.time())
         db.execute("UPDATE profiles SET seen = ?, game = ?, team = ? WHERE id = ?",
                    (now, game, json.dumps(team) if team is not None else None, me))
+        social_progress.record(db, me, game, data.get("progress"), now)
         friends = []
         for row in db.execute("""
             SELECT p.id, p.nickname, p.seen, p.game, p.team, f.accepted, f.recipient
@@ -206,7 +215,9 @@ class SocialStore:
             friends.append({"id": row["id"], "nickname": row["nickname"], "online": online,
                             "state": "friend" if row["accepted"] else "incoming" if row["recipient"] == me else "outgoing",
                             "game": row["game"] if online else None,
-                            "team": json.loads(row["team"]) if online and row["team"] else None})
+                            "team": json.loads(row["team"]) if online and row["team"] else None,
+                            "progress": social_progress.shared(db, row["id"])
+                            if row["accepted"] and data.get("compare") is True else None})
         rooms = [dict(row) for row in db.execute("""
             SELECT r.id, r.name, r.owner = m.profile AS owner,
                 CASE WHEN r.owner = m.profile THEN r.invite END AS invite
@@ -214,7 +225,9 @@ class SocialStore:
         """, (me,))]
         selected = data.get("room")
         messages = []
+        challenge = None
         if any(room["id"] == selected for room in rooms):
+            challenge = social_progress.active(db, selected)
             messages = [dict(row) for row in db.execute("""
                 SELECT m.id, m.at, m.body, m.shiny, p.nickname FROM messages m
                 JOIN profiles p ON p.id = m.sender WHERE m.room = ? ORDER BY m.id DESC LIMIT 100
@@ -222,7 +235,11 @@ class SocialStore:
             for message in messages:
                 if message["shiny"]:
                     message["shiny"] = json.loads(message["shiny"])
-        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages[::-1]}
+        trophies = [row["trophy"] for row in db.execute(
+            "SELECT trophy FROM challenge_trophies WHERE profile = ?", (me,))]
+        leaders = social_progress.ranking(db, data.get("rankGame"), data.get("rankMetric"))
+        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages[::-1],
+                "challenge": challenge, "trophies": trophies, "ranking": leaders}
 
 
 class RelayHandler(BaseHTTPRequestHandler):
