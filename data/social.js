@@ -13,7 +13,8 @@
     let current = null;
     let pollTimer = null;
     let embedUpdate = Promise.resolve();
-    const gamePreview = $("socialGamePreview");
+    let lastGameLayout = null;
+    const compactGameLayout = matchMedia("(max-width: 980px)");
     const pikachuEmoji = ":pikachu:";
     const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
     const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
@@ -199,13 +200,16 @@
 
     const emojis = ["😀", "😂", "😅", "😍", "😎", "😭", "😮", "😴", "🤔", "👋", "👍", "👏",
         "❤️", "💜", "🎉", "🔥", "✨", "⭐", "⚡", "💧", "🌿", "💀", "🥚", "🏆"];
-    $("socialEmojiPicker").innerHTML = emojis.map(emoji =>
-        '<button class="bar-btn" type="button" data-emoji="' + emoji +
-        '" aria-label="' + renderText("Ajouter un emoji") + ' ' + emoji + '">' + emoji + '</button>').join("") +
+    $("socialEmojiPicker").innerHTML =
         '<button class="bar-btn" type="button" data-emoji="' + pikachuEmoji +
-        '" title="Pikachu">' + pikachuImage + '</button>';
-    $("socialEmojiToggle").addEventListener("click", () =>
-        togglePanel("socialEmojiToggle", "socialEmojiPicker", $("socialEmojiPicker").hidden));
+        '" title="Pikachu">' + pikachuImage + '</button>' + emojis.map(emoji =>
+        '<button class="bar-btn" type="button" data-emoji="' + emoji +
+        '" aria-label="' + renderText("Ajouter un emoji") + ' ' + emoji + '">' + emoji + '</button>').join("");
+    $("socialEmojiToggle").addEventListener("click", () => {
+        const picker = $("socialEmojiPicker");
+        togglePanel("socialEmojiToggle", "socialEmojiPicker", picker.hidden);
+        if (!picker.hidden) picker.scrollIntoView({block: "nearest"});
+    });
     $("socialAvatarToggle").addEventListener("click", () =>
         togglePanel("socialAvatarToggle", "socialAvatarOptions", $("socialAvatarOptions").hidden));
     $("socialEmojiPicker").addEventListener("click", event => {
@@ -354,20 +358,34 @@
         }
     }
 
-    function embed(visible) {
-        embedUpdate = embedUpdate.then(async () => {
-            const response = await fetch("/api/embed-visibility", {
+    function setGameLayout(layout) {
+        const body = JSON.stringify(layout);
+        if (body === lastGameLayout) return;
+        lastGameLayout = body;
+        embedUpdate = embedUpdate.then(() => {
+            if (body !== lastGameLayout) return;
+            return fetch("/api/social-game-layout", {
                 method: "POST", headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({visible, snapshot: !visible}),
+                body, keepalive: true,
             });
-            if (response.ok && response.headers.get("Content-Type") === "image/png") {
-                gamePreview.src = URL.createObjectURL(await response.blob());
-                gamePreview.hidden = false;
-                document.body.classList.add("social-game-preview");
-            }
         }).catch(() => {});
-        return embedUpdate;
     }
+
+    function syncGameLayout() {
+        if (opener !== $("socialPlay") || !dialog.open || document.body.classList.contains("no-embed")) return;
+        setGameLayout({
+            drawer: dialog.offsetWidth / document.documentElement.clientWidth,
+            compact: compactGameLayout.matches,
+        });
+    }
+
+    window.addEventListener("resize", syncGameLayout);
+    window.addEventListener("pagehide", () => {
+        if (opener === $("socialPlay") && lastGameLayout) {
+            lastGameLayout = null;
+            navigator.sendBeacon("/api/social-game-layout", new Blob(["{}"], {type: "application/json"}));
+        }
+    });
 
     function startPolling() {
         if (!pollTimer) pollTimer = setInterval(() => {
@@ -375,12 +393,14 @@
         }, 4000);
     }
 
-    async function open(event) {
+    function open(event) {
         if (opener || dialog.open) return;
         opener = event.currentTarget;
         opener.setAttribute("aria-expanded", "true");
-        if (opener === $("socialPlay")) await embed(false);
+        const inGame = opener === $("socialPlay") && !document.body.classList.contains("no-embed");
+        document.body.classList.toggle("social-game-live", inGame);
         dialog.showModal();
+        syncGameLayout();
         run(sync, false);
     }
 
@@ -414,14 +434,9 @@
         dialog.classList.remove("social-drawer-closing");
         const trigger = opener;
         opener = null;
-        if (trigger === $("socialPlay")) {
-            gamePreview.hidden = true;
-            if (gamePreview.hasAttribute("src")) {
-                URL.revokeObjectURL(gamePreview.src);
-                gamePreview.removeAttribute("src");
-            }
-            document.body.classList.remove("social-game-preview");
-            embed(true);
+        if (trigger === $("socialPlay") && document.body.classList.contains("social-game-live")) {
+            document.body.classList.remove("social-game-live");
+            setGameLayout({});
         }
         trigger?.setAttribute("aria-expanded", "false");
         trigger?.focus();

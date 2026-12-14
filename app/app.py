@@ -1523,6 +1523,10 @@ _EMBED_PLACED = None
 _EMBED_REFITS = []
 OWN_HWND = None
 EMBED_DESIRED_VISIBLE = True
+_SOCIAL_GAME_LAYOUT = None
+_SOCIAL_GAME_DISABLED = set()
+_SOCIAL_GAME_CLIPPED = None
+_EMBED_LAYOUT_LOCK = threading.RLock()
 CURRENT_SIDEBAR_PX = SIDEBAR_EXPANDED_PX
 
 
@@ -1577,6 +1581,8 @@ def _user32():
     user32.GetParent.argtypes = [ctypes.c_void_p]
     user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
     user32.GetAsyncKeyState.restype = ctypes.c_short
+    user32.IsWindowEnabled.argtypes = [ctypes.c_void_p]
+    user32.EnableWindow.argtypes = [ctypes.c_void_p, ctypes.c_bool]
     _U32 = user32
     return user32
 
@@ -2024,8 +2030,45 @@ def _client_size(user32, hwnd):
     return rect.right - rect.left, rect.bottom - rect.top
 
 
+def _embed_width(width):
+    drawer, compact = _SOCIAL_GAME_LAYOUT or (0, False)
+    left = 0 if compact else CURRENT_SIDEBAR_PX
+    return left, max(width - round(width * drawer) - left, 1)
+
+
+def set_social_game_layout(layout):
+    global _SOCIAL_GAME_LAYOUT
+    if not IS_WIN:
+        return
+    with _EMBED_LAYOUT_LOCK:
+        _SOCIAL_GAME_LAYOUT = layout
+        resize_embedded_canvas()
+
+
 def resize_embedded_canvas():
-    global CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS
+    with _EMBED_LAYOUT_LOCK:
+        _resize_embedded_canvas()
+
+
+def _resize_embedded_canvas():
+    global CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, _SOCIAL_GAME_CLIPPED
+    if IS_WIN and (_SOCIAL_GAME_LAYOUT is not None or _SOCIAL_GAME_DISABLED):
+        user32 = _user32()
+        windows = shiny4.S["hwnds"] if shiny4.active() else [CURRENT_CANVAS_HWND]
+        if _SOCIAL_GAME_LAYOUT is None:
+            for hwnd in _SOCIAL_GAME_DISABLED:
+                if user32.IsWindow(hwnd):
+                    user32.EnableWindow(hwnd, True)
+            _SOCIAL_GAME_DISABLED.clear()
+        else:
+            for hwnd in windows:
+                if hwnd and user32.IsWindow(hwnd) and user32.IsWindowEnabled(hwnd):
+                    user32.EnableWindow(hwnd, False)
+                    _SOCIAL_GAME_DISABLED.add(hwnd)
+    if _SOCIAL_GAME_CLIPPED and (_SOCIAL_GAME_LAYOUT is None or _SOCIAL_GAME_CLIPPED != CURRENT_CANVAS_HWND):
+        if _user32().IsWindow(_SOCIAL_GAME_CLIPPED):
+            shiny4.unclip(_SOCIAL_GAME_CLIPPED)
+        _SOCIAL_GAME_CLIPPED = None
     if shiny4.active():
         shiny4.tile()
         return
@@ -2037,16 +2080,25 @@ def resize_embedded_canvas():
         _LAST_RESIZE_PARAMS = None
         return
     width, height = _client_size(user32, OWN_HWND)
-    params = (CURRENT_CANVAS_HWND, width, height, CURRENT_SIDEBAR_PX)
+    params = (CURRENT_CANVAS_HWND, width, height, CURRENT_SIDEBAR_PX, _SOCIAL_GAME_LAYOUT)
     if params == _LAST_RESIZE_PARAMS:
         return
     _LAST_RESIZE_PARAMS = params
 
-    embed_x = CURRENT_SIDEBAR_PX
+    embed_x, embed_w = _embed_width(width)
     embed_y = TOPBAR_HEIGHT_PX
-    embed_w = max(width - CURRENT_SIDEBAR_PX, 50)
     embed_h = max(height - TOPBAR_HEIGHT_PX, 50)
-    _fit_and_center(user32, CURRENT_CANVAS_HWND, embed_x, embed_y, embed_w, embed_h)
+    _fit_and_center(user32, CURRENT_CANVAS_HWND, embed_x, embed_y, max(embed_w, 50), embed_h)
+    if _SOCIAL_GAME_LAYOUT is not None:
+        x, y, actual_w, actual_h, *_ = _EMBED_PLACED[1]
+        clip_w = max(1, min(actual_w, embed_x + embed_w - x))
+        clip_h = max(1, min(actual_h, embed_y + embed_h - y))
+        if (clip_w, clip_h) != (actual_w, actual_h):
+            shiny4._clip(CURRENT_CANVAS_HWND, clip_w, clip_h, True)
+            _SOCIAL_GAME_CLIPPED = CURRENT_CANVAS_HWND
+        elif _SOCIAL_GAME_CLIPPED:
+            shiny4.unclip(CURRENT_CANVAS_HWND)
+            _SOCIAL_GAME_CLIPPED = None
 
 
 def _embed_geometry(user32, hwnd):
@@ -2164,7 +2216,7 @@ def embed_emulator_window(engine_key, pid):
 
 def _focus_embedded(user32):
     hwnd = CURRENT_CANVAS_HWND
-    if not hwnd or not user32.IsWindow(hwnd):
+    if _SOCIAL_GAME_LAYOUT is not None or not hwnd or not user32.IsWindow(hwnd):
         return
     kernel32 = ctypes.windll.kernel32
     me = kernel32.GetCurrentThreadId()
@@ -2216,7 +2268,7 @@ def _focus_guard_loop():
                 _check_embed_placement(user32)
             except Exception:
                 _log_ignored()
-        if not hwnd or not EMBED_DESIRED_VISIBLE:
+        if not hwnd or not EMBED_DESIRED_VISIBLE or _SOCIAL_GAME_LAYOUT is not None:
             was_down = False
             time.sleep(0.2)
             continue
@@ -2863,7 +2915,8 @@ SHINY4_READERS = {}
 def _shiny4_geom():
     user32 = _user32()
     width, height = _client_size(user32, OWN_HWND)
-    return (CURRENT_SIDEBAR_PX, TOPBAR_HEIGHT_PX, max(width - CURRENT_SIDEBAR_PX, 100), max(height - TOPBAR_HEIGHT_PX, 100))
+    left, available_width = _embed_width(width)
+    return (left, TOPBAR_HEIGHT_PX, max(available_width, 100), max(height - TOPBAR_HEIGHT_PX, 100))
 
 
 def _shiny4_mon(m):
@@ -3291,7 +3344,9 @@ def shiny4_start():
     if not own:
         return {"ok": False, "error": "Fenêtre PKLab introuvable"}
     SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
-    ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st, mute_others=not _PYCAW_AVAILABLE)
+    ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st,
+                           mute_others=not _PYCAW_AVAILABLE,
+                           input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None)
     if not ok:
         launch_emulator("melonds", rom, load_state=True)
         return {"ok": False, "error": err}
@@ -4519,9 +4574,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except OSError:
             self.send_error(404)
             return
-        self._send_png_bytes(body)
-
-    def _send_png_bytes(self, body):
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(body)))
@@ -4878,21 +4930,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             global EMBED_DESIRED_VISIBLE
             EMBED_DESIRED_VISIBLE = visible
             ok = False
-            frame = None
-            hwnd = CURRENT_CANVAS_HWND
-            if IS_WIN and hwnd and _user32().IsWindow(hwnd):
-                if not visible and data.get("snapshot") is True and _user32().IsWindowVisible(hwnd):
-                    try:
-                        frame = ui_backgrounds.capture_hwnd(hwnd)
-                    except Exception:
-                        _log_ignored()
-                _user32().ShowWindow(hwnd, SW_SHOW if visible else SW_HIDE)
+            if IS_WIN and CURRENT_CANVAS_HWND and _user32().IsWindow(CURRENT_CANVAS_HWND):
+                _user32().ShowWindow(CURRENT_CANVAS_HWND, SW_SHOW if visible else SW_HIDE)
                 ok = True
-            if frame is not None:
-                step = max(1, (max(frame.shape[:2]) + 1279) // 1280)
-                self._send_png_bytes(ui_backgrounds.to_png(frame[::step, ::step]))
+            self._send_json({"ok": ok})
+            return
+        if self.path == "/api/social-game-layout":
+            data = self._read_json_body()
+            fraction = data.get("drawer")
+            if fraction is None:
+                set_social_game_layout(None)
+            elif type(fraction) in (float, int) and 0 < fraction <= 0.75:
+                set_social_game_layout((fraction, data.get("compact") is True))
             else:
-                self._send_json({"ok": ok})
+                self.send_error(400)
+                return
+            self._send_json({"ok": True})
             return
         if self.path == "/api/confirm-quit-to-library":
             choice = ask_save_state_choice()

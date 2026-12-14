@@ -215,7 +215,7 @@ def _make_child(hwnd, parent):
     u.SetParent(hwnd, parent)
 
 
-def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True):
+def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocked=None):
     stop()
     x, y, w, h = geom()
     layout = 2
@@ -245,6 +245,7 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True):
         _u().ShowWindow(h, 4)
     with LOCK:
         S.update(active=True, procs=procs, hwnds=hwnds, dirs=dirs, rom=rom, stem=stem, own=own_hwnd, geom=geom,
+                 input_blocked=input_blocked,
                  slots=[{} for _ in range(N)], found=None, gen=S["gen"] + 1, loading=False, focus=None,
                  layout=layout, kept=None, booting=bool(state))
     tile()
@@ -513,8 +514,11 @@ def _input_loop(g):
     while S["gen"] == g and S["active"]:
         try:
             want = set()
-            mine = _ours(u)
-            if mine:
+            blocked = S.get("input_blocked")
+            blocked = blocked is not None and blocked()
+            if blocked:
+                queue = [event for event in queue if event[3]]
+            if not blocked and _ours(u):
                 for vk in set(KEYS.values()):
                     if u.GetAsyncKeyState(vk) & 0x8000:
                         want.add(vk)
@@ -522,7 +526,7 @@ def _input_loop(g):
                 if down and not f1 and not (u.GetAsyncKeyState(VK_SHIFT) & 0x8000):
                     threading.Thread(target=load_all, args=(g,), daemon=True).start()
                 f1 = down
-            if xi is not None:
+            if xi is not None and not blocked:
                 now = time.time()
                 for i in range(4):
                     if not pads_ok[i] and now < next_pad_scan:

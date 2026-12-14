@@ -3092,7 +3092,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         <div id="langMenuBar" class="lang-menu" translate="no"></div>
     </div>
 
-    <div id="gameViewPlaceholder"><img id="socialGamePreview" alt="" hidden><span class="ph-embed">Choisis un jeu dans la bibliothèque pour commencer.</span><span class="ph-separate">Le jeu s'ouvre dans sa propre fenêtre : place-la à côté de PKLab. Les infos de combat, l'équipe et la carte s'affichent ici.</span></div>
+    <div id="gameViewPlaceholder"><span class="ph-embed">Choisis un jeu dans la bibliothèque pour commencer.</span><span class="ph-separate">Le jeu s'ouvre dans sa propre fenêtre : place-la à côté de PKLab. Les infos de combat, l'équipe et la carte s'affichent ici.</span></div>
 
     <div id="detectOverlay" hidden>
         <div id="detectBox">
@@ -8752,7 +8752,7 @@ document.addEventListener("keydown", e => {
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
-                        <button id="socialEmojiToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialEmojiPicker" data-social-label="Ajouter un emoji">🙂</button>
+                        <button id="socialEmojiToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialEmojiPicker" data-social-label="Ajouter un emoji"><img class="social-pokemon-emoji" src="/data/sprites/25.png" alt=""></button>
                         <button class="bar-btn" type="submit" data-social-text="Envoyer"></button>
                     </form>
                     <div id="socialEmojiPicker" class="social-emoji-picker" hidden></div>

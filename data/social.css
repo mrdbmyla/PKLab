@@ -94,23 +94,20 @@
     padding: 14px;
     box-shadow: -16px 0 54px #0008;
 }
-.social-game-preview { --social-game-drawer-width: min(620px, 42vw); }
-.social-game-preview #socialDialog { width: var(--social-game-drawer-width); }
-#socialGamePreview:not([hidden]) {
-    position: absolute;
-    inset: 0;
-    width: calc(100% - var(--social-game-drawer-width));
-    height: 100%;
-    background: #000;
-    object-fit: contain;
-    pointer-events: none;
+.social-game-live #socialDialog { box-sizing: border-box; width: min(620px, 42vw); }
+@media (max-width: 1380px) {
+    .social-game-live .social-columns { grid-template-columns: minmax(0, 1fr); }
+    .social-game-live .social-compose { flex-wrap: wrap; }
+    .social-game-live .social-compose :is(input, select) { min-width: 0; }
 }
-#gameViewPlaceholder:has(#socialGamePreview:not([hidden])) > span { visibility: hidden; }
-.social-game-preview #socialDialog::backdrop { background: #070a1240; }
-@media (max-width: 760px) {
-    .social-game-preview { --social-game-drawer-width: 54vw; }
-    .social-game-preview #gameViewPlaceholder { left: 0 !important; }
+.social-game-live #socialDialog::backdrop { background: #070a1240; }
+.social-game-live #gameViewPlaceholder > span { visibility: hidden; }
+@media (max-width: 980px) {
+    .social-game-live #socialDialog { width: 54vw; }
+    .social-game-live #gameViewPlaceholder { left: 0 !important; }
 }
+#socialEmojiToggle { padding: 3px 7px; }
+#socialEmojiToggle img { display: block; width: 26px; height: 26px; }
 #socialDialog[open] { animation: social-drawer-in .26s cubic-bezier(.22, 1, .36, 1) both; }
 #socialDialog[open].social-drawer-closing { animation: social-drawer-out .18s ease-in both; }
 #socialDialog::backdrop { background: #070a1270; animation: social-drawer-fade .24s ease-out both; }
