@@ -104,6 +104,8 @@ def _hook_code():
 
 
 class White2Partner:
+    scratch_size = SCRATCH_SIZE
+
     def __init__(self, reader, rom_path):
         with open(rom_path, "rb") as rom:
             if hashlib.file_digest(rom, "sha256").hexdigest() != ROM_SHA256:
@@ -127,8 +129,10 @@ class White2Partner:
         return struct.unpack("<I", self._read(address, 4))[0]
 
     def _call(self, scene, function, actor, payload=b"", direction=0):
-        available = bytes(SCRATCH_SIZE)
-        if self.disabled or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL or self._read(SCRATCH, SCRATCH_SIZE) != available:
+        available = bytes(self.scratch_size)
+        if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
+            raise ValueError("White 2 command is too large")
+        if self.disabled or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL or self._read(SCRATCH, self.scratch_size) != available:
             raise RuntimeError("The White 2 frame hook is unavailable")
         field, zone = scene
         command = struct.pack("<9I", 0, actor, PAYLOAD, direction, function, 0, 0, field, zone)

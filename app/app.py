@@ -24,6 +24,8 @@ except Exception:
 
 import discord_presence
 from social_client import SocialClient
+from bw2_coop_live import White2LiveStory
+from bw2_coop_story import BW2Story
 from social_relay import SocialError
 import paths
 import osdep
@@ -3641,7 +3643,7 @@ def _toml_force(lines, section, key, value):
         lines[pos] = f"{key} = {value}\n"
 
 
-def _ensure_melonds_keyboard_defaults(melonds_dir):
+def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True):
     toml_path = os.path.join(melonds_dir, "melonDS.toml")
     top = {"TargetFPS": f"{MELONDS_FPS[0]:.1f}", "LimitFPS": "true", "FastForwardFPS": f"{MELONDS_FPS[1]:.1f}",
            "SlowmoFPS": f"{MELONDS_FPS[2]:.1f}"}
@@ -3680,13 +3682,15 @@ def _ensure_melonds_keyboard_defaults(melonds_dir):
                 if val == "-1":
                     lines[i] = f"{k} = {MELONDS_KEYBOARD_DEFAULTS[k]}\n"
         lines[end:end] = [f"{k} = {v}\n" for k, v in MELONDS_KEYBOARD_DEFAULTS.items() if k not in found]
-        _toml_force(lines, "[JIT]", "Enable", "true")
+        _toml_force(lines, "[JIT]", "Enable", "true" if jit else "false")
         _toml_force(lines, "[Screen]", "UseGL", "true")
         os.makedirs(melonds_dir, exist_ok=True)
         with open(toml_path, "w", encoding="utf-8") as f:
             f.writelines(lines)
+        return True
     except Exception:
         _log_ignored()
+        return False
 
 
 def _install_bundled_linux_emulator(engine_key, local):
@@ -3706,17 +3710,65 @@ def _install_bundled_linux_emulator(engine_key, local):
             pass
 
 
-def launch_emulator(engine_key, rom_path, load_state=False):
+def _run_white2_coop(proc, exe, rom_path, session):
+    mem = NdsMemory(os.path.basename(exe), proc.pid)
+    story = None
+    logged = None
+    try:
+        while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+            try:
+                if mem.pm is None and proc.pid in mem.candidates():
+                    mem.attach()
+                    if mem.pid != proc.pid:
+                        return
+                if story is None and mem.pm is not None:
+                    base = NdsReader.find_main_ram(mem)
+                    if base is not None:
+                        story = White2LiveStory(SOCIAL, session, rom_path, NdsReader(mem, *base))
+                if story is not None:
+                    story.tick()
+                    logged = None
+            except SocialError as error:
+                reason = str(error)
+                if reason in ("coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity"):
+                    return
+                if reason != logged and STATE is not None:
+                    STATE.log(f"[Coop] {reason}")
+                logged = reason
+            except NdsEmulatorNotFound:
+                pass
+            except Exception:
+                _log_ignored()
+                return
+            time.sleep(0.5)
+    finally:
+        if mem.pm is not None:
+            mem.pm.close_process()
+
+
+def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None):
     with _SAVE_LAUNCH_LOCK:
-        return _launch_emulator(engine_key, rom_path, load_state)
+        return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
 
 
-def _launch_emulator(engine_key, rom_path, load_state):
+def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
         return False, "Moteur inconnu"
     if not rom_path or not os.path.isfile(rom_path):
         return False, "ROM introuvable"
+    if coop_session is not None:
+        if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
+            return False, "Session coopérative invalide"
+        if not IS_WIN or engine_key != "melonds" or load_state:
+            return False, "La coop exige le lancement normal de Blanc 2 sur Windows"
+        try:
+            story = BW2Story(SOCIAL, coop_session, rom_path)
+            if story.game != "POKEMON W2":
+                return False, "Cette session exige Blanc 2 FR"
+            story._state()
+        except (OSError, SocialError) as error:
+            return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
         compatible = run_trade_rom_tool({"path": rom_path}, legacy=True)
         if not compatible["ok"]:
@@ -3749,7 +3801,8 @@ def _launch_emulator(engine_key, rom_path, load_state):
     CURRENT_ENGINE_KEY = engine_key
     CURRENT_ROM_PATH = rom_path
     if engine_key == "melonds":
-        _ensure_melonds_keyboard_defaults(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR)
+        if coop_session is None:
+            _ensure_melonds_keyboard_defaults(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR)
         for key in gen4_maps.REPO_BY_GAME:
             gen4_maps.set_rom_path(key, rom_path)
         for key in gen5_maps.GAMES:
@@ -3776,6 +3829,8 @@ def _launch_emulator(engine_key, rom_path, load_state):
         args += ["-t", state]
     _kill_stale_emulator()
     stop_emulator()
+    if coop_session is not None and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
+        return False, "Impossible de préparer melonDS pour la coop"
     if engine_key == "mgba":
         _set_mgba_input_lock(False)
         _prepare_mgba_config()
@@ -3804,6 +3859,8 @@ def _launch_emulator(engine_key, rom_path, load_state):
             threading.Thread(target=embed_emulator_window, args=(engine_key, proc.pid), daemon=True).start()
         if state and engine_key in ("melonds", "azahar"):
             threading.Thread(target=_load_state1_when_ready, args=(proc,), daemon=True).start()
+        if coop_session is not None:
+            threading.Thread(target=_run_white2_coop, args=(proc, exe, rom_path, coop_session), daemon=True).start()
         return True, None
     except Exception as e:
         return False, str(e)
@@ -5178,7 +5235,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             engine_key = str(data.get("engine", "")).strip()
             rom_path = str(data.get("rom", "")).strip()
             load_state = bool(data.get("loadState"))
-            ok, err = launch_emulator(engine_key, rom_path, load_state)
+            ok, err = launch_emulator(engine_key, rom_path, load_state, coop_session=data.get("coopSession"))
             if ok and STATE:
                 STATE.request_redetect()
             launched_rom = CURRENT_ROM_PATH if ok else rom_path

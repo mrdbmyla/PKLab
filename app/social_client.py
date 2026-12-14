@@ -183,6 +183,7 @@ class SocialClient:
             "coop_state": {"session": session},
             "coop_checkpoint": {"session": session, "revision": revision, "event": event},
             "coop_saved": {"session": session, "revision": revision},
+            "coop_live_win": {"session": session, "event": event},
             "coop_close": {"session": session},
             "coop_move": {"session": session, "sequence": sequence, "pose": pose},
         }

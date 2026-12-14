@@ -8,8 +8,10 @@ from social_progress import valid_game
 
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
-    "coop_checkpoint", "coop_saved", "coop_close", "coop_move",
+    "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win",
 })
+
+LIVE_WINS = ("aspertia.gym.pedro", "aspertia.gym.serena", "aspertia.gym.cheren")
 
 
 def install(db):
@@ -65,9 +67,17 @@ def _view(db, row):
         "game": row["game"], "rom": row["rom"], "joined": bool(row["joined"]),
         "closed": bool(row["closed"]), "revision": row["revision"],
         "checkpoint": latest["event"] if latest else None,
+        "live_wins": _live_wins(db, row),
         "saved": {row["host"]: row["host_saved"], row["guest"]: row["guest_saved"]},
         "confirmed": min(row["host_saved"], row["guest_saved"]),
     }
+
+
+def _live_wins(db, row):
+    return [entry["event"][5:] for entry in db.execute(
+        "SELECT event FROM coop_checkpoints WHERE session = ? AND event GLOB 'live.*' ORDER BY revision",
+        (row["id"],),
+    )]
 
 
 def _find(db, session, me):
@@ -100,6 +110,8 @@ def _create(db, me, data):
 def _checkpoint(db, row, data):
     revision = _revision(data.get("revision"))
     event = _match(data.get("event"), r"[a-z0-9][a-z0-9_.-]{0,79}")
+    if event.startswith("live."):
+        raise CoopError("invalid")
     existing = db.execute("SELECT revision FROM coop_checkpoints WHERE session = ? AND event = ?",
                           (row["id"], event)).fetchone()
     if existing is not None:
@@ -110,6 +122,24 @@ def _checkpoint(db, row, data):
         raise CoopError("coop_revision_conflict")
     if min(row["host_saved"], row["guest_saved"]) != row["revision"]:
         raise CoopError("coop_save_pending")
+    _record_checkpoint(db, row, revision, event)
+
+
+def _live_win(db, row, data):
+    event = data.get("event")
+    if row["game"] != "POKEMON W2" or event not in LIVE_WINS:
+        raise CoopError("coop_story_unsupported")
+    wins = _live_wins(db, row)
+    if event in wins:
+        return
+    if not wins and min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+        raise CoopError("coop_save_pending")
+    if event == LIVE_WINS[-1] and any(trainer not in wins for trainer in LIVE_WINS[:-1]):
+        raise CoopError("coop_story_prerequisite")
+    _record_checkpoint(db, row, row["revision"] + 1, "live." + event)
+
+
+def _record_checkpoint(db, row, revision, event):
     db.execute("INSERT INTO coop_checkpoints(session, revision, event) VALUES (?, ?, ?)",
                (row["id"], revision, event))
     db.execute("UPDATE coop_sessions SET revision = ? WHERE id = ?", (revision, row["id"]))
@@ -198,6 +228,8 @@ def request(db, me, action, data):
             raise CoopError("coop_guest_pending")
         elif action == "coop_checkpoint":
             _checkpoint(db, row, data)
+        elif action == "coop_live_win":
+            _live_win(db, row, data)
         elif action == "coop_saved":
             _saved(db, row, me, data)
         elif action == "coop_move":
