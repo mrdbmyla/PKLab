@@ -2041,8 +2041,16 @@ def set_social_game_layout(layout):
     if not IS_WIN:
         return
     with _EMBED_LAYOUT_LOCK:
+        was_open = _SOCIAL_GAME_LAYOUT is not None
         _SOCIAL_GAME_LAYOUT = layout
         resize_embedded_canvas()
+        if layout is None:
+            _restore_melonds_inputs()
+        elif not was_open and CURRENT_ENGINE_KEY == "melonds":
+            processes = shiny4.S["procs"] if shiny4.active() else [CURRENT_EMULATOR_PROC]
+            for proc in processes:
+                if proc is not None and not _block_melonds_inputs(proc) and STATE:
+                    STATE.log("[Amis] Verrou des commandes melonDS indisponible")
 
 
 def resize_embedded_canvas():
@@ -2326,6 +2334,100 @@ def _speed_regions(pm, engine_key):
     if engine_key == "azahar":
         return _win_regions(pm, lambda m: m.Type == 0x1000000 and m.Protect in (0x04, 0x08))
     return _win_regions(pm, lambda m: m.Protect == 0x04 and m.Type == 0x20000)
+
+
+_MELONDS_11_SHA256 = "04738277ba1d7ea0b7408608755d746193a68a9bfa628e2759140a9f2d5ab109"
+_MELONDS_BUTTON_NAMES = "A B Select Start Right Left Up Down R L X Y".split()
+_MELONDS_HOTKEY_NAMES = (
+    "Lid Mic Pause Reset FastForward FrameLimitToggle FullscreenToggle SwapScreens SwapScreenEmphasis "
+    "SolarSensorDecrease SolarSensorIncrease FrameStep PowerButton VolumeUp VolumeDown SlowMo FastForwardToggle "
+    "SlowMoToggle GuitarGripGreen GuitarGripRed GuitarGripYellow GuitarGripBlue"
+).split()
+_MELONDS_HOTKEY_NAMES = ["HK_" + name for name in _MELONDS_HOTKEY_NAMES]
+_MELONDS_INPUT_LOCKS = {}
+
+
+def _melonds_input_mappings(exe):
+    import hashlib
+    import tomllib
+    with open(exe, "rb") as binary:
+        if hashlib.file_digest(binary, "sha256").hexdigest() != _MELONDS_11_SHA256:
+            return None
+    with open(os.path.join(os.path.dirname(exe), "melonDS.toml"), "rb") as file:
+        settings = tomllib.load(file).get("Instance0", {})
+    mappings = [settings.get(device, {}).get(name, -1) & 0xFFFFFFFF
+                for names in (_MELONDS_BUTTON_NAMES, _MELONDS_HOTKEY_NAMES)
+                for device in ("Keyboard", "Joystick") for name in names]
+    if sum(value != 0xFFFFFFFF for value in mappings[:12]) < 4:
+        return None
+    return struct.pack(f"<{len(mappings)}I", *mappings)
+
+
+def _find_melonds_input_mappings(pm, mappings):
+    target = None
+    for base, size in _speed_regions(pm, "melonds"):
+        for offset in range(0, size, _SPEED_SCAN_CHUNK):
+            try:
+                data = pm.read_bytes(base + offset, min(_SPEED_SCAN_CHUNK + len(mappings), size - offset))
+            except Exception:
+                break
+            match = data.find(mappings)
+            while 0 <= match < _SPEED_SCAN_CHUNK:
+                location = base + offset + match
+                if location % 4 == 0:
+                    if target is not None:
+                        return None
+                    target = location
+                match = data.find(mappings, match + 1)
+    return target
+
+
+def _block_melonds_inputs(proc):
+    import pymem
+    if proc.poll() is not None or not isinstance(proc.args, (list, tuple)):
+        return False
+    pm = None
+    try:
+        mappings = _melonds_input_mappings(proc.args[0])
+        if mappings is None:
+            return False
+        pm = pymem.Pymem()
+        pm.open_process_from_id(proc.pid)
+        address = _find_melonds_input_mappings(pm, mappings)
+        if address is None:
+            return False
+        key_mask = address + len(mappings) + 48
+        if any(value > 0xFFF for value in struct.unpack("<II", pm.read_bytes(key_mask, 8))):
+            return False
+        if pm.read_bytes(address, len(mappings)) != mappings:
+            return False
+        _MELONDS_INPUT_LOCKS[proc] = (pm, address, mappings)
+        pm.write_bytes(address, b"\xff" * len(mappings), len(mappings))
+        pm.write_uint(key_mask, 0xFFF)
+        pm.write_uint(key_mask + 8, 0)
+        return True
+    except Exception:
+        _log_ignored()
+        return False
+    finally:
+        if pm and pm.process_handle and proc not in _MELONDS_INPUT_LOCKS:
+            pm.close_process()
+
+
+def _restore_melonds_inputs():
+    for proc, (pm, address, mappings) in list(_MELONDS_INPUT_LOCKS.items()):
+        try:
+            if proc.poll() is None:
+                current = pm.read_bytes(address, len(mappings))
+                if current == b"\xff" * len(mappings):
+                    pm.write_bytes(address, mappings, len(mappings))
+                elif current != mappings:
+                    continue
+        except Exception:
+            _log_ignored()
+            continue
+        pm.close_process()
+        del _MELONDS_INPUT_LOCKS[proc]
 
 
 def _find_speed_target(pm, engine_key):
@@ -2880,6 +2982,8 @@ def stop_emulator():
 
 def _stop_emulator():
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
+    if _SOCIAL_GAME_LAYOUT is not None or _MELONDS_INPUT_LOCKS:
+        set_social_game_layout(None)
     if shiny4.active():
         shiny4.stop()
     _x4_speed_forget()
