@@ -9,6 +9,7 @@ import sqlite3
 import threading
 import time
 
+import social_coop
 import social_messages
 import social_progress
 
@@ -72,6 +73,7 @@ class SocialStore:
             """)
             social_progress.install(db)
             social_messages.install(db)
+            social_coop.install(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -96,6 +98,11 @@ class SocialStore:
             me = profile["id"]
             if action == "sync":
                 return self.sync(db, me, data)
+            if isinstance(action, str) and action in social_coop.ACTIONS:
+                try:
+                    return social_coop.request(db, me, action, data)
+                except social_coop.CoopError as error:
+                    raise SocialError(str(error)) from error
             if action in ("add_friend", "accept_friend", "remove_friend"):
                 self.friend(db, me, action, code(data.get("code")))
             elif action in ("create_room", "join_room"):

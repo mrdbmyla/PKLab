@@ -277,6 +277,18 @@ class Gen5Save:
         return 0 <= n <= 6 and all((m := decode_pk45(self.raw[0x18E08 + 220 * i:0x18E08 + 220 * (i + 1)], 5)) and not m["bad"]
                                    for i in range(n))
 
+    def badge_mask(self):
+        blocks = GEN5_BLOCKS[self.family]
+        start, length, mirror = blocks["money"]
+        table, table_length = blocks["table"]
+        block_crc = _crc16_ccitt(self.raw[start:start + length])
+        if (struct.unpack_from("<H", self.raw, start + length + 2)[0] != block_crc
+                or struct.unpack_from("<H", self.raw, table + mirror)[0] != block_crc
+                or struct.unpack_from("<H", self.raw, table + table_length + 0xE)[0]
+                != _crc16_ccitt(self.raw[table:table + table_length])):
+            raise ValueError("Bloc des badges de la sauvegarde invalide")
+        return self.raw[start + 4]
+
     def trainer(self):
         tid, sid = struct.unpack_from("<HH", self.raw, 0x19414)
         money = struct.unpack_from("<I", self.raw, 0x21100 if self.family == "B2W2" else 0x21200)[0]

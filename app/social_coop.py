@@ -1,0 +1,157 @@
+import re
+import secrets
+
+from social_messages import is_friend
+from social_progress import valid_game
+
+
+ACTIONS = frozenset({
+    "coop_create", "coop_list", "coop_join", "coop_state",
+    "coop_checkpoint", "coop_saved", "coop_close",
+})
+
+
+def install(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS coop_sessions (
+            id TEXT PRIMARY KEY, host TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            guest TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            game TEXT NOT NULL, rom TEXT NOT NULL, nonce TEXT NOT NULL,
+            joined INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0,
+            revision INTEGER NOT NULL DEFAULT 0,
+            host_saved INTEGER NOT NULL DEFAULT 0, guest_saved INTEGER NOT NULL DEFAULT 0,
+            UNIQUE(host, nonce), CHECK(host <> guest)
+        );
+        CREATE INDEX IF NOT EXISTS coop_sessions_guest ON coop_sessions(guest);
+        CREATE TABLE IF NOT EXISTS coop_checkpoints (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            revision INTEGER NOT NULL, event TEXT NOT NULL,
+            PRIMARY KEY(session, revision), UNIQUE(session, event)
+        );
+    """)
+
+
+class CoopError(ValueError):
+    pass
+
+
+def _match(value, pattern, error="invalid"):
+    if not isinstance(value, str) or re.fullmatch(pattern, value) is None:
+        raise CoopError(error)
+    return value
+
+
+def _revision(value):
+    if type(value) is not int or not 1 <= value <= 1_000_000:
+        raise CoopError("invalid")
+    return value
+
+
+def _view(db, row):
+    latest = db.execute(
+        "SELECT event FROM coop_checkpoints WHERE session = ? AND revision = ?",
+        (row["id"], row["revision"]),
+    ).fetchone()
+    return {
+        "id": row["id"], "host": row["host"], "guest": row["guest"],
+        "game": row["game"], "rom": row["rom"], "joined": bool(row["joined"]),
+        "closed": bool(row["closed"]), "revision": row["revision"],
+        "checkpoint": latest["event"] if latest else None,
+        "saved": {row["host"]: row["host_saved"], row["guest"]: row["guest_saved"]},
+        "confirmed": min(row["host_saved"], row["guest_saved"]),
+    }
+
+
+def _find(db, session, me):
+    row = db.execute("SELECT * FROM coop_sessions WHERE id = ?", (session,)).fetchone()
+    if row is None or me not in (row["host"], row["guest"]) or not is_friend(db, row["host"], row["guest"]):
+        raise CoopError("unknown_coop_session")
+    return row
+
+
+def _create(db, me, data):
+    guest = _match(data.get("peer"), r"[0-9A-F]{16}", "invalid_code")
+    nonce = _match(data.get("nonce"), r"[a-f0-9]{32}")
+    rom = _match(data.get("rom"), r"[a-f0-9]{64}", "coop_rom_required")
+    game = data.get("game")
+    if not valid_game(game):
+        raise CoopError("coop_rom_required")
+    if not is_friend(db, me, guest):
+        raise CoopError("private_friend_required")
+    existing = db.execute("SELECT * FROM coop_sessions WHERE host = ? AND nonce = ?", (me, nonce)).fetchone()
+    if existing is not None:
+        if (existing["guest"], existing["game"], existing["rom"]) != (guest, game, rom):
+            raise CoopError("coop_request_conflict")
+        return _view(db, existing)
+    session = secrets.token_hex(16)
+    db.execute("INSERT INTO coop_sessions(id, host, guest, game, rom, nonce) VALUES (?, ?, ?, ?, ?, ?)",
+               (session, me, guest, game, rom, nonce))
+    return _view(db, _find(db, session, me))
+
+
+def _checkpoint(db, row, data):
+    revision = _revision(data.get("revision"))
+    event = _match(data.get("event"), r"[a-z0-9][a-z0-9_.-]{0,79}")
+    existing = db.execute("SELECT revision FROM coop_checkpoints WHERE session = ? AND event = ?",
+                          (row["id"], event)).fetchone()
+    if existing is not None:
+        if existing["revision"] != revision:
+            raise CoopError("coop_revision_conflict")
+        return
+    if revision != row["revision"] + 1:
+        raise CoopError("coop_revision_conflict")
+    if min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+        raise CoopError("coop_save_pending")
+    db.execute("INSERT INTO coop_checkpoints(session, revision, event) VALUES (?, ?, ?)",
+               (row["id"], revision, event))
+    db.execute("UPDATE coop_sessions SET revision = ? WHERE id = ?", (revision, row["id"]))
+
+
+def _saved(db, row, me, data):
+    revision = _revision(data.get("revision"))
+    previous = row["host_saved"] if me == row["host"] else row["guest_saved"]
+    if revision <= previous:
+        return
+    if revision != row["revision"]:
+        raise CoopError("coop_revision_conflict")
+    if me == row["host"]:
+        db.execute("UPDATE coop_sessions SET host_saved = ? WHERE id = ?", (revision, row["id"]))
+    else:
+        db.execute("UPDATE coop_sessions SET guest_saved = ? WHERE id = ?", (revision, row["id"]))
+
+
+def request(db, me, action, data):
+    if action == "coop_list":
+        rows = db.execute(
+            "SELECT * FROM coop_sessions WHERE (host = ? OR guest = ?) AND closed = 0 ORDER BY rowid DESC LIMIT 100",
+            (me, me),
+        )
+        return {"sessions": [_view(db, row) for row in rows
+                             if is_friend(db, row["host"], row["guest"])]}
+    if action == "coop_create":
+        return {"session": _create(db, me, data)}
+
+    session = _match(data.get("session"), r"[a-f0-9]{32}", "unknown_coop_session")
+    row = _find(db, session, me)
+    if action == "coop_state":
+        return {"session": _view(db, row)}
+    if action == "coop_close":
+        if row["joined"] and min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+            raise CoopError("coop_save_pending")
+        db.execute("UPDATE coop_sessions SET closed = 1 WHERE id = ?", (session,))
+    else:
+        if row["closed"]:
+            raise CoopError("coop_session_closed")
+        if action == "coop_join":
+            if me != row["guest"]:
+                raise CoopError("unknown_coop_session")
+            if data.get("game") != row["game"] or data.get("rom") != row["rom"]:
+                raise CoopError("coop_incompatible_rom")
+            db.execute("UPDATE coop_sessions SET joined = 1 WHERE id = ?", (session,))
+        elif not row["joined"]:
+            raise CoopError("coop_guest_pending")
+        elif action == "coop_checkpoint":
+            _checkpoint(db, row, data)
+        elif action == "coop_saved":
+            _saved(db, row, me, data)
+    return {"session": _view(db, _find(db, session, me))}

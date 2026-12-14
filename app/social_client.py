@@ -174,6 +174,59 @@ class SocialClient:
             return migrated
         return cfg
 
+    def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,
+                     nonce=None, revision=None, event=None):
+        fields = {
+            "coop_create": {"peer": peer, "nonce": nonce},
+            "coop_list": {},
+            "coop_join": {"session": session},
+            "coop_state": {"session": session},
+            "coop_checkpoint": {"session": session, "revision": revision, "event": event},
+            "coop_saved": {"session": session, "revision": revision},
+            "coop_close": {"session": session},
+        }
+        if not isinstance(action, str) or action not in fields:
+            raise SocialError("invalid")
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        params = fields[action]
+        if action in ("coop_create", "coop_join"):
+            if not isinstance(rom_path, (str, Path)) or not game:
+                raise SocialError("coop_rom_required")
+            try:
+                with open(rom_path, "rb") as source:
+                    before = os.fstat(source.fileno())
+                    digest = hashlib.file_digest(source, "sha256").hexdigest()
+                    after = os.fstat(source.fileno())
+                if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                    raise SocialError("coop_rom_changed")
+            except OSError as error:
+                raise SocialError("coop_rom_required") from error
+            params.update(game=game, rom=digest)
+        return self.send(cfg, action, **params)
+
+    def confirm_saved_gen5_badge(self, session, revision, save_path, game):
+        import save_editor
+
+        state = self.coop_request("coop_state", session=session)["session"]
+        if state["game"] != game or game not in save_editor.GEN5_FAMILY:
+            raise SocialError("coop_incompatible_rom")
+        kind, _, badge = (state.get("checkpoint") or "").partition(".")
+        if state["revision"] != revision or kind != "badge" or len(badge) != 1 or badge not in "12345678":
+            raise SocialError("coop_revision_conflict")
+        if not isinstance(save_path, (str, Path)):
+            raise SocialError("coop_save_unreadable")
+        try:
+            save = save_editor.open_save(save_path, game)
+            earned = save.badge_mask() if isinstance(save, save_editor.Gen5Save) else 0
+        except (OSError, ValueError) as error:
+            raise SocialError("coop_save_unreadable") from error
+        if not earned & (1 << (int(badge) - 1)):
+            raise SocialError("coop_save_pending")
+        return self.coop_request("coop_saved", session=session, revision=revision)
+
     def request(self, data, snapshot=None, journal=None):
         with self.lock:
             cfg = self.migrate_pilot(self.load())
