@@ -10,7 +10,7 @@ import ctr_rom
 def to_png(img):
     h, w = img.shape[:2]
     rows = b"".join(b"\0" + img[r].tobytes() for r in range(h))
-    return ctr_rom.png(w, h, rows)
+    return ctr_rom.png(w, h, rows, alpha=img.shape[2] == 4)
 
 
 def screen_path(base_dir, rom_path):

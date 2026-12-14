@@ -4713,7 +4713,7 @@ async function installAzahar() {
     const wrap = document.createElement("div");
     wrap.className = "az-install";
     wrap.innerHTML = `<div class="az-install-card"><div class="az-install-title">Téléchargement d'Azahar (émulateur 3DS)</div>`
-        + `<div class="az-install-text">Première utilisation d'un jeu 3DS : PKLab télécharge Azahar depuis son site officiel (69 Mo), une seule fois.</div>`
+        + `<div class="az-install-text">PKLab télécharge Azahar depuis son site officiel au premier lancement d’un jeu 3DS.</div>`
         + `<div class="hp-bar-bg"><div class="hp-bar-fill az-install-bar" style="width:0%"></div></div>`
         + `<div class="az-install-pct">0 %</div></div>`;
     document.body.appendChild(wrap);
@@ -4723,7 +4723,7 @@ async function installAzahar() {
         let st = await (await fetch("/api/azahar-install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).json();
         while (true) {
             if (st.installed || st.state === "done") {
-                if (st.state === "done") {
+                if (st.state === "done" && !document.body.classList.contains("no-embed")) {
                     wrap.querySelector(".az-install-card").innerHTML = `<div class="az-install-title">Azahar est installé</div>`
                         + `<div class="az-install-text">Au premier lancement, Windows peut demander d'autoriser azahar sur les réseaux : clique sur « Annuler », PKLab n'en a pas besoin.</div>`
                         + `<button type="button" class="bar-btn az-install-ok">OK</button>`;

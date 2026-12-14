@@ -4,6 +4,10 @@ import re
 import struct
 import urllib.request
 
+import numpy as np
+
+from ui_backgrounds import to_png
+
 try:
     from PIL import Image
 except ImportError:
@@ -155,16 +159,26 @@ _tileset_cache = {}
 def _build_tileset(local_dir, tiles_png_path, pal_paths):
     if local_dir in _tileset_cache:
         return _tileset_cache[local_dir]
-    im = Image.open(tiles_png_path)
-    w, h = im.size
+    if Image is None:
+        from qtpy.QtGui import QImage
+
+        im = QImage(tiles_png_path)
+        if im.isNull() or im.colorCount() == 0:
+            raise ValueError(f"Image de tuiles indexée illisible : {tiles_png_path}")
+        w, h = im.width(), im.height()
+        pixel_index = im.pixelIndex
+    else:
+        im = Image.open(tiles_png_path)
+        w, h = im.size
+        indexed = im.load()
+        pixel_index = lambda x, y: indexed[x, y]
     tiles_per_row = w // TILE_PX
     n_tiles = tiles_per_row * (h // TILE_PX)
-    px = im.load()
     tiles = []
     for t in range(n_tiles):
         tx = (t % tiles_per_row) * TILE_PX
         ty = (t // tiles_per_row) * TILE_PX
-        tiles.append([[px[tx + x, ty + y] for x in range(TILE_PX)] for y in range(TILE_PX)])
+        tiles.append([[pixel_index(tx + x, ty + y) for x in range(TILE_PX)] for y in range(TILE_PX)])
 
     palettes = [_load_pal(p) for p in pal_paths]
 
@@ -183,7 +197,7 @@ def _draw_tile(canvas, px0, py0, tile_grid, palette, hflip, vflip, transparent_z
             idx = tile_grid[7 - y if vflip else y][7 - x if hflip else x]
             if transparent_zero and idx == 0:
                 continue
-            canvas.putpixel((px0 + x, py0 + y), palette[idx] if idx < len(palette) else (255, 0, 255))
+            canvas[py0 + y, px0 + x] = palette[idx] if idx < len(palette) else (255, 0, 255)
 
 
 _metatile_img_cache = {}
@@ -206,7 +220,7 @@ def _metatile_image(metatile_id, primary, secondary):
             return None
         entries = secondary["metatiles"][local]
 
-    img = Image.new("RGB", (METATILE_PX, METATILE_PX), (0, 0, 0))
+    img = np.zeros((METATILE_PX, METATILE_PX, 3), dtype=np.uint8)
     quad_px = [(0, 0), (8, 0), (0, 8), (8, 8)]
     for layer in range(2):
         for q in range(4):
@@ -254,16 +268,18 @@ def get_map_image(repo, map_name, progress=None):
     n_cells = width * height
     cells = struct.unpack_from(f"<{n_cells}H", data, 0)
 
-    canvas = Image.new("RGB", (width * METATILE_PX, height * METATILE_PX), (0, 0, 0))
+    canvas = np.zeros((height * METATILE_PX, width * METATILE_PX, 3), dtype=np.uint8)
     for i, raw in enumerate(cells):
         metatile_id = raw & 0x3FF
         mt_img = _metatile_image(metatile_id, primary, secondary)
         if mt_img is not None:
             x, y = i % width, i // width
-            canvas.paste(mt_img, (x * METATILE_PX, y * METATILE_PX))
+            left, top = x * METATILE_PX, y * METATILE_PX
+            canvas[top:top + METATILE_PX, left:left + METATILE_PX] = mt_img
 
     os.makedirs(img_dir, exist_ok=True)
-    canvas.save(out_path)
+    with open(out_path, "wb") as f:
+        f.write(to_png(canvas))
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump({"width": width, "height": height}, f)
     return out_path, width, height

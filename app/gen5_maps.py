@@ -274,7 +274,7 @@ def _choose_pack(rom, kind, hdr, need):
 def _render(rom, zone, month, out):
     import numpy as np
     import nitro3d
-    from PIL import Image
+    from ui_backgrounds import to_png
     hdr = _header(rom, zone)
     pack_id = hdr[0]
     tex_base, matrix_id = struct.unpack_from("<HH", hdr, 2)
@@ -363,7 +363,8 @@ def _render(rom, zone, month, out):
         canvas = canvas[cy0 * TILE_PX:cy1 * TILE_PX, cx0 * TILE_PX:cx1 * TILE_PX]
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = out + ".tmp.png"
-    Image.fromarray(np.clip(canvas, 0, 255).astype(np.uint8)).save(tmp)
+    with open(tmp, "wb") as f:
+        f.write(to_png(np.clip(canvas, 0, 255).astype(np.uint8)))
     with open(out + ".json", "w", encoding="utf-8") as fjs:
         json.dump({"crop": crop, "origin": [x0 * 32, z0 * 32]}, fjs)
     os.replace(tmp, out)

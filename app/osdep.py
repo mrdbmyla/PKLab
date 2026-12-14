@@ -77,7 +77,7 @@ def _fuse2():
     if IS_WIN:
         return True
     import ctypes.util
-    return bool(ctypes.util.find_library("fuse"))
+    return os.access("/dev/fuse", os.R_OK | os.W_OK) and bool(ctypes.util.find_library("fuse"))
 
 
 _HAS_FUSE2 = _fuse2()

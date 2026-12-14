@@ -6,10 +6,7 @@ import struct
 import urllib.error
 import urllib.request
 
-try:
-    from PIL import Image
-except ImportError:
-    Image = None
+from ui_backgrounds import to_png
 
 _PT_NARCS = {
     "matrix": "fielddata/mapmatrix/map_matrix.narc",
@@ -846,15 +843,14 @@ def _render_zone(rom, game_key, cells_box, w, hdrs, lands, zone_id, out):
         canvas = canvas[cy0 * TILE_PX:cy1 * TILE_PX, cx0 * TILE_PX:cx1 * TILE_PX]
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = out + ".tmp.png"
-    Image.fromarray(np.clip(canvas, 0, 255).astype(np.uint8)).save(tmp)
+    with open(tmp, "wb") as f:
+        f.write(to_png(np.clip(canvas, 0, 255).astype(np.uint8)))
     with open(out + ".json", "w", encoding="utf-8") as f:
         json.dump({"crop": crop}, f)
     os.replace(tmp, out)
 
 
 def zone_plan(game_key, zone_id, scan_dirs, progress=None):
-    if Image is None:
-        return None
     rom = _load_rom(game_key, scan_dirs)
     if rom is None:
         return None
