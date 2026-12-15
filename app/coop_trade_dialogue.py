@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
+from textwrap import wrap
 
 from bw2_coop_nameplate import PartnerNameplate, upper_screen
 
@@ -28,7 +29,13 @@ def nearby_partner(local, peers, friends, *, facing=True):
     return next(iter(nearby_partners(local, peers, friends, facing=facing)), None)
 
 
+QUICK_MESSAGES = ("Salut !", "On fait un échange ?", "Suis-moi !", "Attends-moi ici.", "Merci !", "À bientôt !")
+CHARACTER_SETS = ("abcdef", "ghijkl", "mnopqr", "stuvwxyz", "àâçéèêëîïôùûü", "0123456789", "!?,.’-♥")
+CHAT_MODES = {"chat", "phrases", "compose", "letters", "history", "message"}
+
 ERRORS = {
+    "slow_down": "Attends un instant avant de renvoyer un message.",
+    "private_friend_required": "Cette discussion est réservée aux amis.",
     "coop_trade_busy": "Reviens sur la carte pour poursuivre.",
     "coop_trade_live_field": "Reviens sur la carte, hors combat et hors sauvegarde.",
     "coop_trade_live_save": "Sauvegarde dans le jeu, puis confirme à nouveau.",
@@ -52,6 +59,11 @@ class TradeDialogue:
         self.mode = "talk"
         self.options = []
         self.inventory = None
+        self.messages = []
+        self.draft = ""
+        self.letters = ""
+        self.message_pages = []
+        self.message_page = 0
         self.item = None
         self.quantity = 1
         self.index = self.offset = 0
@@ -68,6 +80,8 @@ class TradeDialogue:
             self.job = None
         self.active, self.trade = partner, trade
         self.mode = "talk" if trade is None else "trade"
+        self.messages = []
+        self.draft = ""
         self.options = []
         self.index = self.offset = 0
         self.error = ""
@@ -89,7 +103,7 @@ class TradeDialogue:
 
     def _submit(self, kind, partner=None, **data):
         if self.job is not None:
-            if self.job[0] == "state" and kind != "state":
+            if self.job[0] in ("state", "chat_state") and kind != self.job[0]:
                 self.queued = kind, data
             return
         selected = partner or self.active
@@ -103,7 +117,8 @@ class TradeDialogue:
                 result = future.result()
             except Exception as error:
                 if not kind.startswith("probe"):
-                    self.error = ERRORS.get(str(error), "L’échange n’a pas pu être traité.")
+                    failure = "Discussion indisponible." if kind.startswith("chat_") else "L’échange n’a pas pu être traité."
+                    self.error = ERRORS.get(str(error), failure)
             else:
                 if kind.startswith("probe"):
                     trade = result.get("trade")
@@ -111,9 +126,14 @@ class TradeDialogue:
                             and trade["id"] not in self.dismissed):
                         self.open(selected, trade)
                 elif selected == self.active:
-                    if kind != "state":
+                    if kind not in ("state", "chat_state") or kind == "chat_state" and self.error == "Discussion indisponible.":
                         self.error = ""
-                    if kind == "inventory":
+                    if kind.startswith("chat_"):
+                        self.messages = result.get("messages", [])
+                        if kind == "chat_send":
+                            self.draft = ""
+                            self.mode = "chat"
+                    elif kind == "inventory":
                         self.inventory = result
                         self.mode = "inventory"
                     else:
@@ -122,9 +142,9 @@ class TradeDialogue:
                             self.evolution = self.trade["evolution"]["name"]
                         if kind != "state":
                             self.mode = "trade"
-                    if kind != "state":
+                    if kind not in ("state", "chat_state"):
                         self.index = self.offset = 0
-            self.next_poll = now + (0.65 if self.active else 2.0)
+            self.next_poll = now + (1.7 if kind.startswith("chat_") else 0.65 if self.active else 2.0)
         if self.job is None and self.queued is not None:
             kind, data = self.queued
             self.queued = None
@@ -133,6 +153,8 @@ class TradeDialogue:
             return
         if self.active and self.mode == "trade":
             self._submit("state")
+        elif self.active and self.mode == "chat":
+            self._submit("chat_state")
         elif not self.active and nearby:
             self._submit("probe_state", nearby[self.probe_index % len(nearby)])
             self.probe_index += 1
@@ -153,7 +175,39 @@ class TradeDialogue:
         pending = self.queued is not None or self.job is not None and not self.job[0].endswith("state")
         trade = self.trade
         if self.mode == "talk":
-            rows = [("Proposer un échange", "begin"), ("Fermer", "close")]
+            subtitle = "Salut ! Qu’est-ce qu’on fait ?"
+            rows = [("Proposer un échange", "begin"), ("Discuter", "chat"), ("À plus tard", "close")]
+        elif self.mode == "chat":
+            subtitle = "Discussion privée"
+            recent = self.messages[-2:]
+            lines = tuple(f"{msg['nickname']} · {msg['body']}" for msg in recent)
+            rows = [("Phrase rapide", "phrases"), ("Écrire un message", "compose"),
+                    ("Lire les messages", "history"), ("Retour", "talk")]
+        elif self.mode == "phrases":
+            subtitle = "Choisis une phrase"
+            rows = [(phrase, ("chat_send", phrase)) for phrase in QUICK_MESSAGES] + [("Retour", "chat")]
+        elif self.mode == "compose":
+            subtitle = "Écris ton message"
+            lines = (self.draft[-38:] + "▏",)
+            rows = [("Envoyer", ("chat_send", self.draft))] if self.draft.strip() else []
+            rows += [(letters[0] + " – " + letters[-1], ("letters", letters)) for letters in CHARACTER_SETS]
+            rows += [("Espace", ("character", " ")), ("Effacer", "erase"), ("Retour", "chat")]
+        elif self.mode == "letters":
+            subtitle = "Choisis un caractère"
+            lines = (self.draft[-38:] + "▏",)
+            rows = [(letter, ("character", letter)) for letter in self.letters] + [("Retour", "compose")]
+        elif self.mode == "history":
+            subtitle = "Messages reçus et envoyés"
+            rows = [(f"{msg['nickname']} · {msg['body']}", ("message", msg)) for msg in reversed(self.messages)]
+            rows.append(("Retour", "chat"))
+        elif self.mode == "message":
+            subtitle, pages = self.message_pages
+            lines = tuple(pages[self.message_page])
+            if self.message_page + 1 < len(pages):
+                rows.append(("Suite", ("message_page", 1)))
+            if self.message_page:
+                rows.append(("Page précédente", ("message_page", -1)))
+            rows.append(("Retour", "history"))
         elif self.mode == "inventory":
             subtitle = "Que veux-tu offrir ?"
             rows = [("Un Pokémon de l’équipe", "party"), ("Un Pokémon du PC", "box"), ("Des objets du sac", "items"),
@@ -211,7 +265,8 @@ class TradeDialogue:
             self.index = min(len(self.options) - 1, max(0, self.index + step))
 
     def back(self):
-        previous = {"party": "inventory", "box": "inventory", "items": "inventory", "quantity": "items", "inventory": "trade"}
+        previous = {"party": "inventory", "box": "inventory", "items": "inventory", "quantity": "items", "inventory": "trade",
+                    "chat": "talk", "phrases": "chat", "compose": "chat", "letters": "compose", "history": "chat", "message": "history"}
         if self.mode in previous:
             self.mode = previous[self.mode]
             self.index = self.offset = 0
@@ -227,9 +282,12 @@ class TradeDialogue:
         action = self.options[self.index][1]
         if action == "close":
             self.close()
-        elif action in ("party", "box", "items", "inventory", "trade"):
+        elif action in ("party", "box", "items", "inventory", "trade", "talk") or isinstance(action, str) and action in CHAT_MODES:
             self.mode = action
             self.index = self.offset = 0
+            if action == "chat":
+                self.next_poll = 0.0
+                self.error = ""
         elif action in ("begin", "prepare", "cancel"):
             self._submit(action)
         elif action == "load":
@@ -238,9 +296,31 @@ class TradeDialogue:
             self.quantity = min(99, self.item["count"], max(1, self.quantity + (1 if action == "plus" else -1)))
         elif action == "offer_item":
             self._submit("offer", selection={"kind": "item", "item": self.item["item"], "count": self.quantity})
+        elif action == "erase":
+            self.draft = self.draft[:-1]
         elif isinstance(action, tuple):
-            entry = action[1]
-            if self.mode == "items":
+            kind, entry = action
+            if kind == "chat_send":
+                self._submit(kind, body=entry.strip())
+            elif kind == "letters":
+                self.letters = entry
+                self.mode = "letters"
+                self.index = self.offset = 0
+            elif kind == "character":
+                if len(self.draft) < 160:
+                    self.draft += entry.upper() if not self.draft else entry
+                if self.mode == "letters":
+                    self.mode = "compose"
+                    self.index = self.offset = 0
+            elif kind == "message":
+                lines = wrap(entry["body"], width=36) or [""]
+                self.message_pages = entry["nickname"], [lines[i:i + 3] for i in range(0, len(lines), 3)]
+                self.message_page = self.index = self.offset = 0
+                self.mode = "message"
+            elif kind == "message_page":
+                self.message_page += entry
+                self.index = self.offset = 0
+            elif self.mode == "items":
                 self.item, self.quantity = entry, 1
                 self.mode = "quantity"
                 self.index = self.offset = 0
@@ -283,9 +363,11 @@ class TradeWindow(PartnerNameplate):
                 return 0
             _, _, width, height = win.GetClientRect(hwnd)
             title, subtitle, lines, choices, selected, pages = self.content
-            self._fill(dc, (0, 0, width, height), (16, 22, 36))
-            self._fill(dc, (1, 1, width - 1, height - 1), (75, 96, 123), 12)
-            self._fill(dc, (3, 3, width - 3, height - 3), (24, 34, 52), 11)
+            self._fill(dc, (0, 0, width, height), (25, 30, 45))
+            self._fill(dc, (1, 1, width - 1, height - 1), (54, 68, 96), 10)
+            self._fill(dc, (3, 3, width - 3, height - 3), (246, 245, 232), 9)
+            self._fill(dc, (4, 4, width - 4, 29), (48, 63, 91), 7)
+            self._fill(dc, (10, 48, width - 10, 49), (210, 206, 192))
             previous = win.SelectObject(dc, self._font())
             win.SetBkMode(dc, flags.TRANSPARENT)
 
@@ -294,22 +376,23 @@ class TradeWindow(PartnerNameplate):
                 win.DrawText(dc, value, -1, rect, flags.DT_LEFT | flags.DT_SINGLELINE | flags.DT_VCENTER |
                              flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
 
-            text(title, (13, 6, width - 10, 28), (255, 207, 123))
-            text(subtitle, (13, 28, width - 10, 52), (243, 246, 255))
+            text(title, (13, 6, width - 10, 28), (255, 228, 166))
+            text(subtitle, (13, 29, width - 10, 48), (38, 48, 71))
             top = 52
             for line in lines:
-                text(line, (13, top, width - 10, top + 20), (214, 225, 238))
+                text(line, (13, top, width - 10, top + 20), (57, 65, 81))
                 top += 20
             self.rows = []
             for index, name in enumerate(choices):
                 bottom = top + 23
                 self.rows.append((top, bottom))
                 if index == selected:
-                    self._fill(dc, (8, top, width - 8, bottom - 2), (53, 80, 110), 6)
-                text(("›  " if index == selected else "    ") + name, (13, top, width - 10, bottom), (252, 253, 255))
+                    self._fill(dc, (8, top, width - 8, bottom - 2), (242, 222, 177), 6)
+                    self._fill(dc, (9, top + 4, 11, bottom - 6), (176, 115, 64))
+                text(("▶  " if index == selected else "     ") + name, (15, top, width - 10, bottom), (35, 44, 64))
                 top = bottom
             self.footer = top, width - 8, pages
-            text("A / Entrée · B / Échap", (13, top, width - (68 if any(pages) else 10), top + 18), (162, 181, 207))
+            text("A Valider  ·  B Retour", (13, top, width - (68 if any(pages) else 10), top + 18), (82, 91, 109))
             for enabled, offset, arrow in zip(pages, (66, 38), ("▲", "▼")):
                 if enabled:
                     left = width - offset
@@ -353,6 +436,52 @@ class TradeWindow(PartnerNameplate):
         win.PumpWaitingMessages()
 
 
+class JoystickState(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_uint32) for name in
+                ("size", "flags", "x", "y", "z", "r", "u", "v", "buttons", "button", "pov", "reserved1", "reserved2")]
+
+
+def stick_directions(x, y):
+    return {name for name, value in (("up", y), ("down", -y), ("left", -x), ("right", x)) if value >= 18000}
+
+
+class Gamepad:
+    def __init__(self):
+        from shiny4 import _xinput, _XS
+
+        self.xinput, self.pad_state = _xinput(), _XS
+        self.winmm = ctypes.WinDLL("winmm")
+        self.devices = min(self.winmm.joyGetNumDevs(), 16)
+
+    def commands(self):
+        commands = set()
+        connected = False
+        if self.xinput is not None:
+            for index in range(4):
+                state = self.pad_state()
+                if self.xinput.XInputGetState(index, ctypes.byref(state)):
+                    continue
+                connected = True
+                commands.update(stick_directions(state.g.lx, state.g.ly))
+                commands.update(command for flag, command in ((0x1000, "a"), (0x2000, "b"),
+                                (1, "up"), (2, "down"), (4, "left"), (8, "right"),
+                                (0x100, "pageup"), (0x200, "pagedown")) if state.g.b & flag)
+        if not connected:
+            for index in range(self.devices):
+                state = JoystickState(size=ctypes.sizeof(JoystickState), flags=0xCF)
+                if self.winmm.joyGetPosEx(index, ctypes.byref(state)):
+                    continue
+                commands.update(stick_directions(state.x - 32767, 32767 - state.y))
+                commands.update(command for button, command in ((1, "a"), (2, "b"),
+                                (16, "pageup"), (32, "pagedown")) if state.buttons & button)
+                if state.pov < 36000:
+                    angle = state.pov
+                    commands.update(command for command, center in (("up", 0), ("right", 9000),
+                                    ("down", 18000), ("left", 27000))
+                                    if abs((angle - center + 18000) % 36000 - 18000) <= 4500)
+        return commands
+
+
 class TradeRuntime:
     def __init__(self, emulator, request, lock, unlock, scan):
         self.input_reader = None
@@ -365,29 +494,20 @@ class TradeRuntime:
         self.last = set()
         self.click_peer = None
         self.was_active = False
-        from shiny4 import _xinput, _XS
-
-        self.xinput, self.pad_state = _xinput(), _XS
+        self.focused = False
+        self.repeats = {}
+        self.gamepad = Gamepad()
 
     def click(self, peer):
         self.click_peer = peer
 
     def _commands(self, active):
-        result = set()
+        result = self.gamepad.commands()
         for mask, key in ((0x41, "a"), (0x58, "a"), (0x0D, "a"), (0x42, "b"), (0x5A, "b"), (0x1B, "b"),
                           (0x26, "up"), (0x28, "down"), (0x25, "left"), (0x27, "right"),
                           (0x21, "pageup"), (0x22, "pagedown")):
             if active and self.keys.GetAsyncKeyState(mask) & 0x8000:
                 result.add(key)
-        if active and self.xinput is not None:
-            for index in range(4):
-                state = self.pad_state()
-                if self.xinput.XInputGetState(index, ctypes.byref(state)):
-                    continue
-                for flag, command in ((0x1000, "a"), (0x2000, "b"), (1, "up"), (2, "down"),
-                                      (4, "left"), (8, "right"), (0x100, "pageup"), (0x200, "pagedown")):
-                    if state.g.b & flag:
-                        result.add(command)
         if not active and self.input_reader is not None:
             try:
                 value = self.input_reader()
@@ -396,6 +516,23 @@ class TradeRuntime:
             except Exception:
                 self.input_reader = None
         return result
+
+    def _pressed(self, now, current, active, ours):
+        stable = active == self.was_active and self.focused and ours
+        pressed = current - self.last if stable else set()
+        if active:
+            for key in ("up", "down", "left", "right", "pageup", "pagedown"):
+                if key not in current:
+                    self.repeats.pop(key, None)
+                elif not stable or key in pressed:
+                    self.repeats[key] = now + 0.32
+                elif now >= self.repeats.get(key, now + 1):
+                    pressed.add(key)
+                    self.repeats[key] = now + 0.095
+        else:
+            self.repeats.clear()
+        self.last, self.was_active, self.focused = current, active, ours
+        return pressed
 
     def step(self, now, owner, canvas, embedded, local, peers, friends):
         if self.scanner is not None and self.scanner.done():
@@ -412,14 +549,15 @@ class TradeRuntime:
                 self.menu.close()
             self.window.hide()
             self.last.clear()
+            self.focused = False
+            self.repeats.clear()
             return
         foreground = win.GetForegroundWindow()
         ours = bool(foreground and win.GetAncestor(foreground, 2) == win.GetAncestor(owner, 2))
         near = nearby_partners(local, peers, friends, facing=False)
         active = self.menu.active is not None
         current = self._commands(active) if ours else set()
-        pressed = current - self.last if active == self.was_active else set()
-        self.last, self.was_active = current, active
+        pressed = self._pressed(now, current, active, ours)
         clicked, self.click_peer = self.click_peer, None
         if ours and not active:
             if clicked:

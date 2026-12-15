@@ -4094,6 +4094,13 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                             talk = _COOP_TALK.append
                             if IS_WIN:
                                 def request(kind, peer, **data):
+                                    if kind.startswith("chat_"):
+                                        if kind == "chat_send":
+                                            client.request({"action": "send_dm", "peer": peer,
+                                                            "body": data["body"], "nonce": secrets.token_hex(16)})
+                                        snapshot = STATE.last_output_json if STATE else None
+                                        return client.request({"action": "sync", "peer": peer},
+                                                              json.loads(snapshot) if snapshot else None, TRACKER.get(rom_path))
                                     return _coop_trade_menu({"action": "trade_" + kind, "session": session,
                                                              "peer": peer, "rom": rom_path, **data})
 
@@ -4102,9 +4109,13 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                                         if (proc in _MELONDS_INPUT_LOCKS or _SOCIAL_GAME_LAYOUT is not None
                                                 or not EMBED_DESIRED_VISIBLE):
                                             return False
-                                        with story.frame_lock:
-                                            if story._view() is None:
-                                                return False
+                                        try:
+                                            with story.frame_lock:
+                                                if story._view() is None:
+                                                    return False
+                                        except (OSError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS):
+                                            _log_ignored()
+                                            return False
                                         if _block_melonds_inputs(proc, address):
                                             return True
                                         _restore_melonds_inputs(proc)
