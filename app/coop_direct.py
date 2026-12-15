@@ -139,7 +139,7 @@ class PartnerPosition:
         if distance > (7 << 16):
             return
         self.origin = origin
-        lo, hi = (0.055, 0.10) if speed > 1 else (0.075, 0.15)
+        lo, hi = (0.075, 0.16) if speed > 1 else (0.095, 0.20)
         self.ends = now + min(hi, max(lo, now - previous_at))
 
     def at(self, now):

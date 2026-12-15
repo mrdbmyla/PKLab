@@ -3841,7 +3841,7 @@ def _sync_bw2_coop(proc, story, direct):
 
             now = time.monotonic()
             if now >= next_render:
-                next_render = now + 0.045
+                next_render = now + 1 / 60
                 pose = track.at(now)
                 if pose != shown or now >= next_refresh:
                     try:
@@ -3859,6 +3859,7 @@ def _sync_bw2_coop(proc, story, direct):
     if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
         try:
             story.field.update(None)
+            story.field._clear_frame()
         except RuntimeError:
             _log_ignored()
 

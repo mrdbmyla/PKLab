@@ -142,6 +142,7 @@ class BW2Partner:
         self.actor = None
         self.scene = None
         self.installed_hook = None
+        self.queued_pose = None
 
     def _read(self, address, size):
         if not self.reader.in_ram(address) or not self.reader.in_ram(address + size - 1):
@@ -187,6 +188,7 @@ class BW2Partner:
 
     def _call(self, scene, function, actor, payload=b"", direction=0):
         self._clear_frame()
+        self.queued_pose = None
         if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
             raise ValueError("White 2 command is too large")
         if (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
@@ -223,6 +225,38 @@ class BW2Partner:
         finally:
             self._clear_frame()
 
+    def _queue_move(self, scene, pose):
+        x, height, z, direction = pose
+        system_address = self.reader.coop_system_address
+        if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
+            return False
+        hook = _hook_code(system_address)
+        if self.installed_hook != hook or self._read(FRAME_CALL, 4) != PARTNER_FRAME_CALL:
+            self._clear_frame()
+            self.queued_pose = None
+            if (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
+                    or self._read(SCRATCH, self.scratch_size) != bytes(self.scratch_size)):
+                return False
+            routine = self.revision.move
+            if self._read(routine & ~1, len(MOVE_CODE)) != MOVE_CODE:
+                raise RuntimeError("The BW2 actor routine changed")
+            self._write(SCRATCH, hook)
+            self.installed_hook = hook
+            self._write(FRAME_CALL, PARTNER_FRAME_CALL)
+        elif self._read(SCRATCH, len(hook)) != hook:
+            return False
+        status = self._word(REQUEST)
+        if status in (1, 4):
+            return False
+        if status == 2 and pose == self.queued_pose:
+            return True
+        command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, 0, *scene,
+                              x, height, z)
+        self._write(REQUEST, command)
+        self._write(REQUEST, struct.pack("<I", 1))
+        self.queued_pose = pose
+        return True
+
     def _owned(self):
         return (self.actor is not None
                 and self._word(self.actor) & 1
@@ -235,11 +269,15 @@ class BW2Partner:
         field, local_actor, local_pose = active
         scene = (field, local_pose["zone"])
         if self.scene != scene:
+            self._clear_frame()
+            self.queued_pose = None
             self.actor = None
         self.scene = scene
         if pose is None or pose["zone"] != scene[1]:
             if self._owned():
                 self._call(scene, self.revision.remove, self.actor)
+            self._clear_frame()
+            self.queued_pose = None
             self.actor = None
             return True
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
@@ -275,9 +313,7 @@ class BW2Partner:
             if not self._owned():
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
-        position = struct.pack("<3i", x, height, z)
-        self._call(scene, self.revision.move, self.actor, position, direction)
-        return True
+        return self._queue_move(scene, (x, height, z, direction))
 
 
 White2Partner = BW2Partner
