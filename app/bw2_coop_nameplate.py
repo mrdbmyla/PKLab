@@ -117,7 +117,7 @@ def upper_screen(width, height, settings):
 class PartnerNameplate:
     invitation_frame = None
 
-    def __init__(self, emulator):
+    def __init__(self, emulator, message_handlers=None):
         import win32api
         import win32con
         import win32gui
@@ -144,7 +144,7 @@ class PartnerNameplate:
         wnd.hInstance = self.instance
         wnd.lpszClassName = f"PKLabCoopNameplate{id(self)}"
         wnd.lpfnWndProc = {win32con.WM_PAINT: self._paint, win32con.WM_NCHITTEST: self._hit_test,
-                          win32con.WM_LBUTTONUP: self._talk}
+                          win32con.WM_LBUTTONUP: self._talk, **(message_handlers or {})}
         self.class_name = win32gui.RegisterClass(wnd)
 
     def _hit_test(self, hwnd, message, wparam, position):
@@ -328,11 +328,14 @@ class PartnerNameplate:
                  else max(8 * unit, min(self.label_width, round(top_width)) if label else 0))
         height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
-        if px * top_width < width / 2 or (1 - px) * top_width < width / 2 or py * top_height < badge_height + gap:
+        x, y = px * top_width - width / 2, py * top_height - badge_height - gap
+        if invitation_frame is not None:
+            x = max(0, min(x, top_width - width))
+            y = max(0, min(y, top_height - height))
+        elif x < 0 or x + width > top_width or y < 0:
             self.hide()
             return
-        bounds = (round(origin_x + left + px * top_width - width / 2),
-                  round(origin_y + menu + top + py * top_height - badge_height - gap), width, height)
+        bounds = (round(origin_x + left + x), round(origin_y + menu + top + y), width, height)
         after, placed = self._stack(owner)
         if bounds != self.bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)

@@ -82,6 +82,7 @@ class TradeDialogue:
         self.evolution = None
         self.next_poll = 0.0
         self.invitations = {}
+        self.invitation_deadlines = {}
         self.probe_index = 0
 
     def open(self, partner, trade=None):
@@ -118,10 +119,12 @@ class TradeDialogue:
         selected = partner or self.active
         self.job = kind, selected, self.worker.submit(self.request, kind.removeprefix("probe_"), selected[0], **data)
 
-    def tick(self, now, nearby=()):
-        if not self.active and self.invitations:
-            present = {peer for peer, _ in nearby}
-            self.invitations = {peer: trade for peer, trade in self.invitations.items() if peer in present}
+    def tick(self, now, participants=()):
+        present = {peer for peer, _ in participants}
+        for peer, deadline in tuple(self.invitation_deadlines.items()):
+            if peer not in present or now >= deadline:
+                self.invitations.pop(peer, None)
+                self.invitation_deadlines.pop(peer, None)
         if self.job is not None and self.job[2].done():
             kind, selected, future = self.job
             self.job = None
@@ -134,10 +137,18 @@ class TradeDialogue:
             else:
                 if kind.startswith("probe"):
                     trade = result.get("trade")
-                    if selected in nearby and trade and trade["phase"] == "open" and trade.get("inviter") == selected[0]:
-                        self.invitations[selected[0]] = trade
+                    peer = selected[0]
+                    notifying = False
+                    if trade and trade["phase"] == "open":
+                        inviter = trade.get("inviter")
+                        notifying = inviter == peer or (inviter is None and peer in trade["offers"]
+                                                       and trade["me"] not in trade["offers"])
+                    if peer in present and notifying:
+                        self.invitations[peer] = trade
+                        self.invitation_deadlines[peer] = now + 15.0
                     else:
-                        self.invitations.pop(selected[0], None)
+                        self.invitations.pop(peer, None)
+                        self.invitation_deadlines.pop(peer, None)
                 elif selected == self.active:
                     if kind not in ("state", "chat_state") or kind == "chat_state" and self.error == "Discussion indisponible.":
                         self.error = ""
@@ -153,13 +164,14 @@ class TradeDialogue:
                         self.trade = result.get("trade")
                         if not self.trade or self.trade["phase"] != "open":
                             self.invitations.pop(selected[0], None)
+                            self.invitation_deadlines.pop(selected[0], None)
                         if self.trade and self.trade.get("evolution"):
                             self.evolution = self.trade["evolution"]["name"]
                         if kind != "state":
                             self.mode = "trade"
                     if kind not in ("state", "chat_state"):
                         self.index = self.offset = 0
-            self.next_poll = now + (1.7 if kind.startswith("chat_") else 0.65 if self.active else 2.0)
+            self.next_poll = now + (1.7 if kind.startswith("chat_") else 0.65 if self.active else 1.25)
         if self.job is None and self.queued is not None:
             kind, data = self.queued
             self.queued = None
@@ -170,8 +182,8 @@ class TradeDialogue:
             self._submit("state")
         elif self.active and self.mode == "chat":
             self._submit("chat_state")
-        elif not self.active and nearby:
-            self._submit("probe_state", nearby[self.probe_index % len(nearby)])
+        elif not self.active and participants:
+            self._submit("probe_state", participants[self.probe_index % len(participants)])
             self.probe_index += 1
 
     @staticmethod
@@ -203,7 +215,7 @@ class TradeDialogue:
             subtitle = "Choisis une phrase"
             rows = [(phrase, ("chat_send", phrase)) for phrase in QUICK_MESSAGES] + [("Retour", "chat")]
         elif self.mode == "compose":
-            subtitle = "Écris ton message"
+            subtitle = "Écris ton message · Entrée pour envoyer"
             lines = (self.draft[-38:] + "▏",)
             rows = [("Envoyer", ("chat_send", self.draft))] if self.draft.strip() else []
             rows += [(letters[0] + " – " + letters[-1], ("letters", letters)) for letters in CHARACTER_SETS]
@@ -290,6 +302,19 @@ class TradeDialogue:
         self.offset = min(self.index, max(self.offset, self.index - 3))
         pages = self.offset > 0, self.offset + 4 < len(rows)
         return title, subtitle, lines, tuple(label for label, _ in rows[self.offset:self.offset + 4]), self.index - self.offset, pages
+
+    def type_character(self, char):
+        if self.mode != "compose" or not self.active:
+            return
+        if char == "\r":
+            if self.draft.strip():
+                self._submit("chat_send", body=self.draft.strip())
+        elif char == "\x1b":
+            self.back()
+        elif char == "\b":
+            self.draft = self.draft[:-1]
+        elif char.isprintable() and len(self.draft) < 160:
+            self.draft += char
 
     def adjust_money(self, step):
         maximum = min(MAX_MONEY, self.inventory["money"])
@@ -380,12 +405,15 @@ class TradeDialogue:
 
 
 class TradeWindow(PartnerNameplate):
-    def __init__(self, emulator, choose, scroll):
-        self.choose, self.scroll = choose, scroll
+    def __init__(self, emulator, choose, scroll, type_character):
+        self.choose, self.scroll, self.type_character = choose, scroll, type_character
         self.content = self.dib = None
         self.hits = ()
         self.size = (1, 1)
-        super().__init__(emulator)
+        self.writing = False
+        self.return_focus = None
+        self.surrogate = ""
+        super().__init__(emulator, {0x0102: self._character})
 
     def _action_at(self, x, y):
         width, height = self.size
@@ -397,7 +425,8 @@ class TradeWindow(PartnerNameplate):
             return -1
         x, y = ctypes.c_int16(position & 0xFFFF).value, ctypes.c_int16((position >> 16) & 0xFFFF).value
         left, top, _, _ = self.bounds
-        return 1 if self._action_at(x - left, y - top) is not None else -1
+        in_text = self.writing and 0 <= x - left < self.size[0] and 0 <= y - top < self.size[1] * 54 // 192
+        return 1 if in_text or self._action_at(x - left, y - top) is not None else -1
 
     def _talk(self, hwnd, message, wparam, position):
         action = self._action_at(position & 0xFFFF, (position >> 16) & 0xFFFF)
@@ -406,6 +435,49 @@ class TradeWindow(PartnerNameplate):
         elif action is not None:
             self.scroll(-4 if action == "previous" else 4)
         return 0
+
+    def _character(self, hwnd, message, value, lparam):
+        if not self.writing or self.win.GetFocus() != hwnd:
+            return 0
+        if 0xD800 <= value <= 0xDBFF:
+            self.surrogate = chr(value)
+            return 0
+        if 0xDC00 <= value <= 0xDFFF:
+            if self.surrogate:
+                char = (self.surrogate + chr(value)).encode("utf-16-le", "surrogatepass").decode("utf-16-le")
+                self.type_character(char)
+        elif 0 <= value <= 0xFFFF:
+            self.type_character(chr(value))
+        self.surrogate = ""
+        return 0
+
+    def set_writing(self, writing, fallback=None):
+        if writing == self.writing or not self.hwnd:
+            return
+        win, flags = self.win, self.constants
+        self.writing = writing
+        self.surrogate = ""
+        if writing:
+            self.return_focus = win.GetForegroundWindow() or fallback
+        elif win.GetForegroundWindow() == self.hwnd and self.return_focus and win.IsWindow(self.return_focus):
+            try:
+                win.SetForegroundWindow(self.return_focus)
+            except win.error:
+                pass
+        style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
+        win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style & ~0x08000000 if writing else style | 0x08000000)
+        if writing:
+            try:
+                win.SetForegroundWindow(self.hwnd)
+                win.SetFocus(self.hwnd)
+            except win.error:
+                pass
+        else:
+            self.return_focus = None
+
+    def hide(self):
+        self.set_writing(False)
+        super().hide()
 
     def _paint(self, hwnd, *_):
         dc, paint = self.win.BeginPaint(hwnd)
@@ -623,7 +695,7 @@ class TradeRuntime:
         self.input_reader = None
         self.mapping = None
         self.menu = TradeDialogue(request, lambda: lock(self.mapping), unlock)
-        self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll)
+        self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
         self.keys = ctypes.windll.user32
         self.scan_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-trade-input")
         self.scanner = self.scan_worker.submit(scan)
@@ -642,10 +714,11 @@ class TradeRuntime:
         result = self.melon_pad.commands()
         if result is None:
             result = self.gamepad.commands()
+        typing = self.menu.mode == "compose"
         for mask, key in ((0x41, "a"), (0x58, "a"), (0x0D, "a"), (0x42, "b"), (0x5A, "b"), (0x1B, "b"),
                           (0x26, "up"), (0x28, "down"), (0x25, "left"), (0x27, "right"),
                           (0x21, "pageup"), (0x22, "pagedown")):
-            if active and self.keys.GetAsyncKeyState(mask) & 0x8000:
+            if active and (not typing or key not in ("a", "b")) and self.keys.GetAsyncKeyState(mask) & 0x8000:
                 result.add(key)
         if not active and self.input_reader is not None:
             try:
@@ -692,18 +765,21 @@ class TradeRuntime:
             self.repeats.clear()
             return
         foreground = win.GetForegroundWindow()
-        ours = bool(foreground and win.GetAncestor(foreground, 2) in
-                    (win.GetAncestor(owner, 2), win.GetAncestor(canvas, 2)))
-        near = nearby_partners(local, peers, friends, facing=False)
+        ours = bool(foreground and (foreground == self.window.hwnd or win.GetAncestor(foreground, 2) in
+                    (win.GetAncestor(owner, 2), win.GetAncestor(canvas, 2))))
         active = self.menu.active is not None
         current = self._commands(active) if ours else set()
         pressed = self._pressed(now, current, active, ours)
         clicked, self.click_peer = self.click_peer, None
         if ours and not active:
             if clicked:
-                partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
-                if partner:
-                    self.menu.open(partner, self.menu.invitations.get(partner[0]))
+                invited = self.menu.invitations.get(clicked)
+                if invited and clicked in friends:
+                    self.menu.open((clicked, friends[clicked]), invited)
+                else:
+                    partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
+                    if partner:
+                        self.menu.open(partner)
             elif "a" in pressed:
                 partner = nearby_partner(local, peers, friends)
                 if partner:
@@ -723,9 +799,10 @@ class TradeRuntime:
                     if key in pressed:
                         self.menu.scroll(step)
                         break
-        self.menu.tick(now, near if ours else ())
+        self.menu.tick(now, tuple(friends.items()))
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
+        self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
 
     def close(self):
         self.menu.shutdown()

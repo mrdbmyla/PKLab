@@ -4037,9 +4037,11 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                             next_refresh = now + 0.25
                 if dialogue is not None:
                     try:
+                        participants = {peer: member["nickname"] for peer, member in direct.members.items()
+                                        if peer != direct.client.me and member.get("joined") and member.get("nickname")}
                         dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
-                                      local, party_peers, direct.client.friend_names, group.heads)
+                                      local, party_peers, participants, group.heads)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()

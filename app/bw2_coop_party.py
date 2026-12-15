@@ -124,6 +124,8 @@ class BW2PartyDisplay:
     def render(self, now, owner, canvas, embedded, cap=0, *, labels=True, invitations=()):
         self.heads.clear()
         local = self._show_local_cap(owner, canvas, embedded and labels, cap)
+        if local is None and self.on_talk and embedded and labels:
+            local = self.reader.read_coop_pose()
         avatars = tuple(self.avatars.values())
         if now >= self.next_cleanup:
             self.next_cleanup = now + 0.3
@@ -161,8 +163,9 @@ class BW2PartyDisplay:
                 near = (local and local["zone"] == pose["zone"]
                         and abs(local["height"] - pose["height"]) <= 32768
                         and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
-                talk = partial(self.on_talk, avatar.peer) if self.on_talk and near else None
-                frame = trade_icon_frame(now) if avatar.peer in invitations and near else None
+                invited = avatar.peer in invitations
+                talk = partial(self.on_talk, avatar.peer) if self.on_talk and (near or invited) else None
+                frame = trade_icon_frame(now) if invited else None
                 avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
                                   invitation_frame=frame)
             except avatar.label.win.error:
