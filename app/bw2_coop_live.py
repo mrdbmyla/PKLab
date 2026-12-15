@@ -1,5 +1,6 @@
 import struct
 from threading import RLock
+import secrets
 
 from bw2_coop_actor import PAYLOAD, BW2Partner
 from bw2_coop_story import (
@@ -54,7 +55,7 @@ def _gym_wins(event_work, badges, pocket):
 
 
 class _StoryFrame(BW2Partner):
-    scratch_size = 0x340
+    scratch_size = 0x500
 
     def compare_and_store(self, scene, records):
         payload = COMPARE_STORE + b"".join(struct.pack("<III", *record) for record in records)
@@ -68,6 +69,8 @@ class BW2LiveStory(BW2Story):
             raise SocialError("coop_incompatible_rom")
         self.field = _StoryFrame(reader, rom_path)
         self.lock = RLock()
+        self.frame_lock = RLock()
+        self.trade_token = secrets.token_hex(16)
         self.saved_revision = 0
         self.partner_name = None
 
@@ -97,6 +100,33 @@ class BW2LiveStory(BW2Story):
             (game + 0x1AC, event), (save_control + 0xCC, base),
         ]
         return (field, pose["zone"]), base, guards
+
+    def _trade_view(self):
+        view = self._view()
+        if view is None:
+            raise SocialError("coop_trade_live_field")
+        scene, base, guards = view
+        game = self.field._word(scene[0] + 8)
+        party = self.field._word(game + 0x194)
+        if party != base + GEN5_BLOCKS["B2W2"]["party"][0]:
+            raise SocialError("coop_trade_live_field")
+        return scene, base, [*guards, (game + 0x194, party)]
+
+    def trade_snapshot(self):
+        with self.frame_lock:
+            _, base, _ = self._trade_view()
+            data = self.field._read(base, GEN5_BLOCKS["B2W2"]["backup"])
+            return data.ljust(0x80000, b"\x00")
+
+    def trade_apply(self, words):
+        with self.frame_lock:
+            scene, base, guards = self._trade_view()
+            if all(self.field._word(base + offset) == value for offset, _, value in words):
+                return
+            records = [(address, value, value) for address, value in guards]
+            records.extend((base + offset, before, after) for offset, before, after in words)
+            if not self.field.compare_and_store(scene, records):
+                raise SocialError("coop_trade_changed")
 
     def _live_blocks(self, base):
         event_work = self.field._read(base + EVENT_WORK[0], EVENT_WORK[1])

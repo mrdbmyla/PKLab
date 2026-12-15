@@ -1006,6 +1006,7 @@ _SAVE_EDITS_PATH = os.path.join(BASE_DIR, "save-editor-edits.json")
 _SAVE_EDIT_TIMES = None
 _TRADE_FILES = TradeFiles(Path(BASE_DIR) / "coop-trades")
 _COOP_TALK = deque(maxlen=1)
+_COOP_TRADE_LIVE = None
 
 
 def _save_identity(path):
@@ -3754,6 +3755,18 @@ def _coop_trade_busy(path):
     return bool(proc and proc.poll() is None and current and _save_identity(current) == _save_identity(path))
 
 
+def _coop_trade_live(path=None, session=None):
+    active = _COOP_TRADE_LIVE
+    if active is None:
+        return None
+    proc, rom, story = active
+    if (proc is not CURRENT_EMULATOR_PROC or proc.poll() is not None
+            or (session is not None and story.session != session)
+            or (path is not None and _save_identity(path) != _save_identity(Path(rom).with_suffix(".sav")))):
+        return None
+    return rom, story
+
+
 def _coop_trade_resume(record):
     session, peer, trade = (record[key] for key in ("session", "peer", "trade"))
     state = SOCIAL.coop_trade("state", session, peer, trade=trade)
@@ -3761,14 +3774,28 @@ def _coop_trade_resume(record):
         raise SocialError("coop_trade_unavailable")
     if state["phase"] == "cancelled":
         _TRADE_FILES.finish(record)
-    elif not _coop_trade_busy(record["save"]):
+    else:
+        live = _coop_trade_live(record["save"], session) if "words" in record else None
+        if _coop_trade_busy(record["save"]) and live is None:
+            return state
         if state["phase"] == "open" and state["me"] not in state["ready"]:
             state = SOCIAL.coop_trade("prepare", session, peer, trade=trade, revision=record["revision"])
         if state["phase"] in ("committed", "done"):
-            _TRADE_FILES.apply(record)
+            result = record.get("evolution")
+            if live is not None:
+                _, story = live
+                if record.get("live_token") != story.trade_token:
+                    stamp = Path(record["save"]).stat().st_mtime_ns
+                    story.trade_apply(record["words"])
+                    _TRADE_FILES.applied_live(record, story.trade_token, stamp)
+                if not _TRADE_FILES.saved(record, story.trade_token):
+                    return {**state, "liveApplied": True, "evolution": result}
+            else:
+                _TRADE_FILES.apply(record)
             _record_save_edit(record["save"])
             state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
             _TRADE_FILES.finish(record)
+            return {**state, "evolution": result}
     return state
 
 
@@ -3784,31 +3811,37 @@ def _coop_trade_menu(data):
         trade_id = trade["id"]
         record = _TRADE_FILES.get(trade_id)
         if action in ("offer", "inventory"):
-            rom = data.get("rom")
+            live = _coop_trade_live(session=session)
+            rom = live[0] if live is not None else data.get("rom")
             if not isinstance(rom, str) or not _path_in_test_library(rom):
                 raise SocialError("coop_rom_required")
             story = BW2Story(SOCIAL, session, rom)
             story._state()
             save = Path(rom).resolve().with_suffix(".sav")
-            if _coop_trade_busy(save):
-                raise SocialError("coop_trade_busy")
+            if _coop_trade_busy(save) and live is None:
+                raise SocialError("coop_trade_live_field")
+            snapshot = live[1].trade_snapshot() if live is not None else None
             if action == "inventory":
-                return _trade_inventory(_trade_save(save.read_bytes()))
+                return _trade_inventory(_trade_save(snapshot if snapshot is not None else save.read_bytes()))
             selection = data.get("selection")
             if not isinstance(selection, dict):
                 raise SocialError("invalid")
             if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
                 raise SocialError("coop_trade_changed")
-            offer = _TRADE_FILES.select(trade_id, session, peer, rom, story.game, selection)
+            offer = _TRADE_FILES.select(trade_id, session, peer, rom, story.game, selection, snapshot)
             trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
         elif action == "prepare":
-            if record is None or _coop_trade_busy(record["save"]):
-                raise SocialError("coop_trade_busy")
+            if record is None:
+                raise SocialError("coop_trade_changed")
+            live = _coop_trade_live(record["save"], session)
+            if live is None and _coop_trade_busy(record["save"]):
+                raise SocialError("coop_trade_live_field")
             if trade["phase"] != "open" or len(trade["offers"]) != 2:
                 raise SocialError("coop_trade_changed")
             if trade["offers"].get(trade["me"], {}).get("kind") != trade["offers"].get(peer, {}).get("kind"):
                 raise SocialError("coop_trade_same_kind")
-            _TRADE_FILES.prepare(record, trade, trade["me"])
+            snapshot = live[1].trade_snapshot() if live is not None else None
+            _TRADE_FILES.prepare(record, trade, trade["me"], snapshot)
         elif action == "cancel":
             trade = SOCIAL.coop_trade("cancel", session, peer, trade=trade_id, revision=trade["revision"])
             if record is not None:
@@ -3872,6 +3905,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
     story_call = shown = None
     samples = LocalCoopPose()
     track = PartnerPosition()
+    frame_lock = getattr(story, "frame_lock", threading.RLock())
     active_route = None
     peer_on_map = False
     logged = {}
@@ -3894,7 +3928,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                     if group is not None:
                         direct.configure(state)
                     if direct.host or direct.connected():
-                        story.apply_received_story(state)
+                        with frame_lock:
+                            story.apply_received_story(state)
                 except (SocialError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
                     if report("story", error):
                         break
@@ -3947,13 +3982,15 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                 pose = track.at(now)
                 if group is not None:
                     try:
-                        group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                     EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap)
+                        with frame_lock:
+                            group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
+                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap)
                     except (RuntimeError, ValueError, OSError) as error:
                         report("display", error)
                 elif pose != shown or now >= next_refresh:
                     try:
-                        applied = story.field.update(pose)
+                        with frame_lock:
+                            applied = story.field.update(pose)
                     except (RuntimeError, ValueError) as error:
                         report("display", error)
                     else:
@@ -3984,17 +4021,18 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                 time.sleep(remaining)
     if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
         try:
-            if group is not None:
-                group.remove()
-            else:
-                story.field.update(None)
-                story.field._clear_frame()
+            with frame_lock:
+                if group is not None:
+                    group.remove()
+                else:
+                    story.field.update(None)
+                    story.field._clear_frame()
         except RuntimeError:
             _log_ignored()
 
 
 def _run_white2_coop(proc, exe, rom_path, session, direct):
-    global _WHITE2_COOP_PROCESS
+    global _WHITE2_COOP_PROCESS, _COOP_TRADE_LIVE
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
     nameplate = group = None
     try:
@@ -4016,6 +4054,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
                         if isinstance(direct, CoopPartyMovement):
                             group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=_COOP_TALK.append)
+                        _COOP_TRADE_LIVE = proc, rom_path, story
                         _sync_bw2_coop(proc, story, direct, nameplate, group)
                         return
             except NdsEmulatorNotFound:
@@ -4035,6 +4074,8 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
             except Exception:
                 _log_ignored()
         direct.close()
+        if _COOP_TRADE_LIVE is not None and _COOP_TRADE_LIVE[0] is proc:
+            _COOP_TRADE_LIVE = None
         if _WHITE2_COOP_PROCESS == (proc, session):
             _WHITE2_COOP_PROCESS = None
         if mem.pm is not None:

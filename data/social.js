@@ -84,7 +84,9 @@
         coop_trade_bad_save: "Cette sauvegarde est illisible ou incompatible.",
         coop_trade_bad_pokemon: "Ce Pokémon est indisponible ou illisible.",
         coop_trade_bad_item: "Vérifie la quantité et la place dans le sac.",
-        coop_trade_busy: "Sauvegarde dans le jeu, puis quitte la partie avant de continuer.",
+        coop_trade_busy: "Reviens sur la carte pour poursuivre l’échange.",
+        coop_trade_live_field: "Reviens sur la carte, hors combat et hors sauvegarde, puis réessaie.",
+        coop_trade_live_save: "Sauvegarde dans le jeu pour sécuriser ton offre, puis confirme à nouveau.",
         coop_trade_pending: "Un échange attend l’autre joueur. Termine-le ou annule-le depuis Amis.",
         coop_trade_save_changed: "La sauvegarde a changé après la confirmation. PKLab a conservé la copie préparée.",
         coop_game_open: "Une partie est ouverte. Sauvegarde-la avant de relancer la coop.",
@@ -196,6 +198,8 @@
             update("socialTrade", html + action("Proposer un échange", "coop_trade_begin", ""));
             return;
         }
+        const evolution = trade.evolution || panel.evolution;
+        if (evolution) html += '<p>' + renderText("Ton Pokémon a évolué !") + ' ' + safe(evolution.name) + '</p>';
         if (trade.phase === "done" || trade.phase === "cancelled") {
             html += '<p>' + renderText(trade.phase === "done" ? "Échange terminé" : "Échange annulé") + '</p>';
             update("socialTrade", html + action("Nouvel échange", "coop_trade_begin", ""));
@@ -205,7 +209,8 @@
         html += '<div class="social-line"><span>' + renderText("Ton offre") + '</span><b>' + tradeText(mine) +
             '</b><span>' + renderText("Offre de ton ami") + '</span><b>' + tradeText(theirs) + '</b></div>';
         if (trade.phase === "committed" || trade.ready.includes(trade.me)) {
-            const message = trade.done.includes(trade.me) ? "Ton échange est appliqué" :
+            const message = trade.liveApplied ? "Échange reçu. Sauvegarde dans le jeu." :
+                trade.done.includes(trade.me) ? "Ton échange est appliqué" :
                 trade.phase === "committed" ? "Application de l’échange" : "En attente de ton ami";
             html += '<p>' + renderText(message) + '</p>';
         } else {
@@ -224,8 +229,7 @@
                         renderText("Objet") + '">' + items + '</select><input id="coopTradeCount" type="number" min="1" max="99" value="1" aria-label="' +
                         renderText("Quantité") + '">' + action("Proposer cet objet", "coop_trade_offer_item", "") + '</div>';
                 } else {
-                    html += '<p class="social-muted">' + renderText("Sauvegarde dans le jeu et quitte la partie pour choisir ton offre.") +
-                        '</p>' + action("Voir mon équipe, mon PC et mon sac", "coop_trade_inventory", "");
+                    html += action("Voir mon équipe, mon PC et mon sac", "coop_trade_inventory", "");
                 }
             }
             if (mine && theirs && mine.kind === theirs.kind) html += action("Confirmer l’échange", "coop_trade_prepare", "");
@@ -239,7 +243,11 @@
         if (!tradePanel || tradePanel.peer !== activePeer) return;
         const panel = tradePanel;
         const response = await coopApi("trade_state", {session: panel.session, peer: panel.peer});
-        if (panel === tradePanel) panel.trade = response.trade;
+        if (panel === tradePanel) {
+            if (panel.trade?.id !== response.trade?.id) panel.evolution = null;
+            panel.trade = response.trade;
+            if (response.trade?.evolution) panel.evolution = response.trade.evolution;
+        }
     }
 
     async function tradeAction(command, id) {
@@ -257,8 +265,8 @@
         let kind = command.slice("coop_trade_".length);
         if (["inventory", "offer_mon", "offer_item"].includes(kind)) {
             let rom = entry && localStorage.getItem(coopGames[entry.game].romKey);
-            if (!rom) rom = (await chooseCoopRom(entry?.game))?.rom;
-            if (!rom) return;
+            if (!rom && coop.active !== session) rom = (await chooseCoopRom(entry?.game))?.rom;
+            if (!rom && coop.active !== session) return;
             args.rom = rom;
             if (kind === "offer_mon") {
                 args.selection = {kind: "pokemon", slot: $("coopTradeMon").value};
@@ -270,7 +278,11 @@
         }
         const result = await coopApi("trade_" + kind, args);
         if (kind === "inventory") panel.inventory = result;
-        else panel.trade = result.trade;
+        else {
+            if (panel.trade?.id !== result.trade?.id) panel.evolution = null;
+            panel.trade = result.trade;
+            if (result.trade?.evolution) panel.evolution = result.trade.evolution;
+        }
         renderTrade();
     }
 
@@ -657,6 +669,15 @@
             if (ready) run(sync, false, true);
         }, 4000);
     }
+
+    setInterval(() => {
+        if (!dialog.open || document.hidden || !tradePanel?.trade || tradePanel.peer !== activePeer) return;
+        if (["done", "cancelled"].includes(tradePanel.trade.phase)) return;
+        run(async () => {
+            await refreshTrade();
+            renderTrade();
+        }, false, true);
+    }, 750);
 
     function open(event) {
         if (opener || dialog.open) return;
