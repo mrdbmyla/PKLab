@@ -1,6 +1,9 @@
+import struct
+
 from bw2_coop_actor import BW2Partner, PARTNER_ID, REQUEST
 from bw2_coop_nameplate import PartnerNameplate, project_partner
 from coop_direct import AutomaticMovement, PartnerPosition
+from nds_mem import MEMORY_ACCESS_ERRORS
 
 
 class CoopPartyMovement:
@@ -92,6 +95,7 @@ class BW2PartyDisplay:
         self.emulator = emulator
         self.avatars = {}
         self.order = 0
+        self.local_cap = None
 
     def receive(self, members, poses, now, speed):
         actors = {}
@@ -107,7 +111,8 @@ class BW2PartyDisplay:
             pose, avatar.name = actors.get(seat, (None, None))
             avatar.track.receive(pose, now, speed)
 
-    def render(self, now, owner, canvas, embedded):
+    def render(self, now, owner, canvas, embedded, cap=0):
+        self._show_local_cap(owner, canvas, embedded, cap)
         avatars = tuple(self.avatars.values())
         if not avatars:
             return
@@ -131,9 +136,34 @@ class BW2PartyDisplay:
             if avatar.label is None:
                 avatar.label = PartnerNameplate(self.emulator)
             try:
-                avatar.label.show(owner, canvas, head, avatar.name)
+                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"])
             except avatar.label.win.error:
                 avatar.close_label()
+
+    def _show_local_cap(self, owner, canvas, embedded, cap):
+        view = self.reader.read_coop_field() if cap and embedded and owner and canvas else None
+        if view is None:
+            if self.local_cap is not None:
+                self.local_cap.hide()
+            return
+        field, actor, pose = view
+        memory = self.reader
+        def read(addr, size):
+            if not memory.in_ram(addr) or not memory.in_ram(addr + size - 1):
+                raise ValueError("Invalid DS address")
+            return memory.pm.read_bytes(memory.host(addr), size)
+
+        try:
+            head = project_partner(read, field, actor)
+        except (ValueError, struct.error, *MEMORY_ACCESS_ERRORS):
+            head = None
+        if self.local_cap is None:
+            self.local_cap = PartnerNameplate(self.emulator)
+        try:
+            self.local_cap.show(owner, canvas, head, None, cap, pose["facing"])
+        except self.local_cap.win.error:
+            self.local_cap.close()
+            self.local_cap = None
 
     def remove(self):
         for avatar in self.avatars.values():
@@ -141,5 +171,8 @@ class BW2PartyDisplay:
                 avatar.actor.update(None)
 
     def close(self):
+        if self.local_cap is not None:
+            self.local_cap.close()
+            self.local_cap = None
         for avatar in self.avatars.values():
             avatar.close_label()

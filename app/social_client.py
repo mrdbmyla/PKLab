@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from bw2_coop_actor import BW2_REVISIONS, coop_rom_game
+from bw2_coop_nameplate import valid_cap
 from paths import RES_DIR
 from social_relay import SocialError, pokemon
 from social_progress import METRICS, NUZLOCKE, counter
@@ -64,6 +65,7 @@ class SocialClient:
         self.path = config_path()
         self.me = None
         self.friend_names = {}
+        self.coop_cap = 0
         self.opener = build_opener(NoRedirect())
 
     def load(self):
@@ -210,6 +212,8 @@ class SocialClient:
             cfg = self.migrate_pilot(self.load())
             if not cfg.get("registered"):
                 raise SocialError("identity")
+        cap = cfg.get("coopCap", 0)
+        self.coop_cap = cap if valid_cap(cap) else 0
         params = fields[action]
         if action in ("coop_create", "coop_join"):
             if not isinstance(rom_path, (str, Path)) or not game:
@@ -274,6 +278,16 @@ class SocialClient:
                 return {"ok": True}
             if not cfg.get("registered"):
                 return {"ok": True, "ready": False}
+            cap = cfg.get("coopCap", 0)
+            self.coop_cap = cap if valid_cap(cap) else 0
+            if action == "coop_cap":
+                cap = data.get("cap")
+                if not valid_cap(cap):
+                    raise SocialError("invalid")
+                cfg["coopCap"] = cap
+                self.save(cfg)
+                self.coop_cap = cap
+                return {"coopCap": cap}
             if action == "status":
                 return {"ok": True, "ready": True, "share": cfg["share"]}
             game, team = self.party(snapshot)
@@ -314,6 +328,7 @@ class SocialClient:
                 self.me = result.get("me")
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
                         "shareProgress": friends, "community": community, "localProgress": stats,
+                        "coopCap": self.coop_cap,
                         "trophies": sorted(earned.union(result.get("trophies", []))),
                         "shinies": [{"key": key, **choice} for key, choice in choices.items()]}
             if action == "share_shiny":

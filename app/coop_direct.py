@@ -19,6 +19,7 @@ PORT = 8733
 PACKET = struct.Struct("!QiiiiB")
 PACKET_SIZE = 12 + PACKET.size + 16
 GAIT_SEQUENCE_FLAG = 1 << 63
+CAP_SEQUENCE_FLAG = 1 << 62
 POSE_FIELDS = ("zone", "x", "height", "z", "facing")
 POSITION_LIMIT = 0x2000 << 16
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -117,14 +118,22 @@ def _pose(values):
 
 def _automatic_packet_values(sequence, pose):
     gait = pose.get("gait", 3) if pose else 3
-    return GAIT_SEQUENCE_FLAG | (sequence << 2) | gait, *_values(pose)
+    cap = pose.get("cap", 7) if pose else 7
+    return GAIT_SEQUENCE_FLAG | CAP_SEQUENCE_FLAG | (sequence << 5) | (cap << 2) | gait, *_values(pose)
 
 
 def _automatic_received_pose(number, values):
     peer = _pose(values)
     if number & GAIT_SEQUENCE_FLAG:
         gait = number & 3
-        number = (number ^ GAIT_SEQUENCE_FLAG) >> 2
+        number ^= GAIT_SEQUENCE_FLAG
+        if number & CAP_SEQUENCE_FLAG:
+            cap = (number >> 2) & 7
+            number = (number ^ CAP_SEQUENCE_FLAG) >> 5
+            if peer is not None and cap < 6:
+                peer["cap"] = cap
+        else:
+            number >>= 2
         if peer is not None and gait != 3:
             peer["gait"] = gait
     return number, peer

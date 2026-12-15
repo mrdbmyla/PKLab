@@ -8660,6 +8660,18 @@ document.addEventListener("keydown", e => {
                 <span id="socialOwnAvatar"></span><span data-social-text="Avatar"></span>
             </button>
             <b id="socialNickDisplay"></b>
+            <label id="socialCoopCapField" class="social-coop-cap" hidden>
+                <span data-social-text="Casquette coop"></span>
+                <span id="socialCoopCapColor" class="social-coop-cap-color" aria-hidden="true"></span>
+                <select id="socialCoopCap">
+                    <option value="0" data-social-text="D’origine"></option>
+                    <option value="1" data-social-text="Rouge"></option>
+                    <option value="2" data-social-text="Bleu"></option>
+                    <option value="3" data-social-text="Menthe"></option>
+                    <option value="4" data-social-text="Or"></option>
+                    <option value="5" data-social-text="Violet"></option>
+                </select>
+            </label>
             <span data-social-text="Mon code ami"></span>
             <code id="socialOwnCode"></code>
             <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>

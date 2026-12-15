@@ -5,6 +5,22 @@ import time
 import tomllib
 
 
+CAP_COLORS = (
+    None,
+    (242, 98, 102),
+    (105, 169, 252),
+    (67, 210, 170),
+    (247, 185, 87),
+    (196, 146, 247),
+)
+BADGE_ACCENT = (247, 185, 87)
+TRANSPARENT_KEY = (255, 0, 255)
+
+
+def valid_cap(value):
+    return type(value) is int and 0 <= value < len(CAP_COLORS)
+
+
 def _dot(first, second):
     return sum(a * b for a, b in zip(first, second))
 
@@ -87,6 +103,8 @@ class PartnerNameplate:
         self.bounds = None
         self.visible = False
         self.label = ""
+        self.appearance = None
+        self.font = None
         self.instance = win32api.GetModuleHandle(None)
         wnd = win32gui.WNDCLASS()
         wnd.hInstance = self.instance
@@ -94,20 +112,62 @@ class PartnerNameplate:
         wnd.lpfnWndProc = {win32con.WM_PAINT: self._paint, win32con.WM_NCHITTEST: lambda *_: -1}
         self.class_name = win32gui.RegisterClass(wnd)
 
+    def _fill(self, dc, rect, color, radius=0):
+        brush = self.win.CreateSolidBrush(self.api.RGB(*color))
+        try:
+            if not radius:
+                self.win.FillRect(dc, rect, brush)
+                return
+            region = self.win.CreateRoundRectRgn(*rect, radius, radius)
+            try:
+                self.win.FillRgn(dc, region, brush)
+            finally:
+                self.win.DeleteObject(region)
+        finally:
+            self.win.DeleteObject(brush)
+
+    def _font(self):
+        if self.font is None:
+            desc = self.win.LOGFONT()
+            desc.lfFaceName = "Segoe UI"
+            desc.lfHeight = -13
+            desc.lfWeight = 600
+            self.font = self.win.CreateFontIndirect(desc)
+        return self.font
+
     def _paint(self, hwnd, *_):
         win = self.win
         flags = self.constants
         dc, paint = win.BeginPaint(hwnd)
-        brush = win.CreateSolidBrush(self.api.RGB(26, 34, 48))
         try:
-            rect = win.GetClientRect(hwnd)
-            win.FillRect(dc, rect, brush)
-            win.SetBkMode(dc, flags.TRANSPARENT)
-            win.SetTextColor(dc, self.api.RGB(255, 255, 255))
-            win.DrawText(dc, self.label, -1, rect,
-                         flags.DT_CENTER | flags.DT_VCENTER | flags.DT_SINGLELINE | flags.DT_NOPREFIX)
+            _, _, width, height = win.GetClientRect(hwnd)
+            self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
+            if self.appearance is None:
+                return 0
+            cap, facing, unit, badge_height, gap = self.appearance
+            accent = CAP_COLORS[cap] or BADGE_ACCENT
+            if badge_height:
+                self._fill(dc, (0, 2, width, badge_height), (7, 11, 18), 13)
+                self._fill(dc, (0, 0, width, badge_height - 2), (64, 77, 98), 13)
+                self._fill(dc, (1, 1, width - 1, badge_height - 3), (22, 29, 42), 11)
+                self._fill(dc, (7, 8, 12, 13), accent, 5)
+                font = win.SelectObject(dc, self._font())
+                try:
+                    win.SetBkMode(dc, flags.TRANSPARENT)
+                    win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+                    win.DrawText(dc, self.label, -1, (17, 0, width - 8, badge_height - 2),
+                                 flags.DT_LEFT | flags.DT_VCENTER | flags.DT_SINGLELINE |
+                                 flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
+                finally:
+                    win.SelectObject(dc, font)
+            if cap:
+                x, y = width // 2, badge_height + gap
+                self._fill(dc, (x - 3 * unit, y, x + 3 * unit, y + 3 * unit), (27, 24, 35))
+                self._fill(dc, (x - 2 * unit, y, x + 2 * unit, y + 2 * unit), accent)
+                bill = -unit if facing == 2 else unit if facing == 3 else 0
+                self._fill(dc, (x - 3 * unit + bill, y + 2 * unit, x + 3 * unit + bill, y + 3 * unit),
+                           tuple(value * 3 // 4 for value in accent))
         finally:
-            win.DeleteObject(brush)
             win.EndPaint(hwnd, paint)
         return 0
 
@@ -135,13 +195,15 @@ class PartnerNameplate:
         styles = flags.WS_EX_LAYERED | flags.WS_EX_TRANSPARENT | flags.WS_EX_TOOLWINDOW | 0x08000000
         self.hwnd = win.CreateWindowEx(styles, self.class_name, "", flags.WS_POPUP, 0, 0, 1, 1,
                                        0, 0, self.instance, None)
-        win.SetLayeredWindowAttributes(self.hwnd, 0, 235, flags.LWA_ALPHA)
+        win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), 248,
+                                       flags.LWA_ALPHA | flags.LWA_COLORKEY)
 
-    def show(self, owner, canvas, projected, nickname):
+    def show(self, owner, canvas, projected, nickname, cap=0, facing=0):
         win = self.win
         flags = self.constants
         foreground = win.GetForegroundWindow()
-        if not (owner and canvas and projected and nickname and foreground and win.IsWindowVisible(canvas)
+        cap = cap if valid_cap(cap) else 0
+        if not (owner and canvas and projected and (nickname or cap) and foreground and win.IsWindowVisible(canvas)
                 and win.GetAncestor(foreground, 2) == owner):
             self.hide()
             return
@@ -157,23 +219,30 @@ class PartnerNameplate:
             self.hide()
             return
         self._open()
-        label = nickname[:24]
-        changed = label != self.label
-        self.label = label
-        if changed or self.bounds is None:
+        label = (nickname or "")[:24]
+        unit = max(1, round(top_width / 256))
+        badge_height = 22 if label else 0
+        gap = 11 * unit if label else 0
+        appearance = cap, facing if cap else 0, unit, badge_height, gap
+        changed = label != self.label or appearance != self.appearance
+        if label and (self.bounds is None or label != self.label):
             dc = win.GetDC(self.hwnd)
+            font = win.SelectObject(dc, self._font())
             try:
-                text_width, text_height = win.GetTextExtentPoint32(dc, label)
+                text_width, _ = win.GetTextExtentPoint32(dc, label)
+                self.label_width = text_width + 26
             finally:
+                win.SelectObject(dc, font)
                 win.ReleaseDC(self.hwnd, dc)
-            self.label_size = text_width + 16, text_height + 6
-        width, height = self.label_size
+        self.label, self.appearance = label, appearance
+        width = max(8 * unit, min(self.label_width, round(top_width)) if label else 0)
+        height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
-        if px * top_width < width / 2 or (1 - px) * top_width < width / 2 or py * top_height < height:
+        if px * top_width < width / 2 or (1 - px) * top_width < width / 2 or py * top_height < badge_height + gap:
             self.hide()
             return
         bounds = (round(origin_x + left + px * top_width - width / 2),
-                  round(origin_y + menu + top + py * top_height - height), width, height)
+                  round(origin_y + menu + top + py * top_height - badge_height - gap), width, height)
         if bounds != self.bounds or not self.visible:
             win.SetWindowPos(self.hwnd, flags.HWND_TOPMOST, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
@@ -197,3 +266,6 @@ class PartnerNameplate:
         self.bounds = None
         self.win.UnregisterClass(self.class_name, self.instance)
         self.class_name = None
+        if self.font is not None:
+            self.win.DeleteObject(self.font)
+            self.font = None

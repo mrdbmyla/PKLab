@@ -3820,8 +3820,10 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                     local_wins = ()
                 story_call = relay.submit(story.sync_story, local_wins)
 
+            cap = getattr(getattr(story, "client", None), "coop_cap", 0)
             if now >= next_render or now >= next_packet:
-                samples.observe(story.field.reader.read_coop_pose(), now)
+                local = story.field.reader.read_coop_pose()
+                samples.observe({**local, "cap": cap} if local is not None and cap else local, now)
             if now >= next_packet:
                 next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
                 local_pose = samples.packet(now)
@@ -3856,7 +3858,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                 if group is not None:
                     try:
                         group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                     EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None)
+                                     EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap)
                     except (RuntimeError, ValueError, OSError) as error:
                         report("display", error)
                 elif pose != shown or now >= next_refresh:
@@ -3879,7 +3881,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                                 head = project_partner(field._read, field.scene[0], field.actor)
                             except (RuntimeError, ValueError):
                                 head = None
-                            nameplate.show(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name)
+                            nameplate.show(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name,
+                                           pose.get("cap", 0), pose["facing"])
                         else:
                             nameplate.hide()
                     except Exception as error:

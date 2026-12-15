@@ -17,6 +17,7 @@
         "POKEMON B2": {romKey: "pklabBlack2CoopRom", label: "Coop Noir 2"},
     };
     const coopGameKey = "pklabBW2CoopGame";
+    const coopCapColors = ["transparent", "#f26266", "#69a9fc", "#43d2aa", "#f7b957", "#c492f7"];
     const preferredCoopGame = () => {
         const game = localStorage.getItem(coopGameKey);
         return Object.hasOwn(coopGames, game) ? game : "POKEMON W2";
@@ -380,6 +381,10 @@
         $("socialOwnCode").textContent = data.me;
         $("socialNickDisplay").textContent = data.nickname;
         avatarOptions(data);
+        $("socialCoopCapField").hidden = !coop.available;
+        const cap = Number(data.coopCap) || 0;
+        $("socialCoopCap").value = String(cap);
+        $("socialCoopCapColor").style.backgroundColor = coopCapColors[cap];
         $("socialShareTeam").checked = data.share;
         if (!$("socialProgressView").hidden) renderProgress(data);
         update("socialFriends", data.friends.map(friend => {
@@ -677,6 +682,12 @@
     bindForm("socialJoinForm", "socialJoinCode", "join_room", "code");
     bindForm("socialMessageForm", "socialMessage", "send", "body");
     bindForm("socialShinyForm", "socialShinyChoice", "share_shiny", "key");
+    $("socialCoopCap").addEventListener("change", event => {
+        const cap = Number(event.target.value);
+        run(async () => {
+            await api("coop_cap", {cap});
+        });
+    });
     $("socialShinyChoice").addEventListener("change", event => {
         $("socialShinyButton").disabled = !event.target.value;
     });
