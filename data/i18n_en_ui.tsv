@@ -1390,3 +1390,14 @@ Coop Noir 2	Black 2 Co-op
 Choisis une ROM compatible de la même édition de Noir 2 ou Blanc 2.	Choose a compatible ROM of the same Black 2 or White 2 edition.
 Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.	Choose your Black 2 or White 2 ROM file.
 La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows	Co-op requires a normal in-game save launch of Black 2 or White 2 on Windows
+Vérifie l’adresse IPv4 ou le code d’hébergement.	Check the IPv4 address or host code.
+Le port UDP 8733 est déjà utilisé.	UDP port 8733 is already in use.
+Héberger sur ce PC	Host on this PC
+Code d’hébergement	Host code
+Entrer le code d’hébergement	Enter host code
+Hôte direct	Direct host
+Invité direct	Direct guest
+Utiliser le relais	Use the relay
+Adresse IPv4 joignable par ton ami	IPv4 address your friend can reach
+Copie ce code et envoie-le à ton ami	Copy this code and send it to your friend
+Colle le code d’hébergement de ton ami	Paste your friend’s host code

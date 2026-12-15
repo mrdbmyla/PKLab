@@ -1,0 +1,132 @@
+import base64
+import ipaddress
+import re
+import secrets
+import socket
+import struct
+import time
+from typing import NamedTuple
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+
+PORT = 8733
+PACKET = struct.Struct("!QiiiiB")
+PACKET_SIZE = 12 + PACKET.size + 16
+POSE_FIELDS = ("zone", "x", "height", "z", "facing")
+POSITION_LIMIT = 0x2000 << 16
+
+
+class DirectConfig(NamedTuple):
+    host: bool
+    address: str
+    key: bytes
+
+    def invitation(self):
+        return base64.urlsafe_b64encode(ipaddress.IPv4Address(self.address).packed + self.key).decode("ascii")
+
+
+def _address(value):
+    if not isinstance(value, str):
+        raise ValueError("Invalid host address")
+    address = ipaddress.IPv4Address(value.strip())
+    if address.is_unspecified or address.is_multicast or address.is_link_local or address.is_reserved:
+        raise ValueError("Invalid host address")
+    return str(address)
+
+
+def direct_address():
+    try:
+        for record in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET, socket.SOCK_DGRAM):
+            address = ipaddress.IPv4Address(record[4][0])
+            if address.is_private and not address.is_loopback and not address.is_link_local:
+                return str(address)
+    except OSError:
+        pass
+    return "127.0.0.1"
+
+
+def host_config(address):
+    return DirectConfig(True, _address(address), AESGCM.generate_key(bit_length=256))
+
+
+def guest_config(code):
+    if not isinstance(code, str) or re.fullmatch(r"[A-Za-z0-9_-]{48}", code.strip()) is None:
+        raise ValueError("Invalid host invitation")
+    raw = base64.urlsafe_b64decode(code.strip())
+    return DirectConfig(False, _address(str(ipaddress.IPv4Address(raw[:4]))), raw[4:])
+
+
+def _values(pose):
+    if pose is None:
+        return (0, 0, 0, 0, 0)
+    return tuple(pose[key] for key in POSE_FIELDS)
+
+
+def _pose(values):
+    zone, x, height, z, facing = values
+    if values == (0, 0, 0, 0, 0):
+        return None
+    if not (2 <= zone <= 614 and 0 <= x < POSITION_LIMIT and 0 <= z < POSITION_LIMIT
+            and -POSITION_LIMIT <= height < POSITION_LIMIT and 0 <= facing <= 3):
+        raise ValueError("Invalid co-op pose")
+    return dict(zip(POSE_FIELDS, values))
+
+
+class DirectMovement:
+    def __init__(self, session, config, *, port=PORT, bind="0.0.0.0"):
+        self.config = config
+        self.cipher = AESGCM(config.key)
+        scope = b"PKLab BW2 direct v1" + bytes.fromhex(session)
+        self.outgoing = scope + (b"H" if config.host else b"G")
+        self.incoming = scope + (b"G" if config.host else b"H")
+        self.endpoint = (config.address, port)
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.peer = None
+        self.received = 0.0
+        self.last_sequence = 0
+        try:
+            if config.host:
+                self.socket.bind((bind, port))
+            else:
+                self.socket.connect(self.endpoint)
+            self.socket.setblocking(False)
+        except OSError:
+            self.socket.close()
+            raise
+
+    def close(self):
+        self.socket.close()
+
+    def _packet(self, sequence, pose):
+        nonce = secrets.token_bytes(12)
+        return nonce + self.cipher.encrypt(nonce, PACKET.pack(sequence, *_values(pose)), self.outgoing)
+
+    def exchange(self, sequence, pose):
+        if not self.config.host:
+            self.socket.send(self._packet(sequence, pose))
+        for _ in range(16):
+            try:
+                packet, sender = self.socket.recvfrom(PACKET_SIZE + 1)
+            except BlockingIOError:
+                break
+            if len(packet) != PACKET_SIZE or (not self.config.host and sender != self.endpoint):
+                continue
+            try:
+                number, *values = PACKET.unpack(self.cipher.decrypt(packet[:12], packet[12:], self.incoming))
+                peer = _pose(tuple(values))
+            except (InvalidTag, ValueError):
+                continue
+            if number <= self.last_sequence or (not self.config.host and number > sequence):
+                continue
+            self.last_sequence = number
+            self.received = time.monotonic()
+            self.peer = peer
+            if self.config.host:
+                self.socket.sendto(self._packet(number, pose), sender)
+        return (self.peer if pose and self.peer and pose["zone"] == self.peer["zone"]
+                and time.monotonic() - self.received <= 1.5 else None)
+
+    def connected(self):
+        return self.received > 0 and time.monotonic() - self.received <= 1.5

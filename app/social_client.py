@@ -62,6 +62,7 @@ class SocialClient:
     def __init__(self):
         self.lock = threading.Lock()
         self.path = config_path()
+        self.me = None
         self.opener = build_opener(NoRedirect())
 
     def load(self):
@@ -295,6 +296,7 @@ class SocialClient:
                                              "snapshot": published},
                                    rankGame=data.get("rankGame"), rankMetric=data.get("rankMetric"),
                                    compare=data.get("compare") is True)
+                self.me = result.get("me")
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
                         "shareProgress": friends, "community": community, "localProgress": stats,
                         "trophies": sorted(earned.union(result.get("trophies", []))),
