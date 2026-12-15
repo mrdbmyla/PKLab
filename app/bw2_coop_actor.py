@@ -4,6 +4,7 @@ from threading import Lock
 from typing import NamedTuple
 
 from bw2_coop_rom import MOVE_CODE, REMOVE_CODE, SPAWN_CODE, verified_bw2_rom
+from nds_mem import MEMORY_ACCESS_ERRORS
 
 
 ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
@@ -143,7 +144,7 @@ class BW2PartnerMotion:
         self.segment_start = 0.0
         self.duration = 0.1
 
-    def accept(self, peer, now):
+    def accept(self, peer, now, speed=1):
         previous_received = self.received_at
         self.received_at = now
         if peer is None:
@@ -164,12 +165,17 @@ class BW2PartnerMotion:
         self.segment_start = now
         self.target = next_pose
         if (previous is None or next_pose["zone"] != previous["zone"]
-                or now - previous_received >= self.stale_after
-                or max(abs(next_pose[key] - previous[key]) for key in ("x", "z")) > (3 << 16)):
+                or now - previous_received >= self.stale_after):
+            self.origin = next_pose
+            return
+        distance = max(abs(next_pose[key] - previous[key]) for key in ("x", "z"))
+        fast = speed > 1 or distance > (2 << 16)
+        if distance > ((8 if fast else 3) << 16):
             self.origin = next_pose
             return
         self.origin = current
-        self.duration = max(0.10, min(0.35, now - previous_sample))
+        lower, upper = (0.055, 0.15) if fast else (0.10, 0.35)
+        self.duration = max(lower, min(upper, now - previous_sample))
 
     def pose(self, now):
         if self.target is None or now - self.received_at >= self.stale_after:
@@ -193,19 +199,24 @@ class BW2Partner:
         self.reader = reader
         self.actor = None
         self.scene = None
-        self.last_motion = None
         self.frame_lock = Lock()
-        self.disabled = False
+        self.installed_hook = None
 
     def _read(self, address, size):
         if not self.reader.in_ram(address) or not self.reader.in_ram(address + size - 1):
             raise ValueError("Invalid DS address")
-        return self.reader.pm.read_bytes(self.reader.host(address), size)
+        try:
+            return self.reader.pm.read_bytes(self.reader.host(address), size)
+        except MEMORY_ACCESS_ERRORS as error:
+            raise RuntimeError("The BW2 memory read was interrupted") from error
 
     def _write(self, address, data):
         if not self.reader.in_ram(address) or not self.reader.in_ram(address + len(data) - 1):
             raise ValueError("Invalid DS address")
-        self.reader.pm.write_bytes(self.reader.host(address), data, len(data))
+        try:
+            self.reader.pm.write_bytes(self.reader.host(address), data, len(data))
+        except MEMORY_ACCESS_ERRORS as error:
+            raise RuntimeError("The BW2 memory write was interrupted") from error
 
     def _word(self, address):
         return struct.unpack("<I", self._read(address, 4))[0]
@@ -214,11 +225,35 @@ class BW2Partner:
         with self.frame_lock:
             return self._call_in_frame(scene, function, actor, payload, direction)
 
+    def _clear_frame(self):
+        if self.installed_hook is None:
+            return
+        if self._read(SCRATCH, len(self.installed_hook)) != self.installed_hook:
+            self.installed_hook = None
+            return
+        frame_call = self._read(FRAME_CALL, 4)
+        if frame_call == PARTNER_FRAME_CALL:
+            self._write(FRAME_CALL, ORIGINAL_FRAME_CALL)
+        elif frame_call != ORIGINAL_FRAME_CALL:
+            return
+        status = self._word(REQUEST)
+        if status == 1:
+            self._write(REQUEST, bytes(4))
+        elif status == 4:
+            return
+        time.sleep(0.04)
+        if self._word(REQUEST) in (1, 4):
+            return
+        if self._read(SCRATCH, len(self.installed_hook)) == self.installed_hook:
+            self._write(SCRATCH, bytes(self.scratch_size))
+        self.installed_hook = None
+
     def _call_in_frame(self, scene, function, actor, payload, direction):
-        available = bytes(self.scratch_size)
+        self._clear_frame()
         if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
             raise ValueError("White 2 command is too large")
-        if self.disabled or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL or self._read(SCRATCH, self.scratch_size) != available:
+        if (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
+                or self._read(SCRATCH, self.scratch_size) != bytes(self.scratch_size)):
             raise RuntimeError("The White 2 frame hook is unavailable")
         field, zone = scene
         command = struct.pack("<9I", 0, actor, PAYLOAD, direction, function, 0, 0, field, zone)
@@ -232,7 +267,9 @@ class BW2Partner:
             signature = routines.get(function)
             if signature is None or self._read(function & ~1, len(signature)) != signature:
                 raise RuntimeError("The BW2 actor routine changed")
-        self._write(SCRATCH, _hook_code(system_address))
+        hook = _hook_code(system_address)
+        self._write(SCRATCH, hook)
+        self.installed_hook = hook
         try:
             self._write(REQUEST, command + payload)
             self._write(FRAME_CALL, PARTNER_FRAME_CALL)
@@ -245,13 +282,9 @@ class BW2Partner:
                 if status == 3:
                     raise RuntimeError("The White 2 scene changed")
                 time.sleep(0.01)
-            self.disabled = True
             raise RuntimeError("The White 2 frame hook did not finish")
         finally:
-            self._write(FRAME_CALL, ORIGINAL_FRAME_CALL)
-            if not self.disabled:
-                time.sleep(0.04)
-                self._write(SCRATCH, available)
+            self._clear_frame()
 
     def _owned(self):
         return (self.actor is not None
@@ -266,13 +299,11 @@ class BW2Partner:
         scene = (field, local_pose["zone"])
         if self.scene != scene:
             self.actor = None
-            self.last_motion = None
         self.scene = scene
         if pose is None or pose["zone"] != scene[1]:
             if self._owned():
                 self._call(scene, self.revision.remove, self.actor)
             self.actor = None
-            self.last_motion = None
             return
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
         if any(type(value) is not int for value in (x, height, z, direction)):
@@ -281,7 +312,6 @@ class BW2Partner:
         if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):
             raise ValueError("Invalid White 2 partner position")
         if not self._owned():
-            self.last_motion = None
             manager = self._word(local_actor + 0x88)
             if manager != self._word(field + 0x40):
                 raise RuntimeError("The White 2 actor manager changed")
@@ -308,10 +338,9 @@ class BW2Partner:
             if not self._owned():
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
-        motion = (x, height, z, direction)
-        if motion != self.last_motion:
-            self._call(scene, self.revision.move, self.actor, struct.pack("<3i", x, height, z), direction)
-            self.last_motion = motion
+        position = struct.pack("<3i", x, height, z)
+        if self._read(self.actor + 0x44, 12) != position or self._read(self.actor + 0x18, 2) != struct.pack("<H", direction):
+            self._call(scene, self.revision.move, self.actor, position, direction)
 
 
 White2Partner = BW2Partner

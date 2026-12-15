@@ -3771,8 +3771,10 @@ def white2_coop_menu(data):
 
 
 def _sync_bw2_coop(proc, story, client, session):
-    sync_interval = 0.10
     render_interval = 0.05
+    pose_hold = 0.22
+    last_pose = None
+    last_pose_at = 0.0
     motion = BW2PartnerMotion()
     sequence = time.time_ns() // 1000
     next_motion = next_story = 0.0
@@ -3799,7 +3801,7 @@ def _sync_bw2_coop(proc, story, client, session):
                         break
                 else:
                     sequence = max(sequence, result["sequence"])
-                    motion.accept(result["peer"], now)
+                    motion.accept(result["peer"], now, CURRENT_SPEED)
                     logged.pop("movement", None)
                 motion_job = None
             if story_job is not None and story_job.done():
@@ -3814,9 +3816,13 @@ def _sync_bw2_coop(proc, story, client, session):
 
             if motion_job is None and now >= next_motion:
                 sequence = max(sequence + 1, time.time_ns() // 1000)
-                motion_job = network.submit(client.coop_request, "coop_move", session=session, sequence=sequence,
-                                            pose=story.field.reader.read_coop_pose())
-                next_motion = now + sync_interval
+                pose = story.field.reader.read_coop_pose()
+                if pose is not None:
+                    last_pose, last_pose_at = pose, now
+                elif now - last_pose_at < pose_hold:
+                    pose = last_pose
+                motion_job = network.submit(client.coop_request, "coop_move", session=session, sequence=sequence, pose=pose)
+                next_motion = now + (0.065 if CURRENT_SPEED > 1 else 0.10)
             if story_job is None and now >= next_story:
                 story_job = network.submit(story.tick)
                 next_story = now + 0.5

@@ -3,6 +3,11 @@ import osdep
 if osdep.IS_WIN:
     import pymem
     import pymem.memory
+    from pymem.exception import MemoryReadError, MemoryWriteError
+
+    MEMORY_ACCESS_ERRORS = (OSError, MemoryReadError, MemoryWriteError)
+else:
+    MEMORY_ACCESS_ERRORS = (OSError,)
 
 
 class NdsEmulatorNotFound(Exception):
