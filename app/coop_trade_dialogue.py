@@ -190,7 +190,8 @@ class TradeDialogue:
         pending = self.queued is not None or self.job is not None and not self.job[0].endswith("state")
         trade = self.trade
         if self.mode == "talk":
-            subtitle = "Salut ! Qu’est-ce qu’on fait ?"
+            subtitle = f"Tu t’approches de {title}."
+            lines = ("Qu’est-ce qu’on fait ?",)
             rows = [("Proposer un échange", "begin"), ("Discuter", "chat"), ("À plus tard", "close")]
         elif self.mode == "chat":
             subtitle = "Discussion privée"
@@ -252,6 +253,12 @@ class TradeDialogue:
             theirs = trade["offers"].get(self.active[0])
             subtitle = "Échange"
             lines = (f"Toi : {self._label(mine)}", f"{title} : {self._label(theirs)}")
+            if trade["phase"] == "open" and not mine and trade.get("inviter") == self.active[0]:
+                if theirs:
+                    offered = theirs["name"].replace(" ₽", " Pokédollars") if theirs["kind"] == "money" else self._label(theirs)
+                    subtitle, lines = f"{title} t’offre {offered}.", ("Tu veux accepter son don ?",)
+                else:
+                    subtitle, lines = f"{title} veut faire un échange.", ("Tu veux regarder son offre ?",)
             if self.evolution:
                 lines += (f"Évolution : {self.evolution}",)
             if trade.get("liveApplied"):
@@ -372,139 +379,41 @@ class TradeDialogue:
                 self._submit("offer", selection={"kind": "pokemon", "slot": entry["slot"]})
 
 
-BUBBLE_FILL = (252, 251, 247)
-BUBBLE_EDGE = (106, 113, 127)
-
-
-def bubble_layout(screen, panel, head):
-    left, top, width, height = screen
-    panel_width, panel_height = panel
-    if head is None:
-        return (round(left + (width - panel_width) / 2), round(top + height - panel_height - 4),
-                panel_width, panel_height), (0, 0)
-    x, y = left + head[0] * width, top + head[1] * height
-    above = y - top
-    below = top + height - y
-    tail_size = max(10, min(29, round(width * 0.036)))
-    at_top = above < panel_height + tail_size + 5 and below > above
-    total_height = min(panel_height + tail_size, round(height))
-    x0 = max(left, min(x - panel_width * 0.62, left + width - panel_width))
-    y0 = y + 4 if at_top else y - total_height - 4
-    y0 = max(top, min(y0, top + height - total_height))
-    return (round(x0), round(y0), panel_width, total_height), (round(x - x0), -tail_size if at_top else tail_size)
-
-
 class TradeWindow(PartnerNameplate):
     def __init__(self, emulator, choose, scroll):
         self.choose, self.scroll = choose, scroll
-        self.content = None
-        self.rows = []
-        self.footer = None
-        self.tail = (0, 0)
-        self.unit = 20
+        self.content = self.dib = None
+        self.hits = ()
+        self.size = (1, 1)
         super().__init__(emulator)
 
-    def _hit_test(self, *args):
-        return 1
+    def _action_at(self, x, y):
+        width, height = self.size
+        x, y = x * 256 // width, y * 192 // height
+        return next((action for x0, y0, x1, y1, action in self.hits if x0 <= x < x1 and y0 <= y < y1), None)
+
+    def _hit_test(self, hwnd, message, wparam, position):
+        if not self.bounds:
+            return -1
+        x, y = ctypes.c_int16(position & 0xFFFF).value, ctypes.c_int16((position >> 16) & 0xFFFF).value
+        left, top, _, _ = self.bounds
+        return 1 if self._action_at(x - left, y - top) is not None else -1
 
     def _talk(self, hwnd, message, wparam, position):
-        y = (position >> 16) & 0xFFFF
-        for index, (top, bottom) in enumerate(self.rows):
-            if top <= y < bottom:
-                self.choose(index)
-                return 0
-        if self.footer and self.footer[0] <= y < self.footer[0] + self.unit:
-            _, right, pages = self.footer
-            x = position & 0xFFFF
-            if pages[0] and right - 58 <= x < right - 30:
-                self.scroll(-4)
-            elif pages[1] and right - 30 <= x:
-                self.scroll(4)
+        action = self._action_at(position & 0xFFFF, (position >> 16) & 0xFFFF)
+        if isinstance(action, int):
+            self.choose(action)
+        elif action is not None:
+            self.scroll(-4 if action == "previous" else 4)
         return 0
 
-    def _font(self):
-        size = min(22, max(12, self.unit - 5))
-        if self.font is None or self.font_height != size:
-            if self.font is not None:
-                self.win.DeleteObject(self.font)
-            desc = self.win.LOGFONT()
-            desc.lfFaceName = "Segoe UI"
-            desc.lfHeight = -size
-            desc.lfWeight = 600
-            self.font = self.win.CreateFontIndirect(desc)
-            self.font_height = size
-        return self.font
-
-    def _triangle(self, dc, points, color):
-        region = self.win.CreatePolygonRgn(points, self.constants.ALTERNATE)
-        brush = self.win.CreateSolidBrush(self.api.RGB(*color))
-        try:
-            self.win.FillRgn(dc, region, brush)
-        finally:
-            self.win.DeleteObject(brush)
-            self.win.DeleteObject(region)
-
     def _paint(self, hwnd, *_):
-        win, flags = self.win, self.constants
-        dc, paint = win.BeginPaint(hwnd)
-        previous = None
+        dc, paint = self.win.BeginPaint(hwnd)
         try:
-            if self.content is None:
-                return 0
-            _, _, width, height = win.GetClientRect(hwnd)
-            title, subtitle, lines, choices, selected, pages = self.content
-            tip, tail = self.tail
-            unit = self.unit
-            top, bottom = max(0, -tail), height - max(0, tail)
-            self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
-            self._fill(dc, (0, top, width, bottom), BUBBLE_EDGE, 19)
-            self._fill(dc, (2, top + 2, width - 2, bottom - 2), (220, 224, 229), 16)
-            self._fill(dc, (4, top + 4, width - 4, bottom - 4), BUBBLE_FILL, 14)
-            if tail:
-                tip = min(width - 1, max(0, tip))
-                base = min(width - 39, max(39, tip + (14 if tip < width * .75 else -14)))
-                edge, point, toward = (bottom - 5, height - 1, 1) if tail > 0 else (top + 5, 0, -1)
-                self._triangle(dc, ((base - 18, edge), (base + 18, edge), (tip, point)), BUBBLE_EDGE)
-                self._triangle(dc, ((base - 15, edge - toward), (base + 14, edge - toward),
-                                    (tip + 2 if tip < base else tip - 2, point - 4 * toward)), BUBBLE_FILL)
-            previous = win.SelectObject(dc, self._font())
-            win.SetBkMode(dc, flags.TRANSPARENT)
-
-            def text(value, rect, color):
-                win.SetTextColor(dc, self.api.RGB(*color))
-                win.DrawText(dc, value, -1, rect, flags.DT_LEFT | flags.DT_SINGLELINE | flags.DT_VCENTER |
-                             flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
-
-            cursor = top + 8
-            text(title, (15, cursor, width - 12, cursor + unit), (71, 96, 114))
-            cursor += unit
-            text(subtitle, (15, cursor, width - 12, cursor + unit), (38, 42, 52))
-            cursor += unit
-            for line in lines:
-                text(line, (15, cursor, width - 12, cursor + unit), (51, 56, 67))
-                cursor += unit
-            cursor += 2
-            self.rows = []
-            for index, name in enumerate(choices):
-                next_row = cursor + unit
-                self.rows.append((cursor, next_row))
-                if index == selected:
-                    self._fill(dc, (10, cursor, width - 10, next_row - 1), (228, 238, 241), 6)
-                    middle = (cursor + next_row) // 2
-                    self._triangle(dc, ((16, middle - 4), (16, middle + 4), (22, middle)), (68, 127, 146))
-                text(name, (29, cursor, width - 12, next_row), (38, 42, 52))
-                cursor = next_row
-            self.footer = cursor, width - 8, pages
-            text("A Valider  ·  B Retour", (15, cursor, width - (68 if any(pages) else 12), cursor + unit), (91, 101, 117))
-            for enabled, offset, arrow in zip(pages, (66, 38), ("▲", "▼")):
-                if enabled:
-                    left = width - offset
-                    self._fill(dc, (left, cursor + 2, left + 25, cursor + unit - 2), (228, 238, 241), 6)
-                    text(arrow, (left + 6, cursor, left + 25, cursor + unit), (68, 93, 110))
+            if self.dib is not None:
+                self.dib.draw(dc, (0, 0, *self.size))
         finally:
-            if previous is not None:
-                win.SelectObject(dc, previous)
-            win.EndPaint(hwnd, paint)
+            self.win.EndPaint(hwnd, paint)
         return 0
 
     def show_trade(self, owner, canvas, content, head=None):
@@ -513,6 +422,9 @@ class TradeWindow(PartnerNameplate):
                 and win.IsWindowVisible(owner) and not win.IsIconic(owner)):
             self.hide()
             return
+        from PIL import Image, ImageWin
+        from coop_dialogue_ds import DS_SIZE, draw_dialogue, project_head
+
         viewport, menu = self._game_viewport(canvas)
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
@@ -521,13 +433,16 @@ class TradeWindow(PartnerNameplate):
         if screen_w < 120 or screen_h < 90:
             self.hide()
             return
-        rows = 3 + len(content[2]) + len(content[3])
-        room_for_tail = max(10, min(29, round(screen_w * 0.036))) if head else 0
-        unit = max(10, min(28, round(screen_w / 27), int((screen_h - room_for_tail - 22) / rows)))
-        panel_w = min(round(screen_w - 8), 640)
-        panel_h = min(round(screen_h - room_for_tail - 4), rows * unit + 15)
-        bounds, tail = bubble_layout((origin_x + left, origin_y + top + menu, screen_w, screen_h),
-                                     (panel_w, panel_h), head)
+        factor = min(screen_w / DS_SIZE[0], screen_h / DS_SIZE[1])
+        size = tuple(round(axis * factor) for axis in DS_SIZE)
+        bounds = (round(origin_x + left + (screen_w - size[0]) / 2),
+                  round(origin_y + top + menu + (screen_h - size[1]) / 2), *size)
+        frame = content, project_head(head), size
+        changed = frame != self.content
+        if changed:
+            image, self.hits = draw_dialogue(*frame[:2])
+            self.dib = ImageWin.Dib(image.resize(size, Image.Resampling.NEAREST))
+            self.content, self.size = frame, size
         self._open()
         if not self.visible:
             style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
@@ -535,9 +450,7 @@ class TradeWindow(PartnerNameplate):
             win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), 255,
                                            flags.LWA_ALPHA | flags.LWA_COLORKEY)
         after, placed = self._stack(owner)
-        changed = (content, bounds, tail, unit) != (self.content, self.bounds, self.tail, self.unit)
-        self.content, self.tail, self.unit = content, tail, unit
-        if changed or not self.visible or not placed:
+        if bounds != self.bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
         if changed or not self.visible:
