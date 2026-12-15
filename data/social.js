@@ -11,6 +11,8 @@
     let busy = false;
     let opener = null;
     let current = null;
+    let coop = {sessions: []};
+    const coopRomKey = "pklabWhite2CoopRom";
     let pollTimer = null;
     let embedUpdate = Promise.resolve();
     let lastGameLayout = null;
@@ -57,6 +59,15 @@
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
+        coop_incompatible_rom: "Choisis la ROM originale de Pokémon Blanc 2 en français.",
+        coop_rom_required: "Choisis le fichier de ta ROM de Blanc 2.",
+        coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
+        coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
+        coop_save_pending: "Les deux joueurs doivent sauvegarder leur progression.",
+        coop_game_open: "Une partie est ouverte. Sauvegarde-la avant de relancer la coop.",
+        unknown_coop_session: "Cette invitation n’est plus disponible.",
+        coop_session_inactive: "Cette invitation n’est plus disponible.",
+        coop_session_closed: "Cette invitation n’est plus disponible.",
     };
 
     function status(message, error = false) {
@@ -73,6 +84,85 @@
         const result = await response.json();
         if (!result.ok) throw new Error(result.error);
         return result;
+    }
+
+    async function coopApi(action, data = {}) {
+        const response = await fetch("/api/coop", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({...data, action}),
+        });
+        const result = await response.json();
+        if (!result.ok) throw new Error(result.error);
+        return result;
+    }
+
+    async function chooseCoopRom() {
+        const response = await fetch("/api/pick-rom", {method: "POST"});
+        const {path} = await response.json();
+        if (!path) return null;
+        await coopApi("validate", {rom: path});
+        localStorage.setItem(coopRomKey, path);
+        return path;
+    }
+
+    function renderCoop(peer) {
+        $("socialCoop").hidden = !coop.available || peer?.state !== "friend";
+        if ($("socialCoop").hidden) return;
+        const sessions = coop.sessions.filter(session => session.host === peer.id || session.guest === peer.id);
+        const rom = localStorage.getItem(coopRomKey);
+        const selection = rom ? '<span class="social-muted">' + safe(rom.split(/[\\/]/).pop()) + '</span>' : "";
+        const settings = '<div class="social-line">' + selection +
+            action("Choisir ma ROM", "coop_pick", "") + '</div>';
+        const rows = sessions.map(session => {
+            if (!session.joined) {
+                const incoming = session.guest === current.me;
+                return '<div class="social-line"><span>' + renderText(incoming ? "Invitation reçue" : "Invitation envoyée") +
+                    '</span>' + (incoming ? action("Accepter la coop", "coop_join", session.id) : "") +
+                    action(incoming ? "Refuser" : "Annuler", "coop_close", session.id) + '</div>';
+            }
+            const active = coop.active === session.id;
+            const saved = session.revision > 0 && session.confirmed === session.revision;
+            const statusText = active ? "Coop en cours" : "Coop prête";
+            const progress = session.revision > 0 ? '<span class="social-muted">' +
+                renderText(saved ? "Sauvegardé par les deux joueurs" : "En attente des deux sauvegardes") + '</span>' : "";
+            return '<div class="social-line"><span>' + renderText(statusText) + '</span>' +
+                (active ? "" : action(coop.gameOpen ? "Relancer en coop" : "Lancer la coop", "coop_launch", session.id)) +
+                (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
+                progress + '</div>';
+        }).join("");
+        update("socialCoop", '<h3>' + renderText("Coop Blanc 2") + '</h3>' + settings +
+            (rows || action("Inviter en coop", "coop_create", peer.id)) +
+            '<p class="social-muted">' + renderText("Sauvegardez chacun dans le jeu pour garder la progression commune.") + '</p>');
+    }
+
+    async function coopAction(command, id) {
+        if (command === "coop_pick") {
+            await chooseCoopRom();
+            return;
+        }
+        if (command === "coop_close") {
+            await coopApi("close", {session: id});
+            return;
+        }
+        const rom = localStorage.getItem(coopRomKey) || await chooseCoopRom();
+        if (!rom) return;
+        if (command === "coop_create" || command === "coop_join") {
+            await coopApi(command === "coop_create" ? "create" : "join", {rom, peer: id, session: id});
+            return;
+        }
+        const latest = await coopApi("list");
+        if (latest.gameOpen && !confirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."))) return;
+        const result = await launchGame("melonds", rom, tr("Coop Blanc 2"), false, "POKEMON W2",
+            {coopSession: id, coopReplace: latest.gameOpen});
+        if (!result.ok) {
+            status(errors[result.error] || result.error || errors.unavailable, true);
+            return;
+        }
+        dialog.close();
+        finishClose();
+        resetStatsOverlay();
+        if (await waitForDetection() !== "back") hideLibraryScreen();
     }
 
     function update(id, html) {
@@ -249,6 +339,7 @@
                 friend.state === "outgoing" ? tr("Demande envoyée") :
                 friend.online ? (friend.game ? names(friend.game) : tr("En ligne")) : tr("Hors ligne");
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
+            const invitation = coop.sessions.some(session => !session.joined && session.host === friend.id && session.guest === data.me);
             const unread = friend.unread ? ' (' + Number(friend.unread) + ')' : "";
             const direct = accepted ? '<button class="bar-btn" type="button" data-social-action="private" data-id="' +
                 safe(friend.id) + '" aria-pressed="' + (friend.id === activePeer) + '">' +
@@ -256,7 +347,8 @@
             return '<div class="social-row"><div class="social-friend">' + avatarHtml(friend.avatar, friend.nickname) +
                 '<div class="social-friend-copy"><b>' + safe(friend.nickname) + '</b><span class="' +
                 (friend.online ? "social-online" : "social-muted") + '">' + safe(presence) +
-                '</span>' + (team ? '<div class="social-party">' + team + '</div>' : '') +
+                '</span>' + (invitation ? '<span class="social-muted">' + renderText("Invitation coop") + '</span>' : "") +
+                (team ? '<div class="social-party">' + team + '</div>' : '') +
                 '</div></div><div class="social-line social-friend-actions">' + direct +
                 (friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) : "") +
                 action(accepted ? "Retirer" : friend.state === "incoming" ? "Refuser" : "Annuler",
@@ -271,6 +363,7 @@
         const hasConversation = !!(peer || selected);
         $("socialChat").hidden = !hasConversation;
         $("socialGroupHint").hidden = hasConversation;
+        renderCoop(peer);
         if (!hasConversation) return;
 
         $("socialRoomTitle").textContent = peer ? peer.nickname : selected.name;
@@ -324,6 +417,11 @@
             const currentRevision = conversationRevision;
             if (activeRoom) data = await api("sync", {...request, room: activeRoom, peer: null});
             if (currentRevision !== conversationRevision) return;
+        }
+        if (dialog.open) {
+            const nextCoop = await coopApi("list").catch(() => ({sessions: []}));
+            if (revision !== conversationRevision) return;
+            coop = nextCoop;
         }
         current = data;
         showFriendsOnline(data.friends);
@@ -543,6 +641,8 @@
             if (room === activeRoom && peer === activePeer) return;
             selectConversation(room, peer);
             run(sync, false);
+        } else if (command.startsWith("coop_")) {
+            run(() => coopAction(command, id));
         } else if (command === "avatar") {
             run(async () => {
                 await api("set_avatar", {species: Number(id) || null});

@@ -4,6 +4,7 @@ import http.server
 import json
 import os
 import re
+import secrets
 import shutil
 import struct
 import subprocess
@@ -24,6 +25,7 @@ except Exception:
 
 import discord_presence
 from social_client import SocialClient
+from bw2_coop_actor import ROM_SHA256 as WHITE2_COOP_ROM
 from bw2_coop_live import White2LiveStory
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
@@ -3710,10 +3712,49 @@ def _install_bundled_linux_emulator(engine_key, local):
             pass
 
 
+_WHITE2_COOP_PROCESS = None
+
+
+def white2_coop_menu(data):
+    action = data.get("action")
+    if not IS_WIN:
+        return {"available": False, "sessions": []}
+    if action == "list":
+        rows = SOCIAL.coop_request("coop_list")["sessions"]
+        proc = CURRENT_EMULATOR_PROC
+        game_open = proc is not None and proc.poll() is None
+        active = _WHITE2_COOP_PROCESS
+        return {
+            "available": True, "gameOpen": game_open,
+            "active": active[1] if game_open and active and active[0] is proc else None,
+            "sessions": [row for row in rows if row["game"] == "POKEMON W2" and row["rom"] == WHITE2_COOP_ROM],
+        }
+    if action in ("create", "join"):
+        return SOCIAL.coop_request(
+            "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
+            rom_path=data.get("rom"), game="POKEMON W2", expected_rom=WHITE2_COOP_ROM,
+        )
+    if action == "close":
+        return SOCIAL.coop_request("coop_close", session=data.get("session"))
+    if action == "validate":
+        rom = data.get("rom")
+        if not isinstance(rom, str):
+            raise SocialError("coop_rom_required")
+        try:
+            if BW2Story(SOCIAL, None, rom).game != "POKEMON W2":
+                raise SocialError("coop_incompatible_rom")
+        except OSError as error:
+            raise SocialError("coop_rom_required") from error
+        return {}
+    raise SocialError("invalid")
+
+
 def _run_white2_coop(proc, exe, rom_path, session):
+    global _WHITE2_COOP_PROCESS
     mem = NdsMemory(os.path.basename(exe), proc.pid)
     story = None
     logged = None
+    sequence = time.time_ns() // 1000
     try:
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
             try:
@@ -3727,9 +3768,18 @@ def _run_white2_coop(proc, exe, rom_path, session):
                         story = White2LiveStory(SOCIAL, session, rom_path, NdsReader(mem, *base))
                 if story is not None:
                     story.tick()
+                    movement = SOCIAL.publish_bw2_pose(session, sequence, story.field.reader)
+                    sequence = max(sequence, movement["sequence"]) + 1
+                    if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+                        story.field.update(movement["peer"])
                     logged = None
-            except SocialError as error:
+            except (SocialError, RuntimeError) as error:
                 reason = str(error)
+                if story is not None and CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+                    try:
+                        story.field.update(None)
+                    except (OSError, RuntimeError):
+                        pass
                 if reason in ("coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity"):
                     return
                 if reason != logged and STATE is not None:
@@ -3742,6 +3792,8 @@ def _run_white2_coop(proc, exe, rom_path, session):
                 return
             time.sleep(0.5)
     finally:
+        if _WHITE2_COOP_PROCESS == (proc, session):
+            _WHITE2_COOP_PROCESS = None
         if mem.pm is not None:
             mem.pm.close_process()
 
@@ -3752,6 +3804,7 @@ def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None
 
 
 def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
+    global _WHITE2_COOP_PROCESS
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
         return False, "Moteur inconnu"
@@ -3861,6 +3914,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         if state and engine_key in ("melonds", "azahar"):
             threading.Thread(target=_load_state1_when_ready, args=(proc,), daemon=True).start()
         if coop_session is not None:
+            _WHITE2_COOP_PROCESS = (proc, coop_session)
             threading.Thread(target=_run_white2_coop, args=(proc, exe, rom_path, coop_session), daemon=True).start()
         return True, None
     except Exception as e:
@@ -5108,6 +5162,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._guarded(self._post)
 
     def _post(self):
+        if self.path == "/api/coop":
+            if (self.headers.get_content_type() != "application/json"
+                    or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):
+                self.send_error(400)
+                return
+            data = self._read_json_body()
+            try:
+                result = {"ok": True, **white2_coop_menu(data)}
+            except SocialError as error:
+                result = {"ok": False, "error": str(error)}
+            self._send_json(result)
+            return
         if self.path == "/api/social":
             if (self.headers.get_content_type() != "application/json"
                     or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):
@@ -5236,7 +5302,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             engine_key = str(data.get("engine", "")).strip()
             rom_path = str(data.get("rom", "")).strip()
             load_state = bool(data.get("loadState"))
-            ok, err = launch_emulator(engine_key, rom_path, load_state, coop_session=data.get("coopSession"))
+            coop_session = data.get("coopSession")
+            with _SAVE_LAUNCH_LOCK:
+                proc = CURRENT_EMULATOR_PROC
+                if (coop_session is not None and proc is not None and proc.poll() is None
+                        and data.get("coopReplace") is not True):
+                    self._send_json({"ok": False, "error": "coop_game_open"})
+                    return
+                ok, err = launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
             if ok and STATE:
                 STATE.request_redetect()
             launched_rom = CURRENT_ROM_PATH if ok else rom_path

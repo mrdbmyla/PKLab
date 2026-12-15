@@ -4759,14 +4759,14 @@ async function installAzahar() {
     }
 }
 
-async function launchGame(engineKey, rom, label, loadState = false, game = null) {
+async function launchGame(engineKey, rom, label, loadState = false, game = null, coop = {}) {
     if (!engineKey || !rom) return { ok: false, error: "choisis une ROM" };
     clearEmbeddedMenu();
     try {
         const send = () => fetch("/api/launch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ engine: engineKey, rom, loadState }),
+            body: JSON.stringify({ engine: engineKey, rom, loadState, ...coop }),
         });
         let data = await (await send()).json();
         if (!data.ok && data.error === "AZAHAR_MISSING") {
@@ -8749,6 +8749,7 @@ document.addEventListener("keydown", e => {
                             <button class="bar-btn" type="submit" data-social-text="Lancer"></button>
                         </form>
                     </details>
+                    <div id="socialCoop" class="social-box social-stack" hidden></div>
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">

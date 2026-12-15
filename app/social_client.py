@@ -175,7 +175,7 @@ class SocialClient:
         return cfg
 
     def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,
-                     nonce=None, revision=None, event=None, sequence=None, pose=None):
+                     nonce=None, revision=None, event=None, sequence=None, pose=None, expected_rom=None):
         fields = {
             "coop_create": {"peer": peer, "nonce": nonce},
             "coop_list": {},
@@ -206,6 +206,8 @@ class SocialClient:
                     raise SocialError("coop_rom_changed")
             except OSError as error:
                 raise SocialError("coop_rom_required") from error
+            if expected_rom is not None and digest != expected_rom:
+                raise SocialError("coop_incompatible_rom")
             params.update(game=game, rom=digest)
         return self.send(cfg, action, **params)
 
