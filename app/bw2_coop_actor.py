@@ -2,7 +2,7 @@ import struct
 import time
 from typing import NamedTuple
 
-from bw2_coop_rom import verified_bw2_header
+from bw2_coop_rom import MOVE_CODE, REMOVE_CODE, SPAWN_CODE, verified_bw2_rom
 
 
 ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
@@ -40,10 +40,8 @@ BW2_REVISIONS = {
 
 
 def coop_rom_game(path):
-    header = verified_bw2_header(path)
-    if header is not None:
-        return header[:12].rstrip(b"\0").decode("ascii")
-    return None
+    revision = verified_bw2_rom(path)
+    return revision.game if revision else None
 
 
 def _thumb_bl(origin, target):
@@ -55,7 +53,7 @@ ORIGINAL_FRAME_CALL = _thumb_bl(FRAME_CALL, FRAME_TARGET)
 PARTNER_FRAME_CALL = _thumb_bl(FRAME_CALL, SCRATCH)
 
 
-def _hook_code():
+def _hook_code(system_address=GAME_SYSTEM):
     code = bytearray()
     labels = {}
     branches = []
@@ -119,7 +117,7 @@ def _hook_code():
     mark("request")
     code.extend(struct.pack("<I", REQUEST))
     mark("system")
-    code.extend(struct.pack("<I", GAME_SYSTEM))
+    code.extend(struct.pack("<I", system_address))
 
     for offset, register, label in literals:
         delta = labels[label] - ((offset + 4) & ~3)
@@ -135,11 +133,10 @@ class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
     def __init__(self, reader, rom_path):
-        self.revision = BW2_REVISIONS.get(reader.key)
-        if self.revision is None:
-            raise ValueError("Unsupported Black 2 or White 2 revision")
-        if coop_rom_game(rom_path) != reader.key:
-            raise ValueError("The partner adapter requires a compatible French Black 2 or White 2 ROM")
+        self.revision = verified_bw2_rom(rom_path)
+        if self.revision is None or self.revision.game != reader.key:
+            raise ValueError("The partner adapter requires a compatible Black 2 or White 2 ROM")
+        reader.coop_revision = self.revision
         self.reader = reader
         self.actor = None
         self.scene = None
@@ -166,7 +163,17 @@ class BW2Partner:
             raise RuntimeError("The White 2 frame hook is unavailable")
         field, zone = scene
         command = struct.pack("<9I", 0, actor, PAYLOAD, direction, function, 0, 0, field, zone)
-        self._write(SCRATCH, _hook_code())
+        system_address = self.reader.coop_system_address
+        if system_address is None or self._word(self._word(system_address) + 0x14) != field:
+            raise RuntimeError("The BW2 system pointer changed")
+        routines = {
+            self.revision.spawn: SPAWN_CODE, self.revision.move: MOVE_CODE, self.revision.remove: REMOVE_CODE,
+        }
+        if function != PAYLOAD | 1:
+            signature = routines.get(function)
+            if signature is None or self._read(function & ~1, len(signature)) != signature:
+                raise RuntimeError("The BW2 actor routine changed")
+        self._write(SCRATCH, _hook_code(system_address))
         try:
             self._write(REQUEST, command + payload)
             self._write(FRAME_CALL, PARTNER_FRAME_CALL)

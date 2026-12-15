@@ -67,7 +67,7 @@
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
-        coop_incompatible_rom: "Choisis une ROM française compatible de la même édition.",
+        coop_incompatible_rom: "Choisis une ROM compatible de la même édition de Noir 2 ou Blanc 2.",
         coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",

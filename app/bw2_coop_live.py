@@ -1,7 +1,7 @@
 import struct
 from threading import RLock
 
-from bw2_coop_actor import GAME_SYSTEM, PAYLOAD, BW2Partner
+from bw2_coop_actor import PAYLOAD, BW2Partner
 from bw2_coop_story import (
     BW2Story, EVENT_WORK, FLAG_BASE, GYM_INTRO, GYM_TRAINERS, GYM_WORK, _read_save,
 )
@@ -78,7 +78,7 @@ class BW2LiveStory(BW2Story):
         word = self.field._word
         system = word(field + 4)
         game = word(field + 8)
-        if word(GAME_SYSTEM) != system or word(system + 0x1C) != game or word(system + 0x18):
+        if word(self.field.reader.coop_system_address) != system or word(system + 0x1C) != game or word(system + 0x18):
             return None
         saving = word(game + 0x1C0)
         if saving & 0xFF:

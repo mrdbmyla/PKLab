@@ -1,6 +1,7 @@
 import re
 import struct
-from bw2_coop_actor import BW2_REVISIONS
+from bw2_coop_actor import BW2_REVISIONS, GAME_SYSTEM
+from bw2_coop_rom import FIELD_MARKER
 import time
 
 import engine
@@ -118,6 +119,9 @@ class NdsReader:
         self.live_alias = {}
         self.live_miss = {}
         self.live_scan_at = 0.0
+        self.coop_revision = None
+        self.coop_system_address = None
+        self.coop_system_scan_at = 0.0
         self.dialogue5_core = None
         self.dialogue5_scan_at = 0.0
         self.dialogue5_last = None
@@ -283,8 +287,43 @@ class NdsReader:
         field = self.read_coop_field()
         return field[2] if field else None
 
+    def _find_coop_system(self, revision):
+        now = time.monotonic()
+        if now < self.coop_system_scan_at:
+            return None
+        self.coop_system_scan_at = now + 0.5
+        ram = self.pm.read_bytes(self.base, NDS_RAM_SIZE)
+
+        def word(address):
+            if NDS_RAM <= address <= NDS_RAM + NDS_RAM_SIZE - 4:
+                return struct.unpack_from("<I", ram, address - NDS_RAM)[0]
+            return 0
+
+        candidates = {}
+        for address in range(revision.field_bss, revision.field_bss + revision.field_bss_size, 4):
+            system = word(address)
+            if system % 4 or not self.in_ram(system):
+                continue
+            field = word(system + 0x14)
+            if (field % 4 or not self.in_ram(field) or word(system + 0x20) != field
+                    or word(field + 4) != system or word(field + 0xD4) != 3):
+                continue
+            game = word(field + 8)
+            if not self.in_ram(game) or word(system + 0x1C) != game:
+                continue
+            zone = word(field + 0xE8)
+            player = word(field + 0x94)
+            core = word(player + 4)
+            actor = word(core + 0x1C)
+            if (2 <= zone < self.game["zone_count"] and word(player) == field and word(core + 8) == field
+                    and word(actor) & 1 and word(actor + 8) & 0xFFFF == 0xFF):
+                candidates.setdefault(system, address)
+        if len(candidates) != 1:
+            return None
+        return next(iter(candidates.values()))
+
     def read_coop_field(self):
-        revision = BW2_REVISIONS.get(self.key)
+        revision = self.coop_revision or BW2_REVISIONS.get(self.key)
         if revision is None:
             return None
 
@@ -299,13 +338,19 @@ class NdsReader:
         try:
             if read(0x023FFE0C, 4) != revision.code:
                 return None
-            if read(revision.field_marker, 8) != bytes.fromhex("406c704740697047"):
+            if read(revision.field_marker, len(FIELD_MARKER)) != FIELD_MARKER:
                 return None
-            system = word(0x021DBC9C)
-            if not system or system % 4:
+            if revision.code == BW2_REVISIONS[self.key].code:
+                self.coop_system_address = GAME_SYSTEM
+            elif self.coop_system_address is None:
+                self.coop_system_address = self._find_coop_system(revision)
+            if self.coop_system_address is None:
                 return None
-            field = word(system + 0x14)
-            if not field or field % 4 or word(system + 0x20) != field or word(field + 4) != system:
+            system = word(self.coop_system_address)
+            field = word(system + 0x14) if self.in_ram(system) and system % 4 == 0 else 0
+            if (not self.in_ram(field) or field % 4
+                    or word(system + 0x20) != field or word(field + 4) != system):
+                self.coop_system_address = None
                 return None
             zone = word(field + 0xE8)
             if not 2 <= zone < self.game["zone_count"] or word(field + 0xD4) != 3:

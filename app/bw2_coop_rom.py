@@ -3,6 +3,7 @@ import mmap
 import os
 import struct
 from functools import lru_cache
+from typing import NamedTuple
 
 from nds_rebuild import _fat, arm9_read, blz_decompress, file_id, narc_unpack
 
@@ -16,6 +17,31 @@ RANDOMIZER_DATA = (
     "a/0/5/6", "a/0/9/1", "a/0/9/2", "a/1/2/7", "a/1/6/3", "a/2/0/2", "a/2/8/2",
 )
 GYM_SCRIPTS = (978, 979)
+GAME_CODES = {"POKEMON W2": b"IRD", "POKEMON B2": b"IRE"}
+LOCALIZED_CODES = b"DEFIJKOS"
+MAP_DIGESTS = {
+    "a/0/1/2": "3f94e606616c24403fc7851c482320b9f6a8417c485338fcdcd708eecf7d56fd",
+    "a/0/0/9": "dcd4150f1f65629c3ec1a7948a9267e8d43dd5fcbec41a383599a09e3a6923a5",
+    "a/0/0/8": "d3d1e73dfb092fa163a64da0b169c9df043abe5059c53f22fa404230cfee2c68",
+}
+GYM_DIGEST = "c1b30cf0d0041253ee7da7a116836fdd83478b293c5cddcda347b4cf041b5c72"
+FIELD_MARKER = bytes.fromhex("406c70474069704780697047c0697047006a7047")
+ACTOR_TEMPLATE = bytes.fromhex("ff00e70000000000000000000000000000000000ffffffff000000000000000000000000")
+SPAWN_CODE = bytes.fromhex("08b50023fff7aeff08bd0000f0b589b0071c0d1c141c00a800212422")
+MOVE_CODE = bytes.fromhex("70b50c1c2168161c0a11d112090d")
+REMOVE_CODE = bytes.fromhex("10b5041c8830006800f034fd002807d0201c903000688168002901d0")
+
+
+class BW2Rom(NamedTuple):
+    game: str
+    code: bytes
+    field_marker: int
+    actor_template: int
+    spawn: int
+    move: int
+    remove: int
+    field_bss: int
+    field_bss_size: int
 
 
 def _region(rom, start, size, limit=None):
@@ -29,13 +55,7 @@ def _check_blz(data):
         raise ValueError("Invalid DS code compression")
 
 
-def _layout_digest(rom, tm_offset, tutor_offset):
-    digest = hashlib.sha256()
-
-    def add(data):
-        digest.update(struct.pack("<I", len(data)))
-        digest.update(data)
-
+def _arm9_code(rom):
     arm9_offset, arm9_entry, arm9_load, arm9_size = struct.unpack_from("<IIII", rom, 0x20)
     code = _region(rom, arm9_offset, arm9_size, 4 * 1024 * 1024)
     module = code.find(b"\x21\x06\xc0\xde") - 0x1C
@@ -45,6 +65,17 @@ def _layout_digest(rom, tm_offset, tutor_offset):
     if end:
         _check_blz(_region(code, 0, end - arm9_load))
     arm9, module = arm9_read(rom)
+    return arm9, module, arm9_entry, arm9_load
+
+
+def _layout_digest(rom, tm_offset, tutor_offset):
+    digest = hashlib.sha256()
+
+    def add(data):
+        digest.update(struct.pack("<I", len(data)))
+        digest.update(data)
+
+    arm9, module, arm9_entry, arm9_load = _arm9_code(rom)
     arm9 = bytearray(arm9)
     struct.pack_into("<I", arm9, module + 0x14, 0)
     arm9[tm_offset:tm_offset + 184] = bytes(184)
@@ -102,20 +133,91 @@ def _layout_digest(rom, tm_offset, tutor_offset):
     return digest.hexdigest()
 
 
+def _unique(code, pattern):
+    index = code.find(pattern)
+    if index < 0 or index % 2 or code.find(pattern, index + 1) >= 0:
+        raise ValueError("Unrecognized BW2 routine")
+    return index
+
+
+def _overlay(rom, files, index):
+    table, size = struct.unpack_from("<II", rom, 0x50)
+    if (index + 1) * 32 > size:
+        raise ValueError("Missing BW2 overlay")
+    entry = _region(rom, table + index * 32, 32)
+    number, address, loaded, bss, _, _, file, flags = struct.unpack("<8I", entry)
+    if number != index or not 0x02004000 <= address < address + loaded + bss <= 0x023F0000:
+        raise ValueError("Invalid BW2 overlay")
+    start, end = files[file]
+    data = _region(rom, start, end - start, 1024 * 1024)
+    if flags & 0x01000000:
+        _check_blz(data)
+        data = blz_decompress(data)
+    if len(data) != loaded:
+        raise ValueError("Invalid BW2 overlay length")
+    return address, bss, data
+
+
+def _locate_layout(rom, game, code, verify_maps):
+    arm9, _, _, load = _arm9_code(rom)
+    if (load != 0x02004000 or arm9[0x1342:0x134A] != bytes.fromhex("0ef06ff808bd08b5")
+            or arm9[0xF424:0xF436] != bytes.fromhex("0023102b09da064a99005058012801d9401e")):
+        raise ValueError("Unrecognized BW2 frame routine")
+    fat, size = struct.unpack_from("<II", rom, 0x48)
+    if size != 662 * 8:
+        raise ValueError("Unrecognized BW2 file table")
+    _region(rom, fat, size)
+    _, files = _fat(rom)
+
+    def data(path, limit):
+        start, end = files[file_id(rom, path)]
+        return _region(rom, start, end - start, limit)
+
+    if verify_maps:
+        for path, digest in MAP_DIGESTS.items():
+            if hashlib.sha256(data(path, 40 * 1024 * 1024)).hexdigest() != digest:
+                raise ValueError("Unrecognized BW2 maps")
+        scripts, _ = narc_unpack(data("a/0/5/6", 8 * 1024 * 1024))
+        gym = b"".join(scripts[index] for index in GYM_SCRIPTS)
+        if hashlib.sha256(gym).hexdigest() != GYM_DIGEST:
+            raise ValueError("Unrecognized BW2 gym scripts")
+
+    actor_base, _, actor = _overlay(rom, files, 12)
+    field_base, field_bss_size, field = _overlay(rom, files, 36)
+    templates = []
+    pos = field.find(ACTOR_TEMPLATE)
+    while pos >= 0:
+        address = field_base + pos
+        start = pos + len(ACTOR_TEMPLATE)
+        if pos % 4 == 0 and field[start:start + 12] == struct.pack("<3I", address - 0x40, address - 0x10, address - 0x3C):
+            templates.append(address)
+        pos = field.find(ACTOR_TEMPLATE, pos + 1)
+    if len(templates) != 1 or field_bss_size > 128 * 1024:
+        raise ValueError("Unrecognized BW2 field template")
+    return BW2Rom(
+        game, code, field_base + _unique(field, FIELD_MARKER), templates[0],
+        actor_base + _unique(actor, SPAWN_CODE) + 1, actor_base + _unique(actor, MOVE_CODE) + 1,
+        actor_base + _unique(actor, REMOVE_CODE) + 1, field_base + len(field), field_bss_size,
+    )
+
+
 @lru_cache(maxsize=24)
 def _verified_layout(path, fingerprint):
     try:
         with open(path, "rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as rom:
             header = rom[:16]
+            game = header[:12].rstrip(b"\0 ").decode("ascii")
+            code = header[12:16]
+            if (game not in GAME_CODES or code[:3] != GAME_CODES[game] or len(code) != 4
+                    or code[-1] not in LOCALIZED_CODES or rom[0x1E] != 0):
+                return None
             layout = ROM_LAYOUTS.get(header)
-            if layout is None or rom[0x1E] != 0:
+            if layout is not None and _layout_digest(rom, *layout[:2]) != layout[2]:
                 return None
-            tm_offset, tutor_offset, expected = layout
-            if _layout_digest(rom, tm_offset, tutor_offset) != expected:
-                return None
+            revision = _locate_layout(rom, game, code, verify_maps=layout is None)
             if _file_version(os.fstat(source.fileno())) != fingerprint:
                 return None
-            return header
+            return revision
     except (ValueError, KeyError, IndexError, struct.error, OverflowError):
         return None
 
@@ -124,6 +226,6 @@ def _file_version(stat):
     return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
 
 
-def verified_bw2_header(path):
+def verified_bw2_rom(path):
     path = os.path.realpath(path)
     return _verified_layout(path, _file_version(os.stat(path)))
