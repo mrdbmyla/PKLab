@@ -103,6 +103,13 @@ def _hook_code(system_address=GAME_SYSTEM):
     op(0x6923)
     op(0x4798)
     op(0x6160)
+    op(0x69A0)
+    op(0x2800)
+    branch(0, "moved")
+    op(0x3801)
+    op(0x6861)
+    op(0x8548)
+    mark("moved")
     op(0x2502)
     branch(None, "acknowledge")
     mark("reject")
@@ -226,7 +233,8 @@ class BW2Partner:
             self._clear_frame()
 
     def _queue_move(self, scene, pose):
-        x, height, z, direction = pose
+        x, height, z, direction, *animation = pose
+        gait = animation[0] if animation else 0
         system_address = self.reader.coop_system_address
         if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
             return False
@@ -257,7 +265,7 @@ class BW2Partner:
             return False
         if status == 2 and pose == self.queued_pose:
             return True
-        command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, 0, *scene,
+        command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, gait + 1, *scene,
                               x, height, z)
         self._write(REQUEST, command)
         self._write(REQUEST, struct.pack("<I", 1))
@@ -290,6 +298,9 @@ class BW2Partner:
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
         if any(type(value) is not int for value in (x, height, z, direction)):
             raise ValueError("Invalid White 2 partner position")
+        gait = pose.get("gait", 0)
+        if type(gait) is not int or gait not in (0, 1, 2):
+            raise ValueError("Invalid BW2 partner animation")
         bound = 0x2000 << 16
         if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):
             raise ValueError("Invalid White 2 partner position")
@@ -321,7 +332,7 @@ class BW2Partner:
                     raise RuntimeError("The White 2 partner slot is already occupied")
                 self.actor = actor
                 self.queued_pose = None
-                return self._queue_move(scene, (x, height, z, direction))
+                return self._queue_move(scene, (x, height, z, direction, gait))
             if len(active) == count:
                 raise RuntimeError("The White 2 actor manager is full")
             struct.pack_into("<H", descriptor, 0, PARTNER_ID)
@@ -334,7 +345,7 @@ class BW2Partner:
             if not self._owned():
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
-        return self._queue_move(scene, (x, height, z, direction))
+        return self._queue_move(scene, (x, height, z, direction, gait))
 
 
 White2Partner = BW2Partner

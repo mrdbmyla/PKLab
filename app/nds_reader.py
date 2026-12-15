@@ -371,7 +371,9 @@ class NdsReader:
                 return None
             if word(system + 0x14) != field or word(field + 0xE8) != zone or word(core + 0x1C) != actor:
                 return None
-            return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing}
+            gait = struct.unpack_from("<H", state, 0x2A)[0]
+            return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing,
+                                  "gait": gait if gait in (1, 2) else 0}
         except Exception:
             return None
 

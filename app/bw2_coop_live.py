@@ -69,6 +69,7 @@ class BW2LiveStory(BW2Story):
         self.field = _StoryFrame(reader, rom_path)
         self.lock = RLock()
         self.saved_revision = 0
+        self.partner_name = None
 
     def _view(self):
         active = self.field.reader.read_coop_field()
@@ -176,6 +177,10 @@ class BW2LiveStory(BW2Story):
             return self._confirm(self._publish_wins(self._state(), local))
 
     def apply_received_story(self, state):
+        me = getattr(self.client, "me", None)
+        host, guest = state.get("host"), state.get("guest")
+        peer = guest if me == host else host if me == guest else None
+        self.partner_name = getattr(self.client, "friend_names", {}).get(peer)
         if state["live_wins"]:
             view = self._view()
             if view is not None and view[0][1] == GYM_ZONE:

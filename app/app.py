@@ -29,6 +29,7 @@ from coop_direct import AutomaticMovement, PartnerPosition
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
+from bw2_coop_nameplate import PartnerNameplate, project_partner
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
 import paths
@@ -3771,7 +3772,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct):
+def _sync_bw2_coop(proc, story, direct, nameplate=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = last_local_at = 0.0
@@ -3853,6 +3854,23 @@ def _sync_bw2_coop(proc, story, direct):
                         if applied:
                             shown = pose
                             next_refresh = now + 0.25
+                if nameplate is not None:
+                    try:
+                        field = story.field
+                        if (shown is not None and pose is not None and field.scene and field.actor
+                                and field.scene[1] == pose["zone"] and story.partner_name
+                                and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None):
+                            try:
+                                head = project_partner(field._read, field.scene[0], field.actor)
+                            except (RuntimeError, ValueError):
+                                head = None
+                            nameplate.show(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name)
+                        else:
+                            nameplate.hide()
+                    except Exception as error:
+                        report("nameplate", error)
+                        nameplate.close()
+                        nameplate = None
             remaining = min(next_packet, next_render) - time.monotonic()
             if remaining > 0:
                 time.sleep(remaining)
@@ -3867,7 +3885,13 @@ def _sync_bw2_coop(proc, story, direct):
 def _run_white2_coop(proc, exe, rom_path, session, direct):
     global _WHITE2_COOP_PROCESS
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
+    nameplate = None
     try:
+        if IS_WIN:
+            try:
+                nameplate = PartnerNameplate(exe)
+            except Exception:
+                _log_ignored()
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
             try:
                 if mem.pm is None and proc.pid in mem.candidates():
@@ -3879,7 +3903,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                         story = BW2LiveStory(client, session, rom_path, NdsReader(mem, *base))
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
-                        _sync_bw2_coop(proc, story, direct)
+                        _sync_bw2_coop(proc, story, direct, nameplate)
                         return
             except NdsEmulatorNotFound:
                 pass
@@ -3887,6 +3911,11 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
     except Exception:
         _log_ignored()
     finally:
+        if nameplate is not None:
+            try:
+                nameplate.close()
+            except Exception:
+                _log_ignored()
         direct.close()
         if _WHITE2_COOP_PROCESS == (proc, session):
             _WHITE2_COOP_PROCESS = None

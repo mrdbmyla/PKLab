@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 PORT = 8733
 PACKET = struct.Struct("!QiiiiB")
 PACKET_SIZE = 12 + PACKET.size + 16
+GAIT_SEQUENCE_FLAG = 1 << 63
 POSE_FIELDS = ("zone", "x", "height", "z", "facing")
 POSITION_LIMIT = 0x2000 << 16
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -112,6 +113,21 @@ def _pose(values):
             and -POSITION_LIMIT <= height < POSITION_LIMIT and 0 <= facing <= 3):
         raise ValueError("Invalid co-op pose")
     return dict(zip(POSE_FIELDS, values))
+
+
+def _automatic_packet_values(sequence, pose):
+    gait = pose.get("gait", 3) if pose else 3
+    return GAIT_SEQUENCE_FLAG | (sequence << 2) | gait, *_values(pose)
+
+
+def _automatic_received_pose(number, values):
+    peer = _pose(values)
+    if number & GAIT_SEQUENCE_FLAG:
+        gait = number & 3
+        number = (number ^ GAIT_SEQUENCE_FLAG) >> 2
+        if peer is not None and gait != 3:
+            peer["gait"] = gait
+    return number, peer
 
 
 class PartnerPosition:
@@ -337,7 +353,7 @@ class AutomaticMovement:
             return
         try:
             number, *values = PACKET.unpack(self.cipher.decrypt(packet[:12], packet[12:], self.incoming))
-            peer = _pose(tuple(values))
+            number, peer = _automatic_received_pose(number, tuple(values))
         except (InvalidTag, ValueError):
             return
         if endpoint is not None and number > self.last_udp_sequence:
@@ -421,7 +437,8 @@ class AutomaticMovement:
     def exchange(self, sequence, pose):
         now = time.monotonic()
         nonce = secrets.token_bytes(12)
-        packet = nonce + self.cipher.encrypt(nonce, PACKET.pack(sequence, *_values(pose)), self.outgoing)
+        values = _automatic_packet_values(sequence, pose)
+        packet = nonce + self.cipher.encrypt(nonce, PACKET.pack(*values), self.outgoing)
         if self.socket is not None:
             self._udp(packet, now)
         streaming = self.stream is not None and self._stream_exchange(packet, now)
