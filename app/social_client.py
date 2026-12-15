@@ -65,6 +65,7 @@ class SocialClient:
         self.path = config_path()
         self.me = None
         self.friend_names = {}
+        self.chat_inbox = 0.0, {}
         self.coop_cap = 0
         self.opener = build_opener(NoRedirect())
 
@@ -331,6 +332,10 @@ class SocialClient:
                 self.friend_names = {
                     friend["id"]: friend["nickname"] for friend in result.get("friends", [])
                     if friend.get("state") == "friend"
+                }
+                self.chat_inbox = time.monotonic(), {
+                    friend["id"]: friend["unread"] for friend in result.get("friends", [])
+                    if friend.get("state") == "friend" and friend.get("unread", 0) > 0
                 }
                 self.me = result.get("me")
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],

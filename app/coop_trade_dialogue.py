@@ -60,8 +60,10 @@ ERRORS = {
 
 
 class TradeDialogue:
-    def __init__(self, request, lock, unlock):
+    def __init__(self, request, lock, unlock, lock_chat=None):
         self.request, self.lock, self.unlock = request, lock, unlock
+        self.lock_chat = lock_chat or lock
+        self.direct_chat = False
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-trade-dialogue")
         self.job = self.queued = None
         self.active = None
@@ -85,13 +87,14 @@ class TradeDialogue:
         self.invitation_deadlines = {}
         self.probe_index = 0
 
-    def open(self, partner, trade=None):
-        if self.active or not partner or not self.lock():
+    def open(self, partner, trade=None, *, chat=False):
+        if self.active or not partner or not (self.lock_chat() if chat else self.lock()):
             return False
         if self.job is not None and self.job[0] == "probe_state":
             self.job = None
         self.active, self.trade = partner, trade
-        self.mode = "talk" if trade is None else "trade"
+        self.direct_chat = chat
+        self.mode = "chat" if chat else "talk" if trade is None else "trade"
         self.messages = []
         self.draft = ""
         self.options = []
@@ -206,11 +209,11 @@ class TradeDialogue:
             lines = ("Qu’est-ce qu’on fait ?",)
             rows = [("Proposer un échange", "begin"), ("Discuter", "chat"), ("À plus tard", "close")]
         elif self.mode == "chat":
-            subtitle = "Discussion privée"
+            subtitle = f"Discussion avec {title}"
             recent = self.messages[-2:]
             lines = tuple(f"{msg['nickname']} · {msg['body']}" for msg in recent)
             rows = [("Phrase rapide", "phrases"), ("Écrire un message", "compose"),
-                    ("Lire les messages", "history"), ("Retour", "talk")]
+                    ("Lire les messages", "history"), ("Fermer", "close") if self.direct_chat else ("Retour", "talk")]
         elif self.mode == "phrases":
             subtitle = "Choisis une phrase"
             rows = [(phrase, ("chat_send", phrase)) for phrase in QUICK_MESSAGES] + [("Retour", "chat")]
@@ -326,6 +329,9 @@ class TradeDialogue:
             self.index = min(len(self.options) - 1, max(0, self.index + step))
 
     def back(self):
+        if self.direct_chat and self.mode == "chat":
+            self.close()
+            return
         previous = {"party": "inventory", "box": "inventory", "items": "inventory", "money": "inventory",
                     "quantity": "items", "inventory": "trade",
                     "chat": "talk", "phrases": "chat", "compose": "chat", "letters": "compose", "history": "chat", "message": "history"}
@@ -694,8 +700,15 @@ class TradeRuntime:
     def __init__(self, emulator, request, lock, unlock, scan):
         self.input_reader = None
         self.mapping = None
-        self.menu = TradeDialogue(request, lambda: lock(self.mapping), unlock)
+        self.request = request
+        self.menu = TradeDialogue(request, lambda: lock(self.mapping), unlock,
+                                  lock_chat=lambda: lock(self.mapping, needs_field=False))
         self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
+        self.emulator = emulator
+        self.chat_notice = None
+        self.chat_peer = None
+        self.inbox_call = None
+        self.next_inbox = 0.0
         self.keys = ctypes.windll.user32
         self.scan_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-trade-input")
         self.scanner = self.scan_worker.submit(scan)
@@ -709,6 +722,32 @@ class TradeRuntime:
 
     def click(self, peer):
         self.click_peer = peer
+
+    def _poll_inbox(self, now, fresh_at, participants):
+        if self.inbox_call is not None and self.inbox_call.done():
+            self.inbox_call = None
+        if participants and self.inbox_call is None and now - fresh_at >= 6.0 and now >= self.next_inbox:
+            self.next_inbox = now + 5.0
+            self.inbox_call = self.menu.worker.submit(self.request, "chat_inbox", None)
+
+    def _show_chat_notice(self, owner, canvas, friends, unread):
+        pending = next((peer for peer in friends if unread.get(peer, 0) > 0), None)
+        if self.menu.active or not pending:
+            if self.chat_notice is not None:
+                self.chat_notice.hide()
+            return
+        if self.chat_notice is None:
+            self.chat_notice = PartnerNameplate(self.emulator)
+        name = f"Message · {friends[pending]}"
+        try:
+            self.chat_notice.show(owner, canvas, (0.5, 0.14), name, on_talk=lambda: self._click_chat(pending),
+                                  clamp_to_screen=True)
+        except self.chat_notice.win.error:
+            self.chat_notice.close()
+            self.chat_notice = None
+
+    def _click_chat(self, peer):
+        self.chat_peer = peer
 
     def _commands(self, active):
         result = self.melon_pad.commands()
@@ -746,7 +785,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None)):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -760,10 +799,15 @@ class TradeRuntime:
             if self.menu.active:
                 self.menu.close()
             self.window.hide()
+            if self.chat_notice is not None:
+                self.chat_notice.hide()
             self.last.clear()
             self.focused = False
             self.repeats.clear()
             return
+        fresh_at, unread = inbox
+        unread = unread or {}
+        self._poll_inbox(now, fresh_at, friends)
         foreground = win.GetForegroundWindow()
         ours = bool(foreground and (foreground == self.window.hwnd or win.GetAncestor(foreground, 2) in
                     (win.GetAncestor(owner, 2), win.GetAncestor(canvas, 2))))
@@ -771,19 +815,23 @@ class TradeRuntime:
         current = self._commands(active) if ours else set()
         pressed = self._pressed(now, current, active, ours)
         clicked, self.click_peer = self.click_peer, None
-        if ours and not active:
-            if clicked:
+        chat_peer, self.chat_peer = self.chat_peer, None
+        if not active and (ours or chat_peer in friends):
+            if chat_peer in friends:
+                self.menu.open((chat_peer, friends[chat_peer]), chat=True)
+            elif clicked:
                 invited = self.menu.invitations.get(clicked)
                 if invited and clicked in friends:
                     self.menu.open((clicked, friends[clicked]), invited)
                 else:
                     partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
                     if partner:
-                        self.menu.open(partner)
+                        self.menu.open(partner, chat=bool(unread.get(partner[0])))
             elif "a" in pressed:
                 partner = nearby_partner(local, peers, friends)
                 if partner:
-                    self.menu.open(partner, self.menu.invitations.get(partner[0]))
+                    invitation = self.menu.invitations.get(partner[0])
+                    self.menu.open(partner, invitation, chat=not invitation and bool(unread.get(partner[0])))
         elif active and ours:
             if "b" in pressed:
                 self.menu.back()
@@ -803,9 +851,12 @@ class TradeRuntime:
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
         self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
+        self._show_chat_notice(owner, canvas, friends, unread)
 
     def close(self):
         self.menu.shutdown()
         self.scan_worker.shutdown(wait=False, cancel_futures=True)
         self.melon_pad.close()
         self.window.close()
+        if self.chat_notice is not None:
+            self.chat_notice.close()

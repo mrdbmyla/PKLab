@@ -4041,7 +4041,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                         if peer != direct.client.me and member.get("joined") and member.get("nickname")}
                         dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
-                                      local, party_peers, participants, group.heads)
+                                      local, party_peers, participants, group.heads,
+                                      inbox=direct.client.chat_inbox)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
@@ -4115,14 +4116,14 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                                     return _coop_trade_menu({"action": "trade_" + kind, "session": session,
                                                              "peer": peer, "rom": rom_path, **data})
 
-                                def lock(address):
+                                def lock(address, *, needs_field=True):
                                     with _EMBED_LAYOUT_LOCK:
                                         if (proc in _MELONDS_INPUT_LOCKS or _SOCIAL_GAME_LAYOUT is not None
                                                 or not EMBED_DESIRED_VISIBLE):
                                             return False
                                         try:
                                             with story.frame_lock:
-                                                if story._view() is None:
+                                                if needs_field and story._view() is None:
                                                     return False
                                         except (OSError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS):
                                             _log_ignored()

@@ -281,7 +281,8 @@ class PartnerNameplate:
             previous = 0
         return previous or flags.HWND_TOP, placed
 
-    def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None, *, invitation_frame=None):
+    def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None, *,
+             invitation_frame=None, clamp_to_screen=False):
         win = self.win
         flags = self.constants
         cap = cap if valid_cap(cap) else 0
@@ -329,7 +330,7 @@ class PartnerNameplate:
         height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
         x, y = px * top_width - width / 2, py * top_height - badge_height - gap
-        if invitation_frame is not None:
+        if invitation_frame is not None or clamp_to_screen:
             x = max(0, min(x, top_width - width))
             y = max(0, min(y, top_height - height))
         elif x < 0 or x + width > top_width or y < 0:
