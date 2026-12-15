@@ -176,7 +176,7 @@ class SocialClient:
             return migrated
         return cfg
 
-    def coop_transport(self, session):
+    def coop_transport(self, session, *, websocket=False):
         with self.lock:
             cfg = self.migrate_pilot(self.load())
             if not cfg.get("registered"):
@@ -185,6 +185,9 @@ class SocialClient:
         def exchange(**data):
             return self.send(cfg, "coop_transport", session=session, **data)
 
+        if websocket:
+            from coop_stream import CoopStream
+            return exchange, CoopStream(cfg["relay"], cfg["token"], session)
         return exchange
 
     def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,

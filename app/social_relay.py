@@ -45,7 +45,6 @@ class SocialStore:
     def __init__(self, path):
         self.path = path
         self.coop_packets = social_coop.TransportPackets()
-        self.coop_lock = threading.Lock()
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS profiles (
@@ -83,12 +82,27 @@ class SocialStore:
         db.execute("PRAGMA foreign_keys = ON")
         return db
 
-    def request(self, token, action, data):
+    @staticmethod
+    def _credential(token):
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             raise SocialError("identity")
-        credential = hashlib.sha256(token.encode("ascii")).hexdigest()
+        return hashlib.sha256(token.encode("ascii")).hexdigest()
+
+    def subscribe_coop(self, token, session, stream):
+        credential = self._credential(token)
+        with self.coop_packets.lock, closing(self.connect()) as db:
+            profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
+            if profile is None:
+                raise SocialError("identity")
+            me = profile["id"]
+            peer = self.coop_packets.pair(db, me, session)
+            self.coop_packets.subscribe(session, me, peer, stream)
+            return me, peer
+
+    def request(self, token, action, data):
+        credential = self._credential(token)
         if action == "coop_transport":
-            with closing(self.connect()) as db, self.coop_lock:
+            with closing(self.connect()) as db:
                 db.execute("BEGIN")
                 profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
                 if profile is None:
@@ -112,11 +126,19 @@ class SocialStore:
                 return self.sync(db, me, data)
             if isinstance(action, str) and action in social_coop.ACTIONS:
                 try:
-                    return social_coop.request(db, me, action, data)
+                    result = social_coop.request(db, me, action, data)
+                    if action == "coop_close":
+                        db.commit()
+                        self.coop_packets.disconnect(session=data["session"])
+                    return result
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
             if action in ("add_friend", "accept_friend", "remove_friend"):
-                self.friend(db, me, action, code(data.get("code")))
+                other = code(data.get("code"))
+                self.friend(db, me, action, other)
+                if action == "remove_friend":
+                    db.commit()
+                    self.coop_packets.disconnect(friends={me, other})
             elif action in ("create_room", "join_room"):
                 return self.join(db, me, action, data)
             elif action == "set_avatar":
@@ -351,9 +373,27 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--db", required=True)
     parser.add_argument("--port", type=int, default=8790)
+    parser.add_argument("--stream-port", type=int)
     args = parser.parse_args()
-    with RelayServer(("127.0.0.1", args.port), SocialStore(args.db)) as server:
-        server.serve_forever()
+    store = SocialStore(args.db)
+    with RelayServer(("127.0.0.1", args.port), store) as server:
+        if args.stream_port is None:
+            server.serve_forever()
+        else:
+            import asyncio
+            from coop_stream import stream_server
+
+            async def run():
+                async with stream_server(store, args.stream_port):
+                    worker = threading.Thread(target=server.serve_forever, daemon=True)
+                    worker.start()
+                    try:
+                        await asyncio.Future()
+                    finally:
+                        server.shutdown()
+                        worker.join()
+
+            asyncio.run(run())
 
 
 if __name__ == "__main__":

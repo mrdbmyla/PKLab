@@ -3921,7 +3921,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             coop_host = state["host"] == SOCIAL.me
             if not coop_host and state["guest"] != SOCIAL.me:
                 return False, "coop_session_inactive"
-            relay = SOCIAL.coop_transport(coop_session)
+            relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
         except (OSError, SocialError) as error:
             return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
@@ -3951,7 +3951,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         exe = _ensure_bundled_extracted(engine_key)
     if not exe:
         return False, "Exécutable introuvable dans l'appli"
-    direct = AutomaticMovement(coop_session, coop_host, relay) if coop_host is not None else None
+    direct = (AutomaticMovement(coop_session, coop_host, relay, stream=stream)
+              if coop_host is not None else None)
     try:
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"

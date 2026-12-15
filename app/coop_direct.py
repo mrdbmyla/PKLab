@@ -273,9 +273,12 @@ def _candidate(value):
 
 
 class AutomaticMovement:
-    def __init__(self, session, host, relay, *, udp=True):
+    def __init__(self, session, host, relay, *, udp=True, stream=None):
         self.host = host
         self.relay = relay
+        self.stream = stream
+        self.used_stream = False
+        self.stream_wait_until = time.monotonic() + (0.45 if stream else 0)
         self.cipher = AESGCM(_invite_key(session))
         scope = b"PKLab BW2 automatic v1" + bytes.fromhex(session)
         self.outgoing = scope + (b"H" if host else b"G")
@@ -304,6 +307,8 @@ class AutomaticMovement:
                 self.socket = None
             else:
                 self.lookup = self.worker.submit(self._discover)
+        if self.stream is not None:
+            self.stream.start()
 
     def _discover(self):
         try:
@@ -323,6 +328,8 @@ class AutomaticMovement:
     def close(self):
         if self.socket is not None:
             self.socket.close()
+        if self.stream is not None:
+            self.stream.close()
         self.worker.shutdown(wait=False, cancel_futures=True)
 
     def _receive(self, packet, now, endpoint=None):
@@ -376,6 +383,23 @@ class AutomaticMovement:
             else:
                 self._receive(received, now, address)
 
+    def _peer_status(self, response):
+        self.endpoints = tuple(candidate for value in response["candidates"]
+                               if (candidate := _candidate(value)) is not None)
+        self.peer_direct = response["direct"]
+
+    def _stream_exchange(self, packet, now):
+        udp = self._direct(now)
+        ready, incoming, status = self.stream.exchange(
+            None if udp and self.peer_direct else packet, self.candidates, udp,
+        )
+        if status is not None:
+            self._peer_status(status)
+        if incoming is not None:
+            self._receive(incoming, now)
+        self.used_stream = ready
+        return ready
+
     def _https(self, packet, now):
         if self.pending is not None and self.pending.done():
             try:
@@ -383,9 +407,7 @@ class AutomaticMovement:
             except (OSError, ValueError):
                 self.next_relay = now + 0.4
             else:
-                self.endpoints = tuple(candidate for value in response["candidates"]
-                                       if (candidate := _candidate(value)) is not None)
-                self.peer_direct = response["direct"]
+                self._peer_status(response)
                 if response["packet"]:
                     self._receive(bytes.fromhex(response["packet"]), now)
             self.pending = None
@@ -402,7 +424,12 @@ class AutomaticMovement:
         packet = nonce + self.cipher.encrypt(nonce, PACKET.pack(sequence, *_values(pose)), self.outgoing)
         if self.socket is not None:
             self._udp(packet, now)
-        self._https(packet, now)
+        streaming = self.stream is not None and self._stream_exchange(packet, now)
+        if streaming and self.pending is not None:
+            self.pending.cancel()
+            self.pending = None
+        elif not streaming and now >= self.stream_wait_until:
+            self._https(packet, now)
         return self.last_pose(pose)
 
     def last_pose(self, local):
@@ -413,7 +440,9 @@ class AutomaticMovement:
 
     def route(self):
         if self.connected():
-            return "UDP" if self._direct(time.monotonic()) else "HTTPS"
+            if self._direct(time.monotonic()):
+                return "UDP"
+            return "WSS" if self.used_stream else "HTTPS"
         return None
 
     def connected(self):

@@ -14,7 +14,7 @@ Démarrer PKLab avec la variable d’environnement **PKLAB_SOCIAL_RELAY** régl�
 
 ## Accès par Internet
 
-Exécuter le relais comme un service en arrière-plan sur un hôte, avec la base SQLite dans le répertoire de données privé du service. Configurer un proxy HTTPS pour transmettre **POST /v1/social** à **127.0.0.1:8790**. Conserver l’en-tête **Authorization** et appliquer des limites de requêtes au proxy. Le port du relais est lié à la boucle locale.
+Exécuter le relais comme un service en arrière-plan sur un hôte, avec la base SQLite dans le répertoire de données privé du service. Configurer un proxy HTTPS pour transmettre **POST /v1/social** à **127.0.0.1:8790**. Conserver l’en-tête **Authorization** et appliquer des limites de requêtes au proxy. Les ports internes restent liés à la boucle locale. Pour activer le transport WebSocket de la coop, installer la dépendance `websockets` (version 16 sous Python 3.10), ajouter `--stream-port 8791` au lancement et transférer `/v1/coop-stream` vers `127.0.0.1:8791` via le même proxy HTTPS. Conserver les en-têtes `Authorization` et `X-PKLab-Coop`. Le parcours Amis existant reste disponible sur `/v1/social`.
 
 PKLab utilise **https://social.pklab.fr** par défaut. Pour un build de test, la variable **PKLAB_SOCIAL_ENDPOINT_FILE** indique aux scripts de compilation un fichier nommé **social_endpoint.txt** contenant l’URL du relais sur une seule ligne. Les joueurs choisissent seulement leur pseudo. Les profils déjà activés gardent leur relais initial et les codes restent propres à sa base.
 

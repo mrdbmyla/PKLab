@@ -2,3 +2,4 @@ pymem; sys_platform == "win32"
 numpy
 pywebview
 pycaw; sys_platform == "win32"
+websockets>=16,<18

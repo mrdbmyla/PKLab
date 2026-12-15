@@ -2,6 +2,7 @@ from collections import OrderedDict
 import ipaddress
 import re
 import secrets
+from threading import Lock
 import time
 
 from social_messages import is_friend
@@ -202,6 +203,8 @@ def _movement(db, row, me, data):
 class TransportPackets:
     def __init__(self):
         self.slots = OrderedDict()
+        self.streams = {}
+        self.lock = Lock()
 
     @staticmethod
     def _candidates(data):
@@ -223,30 +226,79 @@ class TransportPackets:
             candidates.append((str(address), port))
         return candidates
 
-    def exchange(self, db, me, data):
-        session = _match(data.get("session"), r"[a-f0-9]{32}", "unknown_coop_session")
+    @staticmethod
+    def pair(db, me, session):
+        session = _match(session, r"[a-f0-9]{32}", "unknown_coop_session")
         row = _find(db, session, me)
         if row["closed"] or not row["joined"] or row["game"] not in LIVE_GAMES:
             raise CoopError("coop_session_inactive")
-        packet = data.get("packet")
-        if packet is not None:
-            _match(packet, r"[a-f0-9]{106}")
-        direct = data.get("direct")
-        if type(direct) is not bool:
+        return row["guest"] if me == row["host"] else row["host"]
+
+    @classmethod
+    def status(cls, data):
+        if not isinstance(data, dict) or type(data.get("direct")) is not bool:
             raise CoopError("invalid")
-        candidates = self._candidates(data.get("candidates"))
-        peer = row["guest"] if me == row["host"] else row["host"]
-        now = time.monotonic()
+        return cls._candidates(data.get("candidates")), data["direct"]
+
+    def _expire(self, now):
         while self.slots and next(iter(self.slots.values()))[0] < now - 1.5:
             self.slots.popitem(last=False)
-        key = (session, me)
-        if len(self.slots) >= 2048 and key not in self.slots:
-            self.slots.popitem(last=False)
-        self.slots[key] = (now, packet, candidates, direct)
-        self.slots.move_to_end(key)
-        _, packet, candidates, direct = self.slots.get((session, peer), (0, None, [], False))
-        return {"packet": packet, "candidates": candidates, "direct": direct}
 
+    def subscribe(self, session, me, peer, stream):
+        key = session, me
+        previous = self.streams.get(key)
+        if previous is None and len(self.streams) >= 2048:
+            raise CoopError("limit")
+        if previous is not None:
+            previous[1].disconnect()
+        self.streams[key] = peer, stream
+        self._expire(time.monotonic())
+        _, _, candidates, direct = self.slots.get((session, peer), (0, None, [], False))
+        stream.offer(None, candidates, direct)
+
+    def unsubscribe(self, session, me, stream):
+        with self.lock:
+            key = session, me
+            current = self.streams.get(key)
+            if current is not None and current[1] is stream:
+                del self.streams[key]
+                self.slots.pop(key, None)
+
+    def disconnect(self, *, session=None, friends=None):
+        with self.lock:
+            for key, (peer, stream) in list(self.streams.items()):
+                active, me = key
+                if active == session or (friends is not None and {me, peer} == friends):
+                    del self.streams[key]
+                    self.slots.pop(key, None)
+                    stream.disconnect()
+
+    def publish(self, session, me, peer, frame, candidates, direct, *, source=None):
+        key = session, me
+        other = session, peer
+        with self.lock:
+            if source is not None and self.streams.get(key) != (peer, source):
+                raise CoopError("coop_session_inactive")
+            now = time.monotonic()
+            self._expire(now)
+            if len(self.slots) >= 2048 and key not in self.slots:
+                self.slots.popitem(last=False)
+            self.slots[key] = (now, frame, candidates, direct)
+            self.slots.move_to_end(key)
+            if listener := self.streams.get(other):
+                listener[1].offer(frame, candidates, direct)
+            if source is None:
+                _, packet, endpoints, connected = self.slots.get(other, (0, None, [], False))
+                return {"packet": packet.hex() if packet else None, "candidates": endpoints, "direct": connected}
+
+    def exchange(self, db, me, data):
+        session = data.get("session")
+        peer = self.pair(db, me, session)
+        packet = data.get("packet")
+        if packet is not None:
+            packet = bytes.fromhex(_match(packet, r"[a-f0-9]{106}"))
+        candidates, direct = self.status(data)
+        return self.publish(session, me, peer, packet, candidates, direct)
 
 def request(db, me, action, data):
     if action == "coop_list":
