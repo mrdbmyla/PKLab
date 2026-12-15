@@ -1,4 +1,5 @@
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hmac
 import ipaddress
 import re
@@ -228,3 +229,201 @@ class DirectMovement:
 
     def connected(self):
         return self.received > 0 and time.monotonic() - self.received <= 1.5
+
+STUN_HEADER = struct.Struct("!HHI12s")
+STUN_COOKIE = 0x2112A442
+STUN_XOR_ADDRESS = struct.Struct("!BBHI")
+
+
+def _mapped_address(packet, transaction):
+    if len(packet) < STUN_HEADER.size:
+        return None
+    kind, length, cookie, received = STUN_HEADER.unpack_from(packet)
+    if (kind, cookie, received) != (0x0101, STUN_COOKIE, transaction) or length != len(packet) - STUN_HEADER.size:
+        return None
+    offset = STUN_HEADER.size
+    while offset + 4 <= len(packet):
+        attribute, size = struct.unpack_from("!HH", packet, offset)
+        offset += 4
+        if offset + size > len(packet):
+            return None
+        if attribute == 0x0020 and size == STUN_XOR_ADDRESS.size:
+            _, family, port, address = STUN_XOR_ADDRESS.unpack_from(packet, offset)
+            if family == 1:
+                return str(ipaddress.IPv4Address(address ^ STUN_COOKIE)), port ^ (STUN_COOKIE >> 16)
+        offset += (size + 3) & ~3
+    return None
+
+
+def _stun_server():
+    return socket.getaddrinfo("stun.cloudflare.com", 3478, socket.AF_INET, socket.SOCK_DGRAM)[0][4]
+
+
+def _candidate(value):
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        return None
+    address, port = value
+    if type(port) is not int or not 1024 <= port <= 65535:
+        return None
+    try:
+        address = _address(address)
+    except ValueError:
+        return None
+    return address, port
+
+
+class AutomaticMovement:
+    def __init__(self, session, host, relay, *, udp=True):
+        self.host = host
+        self.relay = relay
+        self.cipher = AESGCM(_invite_key(session))
+        scope = b"PKLab BW2 automatic v1" + bytes.fromhex(session)
+        self.outgoing = scope + (b"H" if host else b"G")
+        self.incoming = scope + (b"G" if host else b"H")
+        self.socket = None
+        self.worker = ThreadPoolExecutor(max_workers=2, thread_name_prefix="pklab-coop-link")
+        self.pending = self.lookup = self.stun = None
+        self.transaction = secrets.token_bytes(12)
+        self.candidates = []
+        self.local_candidates = []
+        self.last_udp_sequence = 0
+        self.endpoints = ()
+        self.endpoint = None
+        self.next_relay = self.next_stun = self.received = self.received_udp = 0.0
+        self.last_sequence = 0
+        self.peer = None
+        self.peer_direct = False
+        if udp:
+            try:
+                self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                self.socket.bind(("0.0.0.0", 0))
+                self.socket.setblocking(False)
+            except OSError:
+                if self.socket is not None:
+                    self.socket.close()
+                self.socket = None
+            else:
+                self.lookup = self.worker.submit(self._discover)
+
+    def _discover(self):
+        try:
+            stun = _stun_server()
+        except OSError:
+            stun = None
+        addresses = [direct_address()]
+        if stun is not None:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+                try:
+                    route.connect(stun)
+                    addresses.insert(0, route.getsockname()[0])
+                except OSError:
+                    pass
+        return stun, list(dict.fromkeys(addresses))
+
+    def close(self):
+        if self.socket is not None:
+            self.socket.close()
+        self.worker.shutdown(wait=False, cancel_futures=True)
+
+    def _receive(self, packet, now, endpoint=None):
+        if len(packet) != PACKET_SIZE:
+            return
+        try:
+            number, *values = PACKET.unpack(self.cipher.decrypt(packet[:12], packet[12:], self.incoming))
+            peer = _pose(tuple(values))
+        except (InvalidTag, ValueError):
+            return
+        if endpoint is not None and number > self.last_udp_sequence:
+            self.last_udp_sequence = number
+            self.endpoint = endpoint
+            self.received_udp = now
+        if number > self.last_sequence:
+            self.last_sequence = number
+            self.peer = peer
+            self.received = now
+
+    def _send_udp(self, packet, address):
+        try:
+            self.socket.sendto(packet, address)
+        except OSError:
+            pass
+
+    def _udp(self, packet, now):
+        if self.lookup is not None and self.lookup.done():
+            self.stun, addresses = self.lookup.result()
+            port = self.socket.getsockname()[1]
+            self.local_candidates = [(address, port) for address in addresses]
+            self.candidates = self.local_candidates
+            self.lookup = None
+        if self.stun is not None and now >= self.next_stun:
+            self.next_stun = now + 1
+            self._send_udp(STUN_HEADER.pack(1, 0, STUN_COOKIE, self.transaction), self.stun)
+        targets = {self.endpoint} if self._direct(now) else set(self.endpoints)
+        for endpoint in targets:
+            self._send_udp(packet, endpoint)
+        for _ in range(24):
+            try:
+                received, address = self.socket.recvfrom(1024)
+            except BlockingIOError:
+                break
+            except OSError:
+                break
+            if address == self.stun:
+                mapped = _candidate(_mapped_address(received, self.transaction))
+                if mapped is not None:
+                    self.candidates = list(dict.fromkeys([*self.local_candidates, mapped]))
+                    self.next_stun = now + 20
+            else:
+                self._receive(received, now, address)
+
+    def _https(self, packet, now):
+        if self.pending is not None and self.pending.done():
+            try:
+                response = self.pending.result()
+            except (OSError, ValueError):
+                self.next_relay = now + 0.4
+            else:
+                self.endpoints = tuple(candidate for value in response["candidates"]
+                                       if (candidate := _candidate(value)) is not None)
+                self.peer_direct = response["direct"]
+                if response["packet"]:
+                    self._receive(bytes.fromhex(response["packet"]), now)
+            self.pending = None
+        if self.pending is None and now >= self.next_relay:
+            udp = self._direct(now)
+            direct = udp and self.peer_direct
+            self.pending = self.worker.submit(self.relay, candidates=tuple(self.candidates), direct=udp,
+                                              packet=None if direct else packet.hex())
+            self.next_relay = now + (0.25 if direct else 0.06)
+
+    def exchange(self, sequence, pose):
+        now = time.monotonic()
+        nonce = secrets.token_bytes(12)
+        packet = nonce + self.cipher.encrypt(nonce, PACKET.pack(sequence, *_values(pose)), self.outgoing)
+        if self.socket is not None:
+            self._udp(packet, now)
+        self._https(packet, now)
+        return self.last_pose(pose)
+
+    def last_pose(self, local):
+        return self.peer if local and self.peer and local["zone"] == self.peer["zone"] and self.connected() else None
+
+    def _direct(self, now):
+        return self.received_udp > 0 and now - self.received_udp <= 0.6
+
+    def route(self):
+        if self.connected():
+            return "UDP" if self._direct(time.monotonic()) else "HTTPS"
+        return None
+
+    def connected(self):
+        return self.received > 0 and time.monotonic() - self.received <= 1.5
+
+    def wait_for_host(self, timeout=5.0):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            self.exchange(time.time_ns() // 1000, None)
+            if self.connected():
+                return True
+            time.sleep(0.06)
+        return False

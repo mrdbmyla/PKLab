@@ -25,7 +25,7 @@ except Exception:
     _PYCAW_AVAILABLE = False
 
 import discord_presence
-from coop_direct import DirectMovement, PartnerPosition, direct_address, guest_config, host_config
+from coop_direct import AutomaticMovement, PartnerPosition
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
@@ -3733,8 +3733,6 @@ def _install_bundled_linux_emulator(engine_key, local):
 
 
 _WHITE2_COOP_PROCESS = None
-_COOP_DIRECT = {}
-_COOP_DIRECT_LOCK = threading.Lock()
 
 
 def white2_coop_menu(data):
@@ -3746,13 +3744,9 @@ def white2_coop_menu(data):
         proc = CURRENT_EMULATOR_PROC
         game_open = proc is not None and proc.poll() is None
         active = _WHITE2_COOP_PROCESS
-        with _COOP_DIRECT_LOCK:
-            modes = {row["id"]: "host" if settings.host else "guest"
-                     for row in rows if (settings := _COOP_DIRECT.get(row["id"])) is not None}
         return {
             "available": True, "gameOpen": game_open,
             "active": active[1] if game_open and active and active[0] is proc else None,
-            "direct": modes,
             "sessions": [row for row in rows if row["game"] in BW2_REVISIONS
                          and row["rom"] == BW2_REVISIONS[row["game"]].digest],
         }
@@ -3764,36 +3758,8 @@ def white2_coop_menu(data):
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
             rom_path=data.get("rom"), game=game, expected_rom=BW2_REVISIONS[game].digest,
         )
-    if action in ("direct_host", "direct_guest", "direct_code"):
-        session = data.get("session")
-        if not isinstance(session, str) or not re.fullmatch(r"[a-f0-9]{32}", session):
-            raise SocialError("unknown_coop_session")
-        state = SOCIAL.coop_request("coop_state", session=session)["session"]
-        role = "host" if state["host"] == SOCIAL.me else "guest" if state["guest"] == SOCIAL.me else None
-        if not role or not state["joined"] or state["closed"]:
-            raise SocialError("coop_session_inactive")
-        expected_role = "guest" if action == "direct_guest" else "host"
-        if role != expected_role:
-            raise SocialError("invalid")
-        with _COOP_DIRECT_LOCK:
-            active = _WHITE2_COOP_PROCESS
-            if action != "direct_code" and active and active[1] == session and active[0].poll() is None:
-                raise SocialError("coop_game_open")
-            if action == "direct_code":
-                settings = _COOP_DIRECT.get(session)
-                return {"code": settings.invitation(), "address": settings.address} if settings and settings.host else {"address": direct_address()}
-            try:
-                settings = host_config(data.get("address"), session) if role == "host" else guest_config(data.get("code"), session)
-            except ValueError as error:
-                raise SocialError("coop_direct_invalid") from error
-            _COOP_DIRECT[session] = settings
-            return {"code": settings.invitation()} if settings.host else {}
     if action == "close":
-        session = data.get("session")
-        result = SOCIAL.coop_request("coop_close", session=session)
-        with _COOP_DIRECT_LOCK:
-            _COOP_DIRECT.pop(session, None)
-        return result
+        return SOCIAL.coop_request("coop_close", session=data.get("session"))
     if action == "validate":
         rom = data.get("rom")
         if not isinstance(rom, str):
@@ -3811,7 +3777,8 @@ def _sync_bw2_coop(proc, story, direct):
     next_refresh = last_local_at = 0.0
     story_call = last_local = shown = None
     track = PartnerPosition()
-    direct_connected = peer_on_map = False
+    active_route = None
+    peer_on_map = False
     logged = {}
     terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
                 "coop_session_closed", "coop_guest_pending"}
@@ -3829,14 +3796,15 @@ def _sync_bw2_coop(proc, story, direct):
             if story_call is not None and story_call.done():
                 try:
                     state = story_call.result()
-                    story.apply_received_story(state)
+                    if direct.host or direct.connected():
+                        story.apply_received_story(state)
                 except (SocialError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
                     if report("story", error):
                         break
                 else:
                     logged.pop("story", None)
                 story_call = None
-            if story_call is None and now >= next_story:
+            if story_call is None and now >= next_story and (direct.host or direct.connected()):
                 next_story = now + 0.5
                 try:
                     local_wins = story.local_wins()
@@ -3861,11 +3829,11 @@ def _sync_bw2_coop(proc, story, direct):
                     logged.pop("movement", None)
                 sequence += 1
                 track.receive(peer, now, CURRENT_SPEED)
-                connected = direct.connected()
-                if connected != direct_connected:
-                    direct_connected = connected
+                route = direct.route()
+                if route != active_route:
+                    active_route = route
                     if STATE is not None:
-                        STATE.log("[Coop] Liaison directe établie." if connected else "[Coop] Liaison directe interrompue.")
+                        STATE.log(f"[Coop] Liaison {route} établie." if route else "[Coop] Liaison interrompue.")
                 if (peer is not None) != peer_on_map:
                     peer_on_map = peer is not None
                     if STATE is not None:
@@ -3939,7 +3907,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         return False, "ROM introuvable"
     if not _path_in_test_library(rom_path):
         return False, "Choisis une copie de la ROM dans le dossier roms de PKLab Test."
-    settings = None
+    coop_host = None
     if coop_session is not None:
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
@@ -3948,23 +3916,12 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         try:
             story = BW2Story(SOCIAL, coop_session, rom_path)
             state = story._state()
-            with _COOP_DIRECT_LOCK:
-                settings = _COOP_DIRECT.get(coop_session)
-            role = "host" if state["host"] == SOCIAL.me else "guest" if state["guest"] == SOCIAL.me else None
-            if not role or not settings or settings.host != (role == "host"):
-                return False, "coop_direct_required"
-            if not settings.host:
-                try:
-                    probe = DirectMovement(coop_session, settings)
-                    try:
-                        if not probe.wait_for_host():
-                            return False, "coop_direct_unreachable"
-                    finally:
-                        probe.close()
-                except OSError:
-                    return False, "coop_direct_unreachable"
-            if not isinstance(state.get("live_wins"), list):
-                return False, "Le relais ne prend pas en charge la coop en direct"
+            if not state.get("automatic_transport") or not isinstance(state.get("live_wins"), list):
+                return False, "coop_transport_unsupported"
+            coop_host = state["host"] == SOCIAL.me
+            if not coop_host and state["guest"] != SOCIAL.me:
+                return False, "coop_session_inactive"
+            relay = SOCIAL.coop_transport(coop_session)
         except (OSError, SocialError) as error:
             return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
@@ -3994,58 +3951,50 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         exe = _ensure_bundled_extracted(engine_key)
     if not exe:
         return False, "Exécutable introuvable dans l'appli"
-    global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
-    EMBED_DESIRED_VISIBLE = True
-    CURRENT_ENGINE_KEY = engine_key
-    CURRENT_ROM_PATH = rom_path
-    if engine_key == "melonds":
-        if coop_session is None:
-            _ensure_melonds_keyboard_defaults(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR)
-        for key in gen4_maps.REPO_BY_GAME:
-            gen4_maps.set_rom_path(key, rom_path)
-        for key in gen5_maps.GAMES:
-            gen5_maps.set_rom_path(key, rom_path)
-    elif engine_key == "azahar":
-        hit = rom_finder.identify(rom_path)
-        if hit:
-            ctr_maps.set_rom_path(hit[1], rom_path)
-    elif rom_path.lower().endswith(GBC_EXTS):
-        global GEN2_ROM_PATH
-        GEN2_ROM_PATH = rom_path
-    else:
-        gen3_maps.set_rom_path(rom_path)
-    load_rom_side_data(rom_path)
-    cwd = AZAHAR_DIR if engine_key == "azahar" else None
-    rom_arg = rom_path
-    if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
-        cwd, name = os.path.split(os.path.abspath(rom_path))
-        rom_arg = os.path.join(os.curdir, name)
-    args = [exe, rom_arg]
-    if cfg["needs_script"]:
-        args += ["--script", _bridge_script(rom_path)]
-    if state and engine_key == "mgba":
-        args += ["-t", state]
-    previous_coop = _WHITE2_COOP_PROCESS
-    _kill_stale_emulator()
-    stop_emulator()
-    if coop_session is not None and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
-        return False, "Impossible de préparer melonDS pour la coop"
-    if engine_key == "mgba":
-        _set_mgba_input_lock(False)
-        _prepare_mgba_config()
-    if engine_key == "azahar":
-        _prepare_azahar_config()
-    direct = None
-    if settings:
-        if settings.host and previous_coop is not None:
-            deadline = time.monotonic() + 4.5
-            while _WHITE2_COOP_PROCESS == previous_coop and time.monotonic() < deadline:
-                time.sleep(0.05)
-        try:
-            direct = DirectMovement(coop_session, settings)
-        except OSError:
-            return False, "coop_direct_port" if settings.host else "coop_direct_unreachable"
+    direct = AutomaticMovement(coop_session, coop_host, relay) if coop_host is not None else None
     try:
+        if direct is not None and not coop_host and not direct.wait_for_host():
+            return False, "coop_direct_unreachable"
+        global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
+        EMBED_DESIRED_VISIBLE = True
+        CURRENT_ENGINE_KEY = engine_key
+        CURRENT_ROM_PATH = rom_path
+        if engine_key == "melonds":
+            if coop_session is None:
+                _ensure_melonds_keyboard_defaults(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR)
+            for key in gen4_maps.REPO_BY_GAME:
+                gen4_maps.set_rom_path(key, rom_path)
+            for key in gen5_maps.GAMES:
+                gen5_maps.set_rom_path(key, rom_path)
+        elif engine_key == "azahar":
+            hit = rom_finder.identify(rom_path)
+            if hit:
+                ctr_maps.set_rom_path(hit[1], rom_path)
+        elif rom_path.lower().endswith(GBC_EXTS):
+            global GEN2_ROM_PATH
+            GEN2_ROM_PATH = rom_path
+        else:
+            gen3_maps.set_rom_path(rom_path)
+        load_rom_side_data(rom_path)
+        cwd = AZAHAR_DIR if engine_key == "azahar" else None
+        rom_arg = rom_path
+        if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
+            cwd, name = os.path.split(os.path.abspath(rom_path))
+            rom_arg = os.path.join(os.curdir, name)
+        args = [exe, rom_arg]
+        if cfg["needs_script"]:
+            args += ["--script", _bridge_script(rom_path)]
+        if state and engine_key == "mgba":
+            args += ["-t", state]
+        _kill_stale_emulator()
+        stop_emulator()
+        if direct is not None and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
+            return False, "Impossible de préparer melonDS pour la coop"
+        if engine_key == "mgba":
+            _set_mgba_input_lock(False)
+            _prepare_mgba_config()
+        if engine_key == "azahar":
+            _prepare_azahar_config()
         proc = osdep.popen_emulator(args, cwd=cwd)
         global CURRENT_EMULATOR_PROC
         CURRENT_EMULATOR_PROC = proc

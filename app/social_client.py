@@ -176,6 +176,17 @@ class SocialClient:
             return migrated
         return cfg
 
+    def coop_transport(self, session):
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+
+        def exchange(**data):
+            return self.send(cfg, "coop_transport", session=session, **data)
+
+        return exchange
+
     def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,
                      nonce=None, revision=None, event=None, expected_rom=None):
         fields = {

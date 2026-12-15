@@ -1,3 +1,5 @@
+from collections import OrderedDict
+import ipaddress
 import re
 import secrets
 import time
@@ -66,7 +68,7 @@ def _view(db, row):
     return {
         "id": row["id"], "host": row["host"], "guest": row["guest"],
         "game": row["game"], "rom": row["rom"], "joined": bool(row["joined"]),
-        "closed": bool(row["closed"]), "revision": row["revision"],
+        "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True,
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": {row["host"]: row["host_saved"], row["guest"]: row["guest_saved"]},
@@ -195,6 +197,55 @@ def _movement(db, row, me, data):
         WHERE session = ? AND player <> ? AND zone = ? AND received BETWEEN ? AND ?
     """, (row["id"], me, local["zone"], now - 3, now)).fetchone() if 0 <= now - local["received"] <= 3 else None
     return {"sequence": local["sequence"], "peer": dict(peer) if peer else None}
+
+
+class TransportPackets:
+    def __init__(self):
+        self.slots = OrderedDict()
+
+    @staticmethod
+    def _candidates(data):
+        if not isinstance(data, list) or len(data) > 3:
+            raise CoopError("invalid")
+        candidates = []
+        for value in data:
+            if not isinstance(value, list) or len(value) != 2 or not isinstance(value[0], str):
+                raise CoopError("invalid")
+            address, port = value
+            try:
+                address = ipaddress.IPv4Address(address)
+            except ValueError as error:
+                raise CoopError("invalid") from error
+            if address.is_unspecified or address.is_multicast or address.is_link_local or address.is_reserved:
+                raise CoopError("invalid")
+            if type(port) is not int or not 1024 <= port <= 65535:
+                raise CoopError("invalid")
+            candidates.append((str(address), port))
+        return candidates
+
+    def exchange(self, db, me, data):
+        session = _match(data.get("session"), r"[a-f0-9]{32}", "unknown_coop_session")
+        row = _find(db, session, me)
+        if row["closed"] or not row["joined"] or row["game"] not in LIVE_GAMES:
+            raise CoopError("coop_session_inactive")
+        packet = data.get("packet")
+        if packet is not None:
+            _match(packet, r"[a-f0-9]{106}")
+        direct = data.get("direct")
+        if type(direct) is not bool:
+            raise CoopError("invalid")
+        candidates = self._candidates(data.get("candidates"))
+        peer = row["guest"] if me == row["host"] else row["host"]
+        now = time.monotonic()
+        while self.slots and next(iter(self.slots.values()))[0] < now - 1.5:
+            self.slots.popitem(last=False)
+        key = (session, me)
+        if len(self.slots) >= 2048 and key not in self.slots:
+            self.slots.popitem(last=False)
+        self.slots[key] = (now, packet, candidates, direct)
+        self.slots.move_to_end(key)
+        _, packet, candidates, direct = self.slots.get((session, peer), (0, None, [], False))
+        return {"packet": packet, "candidates": candidates, "direct": direct}
 
 
 def request(db, me, action, data):

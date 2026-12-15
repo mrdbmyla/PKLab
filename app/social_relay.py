@@ -44,6 +44,8 @@ def pokemon(value):
 class SocialStore:
     def __init__(self, path):
         self.path = path
+        self.coop_packets = social_coop.TransportPackets()
+        self.coop_lock = threading.Lock()
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS profiles (
@@ -85,6 +87,16 @@ class SocialStore:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", token):
             raise SocialError("identity")
         credential = hashlib.sha256(token.encode("ascii")).hexdigest()
+        if action == "coop_transport":
+            with closing(self.connect()) as db, self.coop_lock:
+                db.execute("BEGIN")
+                profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
+                if profile is None:
+                    raise SocialError("identity")
+                try:
+                    return self.coop_packets.exchange(db, profile["id"], data)
+                except social_coop.CoopError as error:
+                    raise SocialError(str(error)) from error
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
