@@ -26,6 +26,7 @@ except Exception:
 
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
+from coop_trade_dialogue import TradeRuntime
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
@@ -2439,7 +2440,26 @@ def _find_melonds_input_mappings(pm, mappings):
     return target
 
 
-def _block_melonds_inputs(proc):
+def _trade_input_reader(proc, exe):
+    import pymem
+
+    mappings = _melonds_input_mappings(exe)
+    if mappings is None or proc.poll() is not None:
+        return None
+    pm = pymem.Pymem()
+    pm.open_process_from_id(proc.pid)
+    try:
+        address = _find_melonds_input_mappings(pm, mappings)
+    finally:
+        pm.close_process()
+    if address is not None:
+        return address, address + len(mappings) + 48
+    return None
+
+
+def _block_melonds_inputs(proc, address=None):
+    if proc in _MELONDS_INPUT_LOCKS:
+        return True
     import pymem
     if proc.poll() is not None or not isinstance(proc.args, (list, tuple)):
         return False
@@ -2450,7 +2470,8 @@ def _block_melonds_inputs(proc):
             return False
         pm = pymem.Pymem()
         pm.open_process_from_id(proc.pid)
-        address = _find_melonds_input_mappings(pm, mappings)
+        if address is None:
+            address = _find_melonds_input_mappings(pm, mappings)
         if address is None:
             return False
         key_mask = address + len(mappings) + 48
@@ -2471,8 +2492,10 @@ def _block_melonds_inputs(proc):
             pm.close_process()
 
 
-def _restore_melonds_inputs():
+def _restore_melonds_inputs(only_proc=None):
     for proc, (pm, address, mappings) in list(_MELONDS_INPUT_LOCKS.items()):
+        if only_proc is not None and proc is not only_proc:
+            continue
         try:
             if proc.poll() is None:
                 current = pm.read_bytes(address, len(mappings))
@@ -3898,7 +3921,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
+def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = 0.0
@@ -3907,6 +3930,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
     track = PartnerPosition()
     frame_lock = getattr(story, "frame_lock", threading.RLock())
     active_route = None
+    party_peers = {}
+    local = None
     peer_on_map = False
     logged = {}
     terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
@@ -3961,6 +3986,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                     logged.pop("movement", None)
                 sequence += 1
                 if group is not None:
+                    party_peers = {person: pose for person, pose in peer.items()
+                                   if person != direct.client.me and direct.members.get(person, {}).get("joined")}
                     group.receive(direct.members, peer, now, CURRENT_SPEED, direct.client.me)
                     has_peer = any(value is not None for value in peer.values())
                 else:
@@ -3984,7 +4011,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                     try:
                         with frame_lock:
                             group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap)
+                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
+                                         and (dialogue is None or dialogue.menu.active is None), cap)
                     except (RuntimeError, ValueError, OSError) as error:
                         report("display", error)
                 elif pose != shown or now >= next_refresh:
@@ -3998,6 +4026,16 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                         if applied:
                             shown = pose
                             next_refresh = now + 0.25
+                if dialogue is not None:
+                    try:
+                        dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
+                                      EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
+                                      local, party_peers, direct.client.friend_names)
+                    except Exception as error:
+                        report("trade dialogue", error)
+                        dialogue.close()
+                        group.on_talk = _COOP_TALK.append
+                        dialogue = None
                 if nameplate is not None:
                     try:
                         field = story.field
@@ -4034,7 +4072,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
 def _run_white2_coop(proc, exe, rom_path, session, direct):
     global _WHITE2_COOP_PROCESS, _COOP_TRADE_LIVE
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
-    nameplate = group = None
+    nameplate = group = dialogue = None
     try:
         if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
@@ -4053,9 +4091,45 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
                         if isinstance(direct, CoopPartyMovement):
-                            group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=_COOP_TALK.append)
+                            talk = _COOP_TALK.append
+                            if IS_WIN:
+                                def request(kind, peer, **data):
+                                    return _coop_trade_menu({"action": "trade_" + kind, "session": session,
+                                                             "peer": peer, "rom": rom_path, **data})
+
+                                def lock(address):
+                                    with _EMBED_LAYOUT_LOCK:
+                                        if (proc in _MELONDS_INPUT_LOCKS or _SOCIAL_GAME_LAYOUT is not None
+                                                or not EMBED_DESIRED_VISIBLE):
+                                            return False
+                                        with story.frame_lock:
+                                            if story._view() is None:
+                                                return False
+                                        if _block_melonds_inputs(proc, address):
+                                            return True
+                                        _restore_melonds_inputs(proc)
+                                        return False
+
+                                def unlock():
+                                    with _EMBED_LAYOUT_LOCK:
+                                        if _SOCIAL_GAME_LAYOUT is None or proc.poll() is not None:
+                                            _restore_melonds_inputs(proc)
+
+                                def scan():
+                                    addresses = _trade_input_reader(proc, exe)
+                                    if addresses:
+                                        mapping, mask = addresses
+                                        return mapping, lambda: mem.pm.read_uint(mask)
+                                    return None
+
+                                try:
+                                    dialogue = TradeRuntime(exe, request, lock, unlock, scan)
+                                    talk = dialogue.click
+                                except Exception:
+                                    _log_ignored()
+                            group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=talk)
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        _sync_bw2_coop(proc, story, direct, nameplate, group)
+                        _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue)
                         return
             except NdsEmulatorNotFound:
                 pass
@@ -4063,6 +4137,11 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
     except Exception:
         _log_ignored()
     finally:
+        if dialogue is not None:
+            try:
+                dialogue.close()
+            except Exception:
+                _log_ignored()
         if group is not None:
             try:
                 group.close()
