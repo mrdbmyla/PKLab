@@ -73,7 +73,8 @@
         coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
-        coop_save_pending: "Les deux joueurs doivent sauvegarder leur progression.",
+        coop_save_pending: "Tous les joueurs doivent sauvegarder leur progression.",
+        coop_party_full: "La partie est complète (4 joueurs).",
         coop_game_open: "Une partie est ouverte. Sauvegarde-la avant de relancer la coop.",
         unknown_coop_session: "Cette invitation n’est plus disponible.",
         coop_session_inactive: "Cette invitation n’est plus disponible.",
@@ -121,16 +122,24 @@
     function renderCoop(peer) {
         $("socialCoop").hidden = !coop.available || peer?.state !== "friend";
         if ($("socialCoop").hidden) return;
-        const sessions = coop.sessions.filter(session => session.host === peer.id || session.guest === peer.id);
+        const sessions = coop.sessions.filter(session =>
+            session.host === peer.id || (session.members ? Object.hasOwn(session.members, peer.id) : session.guest === peer.id));
+        const activeParty = coop.sessions.find(session => session.id === coop.active && session.host === current.me)
+            || coop.sessions.find(session => session.game === preferredCoopGame() && session.host === current.me);
         const preferred = preferredCoopGame();
         const rom = localStorage.getItem(coopGames[preferred].romKey);
         const selection = rom ? '<span class="social-muted">' + safe(rom.split(/[\\/]/).pop()) + '</span>' : "";
         const settings = '<div class="social-line">' + selection +
             action("Choisir ma ROM", "coop_pick", "") + '</div>';
         const rows = sessions.map(session => {
-            const label = '<b>' + renderText(coopGames[session.game].label) + '</b>';
-            if (!session.joined) {
-                const incoming = session.guest === current.me;
+            const members = session.members ? Object.values(session.members) : [];
+            const count = members.filter(member => member.joined).length;
+            const names = members.map(member => safe(member.nickname)).join(", ");
+            const roster = members.length ? '<span class="social-muted">' + count + '/4 · ' + names + '</span>' : "";
+            const label = '<b>' + renderText(coopGames[session.game].label) + '</b>' + roster;
+            const pending = session.members ? !session.members[current.me]?.joined : !session.joined;
+            if (pending || !session.joined) {
+                const incoming = session.host !== current.me;
                 return '<div class="social-line">' + label + '<span>' + renderText(incoming ? "Invitation reçue" : "Invitation envoyée") +
                     '</span>' + (incoming ? action("Accepter la coop", "coop_join", session.id) : "") +
                     action(incoming ? "Refuser" : "Annuler", "coop_close", session.id) + '</div>';
@@ -140,14 +149,20 @@
             const host = session.host === current.me;
             const statusText = active ? "Coop en cours" : host ? "Coop prête" : "Le PC de ton ami héberge la partie";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
-                renderText(saved ? "Sauvegardé par les deux joueurs" : "En attente des deux sauvegardes") + '</span>' : "";
+                renderText(saved ? "Sauvegardé par tous les joueurs" : "En attente des sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
                 (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : "Rejoindre la partie", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 progress + '</div>';
         }).join("");
-        const invite = sessions.some(session => session.game === preferred) ? "" :
-            action("Inviter en coop", "coop_create", peer.id);
+        const existing = activeParty || sessions.find(session => session.game === preferred);
+        let invite = "";
+        if (!existing) {
+            invite = action("Inviter en coop", "coop_create", peer.id);
+        } else if (activeParty?.members && !Object.hasOwn(activeParty.members, peer.id)
+                   && Object.keys(activeParty.members).length < 4) {
+            invite = action("Inviter dans ma partie", "coop_invite", activeParty.id + ":" + peer.id);
+        }
         update("socialCoop", '<h3>' + renderText("Coop Noir 2 / Blanc 2") + '</h3>' + settings + rows + invite +
             '<p class="social-muted">' + renderText("Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
     }
@@ -159,6 +174,11 @@
         }
         if (command === "coop_close") {
             await coopApi("close", {session: id});
+            return;
+        }
+        if (command === "coop_invite") {
+            const [session, peer] = id.split(":");
+            await coopApi("invite", {session, peer});
             return;
         }
         const session = command === "coop_create" ? null : coop.sessions.find(entry => entry.id === id);
@@ -368,7 +388,8 @@
                 friend.state === "outgoing" ? tr("Demande envoyée") :
                 friend.online ? (friend.game ? names(friend.game) : tr("En ligne")) : tr("Hors ligne");
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
-            const invitation = coop.sessions.some(session => !session.joined && session.host === friend.id && session.guest === data.me);
+            const invitation = coop.sessions.some(session => session.host === friend.id &&
+                (session.members ? session.members[data.me]?.joined === false : !session.joined && session.guest === data.me));
             const unread = friend.unread ? ' (' + Number(friend.unread) + ')' : "";
             const direct = accepted ? '<button class="bar-btn" type="button" data-social-action="private" data-id="' +
                 safe(friend.id) + '" aria-pressed="' + (friend.id === activePeer) + '">' +

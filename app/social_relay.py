@@ -128,8 +128,11 @@ class SocialStore:
                 try:
                     result = social_coop.request(db, me, action, data)
                     if action == "coop_close":
+                        links = tuple(row["id"] for row in db.execute(
+                            "SELECT id FROM coop_links WHERE session = ?", (data["session"],)))
                         db.commit()
-                        self.coop_packets.disconnect(session=data["session"])
+                        for session in (data["session"], *links):
+                            self.coop_packets.disconnect(session=session)
                     return result
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
@@ -137,8 +140,15 @@ class SocialStore:
                 other = code(data.get("code"))
                 self.friend(db, me, action, other)
                 if action == "remove_friend":
+                    links = tuple(row["id"] for row in db.execute("""
+                        SELECT l.id FROM coop_links l JOIN coop_sessions s ON s.id = l.session
+                        WHERE (s.host = ? AND ? IN (l.left_player, l.right_player))
+                           OR (s.host = ? AND ? IN (l.left_player, l.right_player))
+                    """, (me, other, other, me)))
                     db.commit()
                     self.coop_packets.disconnect(friends={me, other})
+                    for session in links:
+                        self.coop_packets.disconnect(session=session)
             elif action in ("create_room", "join_room"):
                 return self.join(db, me, action, data)
             elif action == "set_avatar":

@@ -30,6 +30,7 @@ from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import PartnerNameplate, project_partner
+from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
 import paths
@@ -3759,6 +3760,8 @@ def white2_coop_menu(data):
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
             rom_path=data.get("rom"), game=game, expected_rom=BW2_REVISIONS[game].digest,
         )
+    if action == "invite":
+        return SOCIAL.coop_request("coop_invite", session=data.get("session"), peer=data.get("peer"))
     if action == "close":
         return SOCIAL.coop_request("coop_close", session=data.get("session"))
     if action == "validate":
@@ -3772,7 +3775,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct, nameplate=None):
+def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = 0.0
@@ -3798,6 +3801,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
             if story_call is not None and story_call.done():
                 try:
                     state = story_call.result()
+                    if group is not None:
+                        direct.configure(state)
                     if direct.host or direct.connected():
                         story.apply_received_story(state)
                 except (SocialError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
@@ -3806,10 +3811,10 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
                 else:
                     logged.pop("story", None)
                 story_call = None
-            if story_call is None and now >= next_story and (direct.host or direct.connected()):
+            if story_call is None and now >= next_story and (group is not None or direct.host or direct.connected()):
                 next_story = now + 0.5
                 try:
-                    local_wins = story.local_wins()
+                    local_wins = story.local_wins() if direct.host or direct.connected() else ()
                 except (RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
                     report("story", error)
                     local_wins = ()
@@ -3828,14 +3833,19 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
                 else:
                     logged.pop("movement", None)
                 sequence += 1
-                track.receive(peer, now, CURRENT_SPEED)
+                if group is not None:
+                    group.receive(direct.members, peer, now, CURRENT_SPEED)
+                    has_peer = any(value is not None for value in peer.values())
+                else:
+                    track.receive(peer, now, CURRENT_SPEED)
+                    has_peer = peer is not None
                 route = direct.route()
                 if route != active_route:
                     active_route = route
                     if STATE is not None:
                         STATE.log(f"[Coop] Liaison {route} établie." if route else "[Coop] Liaison interrompue.")
-                if (peer is not None) != peer_on_map:
-                    peer_on_map = peer is not None
+                if has_peer != peer_on_map:
+                    peer_on_map = has_peer
                     if STATE is not None:
                         STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
 
@@ -3843,7 +3853,13 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
             if now >= next_render:
                 next_render = now + 1 / 60
                 pose = track.at(now)
-                if pose != shown or now >= next_refresh:
+                if group is not None:
+                    try:
+                        group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
+                                     EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None)
+                    except (RuntimeError, ValueError, OSError) as error:
+                        report("display", error)
+                elif pose != shown or now >= next_refresh:
                     try:
                         applied = story.field.update(pose)
                     except (RuntimeError, ValueError) as error:
@@ -3875,8 +3891,11 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
                 time.sleep(remaining)
     if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
         try:
-            story.field.update(None)
-            story.field._clear_frame()
+            if group is not None:
+                group.remove()
+            else:
+                story.field.update(None)
+                story.field._clear_frame()
         except RuntimeError:
             _log_ignored()
 
@@ -3884,9 +3903,9 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
 def _run_white2_coop(proc, exe, rom_path, session, direct):
     global _WHITE2_COOP_PROCESS
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
-    nameplate = None
+    nameplate = group = None
     try:
-        if IS_WIN:
+        if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
                 nameplate = PartnerNameplate(exe)
             except Exception:
@@ -3902,7 +3921,9 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                         story = BW2LiveStory(client, session, rom_path, NdsReader(mem, *base))
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
-                        _sync_bw2_coop(proc, story, direct, nameplate)
+                        if isinstance(direct, CoopPartyMovement):
+                            group = BW2PartyDisplay(story.field.reader, rom_path, exe)
+                        _sync_bw2_coop(proc, story, direct, nameplate, group)
                         return
             except NdsEmulatorNotFound:
                 pass
@@ -3910,6 +3931,11 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
     except Exception:
         _log_ignored()
     finally:
+        if group is not None:
+            try:
+                group.close()
+            except Exception:
+                _log_ignored()
         if nameplate is not None:
             try:
                 nameplate.close()
@@ -3937,6 +3963,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
     if not _path_in_test_library(rom_path):
         return False, "Choisis une copie de la ROM dans le dossier roms de PKLab Test."
     coop_host = None
+    coop_party = None
     if coop_session is not None:
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
@@ -3948,9 +3975,14 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             if not state.get("automatic_transport") or not isinstance(state.get("live_wins"), list):
                 return False, "coop_transport_unsupported"
             coop_host = state["host"] == SOCIAL.me
-            if not coop_host and state["guest"] != SOCIAL.me:
-                return False, "coop_session_inactive"
-            relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
+            if "members" in state and "links" in state:
+                if not state["members"].get(SOCIAL.me, {}).get("joined"):
+                    return False, "coop_session_inactive"
+                coop_party = state
+            else:
+                if not coop_host and state["guest"] != SOCIAL.me:
+                    return False, "coop_session_inactive"
+                relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
         except (OSError, SocialError) as error:
             return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
@@ -3980,9 +4012,12 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         exe = _ensure_bundled_extracted(engine_key)
     if not exe:
         return False, "Exécutable introuvable dans l'appli"
-    direct = (AutomaticMovement(coop_session, coop_host, relay, stream=stream)
-              if coop_host is not None else None)
+    direct = None
     try:
+        if coop_party is not None:
+            direct = CoopPartyMovement(SOCIAL, coop_party)
+        elif coop_host is not None:
+            direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream)
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
         global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH

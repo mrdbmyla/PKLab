@@ -144,12 +144,13 @@ def _hook_code(system_address=GAME_SYSTEM):
 class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
-    def __init__(self, reader, rom_path):
+    def __init__(self, reader, rom_path, *, partner_id=PARTNER_ID):
         self.revision = verified_bw2_rom(rom_path)
         if self.revision is None or self.revision.game != reader.key:
             raise ValueError("The partner adapter requires a compatible Black 2 or White 2 ROM")
         reader.coop_revision = self.revision
         self.reader = reader
+        self.partner_id = partner_id
         self.actor = None
         self.scene = None
         self.installed_hook = None
@@ -174,7 +175,16 @@ class BW2Partner:
     def _word(self, address):
         return struct.unpack("<I", self._read(address, 4))[0]
 
+    def _resident_hook(self):
+        system_address = self.reader.coop_system_address
+        if system_address is None or self._read(FRAME_CALL, 4) != PARTNER_FRAME_CALL:
+            return None
+        hook = _hook_code(system_address)
+        return hook if self._read(SCRATCH, len(hook)) == hook else None
+
     def _clear_frame(self):
+        if self.installed_hook is None:
+            self.installed_hook = self._resident_hook()
         if self.installed_hook is None:
             return
         if self._read(SCRATCH, len(self.installed_hook)) != self.installed_hook:
@@ -280,7 +290,7 @@ class BW2Partner:
     def _owned(self):
         return (self.actor is not None
                 and self._word(self.actor) & 1
-                and struct.unpack("<H", self._read(self.actor + 8, 2))[0] == PARTNER_ID)
+                and struct.unpack("<H", self._read(self.actor + 8, 2))[0] == getattr(self, "partner_id", PARTNER_ID))
 
     def update(self, pose):
         active = self.reader.read_coop_field()
@@ -324,7 +334,7 @@ class BW2Partner:
             offsets = range(0, len(entries), 0x100)
             active = [offset for offset in offsets if entries[offset] & 1]
             partners = [offset for offset in active
-                        if struct.unpack_from("<H", entries, offset + 8)[0] == PARTNER_ID]
+                        if struct.unpack_from("<H", entries, offset + 8)[0] == getattr(self, "partner_id", PARTNER_ID)]
             if partners:
                 if len(partners) != 1:
                     raise RuntimeError("The White 2 partner slot is ambiguous")
@@ -340,7 +350,7 @@ class BW2Partner:
                 return self._queue_move(scene, (x, height, z, direction, gait))
             if len(active) == count:
                 raise RuntimeError("The White 2 actor manager is full")
-            struct.pack_into("<H", descriptor, 0, PARTNER_ID)
+            struct.pack_into("<H", descriptor, 0, getattr(self, "partner_id", PARTNER_ID))
             struct.pack_into("<H", descriptor, 0xC, direction)
             struct.pack_into("<HHi", descriptor, 0x1C, x >> 16, z >> 16, height)
             actor = self._call(scene, self.revision.spawn, manager, descriptor)

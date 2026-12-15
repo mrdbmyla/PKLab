@@ -11,7 +11,7 @@ from social_progress import valid_game
 
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
-    "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win",
+    "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win", "coop_invite",
 })
 
 LIVE_GAMES = frozenset({"POKEMON B2", "POKEMON W2"})
@@ -30,6 +30,20 @@ def install(db):
             UNIQUE(host, nonce), CHECK(host <> guest)
         );
         CREATE INDEX IF NOT EXISTS coop_sessions_guest ON coop_sessions(guest);
+        CREATE TABLE IF NOT EXISTS coop_members (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            player TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            seat INTEGER NOT NULL CHECK(seat IN (2, 3)),
+            joined INTEGER NOT NULL DEFAULT 0, saved INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(session, player), UNIQUE(session, seat)
+        );
+        CREATE INDEX IF NOT EXISTS coop_members_player ON coop_members(player, session);
+        CREATE TABLE IF NOT EXISTS coop_links (
+            id TEXT PRIMARY KEY, session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            left_player TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            right_player TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            UNIQUE(session, left_player, right_player)
+        );
         CREATE TABLE IF NOT EXISTS coop_checkpoints (
             session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
             revision INTEGER NOT NULL, event TEXT NOT NULL,
@@ -61,19 +75,93 @@ def _revision(value):
     return value
 
 
-def _view(db, row):
+def _members(db, row):
+    guests = db.execute("""
+        SELECT player, seat, joined, saved FROM coop_members WHERE session = ?
+        UNION ALL SELECT ?, 1, ?, ?
+        ORDER BY seat
+    """, (row["id"], row["guest"], row["joined"], row["guest_saved"]))
+    members = [(row["host"], 0, True, row["host_saved"])]
+    members.extend((guest["player"], guest["seat"], bool(guest["joined"]), guest["saved"])
+                   for guest in guests if guest["joined"] >= 0 and is_friend(db, row["host"], guest["player"]))
+    return members
+
+
+def _saved_revisions(members):
+    return {player: saved for player, _, joined, saved in members if joined}
+
+
+def _joined(members):
+    return any(seat and joined for _, seat, joined, _ in members)
+
+
+def _links(db, row, members, me):
+    active = {player: seat for player, seat, joined, _ in members if joined}
+    if me not in active:
+        return []
+    links = []
+    if row["guest"] in active and me in (row["host"], row["guest"]):
+        peer = row["guest"] if me == row["host"] else row["host"]
+        links.append({"id": row["id"], "peer": peer, "offer": me == row["host"]})
+    for link in db.execute("SELECT * FROM coop_links WHERE session = ? AND (left_player = ? OR right_player = ?)",
+                           (row["id"], me, me)):
+        other = link["right_player"] if me == link["left_player"] else link["left_player"]
+        if other in active:
+            links.append({"id": link["id"], "peer": other, "offer": me == link["left_player"]})
+    return links
+
+
+def _connect_member(db, row, me):
+    members = _members(db, row)
+    seat = next(seat for player, seat, _, _ in members if player == me)
+    for player, other_seat, joined, _ in members:
+        if player == me or not joined or {seat, other_seat} == {0, 1}:
+            continue
+        left, right = (me, player) if seat < other_seat else (player, me)
+        db.execute("""INSERT INTO coop_links VALUES (?, ?, ?, ?)
+                      ON CONFLICT(session, left_player, right_player) DO NOTHING""",
+                   (secrets.token_hex(16), row["id"], left, right))
+
+
+def _invite(db, row, me, data):
+    if me != row["host"]:
+        raise CoopError("forbidden")
+    peer = _match(data.get("peer"), r"[0-9A-F]{16}", "invalid_code")
+    if row["game"] not in LIVE_GAMES or not is_friend(db, me, peer):
+        raise CoopError("private_friend_required")
+    if peer == row["guest"] and row["joined"] >= 0:
+        return
+    occupied = {member["seat"]: member["player"] for member in
+                db.execute("SELECT seat, player FROM coop_members WHERE session = ?", (row["id"],))}
+    if peer in occupied.values():
+        return
+    if row["joined"] < 0 or not is_friend(db, me, row["guest"]):
+        db.execute("UPDATE coop_sessions SET guest = ?, joined = 0, guest_saved = 0 WHERE id = ?", (peer, row["id"]))
+        return
+    seat = next((seat for seat in (2, 3) if seat not in occupied), None)
+    if seat is None:
+        raise CoopError("coop_party_full")
+    db.execute("INSERT INTO coop_members(session, player, seat) VALUES (?, ?, ?)", (row["id"], peer, seat))
+
+
+def _view(db, row, me):
     latest = db.execute(
         "SELECT event FROM coop_checkpoints WHERE session = ? AND revision = ?",
         (row["id"], row["revision"]),
     ).fetchone()
+    members = _members(db, row)
+    saved = _saved_revisions(members)
+    party = {player: {"seat": seat, "joined": joined,
+                      "nickname": db.execute("SELECT nickname FROM profiles WHERE id = ?", (player,)).fetchone()[0]}
+             for player, seat, joined, _ in members}
     return {
         "id": row["id"], "host": row["host"], "guest": row["guest"],
-        "game": row["game"], "rom": row["rom"], "joined": bool(row["joined"]),
+        "members": party, "links": _links(db, row, members, me),
+        "game": row["game"], "rom": row["rom"], "joined": _joined(members),
         "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True,
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
-        "saved": {row["host"]: row["host_saved"], row["guest"]: row["guest_saved"]},
-        "confirmed": min(row["host_saved"], row["guest_saved"]),
+        "saved": saved, "confirmed": min(saved.values()),
     }
 
 
@@ -86,7 +174,7 @@ def _live_wins(db, row):
 
 def _find(db, session, me):
     row = db.execute("SELECT * FROM coop_sessions WHERE id = ?", (session,)).fetchone()
-    if row is None or me not in (row["host"], row["guest"]) or not is_friend(db, row["host"], row["guest"]):
+    if row is None or all(player != me for player, *_ in _members(db, row)):
         raise CoopError("unknown_coop_session")
     return row
 
@@ -104,11 +192,11 @@ def _create(db, me, data):
     if existing is not None:
         if (existing["guest"], existing["game"], existing["rom"]) != (guest, game, rom):
             raise CoopError("coop_request_conflict")
-        return _view(db, existing)
+        return _view(db, existing, me)
     session = secrets.token_hex(16)
     db.execute("INSERT INTO coop_sessions(id, host, guest, game, rom, nonce) VALUES (?, ?, ?, ?, ?, ?)",
                (session, me, guest, game, rom, nonce))
-    return _view(db, _find(db, session, me))
+    return _view(db, _find(db, session, me), me)
 
 
 def _checkpoint(db, row, data):
@@ -124,7 +212,7 @@ def _checkpoint(db, row, data):
         return
     if revision != row["revision"] + 1:
         raise CoopError("coop_revision_conflict")
-    if min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+    if min(_saved_revisions(_members(db, row)).values()) != row["revision"]:
         raise CoopError("coop_save_pending")
     _record_checkpoint(db, row, revision, event)
 
@@ -136,7 +224,7 @@ def _live_win(db, row, data):
     wins = _live_wins(db, row)
     if event in wins:
         return
-    if not wins and min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+    if not wins and min(_saved_revisions(_members(db, row)).values()) != row["revision"]:
         raise CoopError("coop_save_pending")
     if event == LIVE_WINS[-1] and any(trainer not in wins for trainer in LIVE_WINS[:-1]):
         raise CoopError("coop_story_prerequisite")
@@ -151,20 +239,23 @@ def _record_checkpoint(db, row, revision, event):
 
 def _saved(db, row, me, data):
     revision = _revision(data.get("revision"))
-    previous = row["host_saved"] if me == row["host"] else row["guest_saved"]
+    previous = _saved_revisions(_members(db, row))[me]
     if revision <= previous:
         return
     if revision != row["revision"]:
         raise CoopError("coop_revision_conflict")
     if me == row["host"]:
         db.execute("UPDATE coop_sessions SET host_saved = ? WHERE id = ?", (revision, row["id"]))
-    else:
+    elif me == row["guest"]:
         db.execute("UPDATE coop_sessions SET guest_saved = ? WHERE id = ?", (revision, row["id"]))
+    else:
+        db.execute("UPDATE coop_members SET saved = ? WHERE session = ? AND player = ?", (revision, row["id"], me))
 
 
 def _movement(db, row, me, data):
-    if row["game"] not in LIVE_GAMES:
+    if row["game"] not in LIVE_GAMES or me not in (row["host"], row["guest"]) or row["joined"] != 1:
         raise CoopError("coop_movement_unsupported")
+    peer_id = row["guest"] if me == row["host"] else row["host"]
     sequence = data.get("sequence")
     if type(sequence) is not int or not 1 <= sequence <= 2**53 - 1:
         raise CoopError("invalid")
@@ -195,8 +286,8 @@ def _movement(db, row, me, data):
                        (row["id"], me)).fetchone()
     peer = db.execute("""
         SELECT zone, x, height, z, facing, sequence FROM coop_positions
-        WHERE session = ? AND player <> ? AND zone = ? AND received BETWEEN ? AND ?
-    """, (row["id"], me, local["zone"], now - 3, now)).fetchone() if 0 <= now - local["received"] <= 3 else None
+        WHERE session = ? AND player = ? AND zone = ? AND received BETWEEN ? AND ?
+    """, (row["id"], peer_id, local["zone"], now - 3, now)).fetchone() if 0 <= now - local["received"] <= 3 else None
     return {"sequence": local["sequence"], "peer": dict(peer) if peer else None}
 
 
@@ -229,10 +320,14 @@ class TransportPackets:
     @staticmethod
     def pair(db, me, session):
         session = _match(session, r"[a-f0-9]{32}", "unknown_coop_session")
-        row = _find(db, session, me)
-        if row["closed"] or not row["joined"] or row["game"] not in LIVE_GAMES:
+        link = db.execute("SELECT * FROM coop_links WHERE id = ?", (session,)).fetchone()
+        row = _find(db, link["session"] if link else session, me)
+        if row["closed"] or row["game"] not in LIVE_GAMES:
             raise CoopError("coop_session_inactive")
-        return row["guest"] if me == row["host"] else row["host"]
+        for entry in _links(db, row, _members(db, row), me):
+            if entry["id"] == session:
+                return entry["peer"]
+        raise CoopError("coop_session_inactive")
 
     @classmethod
     def status(cls, data):
@@ -303,32 +398,51 @@ class TransportPackets:
 def request(db, me, action, data):
     if action == "coop_list":
         rows = db.execute(
-            "SELECT * FROM coop_sessions WHERE (host = ? OR guest = ?) AND closed = 0 ORDER BY rowid DESC LIMIT 100",
-            (me, me),
+            """SELECT * FROM coop_sessions WHERE closed = 0 AND
+               (host = ? OR guest = ? OR id IN (SELECT session FROM coop_members WHERE player = ?))
+               ORDER BY rowid DESC LIMIT 100""",
+            (me, me, me),
         )
-        return {"sessions": [_view(db, row) for row in rows
-                             if is_friend(db, row["host"], row["guest"])]}
+        return {"sessions": [_view(db, row, me) for row in rows
+                             if any(player == me for player, *_ in _members(db, row))]}
     if action == "coop_create":
         return {"session": _create(db, me, data)}
 
     session = _match(data.get("session"), r"[a-f0-9]{32}", "unknown_coop_session")
     row = _find(db, session, me)
     if action == "coop_state":
-        return {"session": _view(db, row)}
+        return {"session": _view(db, row, me)}
+    if row["closed"]:
+        raise CoopError("coop_session_closed")
+    members = _members(db, row)
+    saved = _saved_revisions(members)
     if action == "coop_close":
-        if row["joined"] and min(row["host_saved"], row["guest_saved"]) != row["revision"]:
+        has_extra = db.execute("SELECT 1 FROM coop_members WHERE session = ?", (session,)).fetchone()
+        if me != row["host"] and (has_extra or me != row["guest"]):
+            if me in saved and saved[me] != row["revision"]:
+                raise CoopError("coop_save_pending")
+            if me == row["guest"]:
+                db.execute("UPDATE coop_sessions SET joined = -1, guest_saved = 0 WHERE id = ?", (session,))
+            else:
+                db.execute("DELETE FROM coop_members WHERE session = ? AND player = ?", (session, me))
+            return {"session": None}
+        if _joined(members) and min(saved.values()) != row["revision"]:
             raise CoopError("coop_save_pending")
         db.execute("UPDATE coop_sessions SET closed = 1 WHERE id = ?", (session,))
-    else:
-        if row["closed"]:
-            raise CoopError("coop_session_closed")
-        if action == "coop_join":
-            if me != row["guest"]:
-                raise CoopError("unknown_coop_session")
-            if data.get("game") != row["game"] or data.get("rom") != row["rom"]:
-                raise CoopError("coop_incompatible_rom")
+    elif action == "coop_invite":
+        _invite(db, row, me, data)
+    elif action == "coop_join":
+        if me == row["host"]:
+            raise CoopError("unknown_coop_session")
+        if data.get("game") != row["game"] or data.get("rom") != row["rom"]:
+            raise CoopError("coop_incompatible_rom")
+        if me == row["guest"]:
             db.execute("UPDATE coop_sessions SET joined = 1 WHERE id = ?", (session,))
-        elif not row["joined"]:
+        else:
+            db.execute("UPDATE coop_members SET joined = 1 WHERE session = ? AND player = ?", (session, me))
+        _connect_member(db, _find(db, session, me), me)
+    else:
+        if me not in saved or not _joined(members):
             raise CoopError("coop_guest_pending")
         elif action == "coop_checkpoint":
             _checkpoint(db, row, data)
@@ -338,4 +452,4 @@ def request(db, me, action, data):
             _saved(db, row, me, data)
         elif action == "coop_move":
             return _movement(db, row, me, data)
-    return {"session": _view(db, _find(db, session, me))}
+    return {"session": _view(db, _find(db, session, me), me)}
