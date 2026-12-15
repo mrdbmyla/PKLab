@@ -161,18 +161,30 @@ class BW2LiveStory(BW2Story):
         self.saved_revision = revision
         return state
 
+    def local_wins(self):
+        view = self._view()
+        return (_gym_wins(*self._live_blocks(view[1])) or ()) if view is not None else ()
+
+    def _publish_wins(self, state, local):
+        for event in local:
+            if event not in state["live_wins"]:
+                state = self._request("coop_live_win", event=event)
+        return state
+
+    def sync_story(self, local):
+        with self.lock:
+            return self._confirm(self._publish_wins(self._state(), local))
+
+    def apply_received_story(self, state):
+        if state["live_wins"]:
+            view = self._view()
+            if view is not None and view[0][1] == GYM_ZONE:
+                self._apply(view, self._live_blocks(view[1]), state["live_wins"])
+
     def tick(self):
         with self.lock:
-            state = self._state()
-            view = self._view()
-            if view is not None:
-                blocks = self._live_blocks(view[1])
-                local = _gym_wins(*blocks) or ()
-                for event in local:
-                    if event not in state["live_wins"]:
-                        state = self._request("coop_live_win", event=event)
-                if view[0][1] == GYM_ZONE:
-                    self._apply(view, blocks, state["live_wins"])
+            state = self._publish_wins(self._state(), self.local_wins())
+            self.apply_received_story(state)
             return self._confirm(state)
 
 

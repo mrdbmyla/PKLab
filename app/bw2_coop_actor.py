@@ -231,7 +231,7 @@ class BW2Partner:
     def update(self, pose):
         active = self.reader.read_coop_field()
         if active is None:
-            return
+            return False
         field, local_actor, local_pose = active
         scene = (field, local_pose["zone"])
         if self.scene != scene:
@@ -241,7 +241,7 @@ class BW2Partner:
             if self._owned():
                 self._call(scene, self.revision.remove, self.actor)
             self.actor = None
-            return
+            return True
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
         if any(type(value) is not int for value in (x, height, z, direction)):
             raise ValueError("Invalid White 2 partner position")
@@ -277,6 +277,7 @@ class BW2Partner:
                 raise RuntimeError("The White 2 partner actor was not initialized")
         position = struct.pack("<3i", x, height, z)
         self._call(scene, self.revision.move, self.actor, position, direction)
+        return True
 
 
 White2Partner = BW2Partner

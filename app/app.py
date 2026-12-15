@@ -1,4 +1,5 @@
 import atexit
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import http.server
 import json
@@ -24,7 +25,7 @@ except Exception:
     _PYCAW_AVAILABLE = False
 
 import discord_presence
-from coop_direct import DirectMovement, direct_address, guest_config, host_config
+from coop_direct import DirectMovement, PartnerPosition, direct_address, guest_config, host_config
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
@@ -3806,9 +3807,11 @@ def white2_coop_menu(data):
 
 def _sync_bw2_coop(proc, story, direct):
     sequence = time.time_ns() // 1000
-    next_story = 0.0
-    peer_on_map = False
-    direct_connected = False
+    next_story = next_packet = next_render = 0.0
+    next_refresh = last_local_at = 0.0
+    story_call = last_local = shown = None
+    track = PartnerPosition()
+    direct_connected = peer_on_map = False
     logged = {}
     terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
                 "coop_session_closed", "coop_guest_pending"}
@@ -3820,46 +3823,71 @@ def _sync_bw2_coop(proc, story, direct):
         logged[channel] = reason
         return reason in terminal
 
-    while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
-        started = time.monotonic()
-        if started >= next_story:
-            try:
-                story.tick()
-            except (SocialError, RuntimeError, *MEMORY_ACCESS_ERRORS) as error:
-                if report("story", error):
-                    break
-            else:
-                logged.pop("story", None)
-            next_story = time.monotonic() + 0.5
-        local_pose = story.field.reader.read_coop_pose()
-        try:
-            peer = direct.exchange(sequence, local_pose)
-        except OSError as error:
-            report("movement", error)
-            peer = direct.last_pose(local_pose)
-        else:
-            logged.pop("movement", None)
-        sequence += 1
-        connected = direct.connected()
-        if connected != direct_connected:
-            direct_connected = connected
-            if STATE is not None:
-                STATE.log("[Coop] Liaison directe établie." if connected else "[Coop] Liaison directe interrompue.")
-        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
-            return
-        if (peer is not None) != peer_on_map:
-            peer_on_map = peer is not None
-            if STATE is not None:
-                STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
-        try:
-            story.field.update(peer)
-        except RuntimeError as error:
-            report("display", error)
-        else:
-            logged.pop("display", None)
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-coop-story") as relay:
+        while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+            now = time.monotonic()
+            if story_call is not None and story_call.done():
+                try:
+                    state = story_call.result()
+                    story.apply_received_story(state)
+                except (SocialError, RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
+                    if report("story", error):
+                        break
+                else:
+                    logged.pop("story", None)
+                story_call = None
+            if story_call is None and now >= next_story:
+                next_story = now + 0.5
+                try:
+                    local_wins = story.local_wins()
+                except (RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
+                    report("story", error)
+                    local_wins = ()
+                story_call = relay.submit(story.sync_story, local_wins)
 
-        interval = 0.12 if CURRENT_SPEED > 1 else 0.19
-        time.sleep(max(0.02, started + interval - time.monotonic()))
+            if now >= next_packet:
+                next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
+                local_pose = story.field.reader.read_coop_pose()
+                if local_pose is not None:
+                    last_local, last_local_at = local_pose, now
+                elif now - last_local_at < 0.18:
+                    local_pose = last_local
+                try:
+                    peer = direct.exchange(sequence, local_pose)
+                except OSError as error:
+                    report("movement", error)
+                    peer = direct.last_pose(local_pose)
+                else:
+                    logged.pop("movement", None)
+                sequence += 1
+                track.receive(peer, now, CURRENT_SPEED)
+                connected = direct.connected()
+                if connected != direct_connected:
+                    direct_connected = connected
+                    if STATE is not None:
+                        STATE.log("[Coop] Liaison directe établie." if connected else "[Coop] Liaison directe interrompue.")
+                if (peer is not None) != peer_on_map:
+                    peer_on_map = peer is not None
+                    if STATE is not None:
+                        STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
+
+            now = time.monotonic()
+            if now >= next_render:
+                next_render = now + 0.045
+                pose = track.at(now)
+                if pose != shown or now >= next_refresh:
+                    try:
+                        applied = story.field.update(pose)
+                    except (RuntimeError, ValueError) as error:
+                        report("display", error)
+                    else:
+                        logged.pop("display", None)
+                        if applied:
+                            shown = pose
+                            next_refresh = now + 0.25
+            remaining = min(next_packet, next_render) - time.monotonic()
+            if remaining > 0:
+                time.sleep(remaining)
     if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
         try:
             story.field.update(None)
@@ -4404,7 +4432,7 @@ class State:
             print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
         except Exception:
             pass
-        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle", "[State")):
+        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle", "[State", "[Coop]")):
             try:
                 with open(DETECTION_LOG_PATH, "a", encoding="utf-8") as f:
                     f.write(f"[{time.strftime('%H:%M:%S')}] {msg}\n")

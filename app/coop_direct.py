@@ -74,6 +74,44 @@ def _pose(values):
     return dict(zip(POSE_FIELDS, values))
 
 
+class PartnerPosition:
+    axes = ("x", "height", "z")
+
+    def __init__(self):
+        self.target = None
+        self.origin = None
+        self.started = 0.0
+        self.ends = 0.0
+
+    def receive(self, pose, now, speed):
+        if pose == self.target:
+            return
+        previous = self.target
+        origin = self.at(now)
+        previous_at = self.started
+        self.target = pose
+        self.started = now
+        self.ends = now
+        self.origin = pose
+        if pose is None or previous is None or pose["zone"] != previous["zone"]:
+            return
+        distance = max(abs(pose[key] - previous[key]) for key in ("x", "z"))
+        if distance > (7 << 16):
+            return
+        self.origin = origin
+        lo, hi = (0.055, 0.10) if speed > 1 else (0.075, 0.15)
+        self.ends = now + min(hi, max(lo, now - previous_at))
+
+    def at(self, now):
+        if self.target is None or now >= self.ends:
+            return self.target
+        fraction = max(0.0, now - self.started) / (self.ends - self.started)
+        return {**self.target, **{
+            axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
+            for axis in self.axes
+        }}
+
+
 class DirectMovement:
     def __init__(self, session, config, *, port=PORT, bind="0.0.0.0"):
         self.config = config
