@@ -33,6 +33,9 @@ def nearby_partner(local, peers, friends, *, facing=True):
     return next(iter(nearby_partners(local, peers, friends, facing=facing)), None)
 
 
+from coop_trade_store import MAX_MONEY
+
+
 QUICK_MESSAGES = ("Salut !", "On fait un échange ?", "Suis-moi !", "Attends-moi ici.", "Merci !", "À bientôt !")
 CHARACTER_SETS = ("abcdef", "ghijkl", "mnopqr", "stuvwxyz", "àâçéèêëîïôùûü", "0123456789", "!?,.’-♥")
 CHAT_MODES = {"chat", "phrases", "compose", "letters", "history", "message"}
@@ -44,7 +47,10 @@ ERRORS = {
     "coop_trade_live_field": "Reviens sur la carte, hors combat et hors sauvegarde.",
     "coop_trade_live_save": "Sauvegarde dans le jeu, puis confirme à nouveau.",
     "coop_trade_changed": "L’offre a changé. Vérifie les deux propositions.",
-    "coop_trade_same_kind": "Choisissez tous les deux Pokémon ou tous les deux objets.",
+    "coop_trade_empty": "Un joueur doit faire une offre.",
+    "coop_trade_bad_money": "Vérifie le solde de départ ou la place dans le portefeuille.",
+    "coop_trade_last_pokemon": "Garde au moins un Pokémon valide et en état de combattre.",
+    "coop_trade_no_space": "Ton équipe et tes boîtes sont pleines.",
     "coop_trade_bad_item": "Vérifie la quantité et la place dans le sac.",
     "coop_trade_bad_save": "Sauvegarde dans le jeu avant de confirmer l’échange.",
     "coop_trade_save_changed": "La sauvegarde a changé. L’échange préparé est conservé.",
@@ -70,11 +76,12 @@ class TradeDialogue:
         self.message_page = 0
         self.item = None
         self.quantity = 1
+        self.money_step = 1
         self.index = self.offset = 0
         self.error = ""
         self.evolution = None
         self.next_poll = 0.0
-        self.dismissed = set()
+        self.invitations = {}
         self.probe_index = 0
 
     def open(self, partner, trade=None):
@@ -95,8 +102,6 @@ class TradeDialogue:
 
     def close(self):
         if self.active:
-            if self.trade:
-                self.dismissed.add(self.trade["id"])
             self.unlock()
         self.active = None
         self.job = self.queued = None
@@ -114,6 +119,9 @@ class TradeDialogue:
         self.job = kind, selected, self.worker.submit(self.request, kind.removeprefix("probe_"), selected[0], **data)
 
     def tick(self, now, nearby=()):
+        if not self.active and self.invitations:
+            present = {peer for peer, _ in nearby}
+            self.invitations = {peer: trade for peer, trade in self.invitations.items() if peer in present}
         if self.job is not None and self.job[2].done():
             kind, selected, future = self.job
             self.job = None
@@ -126,9 +134,10 @@ class TradeDialogue:
             else:
                 if kind.startswith("probe"):
                     trade = result.get("trade")
-                    if (selected in nearby and not self.active and trade and trade["phase"] == "open"
-                            and trade["id"] not in self.dismissed):
-                        self.open(selected, trade)
+                    if selected in nearby and trade and trade["phase"] == "open" and trade.get("inviter") == selected[0]:
+                        self.invitations[selected[0]] = trade
+                    else:
+                        self.invitations.pop(selected[0], None)
                 elif selected == self.active:
                     if kind not in ("state", "chat_state") or kind == "chat_state" and self.error == "Discussion indisponible.":
                         self.error = ""
@@ -142,6 +151,8 @@ class TradeDialogue:
                         self.mode = "inventory"
                     else:
                         self.trade = result.get("trade")
+                        if not self.trade or self.trade["phase"] != "open":
+                            self.invitations.pop(selected[0], None)
                         if self.trade and self.trade.get("evolution"):
                             self.evolution = self.trade["evolution"]["name"]
                         if kind != "state":
@@ -216,6 +227,15 @@ class TradeDialogue:
             subtitle = "Que veux-tu offrir ?"
             rows = [("Un Pokémon de l’équipe", "party"), ("Un Pokémon du PC", "box"), ("Des objets du sac", "items"),
                     ("Retour", "trade")]
+            if self.inventory.get("money", 0) > 0:
+                rows.insert(3, ("Des Pokédollars", "money"))
+        elif self.mode == "money":
+            subtitle = "Proposer des Pokédollars"
+            lines = (f"Montant : {self.quantity:,} ₽".replace(",", " "),
+                     f"Disponible : {self.inventory['money']:,} ₽".replace(",", " "))
+            rows = [("Offrir", "offer_money"), (f"Pas de {self.money_step:,} ₽".replace(",", " "), "money_step"),
+                    ("Diminuer", "minus_money"), ("Augmenter", "plus_money"),
+                    ("Montant maximal", "max_money"), ("Retour", "inventory")]
         elif self.mode in ("party", "box", "items"):
             subtitle = {"party": "Ton équipe", "box": "Ton PC", "items": "Ton sac"}[self.mode]
             entries = self.inventory["items"] if self.mode == "items" else [
@@ -245,8 +265,9 @@ class TradeDialogue:
             if trade["phase"] == "open":
                 if not trade["ready"]:
                     rows.append(("Choisir mon offre", "load"))
-                if mine and theirs and mine["kind"] == theirs["kind"] and trade["me"] not in trade["ready"]:
-                    rows.append(("Confirmer l’échange", "prepare"))
+                if (mine or theirs) and trade["me"] not in trade["ready"]:
+                    label = "Confirmer l’échange" if mine and theirs else "Accepter le don" if theirs else "Confirmer le don"
+                    rows.append((label, "prepare"))
                 rows.append(("Annuler l’échange", "cancel"))
             elif trade["phase"] in ("done", "cancelled"):
                 rows.append(("Nouvel échange", "begin"))
@@ -263,13 +284,18 @@ class TradeDialogue:
         pages = self.offset > 0, self.offset + 4 < len(rows)
         return title, subtitle, lines, tuple(label for label, _ in rows[self.offset:self.offset + 4]), self.index - self.offset, pages
 
+    def adjust_money(self, step):
+        maximum = min(MAX_MONEY, self.inventory["money"])
+        self.quantity = min(maximum, max(1, self.quantity + step * self.money_step))
+
     def scroll(self, step):
         self.screen()
         if self.options:
             self.index = min(len(self.options) - 1, max(0, self.index + step))
 
     def back(self):
-        previous = {"party": "inventory", "box": "inventory", "items": "inventory", "quantity": "items", "inventory": "trade",
+        previous = {"party": "inventory", "box": "inventory", "items": "inventory", "money": "inventory",
+                    "quantity": "items", "inventory": "trade",
                     "chat": "talk", "phrases": "chat", "compose": "chat", "letters": "compose", "history": "chat", "message": "history"}
         if self.mode in previous:
             self.mode = previous[self.mode]
@@ -292,8 +318,22 @@ class TradeDialogue:
             if action == "chat":
                 self.next_poll = 0.0
                 self.error = ""
-        elif action in ("begin", "prepare", "cancel"):
+        elif action == "prepare":
+            self._submit(action, revision=self.trade["revision"])
+        elif action in ("begin", "cancel"):
             self._submit(action)
+        elif action == "money":
+            self.quantity = self.money_step = 1
+            self.mode = "money"
+            self.index = self.offset = 0
+        elif action == "money_step":
+            self.money_step = self.money_step * 10 if self.money_step < 1_000_000 else 1
+        elif action == "max_money":
+            self.quantity = min(MAX_MONEY, self.inventory["money"])
+        elif action in ("minus_money", "plus_money"):
+            self.adjust_money(1 if action == "plus_money" else -1)
+        elif action == "offer_money":
+            self._submit("offer", selection={"kind": "money", "count": self.quantity})
         elif action == "load":
             self._submit("inventory")
         elif action in ("plus", "minus"):
@@ -750,14 +790,18 @@ class TradeRuntime:
             if clicked:
                 partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
                 if partner:
-                    self.menu.open(partner)
+                    self.menu.open(partner, self.menu.invitations.get(partner[0]))
             elif "a" in pressed:
-                self.menu.open(nearby_partner(local, peers, friends))
+                partner = nearby_partner(local, peers, friends)
+                if partner:
+                    self.menu.open(partner, self.menu.invitations.get(partner[0]))
         elif active and ours:
             if "b" in pressed:
                 self.menu.back()
             elif "a" in pressed:
                 self.menu.choose()
+            elif self.menu.mode == "money" and pressed & {"left", "right"}:
+                self.menu.adjust_money(1 if "right" in pressed else -1)
             elif self.menu.mode == "quantity" and pressed & {"left", "right"}:
                 step = 1 if "right" in pressed else -1
                 self.menu.quantity = min(99, self.menu.item["count"], max(1, self.menu.quantity + step))

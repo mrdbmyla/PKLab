@@ -839,7 +839,8 @@ def _gen3_internal(nat):
 def set_money(sv, value):
     if sv.gen in (6, 7):
         return G6.set_money(sv, value)
-    value = max(0, min(999999, int(value)))
+    cap = 9_999_999 if isinstance(sv, Gen5Save) else 999_999
+    value = max(0, min(cap, int(value)))
     if sv.gen == 2:
         return G2.set_money(sv, value)
     if isinstance(sv, Gen3Save):

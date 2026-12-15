@@ -121,7 +121,7 @@ class BW2PartyDisplay:
             pose, avatar.name, avatar.peer = actors.get(seat, (None, None, None))
             avatar.track.receive(pose, now, speed)
 
-    def render(self, now, owner, canvas, embedded, cap=0, *, labels=True):
+    def render(self, now, owner, canvas, embedded, cap=0, *, labels=True, invitations=()):
         self.heads.clear()
         local = self._show_local_cap(owner, canvas, embedded and labels, cap)
         avatars = tuple(self.avatars.values())
@@ -162,7 +162,8 @@ class BW2PartyDisplay:
                         and abs(local["height"] - pose["height"]) <= 32768
                         and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
                 talk = partial(self.on_talk, avatar.peer) if self.on_talk and near else None
-                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk)
+                title = "↔ Veut échanger" if avatar.peer in invitations and near else avatar.name
+                avatar.label.show(owner, canvas, head, title, pose.get("cap", 0), pose["facing"], talk)
             except avatar.label.win.error:
                 avatar.close_label()
 

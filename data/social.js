@@ -228,12 +228,17 @@
                     if (items) html += '<div class="social-line"><select id="coopTradeItem" aria-label="' +
                         renderText("Objet") + '">' + items + '</select><input id="coopTradeCount" type="number" min="1" max="99" value="1" aria-label="' +
                         renderText("Quantité") + '">' + action("Proposer cet objet", "coop_trade_offer_item", "") + '</div>';
+                    if (panel.inventory.money > 0) html += '<div class="social-line"><input id="coopTradeMoney" type="number" min="1" max="' +
+                        Number(panel.inventory.money) + '" value="1" aria-label="Pokédollars">' +
+                        action("Proposer des Pokédollars", "coop_trade_offer_money", "") + '</div>';
                 } else {
                     html += action("Voir mon équipe, mon PC et mon sac", "coop_trade_inventory", "");
                 }
             }
-            if (mine && theirs && mine.kind === theirs.kind) html += action("Confirmer l’échange", "coop_trade_prepare", "");
-            else if (mine && theirs) html += '<p class="social-muted">' + renderText(errors.coop_trade_same_kind) + '</p>';
+            if (mine || theirs) {
+                const label = mine && theirs ? "Confirmer l’échange" : mine ? "Confirmer le don" : "Accepter le don";
+                html += action(label, "coop_trade_prepare", "");
+            }
         }
         if (trade.phase === "open") html += action("Annuler l’échange", "coop_trade_cancel", "");
         update("socialTrade", html);
@@ -263,7 +268,9 @@
         const args = {session, peer};
         const entry = coop.sessions.find(row => row.id === session);
         let kind = command.slice("coop_trade_".length);
-        if (["inventory", "offer_mon", "offer_item"].includes(kind)) {
+        if (kind === "prepare") args.revision = panel.trade.revision;
+        if (["inventory", "offer_mon", "offer_item", "offer_money"].includes(kind) ||
+                kind === "prepare" && !panel.trade.offers[panel.trade.me]) {
             let rom = entry && localStorage.getItem(coopGames[entry.game].romKey);
             if (!rom && coop.active !== session) rom = (await chooseCoopRom(entry?.game))?.rom;
             if (!rom && coop.active !== session) return;
@@ -273,6 +280,9 @@
                 kind = "offer";
             } else if (kind === "offer_item") {
                 args.selection = {kind: "item", item: Number($("coopTradeItem").value), count: Number($("coopTradeCount").value)};
+                kind = "offer";
+            } else if (kind === "offer_money") {
+                args.selection = {kind: "money", count: Number($("coopTradeMoney").value)};
                 kind = "offer";
             }
         }

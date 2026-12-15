@@ -10,6 +10,7 @@ import tempfile
 
 import save_editor as saves
 from bw2_coop_rom import verified_bw2_rom
+from coop_trade_store import MAX_MONEY
 from social_relay import SocialError
 
 
@@ -92,6 +93,8 @@ def _mon_name(mon):
 
 
 def describe(offer):
+    if offer["kind"] == "money":
+        return {"kind": "money", "count": offer["count"], "name": f"{offer['count']:,}".replace(",", " ") + " ₽"}
     if offer["kind"] == "item":
         return {"kind": "item", "item": offer["item"], "count": offer["count"], "name": _item_name(offer["item"])}
     mon = _valid_mon(base64.b64decode(offer["raw"], validate=True))
@@ -111,7 +114,7 @@ def inventory(save):
     items = [{"item": item, "count": count, "name": _item_name(item)} for pocket in saves.bag(save) if pocket["key"] in POCKETS
              for item, count in pocket["items"] if count and saves.item_pockets_default("B2W2").get(item) == POCKETS[pocket["key"]]]
     return {"pokemon": [{"slot": slot, "species": mon["species"], "name": _mon_name(mon), "shiny": mon["shiny"]}
-                        for slot, mon in mons], "items": items}
+                        for slot, mon in mons], "items": items, "money": save.trainer()["money"]}
 
 
 def _bag_entry(save, item):
@@ -123,6 +126,13 @@ def _bag_entry(save, item):
 
 
 def _selected(save, selection, *, check=True):
+    if selection.get("kind") == "money":
+        count = selection.get("count")
+        if check:
+            _check_region(save, saves.GEN5_BLOCKS[save.family]["money"])
+        if type(count) is not int or not 1 <= count <= min(save.trainer()["money"], MAX_MONEY):
+            raise SocialError("coop_trade_bad_money")
+        return {"kind": "money", "count": count}
     if selection.get("kind") == "pokemon":
         where = _where(selection.get("slot"))
         if where[0] == "party":
@@ -171,31 +181,57 @@ def _evolution_rule(received, sent, rules):
             return target, 0
         if method == 6 and item != EVERSTONE and param == item:
             return target, param
-        if (method == 7 and PAIRED_TRADE.get(source) == sent["species"] and item != EVERSTONE
+        if (method == 7 and sent is not None and PAIRED_TRADE.get(source) == sent["species"] and item != EVERSTONE
                 and sent["item"] != EVERSTONE and not sent["egg"]):
             return target, 0
     return None
 
 
-def _exchange(save, selection, incoming, table=None, *, evolution=None, sparse=False):
-    if incoming["kind"] != selection["kind"]:
-        raise SocialError("coop_trade_same_kind")
-    if incoming["kind"] == "pokemon":
-        where = _where(selection["slot"])
-        raw = base64.b64decode(incoming["raw"], validate=True)
-        received = _valid_mon(raw)
-        sent = _valid_mon(saves.read_mon(save, where)[:136])
-        saves.place_mon(save, where, raw, table)
-        if evolution:
-            rules, names = evolution
-            source = received["species"]
-            rule = _evolution_rule(received, sent, rules.get(source, ()))
-            if rule:
-                saves.trade_evolve(save, where, source, rule[0], {}, {source: (rule,)}, table, names)
-                evolved = _valid_mon(saves.read_mon(save, where)[:136])
-                return {"from": source, "to": rule[0], "name": _mon_name(evolved)}
-    elif sparse:
-        for offer, sign in ((selection, -1), (incoming, 1)):
+def _receive_slot(save):
+    size = len(save.party())
+    if size < 6:
+        return "party", size
+    for page, members in enumerate(save.pc()[0]):
+        for slot, member in enumerate(members):
+            if member is None:
+                return "box", page, slot
+    raise SocialError("coop_trade_no_space")
+
+
+def _pokemon(save, send, receive, table, evolution):
+    source = _where(send["slot"]) if send else None
+    sent = _valid_mon(saves.read_mon(save, source)[:136]) if source else None
+    if not receive:
+        if source[0] == "party":
+            party = save.party()
+            remaining = [mon for index, mon in enumerate(party) if index != source[1]]
+            if not any(mon and not mon.get("bad") and not mon["egg"] and mon.get("hp", 1) > 0 for mon in remaining):
+                raise SocialError("coop_trade_last_pokemon")
+            last = "party", len(party) - 1
+            if source != last:
+                saves.write_mon(save, source, saves.read_mon(save, last))
+            saves.remove_mon(save, last)
+        else:
+            saves.remove_mon(save, source)
+        return None, source
+    where = source or _receive_slot(save)
+    raw = base64.b64decode(receive["raw"], validate=True)
+    received = _valid_mon(raw)
+    saves.place_mon(save, where, raw, table)
+    if evolution:
+        rules, names = evolution
+        species = received["species"]
+        rule = _evolution_rule(received, sent, rules.get(species, ()))
+        if rule:
+            saves.trade_evolve(save, where, species, rule[0], {}, {species: (rule,)}, table, names)
+            evolved = _valid_mon(saves.read_mon(save, where)[:136])
+            return {"from": species, "to": rule[0], "name": _mon_name(evolved)}, where
+    return None, where
+
+
+def _items(save, offers, *, sparse):
+    if sparse:
+        for offer, sign in offers:
             pocket = _bag_entry(save, offer["item"])
             key = pocket["key"]
             _, _, offset, count, _ = next(data for data in saves._pockets(save) if data[0] == key)
@@ -214,7 +250,7 @@ def _exchange(save, selection, incoming, table=None, *, evolution=None, sparse=F
         saves._gen5_fix(save, *saves.BAG5_BLOCK["B2W2"])
     else:
         changes = {}
-        for offer, sign in ((selection, -1), (incoming, 1)):
+        for offer, sign in offers:
             pocket = _bag_entry(save, offer["item"])
             entries = changes.setdefault(pocket["key"], dict(pocket["items"]))
             item = offer["item"]
@@ -226,7 +262,40 @@ def _exchange(save, selection, incoming, table=None, *, evolution=None, sparse=F
             if len(entries) > pocket["size"]:
                 raise SocialError("coop_trade_bad_item")
         saves.set_bag(save, {key: items.items() for key, items in changes.items()})
+
+
+def _exchange(save, selection, incoming, table=None, *, evolution=None, sparse=False, affected=None):
+    outgoing = selection or {}
+    received = incoming or {}
+    send_kind, receive_kind = outgoing.get("kind"), received.get("kind")
+    result = None
+    if "money" in (send_kind, receive_kind):
+        balance = save.trainer()["money"]
+        balance -= outgoing["count"] if send_kind == "money" else 0
+        balance += received["count"] if receive_kind == "money" else 0
+        if not 0 <= balance <= MAX_MONEY:
+            raise SocialError("coop_trade_bad_money")
+        saves.set_money(save, balance)
+        if affected is not None:
+            affected.append({"kind": "money"})
+    if "item" in (send_kind, receive_kind):
+        _items(save, [(offer, sign) for offer, sign in ((outgoing, -1), (received, 1))
+                      if offer.get("kind") == "item"], sparse=sparse)
+        if affected is not None:
+            affected.append({"kind": "item"})
+    if "pokemon" in (send_kind, receive_kind):
+        result, where = _pokemon(save, outgoing if send_kind == "pokemon" else None,
+                                 received if receive_kind == "pokemon" else None, table, evolution)
+        if affected is not None:
+            tag = "p" if where[0] == "party" else "b"
+            affected.append({"kind": "pokemon", "slot": ":".join([tag, *map(str, where[1:])]),
+                             "party_resize": where[0] == "party" and send_kind != receive_kind})
+    return result
+
+
 def _regions(selection):
+    if selection["kind"] == "money":
+        return saves.GEN5_BLOCKS["B2W2"]["money"],
     if selection["kind"] == "item":
         return saves.BAG5_BLOCK["B2W2"],
     where = _where(selection["slot"])
@@ -240,7 +309,12 @@ def _word(data, offset):
 
 
 def _live_words(old, new, selection):
-    if selection["kind"] == "pokemon":
+    if selection["kind"] == "money":
+        offsets = (saves.GEN5_BLOCKS["B2W2"]["money"][0],)
+    elif selection.get("party_resize"):
+        start, size, _ = saves.GEN5_BLOCKS["B2W2"]["party"]
+        offsets = (off for off in range(start + 4, start + size, 4) if _word(old, off) != _word(new, off))
+    elif selection["kind"] == "pokemon":
         where = _where(selection["slot"])
         if where[0] == "party":
             start = 0x18E08 + where[1] * 220
@@ -256,6 +330,10 @@ def _live_words(old, new, selection):
 
 def _matches(data, words, index):
     return all(_word(data, cell[0]) == cell[index] for cell in words)
+
+
+def _journal_regions(record):
+    return record["regions"] if "regions" in record else _regions(record["selection"])
 
 
 def _mirror(save):
@@ -296,7 +374,8 @@ class TradeFiles:
         path = Path(rom).resolve().with_suffix(".sav")
         if self.pending(path):
             raise SocialError("coop_trade_pending")
-        offer = _selected(_sv(live if live is not None else path.read_bytes()), selection, check=live is None)
+        offer = (_selected(_sv(live if live is not None else path.read_bytes()), selection, check=live is None)
+                 if selection is not None else None)
         record = {"trade": trade, "session": session, "peer": peer, "rom": str(rom), "save": str(path),
                   "selection": selection, "offer": offer}
         self._write(record)
@@ -314,22 +393,31 @@ class TradeFiles:
         working = current if live is None else live
         save = _sv(working)
         selection = record["selection"]
-        if _selected(save, selection, check=live is None) != state["offers"][me] or record["offer"] != state["offers"][me]:
+        outgoing = state["offers"].get(me)
+        selected = _selected(save, selection, check=live is None) if selection is not None else None
+        if selected != outgoing or record["offer"] != outgoing:
             raise SocialError("coop_trade_changed")
-        incoming = state["offers"][record["peer"]]
+        incoming = state["offers"].get(record["peer"])
+        if not (outgoing or incoming):
+            raise SocialError("coop_trade_empty")
         evolution = None
         stats = None
-        if incoming["kind"] == "pokemon":
+        if incoming and incoming["kind"] == "pokemon":
             rom = record["rom"]
             rules, names, stats = _evolution_tables(rom, os.stat(rom).st_mtime_ns)
             evolution = rules, names
-        result = _exchange(save, selection, incoming, stats, evolution=evolution, sparse=live is not None)
+        affected = []
+        result = _exchange(save, selection, incoming, stats, evolution=evolution, sparse=live is not None, affected=affected)
+        record["regions"] = list(dict.fromkeys(region for change in affected for region in _regions(change)))
         if live is None:
+            previous = _sv(current)
+            for region in record["regions"]:
+                _check_region(previous, region)
             _mirror(save)
             _atomic(self._file(record["trade"]).with_suffix(".new"), save.raw)
             record.update(before=_digest(current), after=_digest(save.raw))
         else:
-            words = _live_words(working, save.raw, selection)
+            words = [word for change in affected for word in _live_words(working, save.raw, change)]
             if not _matches(current, words, 1):
                 raise SocialError("coop_trade_live_save")
             record["words"] = words
@@ -344,7 +432,7 @@ class TradeFiles:
         path = Path(record["save"])
         current = path.read_bytes()
         save = _sv(current)
-        for region in _regions(record["selection"]):
+        for region in _journal_regions(record):
             _check_region(save, region)
         words = record["words"]
         return (_matches(current, words, 2)
@@ -354,7 +442,7 @@ class TradeFiles:
     def _apply_patches(self, record, path, current):
         words = record["words"]
         save = _sv(current)
-        for region in _regions(record["selection"]):
+        for region in _journal_regions(record):
             _check_region(save, region)
         if _matches(current, words, 2):
             return
@@ -362,7 +450,7 @@ class TradeFiles:
             raise SocialError("coop_trade_save_changed")
         for offset, _, value in words:
             struct.pack_into("<I", save.raw, offset, value)
-        for region in _regions(record["selection"]):
+        for region in _journal_regions(record):
             saves._gen5_fix(save, *region)
         _mirror(save)
         _atomic(self._file(record["trade"]).with_suffix(".backup"), current)

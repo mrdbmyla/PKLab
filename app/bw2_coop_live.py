@@ -55,7 +55,7 @@ def _gym_wins(event_work, badges, pocket):
 
 
 class _StoryFrame(BW2Partner):
-    scratch_size = 0x500
+    scratch_size = 0x800
 
     def compare_and_store(self, scene, records):
         payload = COMPARE_STORE + b"".join(struct.pack("<III", *record) for record in records)

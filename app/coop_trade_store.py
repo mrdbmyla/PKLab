@@ -5,6 +5,9 @@ import re
 import secrets
 
 
+MAX_MONEY = 9_999_999
+
+
 ACTIONS = frozenset({"coop_trade_begin", "coop_trade_state", "coop_trade_offer", "coop_trade_prepare",
                      "coop_trade_cancel", "coop_trade_done"})
 
@@ -16,10 +19,12 @@ def install(db):
             session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
             first TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             second TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-            phase TEXT NOT NULL DEFAULT 'open', revision INTEGER NOT NULL DEFAULT 0,
+            inviter TEXT, phase TEXT NOT NULL DEFAULT 'open', revision INTEGER NOT NULL DEFAULT 0,
             offers TEXT NOT NULL DEFAULT '{}', ready TEXT NOT NULL DEFAULT '[]', done TEXT NOT NULL DEFAULT '[]'
         )
     """)
+    if "inviter" not in {row[1] for row in db.execute("PRAGMA table_info(coop_trades)")}:
+        db.execute("ALTER TABLE coop_trades ADD COLUMN inviter TEXT")
     db.execute("CREATE INDEX IF NOT EXISTS coop_trades_pair ON coop_trades(session, first, second, ordinal)")
 
 
@@ -36,6 +41,10 @@ def _offer(value, error):
         except binascii.Error as exc:
             raise error("invalid") from exc
         return {"kind": "pokemon", "raw": raw}
+    if value.get("kind") == "money":
+        count = value.get("count")
+        if type(count) is int and 1 <= count <= MAX_MONEY:
+            return {"kind": "money", "count": count}
     if value.get("kind") == "item":
         item, count = value.get("item"), value.get("count")
         if type(item) is int and type(count) is int and 1 <= item <= 638 and 1 <= count <= 99:
@@ -57,8 +66,8 @@ def request(db, session, me, peer, action, data, error, *, can_trade):
         if not can_trade:
             raise error("coop_trade_unavailable")
         if row is None or row["phase"] in ("done", "cancelled"):
-            db.execute("INSERT INTO coop_trades(id, session, first, second) VALUES (?, ?, ?, ?)",
-                       (secrets.token_hex(16), *params))
+            db.execute("INSERT INTO coop_trades(id, session, first, second, inviter) VALUES (?, ?, ?, ?, ?)",
+                       (secrets.token_hex(16), *params, me))
         return request(db, session, me, peer, "coop_trade_state", data, error, can_trade=can_trade)
     if row is None:
         if action == "coop_trade_state":
@@ -72,7 +81,7 @@ def request(db, session, me, peer, action, data, error, *, can_trade):
             phase = "cancelled"
             db.execute("UPDATE coop_trades SET phase = ? WHERE id = ?", (phase, trade_id))
         return {"trade": {"id": trade_id, "phase": phase, "revision": revision, "me": me, "offers": offers,
-                          "ready": ready, "done": done}}
+                          "ready": ready, "done": done, "inviter": row["inviter"]}}
     if data.get("trade") != trade_id or type(data.get("revision")) is not int or data["revision"] != revision:
         raise error("coop_trade_changed")
 
@@ -90,8 +99,8 @@ def request(db, session, me, peer, action, data, error, *, can_trade):
             offers[me] = value
             revision += 1
     elif action == "coop_trade_prepare" and phase in ("open", "committed"):
-        if len(offers) != 2 or offers[me]["kind"] != offers[peer]["kind"]:
-            raise error("coop_trade_same_kind")
+        if not offers:
+            raise error("coop_trade_empty")
         if me not in ready:
             ready.append(me)
         if len(ready) == 2:

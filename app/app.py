@@ -3803,6 +3803,9 @@ def _coop_trade_resume(record):
         if _coop_trade_busy(record["save"]) and live is None:
             return state
         if state["phase"] == "open" and state["me"] not in state["ready"]:
+            if record["revision"] != state["revision"]:
+                _TRADE_FILES.finish(record)
+                raise SocialError("coop_trade_changed")
             state = SOCIAL.coop_trade("prepare", session, peer, trade=trade, revision=record["revision"])
         if state["phase"] in ("committed", "done"):
             result = record.get("evolution")
@@ -3834,7 +3837,7 @@ def _coop_trade_menu(data):
             return {"trade": None}
         trade_id = trade["id"]
         record = _TRADE_FILES.get(trade_id)
-        if action in ("offer", "inventory"):
+        if action in ("offer", "inventory") or action == "prepare" and record is None:
             live = _coop_trade_live(session=session)
             rom = live[0] if live is not None else data.get("rom")
             if not isinstance(rom, str) or not _path_in_test_library(rom):
@@ -3847,23 +3850,27 @@ def _coop_trade_menu(data):
             snapshot = live[1].trade_snapshot() if live is not None else None
             if action == "inventory":
                 return _trade_inventory(_trade_save(snapshot if snapshot is not None else save.read_bytes()))
-            selection = data.get("selection")
-            if not isinstance(selection, dict):
-                raise SocialError("invalid")
-            if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
-                raise SocialError("coop_trade_changed")
-            offer = _TRADE_FILES.select(trade_id, session, peer, rom, story.game, selection, snapshot)
-            trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
-        elif action == "prepare":
-            if record is None:
+            if action == "offer":
+                selection = data.get("selection")
+                if not isinstance(selection, dict):
+                    raise SocialError("invalid")
+                if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
+                    raise SocialError("coop_trade_changed")
+                offer = _TRADE_FILES.select(trade_id, session, peer, rom, story.game, selection, snapshot)
+                trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
+            else:
+                if trade["phase"] != "open" or not trade["offers"] or trade["me"] in trade["offers"]:
+                    raise SocialError("coop_trade_changed")
+                _TRADE_FILES.select(trade_id, session, peer, rom, story.game, None, snapshot)
+                record = _TRADE_FILES.get(trade_id)
+        if action == "prepare":
+            if data.get("revision", trade["revision"]) != trade["revision"]:
                 raise SocialError("coop_trade_changed")
             live = _coop_trade_live(record["save"], session)
             if live is None and _coop_trade_busy(record["save"]):
                 raise SocialError("coop_trade_live_field")
-            if trade["phase"] != "open" or len(trade["offers"]) != 2:
+            if trade["phase"] != "open" or not trade["offers"]:
                 raise SocialError("coop_trade_changed")
-            if trade["offers"].get(trade["me"], {}).get("kind") != trade["offers"].get(peer, {}).get("kind"):
-                raise SocialError("coop_trade_same_kind")
             snapshot = live[1].trade_snapshot() if live is not None else None
             _TRADE_FILES.prepare(record, trade, trade["me"], snapshot)
         elif action == "cancel":
@@ -4013,7 +4020,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                         with frame_lock:
                             group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                          EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap,
-                                         labels=dialogue is None or dialogue.menu.active is None)
+                                         labels=dialogue is None or dialogue.menu.active is None,
+                                         invitations=dialogue.menu.invitations if dialogue else ())
                     except (RuntimeError, ValueError, OSError) as error:
                         report("display", error)
                 elif pose != shown or now >= next_refresh:
