@@ -1601,12 +1601,14 @@ Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.	Elige el archivo ROM de Negro
 La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows	El cooperativo requiere iniciar una partida guardada de Negro 2 o Blanco 2 en Windows
 Vérifie l’adresse IPv4 ou le code d’hébergement.	Comprueba la dirección IPv4 o el código de anfitrión.
 Le port UDP 8733 est déjà utilisé.	El puerto UDP 8733 ya está en uso.
-Héberger sur ce PC	Alojar en este PC
 Code d’hébergement	Código de anfitrión
 Entrer le code d’hébergement	Introducir código de anfitrión
 Hôte direct	Anfitrión directo
 Invité direct	Invitado directo
-Utiliser le relais	Usar el relé
 Adresse IPv4 joignable par ton ami	Dirección IPv4 a la que puede acceder tu amigo
 Copie ce code et envoie-le à ton ami	Copia este código y envíaselo a tu amigo
 Colle le code d’hébergement de ton ami	Pega el código de anfitrión de tu amigo
+Configure le code d’hébergement avant de lancer la coop.	Configura el código de anfitrión antes de iniciar la partida cooperativa.
+Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.	No se puede acceder al PC del anfitrión. El anfitrión debe iniciar la partida primero.
+Code d’hébergement requis	Se requiere un código de anfitrión
+Modifier l’adresse	Cambiar la dirección

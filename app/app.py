@@ -3763,7 +3763,7 @@ def white2_coop_menu(data):
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
             rom_path=data.get("rom"), game=game, expected_rom=BW2_REVISIONS[game].digest,
         )
-    if action in ("direct_host", "direct_guest", "direct_relay", "direct_code"):
+    if action in ("direct_host", "direct_guest", "direct_code"):
         session = data.get("session")
         if not isinstance(session, str) or not re.fullmatch(r"[a-f0-9]{32}", session):
             raise SocialError("unknown_coop_session")
@@ -3771,7 +3771,8 @@ def white2_coop_menu(data):
         role = "host" if state["host"] == SOCIAL.me else "guest" if state["guest"] == SOCIAL.me else None
         if not role or not state["joined"] or state["closed"]:
             raise SocialError("coop_session_inactive")
-        if action in ("direct_host", "direct_code") and role != "host" or action == "direct_guest" and role != "guest":
+        expected_role = "guest" if action == "direct_guest" else "host"
+        if role != expected_role:
             raise SocialError("invalid")
         with _COOP_DIRECT_LOCK:
             active = _WHITE2_COOP_PROCESS
@@ -3779,10 +3780,7 @@ def white2_coop_menu(data):
                 raise SocialError("coop_game_open")
             if action == "direct_code":
                 settings = _COOP_DIRECT.get(session)
-                return {"code": settings.invitation()} if settings and settings.host else {"address": direct_address()}
-            if action == "direct_relay":
-                _COOP_DIRECT.pop(session, None)
-                return {}
+                return {"code": settings.invitation(), "address": settings.address} if settings and settings.host else {"address": direct_address()}
             try:
                 settings = host_config(data.get("address")) if role == "host" else guest_config(data.get("code"))
             except ValueError as error:
@@ -3806,7 +3804,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, client, session, direct=None):
+def _sync_bw2_coop(proc, story, direct):
     sequence = time.time_ns() // 1000
     next_story = 0.0
     peer_on_map = False
@@ -3833,35 +3831,32 @@ def _sync_bw2_coop(proc, story, client, session, direct=None):
             else:
                 logged.pop("story", None)
             next_story = time.monotonic() + 0.5
+        local_pose = story.field.reader.read_coop_pose()
         try:
-            if direct is None:
-                movement = client.publish_bw2_pose(session, sequence, story.field.reader)
-                sequence = max(sequence, movement["sequence"]) + 1
-                peer = movement["peer"]
-            else:
-                peer = direct.exchange(sequence, story.field.reader.read_coop_pose())
-                sequence += 1
-                if direct.connected() != direct_connected:
-                    direct_connected = not direct_connected
-                    if STATE is not None:
-                        STATE.log("[Coop] Liaison directe établie." if direct_connected else "[Coop] Liaison directe interrompue.")
-        except (SocialError, OSError) as error:
-            if report("movement", error):
-                break
+            peer = direct.exchange(sequence, local_pose)
+        except OSError as error:
+            report("movement", error)
+            peer = direct.last_pose(local_pose)
         else:
             logged.pop("movement", None)
-            if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
-                return
-            if (peer is not None) != peer_on_map:
-                peer_on_map = peer is not None
-                if STATE is not None:
-                    STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
-            try:
-                story.field.update(peer)
-            except RuntimeError as error:
-                report("display", error)
-            else:
-                logged.pop("display", None)
+        sequence += 1
+        connected = direct.connected()
+        if connected != direct_connected:
+            direct_connected = connected
+            if STATE is not None:
+                STATE.log("[Coop] Liaison directe établie." if connected else "[Coop] Liaison directe interrompue.")
+        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
+            return
+        if (peer is not None) != peer_on_map:
+            peer_on_map = peer is not None
+            if STATE is not None:
+                STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
+        try:
+            story.field.update(peer)
+        except RuntimeError as error:
+            report("display", error)
+        else:
+            logged.pop("display", None)
 
         interval = 0.12 if CURRENT_SPEED > 1 else 0.19
         time.sleep(max(0.02, started + interval - time.monotonic()))
@@ -3872,7 +3867,7 @@ def _sync_bw2_coop(proc, story, client, session, direct=None):
             _log_ignored()
 
 
-def _run_white2_coop(proc, exe, rom_path, session):
+def _run_white2_coop(proc, exe, rom_path, session, direct):
     global _WHITE2_COOP_PROCESS
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
     try:
@@ -3887,21 +3882,7 @@ def _run_white2_coop(proc, exe, rom_path, session):
                         story = BW2LiveStory(client, session, rom_path, NdsReader(mem, *base))
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
-                        with _COOP_DIRECT_LOCK:
-                            settings = _COOP_DIRECT.get(session)
-                        if settings is None:
-                            _sync_bw2_coop(proc, story, client, session)
-                        else:
-                            try:
-                                direct = DirectMovement(session, settings)
-                            except OSError:
-                                if STATE is not None:
-                                    STATE.log("[Coop] Le port UDP 8733 est indisponible.")
-                                return
-                            try:
-                                _sync_bw2_coop(proc, story, client, session, direct)
-                            finally:
-                                direct.close()
+                        _sync_bw2_coop(proc, story, direct)
                         return
             except NdsEmulatorNotFound:
                 pass
@@ -3909,6 +3890,7 @@ def _run_white2_coop(proc, exe, rom_path, session):
     except Exception:
         _log_ignored()
     finally:
+        direct.close()
         if _WHITE2_COOP_PROCESS == (proc, session):
             _WHITE2_COOP_PROCESS = None
         if mem.pm is not None:
@@ -3929,6 +3911,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         return False, "ROM introuvable"
     if not _path_in_test_library(rom_path):
         return False, "Choisis une copie de la ROM dans le dossier roms de PKLab Test."
+    settings = None
     if coop_session is not None:
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
@@ -3939,12 +3922,19 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             state = story._state()
             with _COOP_DIRECT_LOCK:
                 settings = _COOP_DIRECT.get(coop_session)
-            if settings and settings.host:
+            role = "host" if state["host"] == SOCIAL.me else "guest" if state["guest"] == SOCIAL.me else None
+            if not role or not settings or settings.host != (role == "host"):
+                return False, "coop_direct_required"
+            if not settings.host:
                 try:
                     probe = DirectMovement(coop_session, settings)
-                    probe.close()
+                    try:
+                        if not probe.wait_for_host():
+                            return False, "coop_direct_unreachable"
+                    finally:
+                        probe.close()
                 except OSError:
-                    return False, "coop_direct_port"
+                    return False, "coop_direct_unreachable"
             if not isinstance(state.get("live_wins"), list):
                 return False, "Le relais ne prend pas en charge la coop en direct"
         except (OSError, SocialError) as error:
@@ -4007,6 +3997,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         args += ["--script", _bridge_script(rom_path)]
     if state and engine_key == "mgba":
         args += ["-t", state]
+    previous_coop = _WHITE2_COOP_PROCESS
     _kill_stale_emulator()
     stop_emulator()
     if coop_session is not None and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
@@ -4016,6 +4007,16 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         _prepare_mgba_config()
     if engine_key == "azahar":
         _prepare_azahar_config()
+    direct = None
+    if settings:
+        if settings.host and previous_coop is not None:
+            deadline = time.monotonic() + 4.5
+            while _WHITE2_COOP_PROCESS == previous_coop and time.monotonic() < deadline:
+                time.sleep(0.05)
+        try:
+            direct = DirectMovement(coop_session, settings)
+        except OSError:
+            return False, "coop_direct_port" if settings.host else "coop_direct_unreachable"
     try:
         proc = osdep.popen_emulator(args, cwd=cwd)
         global CURRENT_EMULATOR_PROC
@@ -4039,12 +4040,21 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             threading.Thread(target=embed_emulator_window, args=(engine_key, proc.pid), daemon=True).start()
         if state and engine_key in ("melonds", "azahar"):
             threading.Thread(target=_load_state1_when_ready, args=(proc,), daemon=True).start()
-        if coop_session is not None:
+        if direct is not None:
             _WHITE2_COOP_PROCESS = (proc, coop_session)
-            threading.Thread(target=_run_white2_coop, args=(proc, exe, rom_path, coop_session), daemon=True).start()
+            try:
+                threading.Thread(target=_run_white2_coop, args=(proc, exe, rom_path, coop_session, direct), daemon=True).start()
+            except RuntimeError:
+                _WHITE2_COOP_PROCESS = None
+                stop_emulator()
+                return False, "coop_direct_unreachable"
+            direct = None
         return True, None
     except Exception as e:
         return False, str(e)
+    finally:
+        if direct is not None:
+            direct.close()
 
 
 _HACKMODE_RAW = []

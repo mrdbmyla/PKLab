@@ -70,6 +70,8 @@
         coop_incompatible_rom: "Choisis une ROM compatible de la même édition de Noir 2 ou Blanc 2.",
         coop_direct_invalid: "Vérifie l’adresse IPv4 ou le code d’hébergement.",
         coop_direct_port: "Le port UDP 8733 est déjà utilisé.",
+        coop_direct_required: "Configure le code d’hébergement avant de lancer la coop.",
+        coop_direct_unreachable: "Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.",
         coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
@@ -139,17 +141,17 @@
             const saved = session.revision > 0 && session.confirmed === session.revision;
             const mode = coop.direct?.[session.id];
             const host = session.host === current.me;
-            const directAction = host ? action(mode === "host" ? "Code d’hébergement" : "Héberger sur ce PC", "coop_direct_host", session.id) :
+            const directAction = host ? action("Code d’hébergement", "coop_direct_host", session.id) :
                 action("Entrer le code d’hébergement", "coop_direct_guest", session.id);
             const network = '<div class="social-line">' +
-                (mode ? '<span class="social-muted">' + renderText(mode === "host" ? "Hôte direct" : "Invité direct") + '</span>' : "") +
-                (!active || mode === "host" ? directAction : "") +
-                (!active && mode ? action("Utiliser le relais", "coop_direct_relay", session.id) : "") + '</div>';
-            const statusText = active ? "Coop en cours" : "Coop prête";
+                (mode ? '<span class="social-muted">' + renderText(host ? "Hôte direct" : "Invité direct") + '</span>' : "") +
+                (!active || host ? directAction : "") +
+                (!active && host && mode ? action("Modifier l’adresse", "coop_direct_address", session.id) : "") + '</div>';
+            const statusText = active ? "Coop en cours" : mode ? "Coop prête" : "Code d’hébergement requis";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par les deux joueurs" : "En attente des deux sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
-                (active ? "" : action(coop.gameOpen ? "Relancer en coop" : "Lancer la coop", "coop_launch", session.id)) +
+                (!active && mode ? action(coop.gameOpen ? "Relancer en coop" : "Lancer la coop", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 progress + '</div>' + network;
         }).join("");
@@ -170,9 +172,9 @@
         }
         const session = command === "coop_create" ? null : coop.sessions.find(entry => entry.id === id);
         if (!session && command !== "coop_create") throw new Error("unknown_coop_session");
-        if (command === "coop_direct_host") {
+        if (command === "coop_direct_host" || command === "coop_direct_address") {
             let config = await coopApi("direct_code", {session: id});
-            if (!config.code) {
+            if (!config.code || command === "coop_direct_address") {
                 const address = prompt(tr("Adresse IPv4 joignable par ton ami"), config.address);
                 if (address === null) return;
                 config = await coopApi("direct_host", {session: id, address: address.trim()});
@@ -183,10 +185,6 @@
         if (command === "coop_direct_guest") {
             const code = prompt(tr("Colle le code d’hébergement de ton ami"));
             if (code !== null) await coopApi("direct_guest", {session: id, code: code.trim()});
-            return;
-        }
-        if (command === "coop_direct_relay") {
-            await coopApi("direct_relay", {session: id});
             return;
         }
         let game = session?.game || preferredCoopGame();
@@ -207,6 +205,7 @@
             return;
         }
         const latest = await coopApi("list");
+        if (!latest.direct?.[id]) throw new Error("coop_direct_required");
         if (latest.gameOpen && !confirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."))) return;
         const result = await launchGame("melonds", rom, tr(coopGames[game].label), false, game,
             {coopSession: id, coopReplace: latest.gameOpen});

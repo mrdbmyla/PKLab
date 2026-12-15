@@ -177,7 +177,7 @@ class SocialClient:
         return cfg
 
     def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,
-                     nonce=None, revision=None, event=None, sequence=None, pose=None, expected_rom=None):
+                     nonce=None, revision=None, event=None, expected_rom=None):
         fields = {
             "coop_create": {"peer": peer, "nonce": nonce},
             "coop_list": {},
@@ -187,7 +187,6 @@ class SocialClient:
             "coop_saved": {"session": session, "revision": revision},
             "coop_live_win": {"session": session, "event": event},
             "coop_close": {"session": session},
-            "coop_move": {"session": session, "sequence": sequence, "pose": pose},
         }
         if not isinstance(action, str) or action not in fields:
             raise SocialError("invalid")
@@ -217,10 +216,6 @@ class SocialClient:
                 raise SocialError("coop_incompatible_rom")
             params.update(game=game, rom=digest)
         return self.send(cfg, action, **params)
-
-    def publish_bw2_pose(self, session, sequence, reader):
-        return self.coop_request("coop_move", session=session, sequence=sequence,
-                                 pose=reader.read_coop_pose())
 
     def confirm_saved_gen5_badge(self, session, revision, save_path, game):
         import save_editor

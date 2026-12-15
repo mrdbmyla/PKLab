@@ -105,12 +105,17 @@ class DirectMovement:
 
     def exchange(self, sequence, pose):
         if not self.config.host:
-            self.socket.send(self._packet(sequence, pose))
+            try:
+                self.socket.send(self._packet(sequence, pose))
+            except (BlockingIOError, ConnectionResetError, ConnectionRefusedError):
+                pass
         for _ in range(16):
             try:
                 packet, sender = self.socket.recvfrom(PACKET_SIZE + 1)
             except BlockingIOError:
                 break
+            except (ConnectionResetError, ConnectionRefusedError):
+                continue
             if len(packet) != PACKET_SIZE or (not self.config.host and sender != self.endpoint):
                 continue
             try:
@@ -124,9 +129,25 @@ class DirectMovement:
             self.received = time.monotonic()
             self.peer = peer
             if self.config.host:
-                self.socket.sendto(self._packet(number, pose), sender)
-        return (self.peer if pose and self.peer and pose["zone"] == self.peer["zone"]
-                and time.monotonic() - self.received <= 1.5 else None)
+                try:
+                    self.socket.sendto(self._packet(number, pose), sender)
+                except (BlockingIOError, ConnectionResetError, ConnectionRefusedError):
+                    pass
+        return self.last_pose(pose)
+
+    def last_pose(self, local):
+        return self.peer if local and self.peer and local["zone"] == self.peer["zone"] and self.connected() else None
+
+    def wait_for_host(self, timeout=3.0):
+        deadline = time.monotonic() + timeout
+        sequence = time.time_ns() // 1000
+        while time.monotonic() < deadline:
+            self.exchange(sequence, None)
+            if self.connected():
+                return True
+            sequence += 1
+            time.sleep(0.10)
+        return False
 
     def connected(self):
         return self.received > 0 and time.monotonic() - self.received <= 1.5

@@ -1392,12 +1392,14 @@ Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.	Choose your Black 2 or White 
 La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows	Co-op requires a normal in-game save launch of Black 2 or White 2 on Windows
 Vérifie l’adresse IPv4 ou le code d’hébergement.	Check the IPv4 address or host code.
 Le port UDP 8733 est déjà utilisé.	UDP port 8733 is already in use.
-Héberger sur ce PC	Host on this PC
 Code d’hébergement	Host code
 Entrer le code d’hébergement	Enter host code
 Hôte direct	Direct host
 Invité direct	Direct guest
-Utiliser le relais	Use the relay
 Adresse IPv4 joignable par ton ami	IPv4 address your friend can reach
 Copie ce code et envoie-le à ton ami	Copy this code and send it to your friend
 Colle le code d’hébergement de ton ami	Paste your friend’s host code
+Configure le code d’hébergement avant de lancer la coop.	Set up the host code before starting co-op.
+Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.	The host PC is unreachable. The host must start the game first.
+Code d’hébergement requis	Host code required
+Modifier l’adresse	Change address
