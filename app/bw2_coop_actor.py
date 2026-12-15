@@ -1,7 +1,8 @@
-import hashlib
 import struct
 import time
 from typing import NamedTuple
+
+from bw2_coop_rom import verified_bw2_header
 
 
 ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
@@ -36,6 +37,13 @@ BW2_REVISIONS = {
         b"IREF", 0x021804D8, 0x021CFCE0, 0x02166885, 0x02167BDD, 0x02166951,
     ),
 }
+
+
+def coop_rom_game(path):
+    header = verified_bw2_header(path)
+    if header is not None:
+        return header[:12].rstrip(b"\0").decode("ascii")
+    return None
 
 
 def _thumb_bl(origin, target):
@@ -130,9 +138,8 @@ class BW2Partner:
         self.revision = BW2_REVISIONS.get(reader.key)
         if self.revision is None:
             raise ValueError("Unsupported Black 2 or White 2 revision")
-        with open(rom_path, "rb") as rom:
-            if hashlib.file_digest(rom, "sha256").hexdigest() != self.revision.digest:
-                raise ValueError("The partner adapter requires a verified French Black 2 or White 2 ROM")
+        if coop_rom_game(rom_path) != reader.key:
+            raise ValueError("The partner adapter requires a compatible French Black 2 or White 2 ROM")
         self.reader = reader
         self.actor = None
         self.scene = None

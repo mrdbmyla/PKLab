@@ -67,7 +67,7 @@
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
-        coop_incompatible_rom: "Choisis la ROM originale de l’édition indiquée, en français.",
+        coop_incompatible_rom: "Choisis une ROM française compatible de la même édition.",
         coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
@@ -146,7 +146,7 @@
         const invite = sessions.some(session => session.game === preferred) ? "" :
             action("Inviter en coop", "coop_create", peer.id);
         update("socialCoop", '<h3>' + renderText("Coop Noir 2 / Blanc 2") + '</h3>' + settings + rows + invite +
-            '<p class="social-muted">' + renderText("Sauvegardez chacun dans le jeu pour garder la progression commune.") + '</p>');
+            '<p class="social-muted">' + renderText("Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
     }
 
     async function coopAction(command, id) {

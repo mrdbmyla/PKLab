@@ -11,6 +11,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from bw2_coop_actor import BW2_REVISIONS, coop_rom_game
 from paths import RES_DIR
 from social_relay import SocialError, pokemon
 from social_progress import METRICS, NUZLOCKE, counter
@@ -198,12 +199,17 @@ class SocialClient:
             if not isinstance(rom_path, (str, Path)) or not game:
                 raise SocialError("coop_rom_required")
             try:
-                with open(rom_path, "rb") as source:
-                    before = os.fstat(source.fileno())
-                    digest = hashlib.file_digest(source, "sha256").hexdigest()
-                    after = os.fstat(source.fileno())
-                if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-                    raise SocialError("coop_rom_changed")
+                if game in BW2_REVISIONS:
+                    if coop_rom_game(rom_path) != game:
+                        raise SocialError("coop_incompatible_rom")
+                    digest = BW2_REVISIONS[game].digest
+                else:
+                    with open(rom_path, "rb") as source:
+                        before = os.fstat(source.fileno())
+                        digest = hashlib.file_digest(source, "sha256").hexdigest()
+                        after = os.fstat(source.fileno())
+                    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+                        raise SocialError("coop_rom_changed")
             except OSError as error:
                 raise SocialError("coop_rom_required") from error
             if expected_rom is not None and digest != expected_rom:

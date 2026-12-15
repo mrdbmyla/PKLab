@@ -1,10 +1,9 @@
-import hashlib
 import os
 from pathlib import Path
 import struct
 import tempfile
 
-from bw2_coop_actor import BW2_REVISIONS
+from bw2_coop_actor import BW2_REVISIONS, coop_rom_game
 from save_editor import GEN5_BLOCKS, Gen5Save, _crc16_ccitt, _gen5_fix
 from social_client import SocialError
 
@@ -66,11 +65,10 @@ def _replace_save(path, previous, updated):
 class BW2Story:
     def __init__(self, client, session, rom_path):
         rom = Path(rom_path).resolve()
-        with rom.open("rb") as source:
-            self.digest = hashlib.file_digest(source, "sha256").hexdigest()
-        self.game = ROM_GAMES.get(self.digest)
+        self.game = coop_rom_game(rom)
         if self.game is None:
             raise SocialError("coop_incompatible_rom")
+        self.digest = BW2_REVISIONS[self.game].digest
         self.client = client
         self.session = session
         self.path = rom.with_suffix(".sav")
