@@ -26,6 +26,9 @@ except Exception:
 
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
+from collections import deque
+from pathlib import Path
+from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
@@ -1001,6 +1004,8 @@ SAVE_PICKED = []
 _SAVE_LAUNCH_LOCK = threading.RLock()
 _SAVE_EDITS_PATH = os.path.join(BASE_DIR, "save-editor-edits.json")
 _SAVE_EDIT_TIMES = None
+_TRADE_FILES = TradeFiles(Path(BASE_DIR) / "coop-trades")
+_COOP_TALK = deque(maxlen=1)
 
 
 def _save_identity(path):
@@ -1028,6 +1033,17 @@ def _battery_save_path(engine_key, rom_path):
     return os.path.splitext(rom_path)[0] + ".sav"
 
 
+def _record_save_edit(path):
+    edits = _save_edit_times()
+    edits[_save_identity(path)] = time.time_ns()
+    try:
+        with open(_SAVE_EDITS_PATH + ".tmp", "w", encoding="utf-8") as file:
+            json.dump(edits, file)
+        os.replace(_SAVE_EDITS_PATH + ".tmp", _SAVE_EDITS_PATH)
+    except OSError:
+        _log_ignored()
+
+
 def _save_editor_mutation(action, data):
     path = data.get("path")
     with _SAVE_LAUNCH_LOCK:
@@ -1036,16 +1052,11 @@ def _save_editor_mutation(action, data):
             current = _battery_save_path(CURRENT_ENGINE_KEY, CURRENT_ROM_PATH)
             if current and _save_identity(path) == _save_identity(current):
                 return {"ok": False, "error": "Quitte la partie avant de modifier cette sauvegarde."}
+        if isinstance(path, str) and path and _TRADE_FILES.pending(path):
+            return {"ok": False, "error": "coop_trade_pending"}
         result = action(data)
         if result.get("ok"):
-            edits = _save_edit_times()
-            edits[_save_identity(path)] = time.time_ns()
-            try:
-                with open(_SAVE_EDITS_PATH + ".tmp", "w", encoding="utf-8") as file:
-                    json.dump(edits, file)
-                os.replace(_SAVE_EDITS_PATH + ".tmp", _SAVE_EDITS_PATH)
-            except OSError:
-                _log_ignored()
+            _record_save_edit(path)
         return result
 
 
@@ -3737,10 +3748,89 @@ def _install_bundled_linux_emulator(engine_key, local):
 _WHITE2_COOP_PROCESS = None
 
 
+def _coop_trade_busy(path):
+    proc = CURRENT_EMULATOR_PROC
+    current = _battery_save_path(CURRENT_ENGINE_KEY, CURRENT_ROM_PATH)
+    return bool(proc and proc.poll() is None and current and _save_identity(current) == _save_identity(path))
+
+
+def _coop_trade_resume(record):
+    session, peer, trade = (record[key] for key in ("session", "peer", "trade"))
+    state = SOCIAL.coop_trade("state", session, peer, trade=trade)
+    if state is None:
+        raise SocialError("coop_trade_unavailable")
+    if state["phase"] == "cancelled":
+        _TRADE_FILES.finish(record)
+    elif not _coop_trade_busy(record["save"]):
+        if state["phase"] == "open" and state["me"] not in state["ready"]:
+            state = SOCIAL.coop_trade("prepare", session, peer, trade=trade, revision=record["revision"])
+        if state["phase"] in ("committed", "done"):
+            _TRADE_FILES.apply(record)
+            _record_save_edit(record["save"])
+            state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
+            _TRADE_FILES.finish(record)
+    return state
+
+
+def _coop_trade_menu(data):
+    action = data["action"].removeprefix("trade_")
+    session, peer = data.get("session"), data.get("peer")
+    if action not in ("begin", "state", "inventory", "offer", "prepare", "cancel"):
+        raise SocialError("invalid")
+    with _SAVE_LAUNCH_LOCK:
+        trade = SOCIAL.coop_trade("begin" if action == "begin" else "state", session, peer)
+        if trade is None:
+            return {"trade": None}
+        trade_id = trade["id"]
+        record = _TRADE_FILES.get(trade_id)
+        if action in ("offer", "inventory"):
+            rom = data.get("rom")
+            if not isinstance(rom, str) or not _path_in_test_library(rom):
+                raise SocialError("coop_rom_required")
+            story = BW2Story(SOCIAL, session, rom)
+            story._state()
+            save = Path(rom).resolve().with_suffix(".sav")
+            if _coop_trade_busy(save):
+                raise SocialError("coop_trade_busy")
+            if action == "inventory":
+                return _trade_inventory(_trade_save(save.read_bytes()))
+            selection = data.get("selection")
+            if not isinstance(selection, dict):
+                raise SocialError("invalid")
+            if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
+                raise SocialError("coop_trade_changed")
+            offer = _TRADE_FILES.select(trade_id, session, peer, rom, story.game, selection)
+            trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
+        elif action == "prepare":
+            if record is None or _coop_trade_busy(record["save"]):
+                raise SocialError("coop_trade_busy")
+            if trade["phase"] != "open" or len(trade["offers"]) != 2:
+                raise SocialError("coop_trade_changed")
+            if trade["offers"].get(trade["me"], {}).get("kind") != trade["offers"].get(peer, {}).get("kind"):
+                raise SocialError("coop_trade_same_kind")
+            _TRADE_FILES.prepare(record, trade, trade["me"])
+        elif action == "cancel":
+            trade = SOCIAL.coop_trade("cancel", session, peer, trade=trade_id, revision=trade["revision"])
+            if record is not None:
+                _TRADE_FILES.finish(record)
+                record = None
+        if record and record.get("prepared"):
+            trade = _coop_trade_resume(record)
+        return {"trade": {**trade, "offers": {player: _trade_description(offer)
+                                             for player, offer in trade["offers"].items()}}}
+
+
 def white2_coop_menu(data):
     action = data.get("action")
     if not IS_WIN:
         return {"available": False, "sessions": []}
+    if action == "talk":
+        try:
+            return {"peer": _COOP_TALK.popleft()}
+        except IndexError:
+            return {}
+    if isinstance(action, str) and action.startswith("trade_"):
+        return _coop_trade_menu(data)
     if action == "list":
         rows = SOCIAL.coop_request("coop_list")["sessions"]
         proc = CURRENT_EMULATOR_PROC
@@ -3925,7 +4015,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
                         if isinstance(direct, CoopPartyMovement):
-                            group = BW2PartyDisplay(story.field.reader, rom_path, exe)
+                            group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=_COOP_TALK.append)
                         _sync_bw2_coop(proc, story, direct, nameplate, group)
                         return
             except NdsEmulatorNotFound:
@@ -3965,6 +4055,15 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         return False, "ROM introuvable"
     if not _path_in_test_library(rom_path):
         return False, "Choisis une copie de la ROM dans le dossier roms de PKLab Test."
+    path = _battery_save_path(engine_key, rom_path)
+    record = _TRADE_FILES.pending(path) if path else None
+    if record:
+        try:
+            _coop_trade_resume(record)
+        except (OSError, ValueError, SocialError) as error:
+            return False, str(error)
+        if _TRADE_FILES.pending(path):
+            return False, "coop_trade_pending"
     coop_host = None
     coop_party = None
     if coop_session is not None:
@@ -5354,7 +5453,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = self._read_json_body()
             try:
                 result = {"ok": True, **white2_coop_menu(data)}
-            except SocialError as error:
+            except (SocialError, OSError, ValueError) as error:
                 result = {"ok": False, "error": str(error)}
             self._send_json(result)
             return

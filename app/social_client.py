@@ -237,6 +237,13 @@ class SocialClient:
             params.update(game=game, rom=digest)
         return self.send(cfg, action, **params)
 
+    def coop_trade(self, action, session, peer, **data):
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        return self.send(cfg, "coop_trade_" + action, session=session, peer=peer, **data)["trade"]
+
     def confirm_saved_gen5_badge(self, session, revision, save_path, game):
         import save_editor
 

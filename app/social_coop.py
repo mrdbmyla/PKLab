@@ -5,6 +5,7 @@ import secrets
 from threading import Lock
 import time
 
+import coop_trade_store
 from social_messages import is_friend
 from social_progress import valid_game
 
@@ -12,7 +13,7 @@ from social_progress import valid_game
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
     "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win", "coop_invite",
-})
+}) | coop_trade_store.ACTIONS
 
 LIVE_GAMES = frozenset({"POKEMON B2", "POKEMON W2"})
 LIVE_WINS = ("aspertia.gym.pedro", "aspertia.gym.serena", "aspertia.gym.cheren")
@@ -57,6 +58,7 @@ def install(db):
             PRIMARY KEY(session, player)
         );
     """)
+    coop_trade_store.install(db)
 
 
 class CoopError(ValueError):
@@ -409,6 +411,15 @@ def request(db, me, action, data):
         return {"session": _create(db, me, data)}
 
     session = _match(data.get("session"), r"[a-f0-9]{32}", "unknown_coop_session")
+    if action in coop_trade_store.ACTIONS:
+        peer = _match(data.get("peer"), r"[0-9A-F]{16}", "invalid_code")
+        row = db.execute("SELECT * FROM coop_sessions WHERE id = ?", (session,)).fetchone()
+        if peer == me:
+            raise CoopError("coop_trade_unavailable")
+        active = _saved_revisions(_members(db, row)) if row is not None else {}
+        allowed = (row is not None and not row["closed"] and row["game"] in LIVE_GAMES
+                   and me in active and peer in active and is_friend(db, me, peer))
+        return coop_trade_store.request(db, session, me, peer, action, data, CoopError, can_trade=allowed)
     row = _find(db, session, me)
     if action == "coop_state":
         return {"session": _view(db, row, me)}

@@ -1,4 +1,5 @@
 import struct
+from functools import partial
 
 from bw2_coop_actor import BW2Partner, PARTNER_ID, REQUEST
 from bw2_coop_nameplate import PartnerNameplate, project_partner
@@ -73,6 +74,7 @@ class PartyAvatar:
         self.last = None
         self.refresh = 0.0
         self.name = None
+        self.peer = None
         self.label = None
 
     def hide(self):
@@ -89,10 +91,11 @@ class PartyAvatar:
 
 
 class BW2PartyDisplay:
-    def __init__(self, reader, rom, emulator):
+    def __init__(self, reader, rom, emulator, on_talk=None):
         self.reader = reader
         self.rom = rom
         self.emulator = emulator
+        self.on_talk = on_talk
         self.avatars = {}
         self.order = 0
         self.local_cap = None
@@ -112,13 +115,13 @@ class BW2PartyDisplay:
                 continue
             if seat not in self.avatars:
                 self.avatars[seat] = PartyAvatar(self.reader, self.rom, seat)
-            actors[seat] = pose, data.get("nickname")
+            actors[seat] = pose, data.get("nickname"), peer
         for seat, avatar in self.avatars.items():
-            pose, avatar.name = actors.get(seat, (None, None))
+            pose, avatar.name, avatar.peer = actors.get(seat, (None, None, None))
             avatar.track.receive(pose, now, speed)
 
     def render(self, now, owner, canvas, embedded, cap=0):
-        self._show_local_cap(owner, canvas, embedded, cap)
+        local = self._show_local_cap(owner, canvas, embedded, cap)
         avatars = tuple(self.avatars.values())
         if now >= self.next_cleanup:
             self.next_cleanup = now + 0.3
@@ -148,7 +151,11 @@ class BW2PartyDisplay:
             if avatar.label is None:
                 avatar.label = PartnerNameplate(self.emulator)
             try:
-                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"])
+                near = (local and local["zone"] == pose["zone"]
+                        and abs(local["height"] - pose["height"]) <= 32768
+                        and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
+                talk = partial(self.on_talk, avatar.peer) if self.on_talk and near else None
+                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk)
             except avatar.label.win.error:
                 avatar.close_label()
 
@@ -176,6 +183,7 @@ class BW2PartyDisplay:
         except self.local_cap.win.error:
             self.local_cap.close()
             self.local_cap = None
+        return pose
 
     def remove(self):
         for avatar in self.avatars.values():

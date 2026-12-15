@@ -102,6 +102,7 @@ class PartnerNameplate:
         self.viewport = None
         self.canvas = None
         self.viewport_time = 0.0
+        self.on_talk = None
         self.hwnd = None
         self.bounds = None
         self.visible = False
@@ -112,8 +113,20 @@ class PartnerNameplate:
         wnd = win32gui.WNDCLASS()
         wnd.hInstance = self.instance
         wnd.lpszClassName = f"PKLabCoopNameplate{id(self)}"
-        wnd.lpfnWndProc = {win32con.WM_PAINT: self._paint, win32con.WM_NCHITTEST: lambda *_: -1}
+        wnd.lpfnWndProc = {win32con.WM_PAINT: self._paint, win32con.WM_NCHITTEST: self._hit_test,
+                          win32con.WM_LBUTTONUP: self._talk}
         self.class_name = win32gui.RegisterClass(wnd)
+
+    def _hit_test(self, hwnd, message, wparam, position):
+        if self.on_talk is None or self.appearance is None or self.bounds is None:
+            return -1
+        y = struct.unpack("<h", struct.pack("<H", (position >> 16) & 0xFFFF))[0]
+        return 1 if y - self.bounds[1] < self.appearance[3] else -1
+
+    def _talk(self, *_):
+        if self.on_talk is not None:
+            self.on_talk()
+        return 0
 
     def _fill(self, dc, rect, color, radius=0):
         brush = self.win.CreateSolidBrush(self.api.RGB(*color))
@@ -235,7 +248,7 @@ class PartnerNameplate:
             previous = 0
         return previous or flags.HWND_TOP, placed
 
-    def show(self, owner, canvas, projected, nickname, cap=0, facing=0):
+    def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None):
         win = self.win
         flags = self.constants
         cap = cap if valid_cap(cap) else 0
@@ -255,6 +268,11 @@ class PartnerNameplate:
             self.hide()
             return
         self._open()
+        style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
+        transparent = bool(style & flags.WS_EX_TRANSPARENT)
+        if transparent == bool(on_talk):
+            win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style ^ flags.WS_EX_TRANSPARENT)
+        self.on_talk = on_talk
         label = (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
         badge_height = 22 if label else 0
@@ -292,6 +310,7 @@ class PartnerNameplate:
         if self.hwnd and self.visible and self.win.IsWindow(self.hwnd):
             self.win.ShowWindow(self.hwnd, self.constants.SW_HIDE)
         self.visible = False
+        self.on_talk = None
 
     def close(self):
         if self.class_name is None:
