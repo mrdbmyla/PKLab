@@ -84,7 +84,6 @@ class PartnerNameplate:
         self.settings_time = 0.0
         self.settings_stamp = None
         self.hwnd = None
-        self.owner = None
         self.bounds = None
         self.visible = False
         self.label = ""
@@ -127,19 +126,16 @@ class PartnerNameplate:
             pass
         return self.settings
 
-    def _open(self, owner):
+    def _open(self):
         win = self.win
         flags = self.constants
-        if self.hwnd and owner == self.owner and win.IsWindow(self.hwnd):
+        if self.hwnd and win.IsWindow(self.hwnd):
             return
         self.hide()
-        if self.hwnd and win.IsWindow(self.hwnd):
-            win.DestroyWindow(self.hwnd)
         styles = flags.WS_EX_LAYERED | flags.WS_EX_TRANSPARENT | flags.WS_EX_TOOLWINDOW | 0x08000000
         self.hwnd = win.CreateWindowEx(styles, self.class_name, "", flags.WS_POPUP, 0, 0, 1, 1,
-                                       owner, 0, self.instance, None)
+                                       0, 0, self.instance, None)
         win.SetLayeredWindowAttributes(self.hwnd, 0, 235, flags.LWA_ALPHA)
-        self.owner = owner
 
     def show(self, owner, canvas, projected, nickname):
         win = self.win
@@ -160,7 +156,7 @@ class PartnerNameplate:
         if min(top_width, top_height) < 70:
             self.hide()
             return
-        self._open(owner)
+        self._open()
         label = nickname[:24]
         changed = label != self.label
         self.label = label
@@ -179,7 +175,7 @@ class PartnerNameplate:
         bounds = (round(origin_x + left + px * top_width - width / 2),
                   round(origin_y + menu + top + py * top_height - height), width, height)
         if bounds != self.bounds or not self.visible:
-            win.SetWindowPos(self.hwnd, flags.HWND_TOP, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
+            win.SetWindowPos(self.hwnd, flags.HWND_TOPMOST, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
         if changed or not self.visible:
             win.InvalidateRect(self.hwnd, None, False)
@@ -197,5 +193,7 @@ class PartnerNameplate:
         self.hide()
         if self.hwnd and self.win.IsWindow(self.hwnd):
             self.win.DestroyWindow(self.hwnd)
+        self.hwnd = None
+        self.bounds = None
         self.win.UnregisterClass(self.class_name, self.instance)
         self.class_name = None
