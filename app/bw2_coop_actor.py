@@ -1,6 +1,5 @@
 import struct
 import time
-from threading import Lock
 from typing import NamedTuple
 
 from bw2_coop_rom import MOVE_CODE, REMOVE_CODE, SPAWN_CODE, verified_bw2_rom
@@ -131,63 +130,6 @@ def _hook_code(system_address=GAME_SYSTEM):
     return bytes(code)
 
 
-class BW2PartnerMotion:
-    axes = ("x", "height", "z")
-    stale_after = 1.5
-
-    def __init__(self):
-        self.target = None
-        self.origin = None
-        self.sequence = None
-        self.received_at = None
-        self.sample_at = None
-        self.segment_start = 0.0
-        self.duration = 0.1
-
-    def accept(self, peer, now, speed=1):
-        previous_received = self.received_at
-        self.received_at = now
-        if peer is None:
-            self.target = self.origin = self.sequence = self.sample_at = None
-            return
-        if self.sequence is not None and peer["sequence"] <= self.sequence:
-            return
-
-        next_pose = {key: peer[key] for key in ("zone", "facing", *self.axes)}
-        current = self.pose(now)
-        previous = self.target
-        previous_sample = self.sample_at
-        self.sample_at = now
-        self.sequence = peer["sequence"]
-        if next_pose == previous:
-            return
-
-        self.segment_start = now
-        self.target = next_pose
-        if (previous is None or next_pose["zone"] != previous["zone"]
-                or now - previous_received >= self.stale_after):
-            self.origin = next_pose
-            return
-        distance = max(abs(next_pose[key] - previous[key]) for key in ("x", "z"))
-        fast = speed > 1 or distance > (2 << 16)
-        if distance > ((8 if fast else 3) << 16):
-            self.origin = next_pose
-            return
-        self.origin = current
-        lower, upper = (0.055, 0.15) if fast else (0.10, 0.35)
-        self.duration = max(lower, min(upper, now - previous_sample))
-
-    def pose(self, now):
-        if self.target is None or now - self.received_at >= self.stale_after:
-            return None
-        fraction = min(1.0, max(0.0, (now - self.segment_start) / self.duration))
-        return {
-            **self.target,
-            **{axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
-               for axis in self.axes},
-        }
-
-
 class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
@@ -199,7 +141,6 @@ class BW2Partner:
         self.reader = reader
         self.actor = None
         self.scene = None
-        self.frame_lock = Lock()
         self.installed_hook = None
 
     def _read(self, address, size):
@@ -220,10 +161,6 @@ class BW2Partner:
 
     def _word(self, address):
         return struct.unpack("<I", self._read(address, 4))[0]
-
-    def _call(self, scene, function, actor, payload=b"", direction=0):
-        with self.frame_lock:
-            return self._call_in_frame(scene, function, actor, payload, direction)
 
     def _clear_frame(self):
         if self.installed_hook is None:
@@ -248,7 +185,7 @@ class BW2Partner:
             self._write(SCRATCH, bytes(self.scratch_size))
         self.installed_hook = None
 
-    def _call_in_frame(self, scene, function, actor, payload, direction):
+    def _call(self, scene, function, actor, payload=b"", direction=0):
         self._clear_frame()
         if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
             raise ValueError("White 2 command is too large")
@@ -339,8 +276,7 @@ class BW2Partner:
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
         position = struct.pack("<3i", x, height, z)
-        if self._read(self.actor + 0x44, 12) != position or self._read(self.actor + 0x18, 2) != struct.pack("<H", direction):
-            self._call(scene, self.revision.move, self.actor, position, direction)
+        self._call(scene, self.revision.move, self.actor, position, direction)
 
 
 White2Partner = BW2Partner

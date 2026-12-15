@@ -1,5 +1,4 @@
 import atexit
-from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import http.server
 import json
@@ -26,14 +25,14 @@ except Exception:
 
 import discord_presence
 from social_client import SocialClient
-from bw2_coop_actor import BW2PartnerMotion, BW2_REVISIONS
+from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
 import paths
 import osdep
 from osdep import IS_WIN
-from nds_mem import NdsMemory, NdsEmulatorNotFound
+from nds_mem import MEMORY_ACCESS_ERRORS, NdsMemory, NdsEmulatorNotFound
 from games import GAMES
 import engine
 import gen3_engine
@@ -3771,14 +3770,9 @@ def white2_coop_menu(data):
 
 
 def _sync_bw2_coop(proc, story, client, session):
-    render_interval = 0.05
-    pose_hold = 0.22
-    last_pose = None
-    last_pose_at = 0.0
-    motion = BW2PartnerMotion()
     sequence = time.time_ns() // 1000
-    next_motion = next_story = 0.0
-    motion_job = story_job = None
+    next_story = 0.0
+    peer_on_map = False
     logged = {}
     terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
                 "coop_session_closed", "coop_guest_pending"}
@@ -3790,74 +3784,63 @@ def _sync_bw2_coop(proc, story, client, session):
         logged[channel] = reason
         return reason in terminal
 
-    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="pklab-coop") as network:
-        while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
-            now = time.monotonic()
-            if motion_job is not None and motion_job.done():
-                try:
-                    result = motion_job.result()
-                except SocialError as error:
-                    if report("movement", error):
-                        break
-                else:
-                    sequence = max(sequence, result["sequence"])
-                    motion.accept(result["peer"], now, CURRENT_SPEED)
-                    logged.pop("movement", None)
-                motion_job = None
-            if story_job is not None and story_job.done():
-                try:
-                    story_job.result()
-                except (SocialError, RuntimeError) as error:
-                    if report("story", error):
-                        break
-                else:
-                    logged.pop("story", None)
-                story_job = None
-
-            if motion_job is None and now >= next_motion:
-                sequence = max(sequence + 1, time.time_ns() // 1000)
-                pose = story.field.reader.read_coop_pose()
-                if pose is not None:
-                    last_pose, last_pose_at = pose, now
-                elif now - last_pose_at < pose_hold:
-                    pose = last_pose
-                motion_job = network.submit(client.coop_request, "coop_move", session=session, sequence=sequence, pose=pose)
-                next_motion = now + (0.065 if CURRENT_SPEED > 1 else 0.10)
-            if story_job is None and now >= next_story:
-                story_job = network.submit(story.tick)
-                next_story = now + 0.5
-
+    while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+        started = time.monotonic()
+        if started >= next_story:
             try:
-                story.field.update(motion.pose(time.monotonic()))
+                story.tick()
+            except (SocialError, RuntimeError, *MEMORY_ACCESS_ERRORS) as error:
+                if report("story", error):
+                    break
+            else:
+                logged.pop("story", None)
+            next_story = time.monotonic() + 0.5
+        try:
+            movement = client.publish_bw2_pose(session, sequence, story.field.reader)
+            sequence = max(sequence, movement["sequence"]) + 1
+        except SocialError as error:
+            if report("movement", error):
+                break
+        else:
+            logged.pop("movement", None)
+            if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
+                return
+            peer = movement["peer"]
+            if (peer is not None) != peer_on_map:
+                peer_on_map = peer is not None
+                if STATE is not None:
+                    STATE.log("[Coop] Partenaire sur la carte." if peer_on_map else "[Coop] Partenaire hors de la carte.")
+            try:
+                story.field.update(peer)
             except RuntimeError as error:
                 report("display", error)
             else:
                 logged.pop("display", None)
-            remaining = now + render_interval - time.monotonic()
-            if remaining > 0:
-                time.sleep(remaining)
-        if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
-            try:
-                story.field.update(None)
-            except (OSError, RuntimeError):
-                _log_ignored()
+
+        interval = 0.12 if CURRENT_SPEED > 1 else 0.19
+        time.sleep(max(0.02, started + interval - time.monotonic()))
+    if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+        try:
+            story.field.update(None)
+        except RuntimeError:
+            _log_ignored()
 
 
 def _run_white2_coop(proc, exe, rom_path, session):
     global _WHITE2_COOP_PROCESS
-    mem = NdsMemory(os.path.basename(exe), proc.pid)
+    mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
     try:
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
             try:
                 if mem.pm is None and proc.pid in mem.candidates():
                     mem.attach()
-                    if mem.pid != proc.pid:
-                        return
                 if mem.pm is not None:
                     base = NdsReader.find_main_ram(mem)
                     if base is not None:
                         client = SOCIAL
                         story = BW2LiveStory(client, session, rom_path, NdsReader(mem, *base))
+                        if STATE is not None:
+                            STATE.log("[Coop] Synchronisation des positions démarrée.")
                         _sync_bw2_coop(proc, story, client, session)
                         return
             except NdsEmulatorNotFound:
