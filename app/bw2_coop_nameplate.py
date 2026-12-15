@@ -99,6 +99,9 @@ class PartnerNameplate:
         self.settings = {}
         self.settings_time = 0.0
         self.settings_stamp = None
+        self.viewport = None
+        self.canvas = None
+        self.viewport_time = 0.0
         self.hwnd = None
         self.bounds = None
         self.visible = False
@@ -198,18 +201,51 @@ class PartnerNameplate:
         win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), 248,
                                        flags.LWA_ALPHA | flags.LWA_COLORKEY)
 
+    def _game_viewport(self, canvas):
+        win = self.win
+        now = time.monotonic()
+        if canvas != self.canvas or now >= self.viewport_time:
+            self.canvas = canvas
+            self.viewport_time = now + 0.5
+            self.viewport = None
+            _, _, width, height = win.GetClientRect(canvas)
+
+            def collect(hwnd, _):
+                if win.IsWindowVisible(hwnd) and win.GetParent(hwnd) == canvas:
+                    _, _, child_w, child_h = win.GetClientRect(hwnd)
+                    if win.GetClassName(hwnd).startswith("Qt") and child_w >= width * 0.8 and child_h >= height * 0.8:
+                        self.viewport = hwnd
+                return True
+
+            win.EnumChildWindows(canvas, collect, None)
+        if self.viewport and win.IsWindowVisible(self.viewport):
+            return self.viewport, 0
+        return canvas, 0 if win.GetMenu(canvas) else 22
+
+    def _stack(self, owner):
+        win = self.win
+        flags = self.constants
+        root = win.GetAncestor(owner, 2)
+        previous = win.GetWindow(root, flags.GW_HWNDPREV)
+        placed = False
+        while previous and win.GetClassName(previous).startswith("PKLabCoopNameplate"):
+            placed |= previous == self.hwnd
+            previous = win.GetWindow(previous, flags.GW_HWNDPREV)
+        if previous and win.GetWindowLong(previous, flags.GWL_EXSTYLE) & flags.WS_EX_TOPMOST:
+            previous = 0
+        return previous or flags.HWND_TOP, placed
+
     def show(self, owner, canvas, projected, nickname, cap=0, facing=0):
         win = self.win
         flags = self.constants
-        foreground = win.GetForegroundWindow()
         cap = cap if valid_cap(cap) else 0
-        if not (owner and canvas and projected and (nickname or cap) and foreground and win.IsWindowVisible(canvas)
-                and win.GetAncestor(foreground, 2) == owner):
+        if not (owner and canvas and projected and (nickname or cap) and win.IsWindowVisible(canvas)
+                and win.IsWindowVisible(owner) and not win.IsIconic(owner)):
             self.hide()
             return
-        _, _, width, height = win.GetClientRect(canvas)
-        origin_x, origin_y = win.ClientToScreen(canvas, (0, 0))
-        menu = 0 if win.GetMenu(canvas) else 22
+        viewport, menu = self._game_viewport(canvas)
+        _, _, width, height = win.GetClientRect(viewport)
+        origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
         screen = upper_screen(width, height - menu, self._read_settings())
         if screen is None:
             self.hide()
@@ -243,8 +279,9 @@ class PartnerNameplate:
             return
         bounds = (round(origin_x + left + px * top_width - width / 2),
                   round(origin_y + menu + top + py * top_height - badge_height - gap), width, height)
-        if bounds != self.bounds or not self.visible:
-            win.SetWindowPos(self.hwnd, flags.HWND_TOPMOST, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
+        after, placed = self._stack(owner)
+        if bounds != self.bounds or not self.visible or not placed:
+            win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
         if changed or not self.visible:
             win.InvalidateRect(self.hwnd, None, False)

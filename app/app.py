@@ -3836,7 +3836,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None):
                     logged.pop("movement", None)
                 sequence += 1
                 if group is not None:
-                    group.receive(direct.members, peer, now, CURRENT_SPEED)
+                    group.receive(direct.members, peer, now, CURRENT_SPEED, direct.client.me)
                     has_peer = any(value is not None for value in peer.values())
                 else:
                     track.receive(peer, now, CURRENT_SPEED)

@@ -96,11 +96,17 @@ class BW2PartyDisplay:
         self.avatars = {}
         self.order = 0
         self.local_cap = None
+        self.local_name = None
+        self.cleaner = None
+        self.next_cleanup = 0.0
 
-    def receive(self, members, poses, now, speed):
+    def receive(self, members, poses, now, speed, me=None):
+        self.local_name = members.get(me, {}).get("nickname")
         actors = {}
         for peer, pose in poses.items():
-            data = members[peer]
+            data = members.get(peer)
+            if peer == me or not data or not data.get("joined", True):
+                continue
             seat = data["seat"]
             if pose is None and seat not in self.avatars:
                 continue
@@ -114,6 +120,12 @@ class BW2PartyDisplay:
     def render(self, now, owner, canvas, embedded, cap=0):
         self._show_local_cap(owner, canvas, embedded, cap)
         avatars = tuple(self.avatars.values())
+        if now >= self.next_cleanup:
+            self.next_cleanup = now + 0.3
+            if self.cleaner is None:
+                self.cleaner = BW2Partner(self.reader, self.rom)
+            keep = {avatar.actor.partner_id for avatar in avatars if avatar.track.target is not None}
+            self.cleaner.remove_untracked(keep)
         if not avatars:
             return
         start = self.order % len(avatars)
@@ -141,7 +153,7 @@ class BW2PartyDisplay:
                 avatar.close_label()
 
     def _show_local_cap(self, owner, canvas, embedded, cap):
-        view = self.reader.read_coop_field() if cap and embedded and owner and canvas else None
+        view = self.reader.read_coop_field() if (cap or self.local_name) and embedded and owner and canvas else None
         if view is None:
             if self.local_cap is not None:
                 self.local_cap.hide()
@@ -160,7 +172,7 @@ class BW2PartyDisplay:
         if self.local_cap is None:
             self.local_cap = PartnerNameplate(self.emulator)
         try:
-            self.local_cap.show(owner, canvas, head, None, cap, pose["facing"])
+            self.local_cap.show(owner, canvas, head, self.local_name, cap, pose["facing"])
         except self.local_cap.win.error:
             self.local_cap.close()
             self.local_cap = None

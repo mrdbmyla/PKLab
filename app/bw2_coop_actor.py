@@ -19,6 +19,7 @@ SPAWN = 0x021668A5
 MOVE = 0x02167BFD
 REMOVE = 0x02166971
 PARTNER_ID = 0xFD
+PARTY_ACTOR_IDS = range(PARTNER_ID - 3, PARTNER_ID + 1)
 IDLE_ANIMATION = 0
 WALK_ANIMATION = 1
 RUN_ANIMATION = 2
@@ -287,6 +288,59 @@ class BW2Partner:
         self.queued_pose = pose
         return True
 
+    def _actor_slots(self, field, local_actor):
+        manager = self._word(local_actor + 0x88)
+        if manager != self._word(field + 0x40):
+            raise RuntimeError("The White 2 actor manager changed")
+        count = struct.unpack("<H", self._read(manager + 4, 2))[0]
+        slots = self._word(manager + 0x1C)
+        if not 1 <= count <= 64 or not slots <= local_actor < slots + 0x100 * count:
+            raise RuntimeError("Invalid White 2 actor slots")
+        return manager, slots, count, self._read(slots, count * 0x100)
+
+    def _partner_template(self):
+        descriptor = bytearray(self._read(self.revision.actor_template, 36))
+        if descriptor[:4] != bytes.fromhex("ff00e700"):
+            raise RuntimeError("The White 2 actor template changed")
+        return descriptor
+
+    def _is_coop_actor(self, entries, offset, slots, manager, local_actor, template):
+        graphics = struct.unpack_from("<H", entries, offset + 0xC)[0]
+        renderer, owner = struct.unpack_from("<II", entries, offset + 0x84)
+        return (slots + offset != local_actor and graphics == struct.unpack_from("<H", template, 2)[0]
+                and owner == manager and self.reader.in_ram(renderer))
+
+    def remove_untracked(self, keep):
+        active = self.reader.read_coop_field()
+        if active is None:
+            return
+        field, local_actor, local_pose = active
+        scene = field, local_pose["zone"]
+        if self._resident_hook() is not None and self._word(REQUEST) in (1, 4):
+            return
+        manager, slots, _, entries = self._actor_slots(field, local_actor)
+        template = self._partner_template()
+        seen = set()
+        for offset in range(0, len(entries), 0x100):
+            if not entries[offset] & 1:
+                continue
+            actor_id = struct.unpack_from("<H", entries, offset + 8)[0]
+            if actor_id not in PARTY_ACTOR_IDS or not self._is_coop_actor(entries, offset, slots, manager,
+                                                                         local_actor, template):
+                continue
+            if actor_id in keep and actor_id not in seen:
+                seen.add(actor_id)
+                continue
+            current = self.reader.read_coop_field()
+            if current is None or (current[0], current[2]["zone"]) != scene:
+                return
+            address = slots + offset
+            live = self._read(address, 0x100)
+            if (live[0] & 1 and struct.unpack_from("<H", live, 8)[0] == actor_id
+                    and self._is_coop_actor(live, 0, address, manager, local_actor, template)):
+                self._call(scene, self.revision.remove, address)
+                return
+
     def _owned(self):
         return (self.actor is not None
                 and self._word(self.actor) & 1
@@ -320,17 +374,8 @@ class BW2Partner:
         if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):
             raise ValueError("Invalid White 2 partner position")
         if not self._owned():
-            manager = self._word(local_actor + 0x88)
-            if manager != self._word(field + 0x40):
-                raise RuntimeError("The White 2 actor manager changed")
-            count = struct.unpack("<H", self._read(manager + 4, 2))[0]
-            slots = self._word(manager + 0x1C)
-            if not 1 <= count <= 64 or not slots <= local_actor < slots + 0x100 * count:
-                raise RuntimeError("Invalid White 2 actor slots")
-            entries = self._read(slots, count * 0x100)
-            descriptor = bytearray(self._read(self.revision.actor_template, 36))
-            if descriptor[:4] != bytes.fromhex("ff00e700"):
-                raise RuntimeError("The White 2 actor template changed")
+            manager, slots, count, entries = self._actor_slots(field, local_actor)
+            descriptor = self._partner_template()
             offsets = range(0, len(entries), 0x100)
             active = [offset for offset in offsets if entries[offset] & 1]
             partners = [offset for offset in active
@@ -340,10 +385,7 @@ class BW2Partner:
                     raise RuntimeError("The White 2 partner slot is ambiguous")
                 offset = partners[0]
                 actor = slots + offset
-                graphics = struct.unpack_from("<H", entries, offset + 0xC)[0]
-                renderer, owner = struct.unpack_from("<II", entries, offset + 0x84)
-                if (actor == local_actor or graphics != struct.unpack_from("<H", descriptor, 2)[0]
-                        or owner != manager or not self.reader.in_ram(renderer)):
+                if not self._is_coop_actor(entries, offset, slots, manager, local_actor, descriptor):
                     raise RuntimeError("The White 2 partner slot is already occupied")
                 self.actor = actor
                 self.queued_pose = None
