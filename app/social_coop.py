@@ -11,6 +11,7 @@ ACTIONS = frozenset({
     "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win",
 })
 
+LIVE_GAMES = frozenset({"POKEMON B2", "POKEMON W2"})
 LIVE_WINS = ("aspertia.gym.pedro", "aspertia.gym.serena", "aspertia.gym.cheren")
 
 
@@ -127,7 +128,7 @@ def _checkpoint(db, row, data):
 
 def _live_win(db, row, data):
     event = data.get("event")
-    if row["game"] != "POKEMON W2" or event not in LIVE_WINS:
+    if row["game"] not in LIVE_GAMES or event not in LIVE_WINS:
         raise CoopError("coop_story_unsupported")
     wins = _live_wins(db, row)
     if event in wins:
@@ -159,7 +160,7 @@ def _saved(db, row, me, data):
 
 
 def _movement(db, row, me, data):
-    if row["game"] != "POKEMON W2":
+    if row["game"] not in LIVE_GAMES:
         raise CoopError("coop_movement_unsupported")
     sequence = data.get("sequence")
     if type(sequence) is not int or not 1 <= sequence <= 2**53 - 1:

@@ -1,6 +1,7 @@
 import hashlib
 import struct
 import time
+from typing import NamedTuple
 
 
 ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
@@ -16,6 +17,25 @@ SPAWN = 0x021668A5
 MOVE = 0x02167BFD
 REMOVE = 0x02166971
 PARTNER_ID = 0xFD
+
+
+class BW2Revision(NamedTuple):
+    digest: str
+    code: bytes
+    field_marker: int
+    actor_template: int
+    spawn: int
+    move: int
+    remove: int
+
+
+BW2_REVISIONS = {
+    "POKEMON W2": BW2Revision(ROM_SHA256, b"IRDF", 0x021804F8, ACTOR_TEMPLATE, SPAWN, MOVE, REMOVE),
+    "POKEMON B2": BW2Revision(
+        "693c009dc031e74d01e00385f7156386c457640ebf800e1a04629e1e07aa7d37",
+        b"IREF", 0x021804D8, 0x021CFCE0, 0x02166885, 0x02167BDD, 0x02166951,
+    ),
+}
 
 
 def _thumb_bl(origin, target):
@@ -103,13 +123,16 @@ def _hook_code():
     return bytes(code)
 
 
-class White2Partner:
+class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
     def __init__(self, reader, rom_path):
+        self.revision = BW2_REVISIONS.get(reader.key)
+        if self.revision is None:
+            raise ValueError("Unsupported Black 2 or White 2 revision")
         with open(rom_path, "rb") as rom:
-            if hashlib.file_digest(rom, "sha256").hexdigest() != ROM_SHA256:
-                raise ValueError("This partner adapter requires the verified French White 2 ROM")
+            if hashlib.file_digest(rom, "sha256").hexdigest() != self.revision.digest:
+                raise ValueError("The partner adapter requires a verified French Black 2 or White 2 ROM")
         self.reader = reader
         self.actor = None
         self.scene = None
@@ -173,7 +196,7 @@ class White2Partner:
         self.scene = scene
         if pose is None or pose["zone"] != scene[1]:
             if self._owned():
-                self._call(scene, REMOVE, self.actor)
+                self._call(scene, self.revision.remove, self.actor)
             self.actor = None
             return
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
@@ -196,17 +219,20 @@ class White2Partner:
                 raise RuntimeError("The White 2 partner slot is already occupied")
             if all(flags & 1 for flags, _ in actors):
                 raise RuntimeError("The White 2 actor manager is full")
-            descriptor = bytearray(self._read(ACTOR_TEMPLATE, 36))
+            descriptor = bytearray(self._read(self.revision.actor_template, 36))
             if descriptor[:4] != bytes.fromhex("ff00e700"):
                 raise RuntimeError("The White 2 actor template changed")
             struct.pack_into("<H", descriptor, 0, PARTNER_ID)
             struct.pack_into("<H", descriptor, 0xC, direction)
             struct.pack_into("<HHi", descriptor, 0x1C, x >> 16, z >> 16, height)
-            actor = self._call(scene, SPAWN, manager, descriptor)
+            actor = self._call(scene, self.revision.spawn, manager, descriptor)
             if not slots <= actor < slots + 0x100 * count or (actor - slots) % 0x100:
                 raise RuntimeError("The White 2 actor could not be created")
             self.actor = actor
             if not self._owned():
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
-        self._call(scene, MOVE, self.actor, struct.pack("<3i", x, height, z), direction)
+        self._call(scene, self.revision.move, self.actor, struct.pack("<3i", x, height, z), direction)
+
+
+White2Partner = BW2Partner

@@ -4,15 +4,12 @@ from pathlib import Path
 import struct
 import tempfile
 
-from bw2_coop_actor import ROM_SHA256
+from bw2_coop_actor import BW2_REVISIONS
 from save_editor import GEN5_BLOCKS, Gen5Save, _crc16_ccitt, _gen5_fix
 from social_client import SocialError
 
 
-ROM_GAMES = {
-    ROM_SHA256: "POKEMON W2",
-    "693c009dc031e74d01e00385f7156386c457640ebf800e1a04629e1e07aa7d37": "POKEMON B2",
-}
+ROM_GAMES = {revision.digest: game for game, revision in BW2_REVISIONS.items()}
 EVENT_WORK = (0x1FF00, 0x4E0, 0x5A)
 GYM_WORK = EVENT_WORK[0] + 0xA9 * 2
 FLAG_BASE = EVENT_WORK[0] + 0x35E

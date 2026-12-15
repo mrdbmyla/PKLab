@@ -12,7 +12,15 @@
     let opener = null;
     let current = null;
     let coop = {sessions: []};
-    const coopRomKey = "pklabWhite2CoopRom";
+    const coopGames = {
+        "POKEMON W2": {romKey: "pklabWhite2CoopRom", label: "Coop Blanc 2"},
+        "POKEMON B2": {romKey: "pklabBlack2CoopRom", label: "Coop Noir 2"},
+    };
+    const coopGameKey = "pklabBW2CoopGame";
+    const preferredCoopGame = () => {
+        const game = localStorage.getItem(coopGameKey);
+        return Object.hasOwn(coopGames, game) ? game : "POKEMON W2";
+    };
     let pollTimer = null;
     let embedUpdate = Promise.resolve();
     let lastGameLayout = null;
@@ -59,8 +67,8 @@
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
-        coop_incompatible_rom: "Choisis la ROM originale de Pokémon Blanc 2 en français.",
-        coop_rom_required: "Choisis le fichier de ta ROM de Blanc 2.",
+        coop_incompatible_rom: "Choisis la ROM originale de l’édition indiquée, en français.",
+        coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
         coop_save_pending: "Les deux joueurs doivent sauvegarder leur progression.",
@@ -97,27 +105,31 @@
         return result;
     }
 
-    async function chooseCoopRom() {
+    async function chooseCoopRom(expectedGame) {
         const response = await fetch("/api/pick-rom", {method: "POST"});
         const {path} = await response.json();
         if (!path) return null;
-        await coopApi("validate", {rom: path});
-        localStorage.setItem(coopRomKey, path);
-        return path;
+        const {game} = await coopApi("validate", {rom: path});
+        if (expectedGame && game !== expectedGame) throw new Error("coop_incompatible_rom");
+        localStorage.setItem(coopGames[game].romKey, path);
+        localStorage.setItem(coopGameKey, game);
+        return {rom: path, game};
     }
 
     function renderCoop(peer) {
         $("socialCoop").hidden = !coop.available || peer?.state !== "friend";
         if ($("socialCoop").hidden) return;
         const sessions = coop.sessions.filter(session => session.host === peer.id || session.guest === peer.id);
-        const rom = localStorage.getItem(coopRomKey);
+        const preferred = preferredCoopGame();
+        const rom = localStorage.getItem(coopGames[preferred].romKey);
         const selection = rom ? '<span class="social-muted">' + safe(rom.split(/[\\/]/).pop()) + '</span>' : "";
         const settings = '<div class="social-line">' + selection +
             action("Choisir ma ROM", "coop_pick", "") + '</div>';
         const rows = sessions.map(session => {
+            const label = '<b>' + renderText(coopGames[session.game].label) + '</b>';
             if (!session.joined) {
                 const incoming = session.guest === current.me;
-                return '<div class="social-line"><span>' + renderText(incoming ? "Invitation reçue" : "Invitation envoyée") +
+                return '<div class="social-line">' + label + '<span>' + renderText(incoming ? "Invitation reçue" : "Invitation envoyée") +
                     '</span>' + (incoming ? action("Accepter la coop", "coop_join", session.id) : "") +
                     action(incoming ? "Refuser" : "Annuler", "coop_close", session.id) + '</div>';
             }
@@ -126,13 +138,14 @@
             const statusText = active ? "Coop en cours" : "Coop prête";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par les deux joueurs" : "En attente des deux sauvegardes") + '</span>' : "";
-            return '<div class="social-line"><span>' + renderText(statusText) + '</span>' +
+            return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
                 (active ? "" : action(coop.gameOpen ? "Relancer en coop" : "Lancer la coop", "coop_launch", session.id)) +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 progress + '</div>';
         }).join("");
-        update("socialCoop", '<h3>' + renderText("Coop Blanc 2") + '</h3>' + settings +
-            (rows || action("Inviter en coop", "coop_create", peer.id)) +
+        const invite = sessions.some(session => session.game === preferred) ? "" :
+            action("Inviter en coop", "coop_create", peer.id);
+        update("socialCoop", '<h3>' + renderText("Coop Noir 2 / Blanc 2") + '</h3>' + settings + rows + invite +
             '<p class="social-muted">' + renderText("Sauvegardez chacun dans le jeu pour garder la progression commune.") + '</p>');
     }
 
@@ -145,15 +158,28 @@
             await coopApi("close", {session: id});
             return;
         }
-        const rom = localStorage.getItem(coopRomKey) || await chooseCoopRom();
-        if (!rom) return;
-        if (command === "coop_create" || command === "coop_join") {
-            await coopApi(command === "coop_create" ? "create" : "join", {rom, peer: id, session: id});
+        const session = command === "coop_create" ? null : coop.sessions.find(entry => entry.id === id);
+        if (!session && command !== "coop_create") throw new Error("unknown_coop_session");
+        let game = session?.game || preferredCoopGame();
+        let rom = localStorage.getItem(coopGames[game].romKey);
+        if (!rom) {
+            const choice = await chooseCoopRom(session?.game);
+            if (!choice) return;
+            ({rom, game} = choice);
+        }
+        if (command === "coop_create") {
+            if (!coop.sessions.some(entry => entry.game === game && (entry.host === id || entry.guest === id))) {
+                await coopApi("create", {rom, peer: id, game});
+            }
+            return;
+        }
+        if (command === "coop_join") {
+            await coopApi("join", {rom, session: id, game});
             return;
         }
         const latest = await coopApi("list");
         if (latest.gameOpen && !confirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."))) return;
-        const result = await launchGame("melonds", rom, tr("Coop Blanc 2"), false, "POKEMON W2",
+        const result = await launchGame("melonds", rom, tr(coopGames[game].label), false, game,
             {coopSession: id, coopReplace: latest.gameOpen});
         if (!result.ok) {
             status(errors[result.error] || result.error || errors.unavailable, true);

@@ -1363,8 +1363,6 @@ Rejoindre	Join
 Envoyer	Send
 Accepter	Accept
 Refuser	Decline
-Choisis la ROM originale de Pokémon Blanc 2 en français.	Choose the original French Pokémon White 2 ROM.
-Choisis le fichier de ta ROM de Blanc 2.	Choose your White 2 ROM file.
 Le fichier ROM a changé. Sélectionne-le à nouveau.	The ROM file changed. Select it again.
 Ton ami doit d’abord accepter l’invitation.	Your friend needs to accept the invitation first.
 Les deux joueurs doivent sauvegarder leur progression.	Both players need to save their progress.
@@ -1387,3 +1385,8 @@ Invitation coop	Co-op invitation
 Sauvegardez chacun dans le jeu pour garder la progression commune.	Save in each game to keep your shared progress.
 As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer.	Have you saved in-game? Your current game will close.
 Le relais ne prend pas en charge la coop en direct	The relay does not support live co-op
+Coop Noir 2 / Blanc 2	Black 2 / White 2 Co-op
+Coop Noir 2	Black 2 Co-op
+Choisis la ROM originale de l’édition indiquée, en français.	Choose the original French ROM for the listed edition.
+Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.	Choose your Black 2 or White 2 ROM file.
+La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows	Co-op requires a normal in-game save launch of Black 2 or White 2 on Windows

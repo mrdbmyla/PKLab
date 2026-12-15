@@ -25,8 +25,8 @@ except Exception:
 
 import discord_presence
 from social_client import SocialClient
-from bw2_coop_actor import ROM_SHA256 as WHITE2_COOP_ROM
-from bw2_coop_live import White2LiveStory
+from bw2_coop_actor import BW2_REVISIONS
+from bw2_coop_live import BW2LiveStory
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
 import paths
@@ -3727,12 +3727,16 @@ def white2_coop_menu(data):
         return {
             "available": True, "gameOpen": game_open,
             "active": active[1] if game_open and active and active[0] is proc else None,
-            "sessions": [row for row in rows if row["game"] == "POKEMON W2" and row["rom"] == WHITE2_COOP_ROM],
+            "sessions": [row for row in rows if row["game"] in BW2_REVISIONS
+                         and row["rom"] == BW2_REVISIONS[row["game"]].digest],
         }
     if action in ("create", "join"):
+        game = data.get("game", "POKEMON W2")
+        if not isinstance(game, str) or game not in BW2_REVISIONS:
+            raise SocialError("coop_incompatible_rom")
         return SOCIAL.coop_request(
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
-            rom_path=data.get("rom"), game="POKEMON W2", expected_rom=WHITE2_COOP_ROM,
+            rom_path=data.get("rom"), game=game, expected_rom=BW2_REVISIONS[game].digest,
         )
     if action == "close":
         return SOCIAL.coop_request("coop_close", session=data.get("session"))
@@ -3741,11 +3745,9 @@ def white2_coop_menu(data):
         if not isinstance(rom, str):
             raise SocialError("coop_rom_required")
         try:
-            if BW2Story(SOCIAL, None, rom).game != "POKEMON W2":
-                raise SocialError("coop_incompatible_rom")
+            return {"game": BW2Story(SOCIAL, None, rom).game}
         except OSError as error:
             raise SocialError("coop_rom_required") from error
-        return {}
     raise SocialError("invalid")
 
 
@@ -3765,7 +3767,7 @@ def _run_white2_coop(proc, exe, rom_path, session):
                 if story is None and mem.pm is not None:
                     base = NdsReader.find_main_ram(mem)
                     if base is not None:
-                        story = White2LiveStory(SOCIAL, session, rom_path, NdsReader(mem, *base))
+                        story = BW2LiveStory(SOCIAL, session, rom_path, NdsReader(mem, *base))
                 if story is not None:
                     story.tick()
                     movement = SOCIAL.publish_bw2_pose(session, sequence, story.field.reader)
@@ -3814,11 +3816,9 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
         if not IS_WIN or engine_key != "melonds" or load_state:
-            return False, "La coop exige le lancement normal de Blanc 2 sur Windows"
+            return False, "La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows"
         try:
             story = BW2Story(SOCIAL, coop_session, rom_path)
-            if story.game != "POKEMON W2":
-                return False, "Cette session exige Blanc 2 FR"
             if not isinstance(story._state().get("live_wins"), list):
                 return False, "Le relais ne prend pas en charge la coop en direct"
         except (OSError, SocialError) as error:

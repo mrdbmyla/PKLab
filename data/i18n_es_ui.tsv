@@ -1572,8 +1572,6 @@ Rejoindre	Unirse
 Envoyer	Enviar
 Accepter	Aceptar
 Refuser	Rechazar
-Choisis la ROM originale de Pokémon Blanc 2 en français.	Elige la ROM original francesa de Pokémon Blanco 2.
-Choisis le fichier de ta ROM de Blanc 2.	Elige el archivo ROM de Blanco 2.
 Le fichier ROM a changé. Sélectionne-le à nouveau.	El archivo ROM ha cambiado. Selecciónalo de nuevo.
 Ton ami doit d’abord accepter l’invitation.	Tu amigo debe aceptar la invitación primero.
 Les deux joueurs doivent sauvegarder leur progression.	Ambos jugadores deben guardar su progreso.
@@ -1596,3 +1594,8 @@ Invitation coop	Invitación cooperativa
 Sauvegardez chacun dans le jeu pour garder la progression commune.	Guardad en cada juego para conservar vuestro progreso compartido.
 As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer.	¿Has guardado en el juego? Se cerrará la partida actual.
 Le relais ne prend pas en charge la coop en direct	El servidor no admite cooperativo en directo
+Coop Noir 2 / Blanc 2	Cooperativo Negro 2 / Blanco 2
+Coop Noir 2	Cooperativo de Negro 2
+Choisis la ROM originale de l’édition indiquée, en français.	Elige la ROM original francesa de la edición indicada.
+Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.	Elige el archivo ROM de Negro 2 o Blanco 2.
+La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows	El cooperativo requiere iniciar una partida guardada de Negro 2 o Blanco 2 en Windows

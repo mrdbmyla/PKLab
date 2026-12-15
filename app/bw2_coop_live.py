@@ -1,7 +1,7 @@
 import struct
 from threading import RLock
 
-from bw2_coop_actor import GAME_SYSTEM, PAYLOAD, White2Partner
+from bw2_coop_actor import GAME_SYSTEM, PAYLOAD, BW2Partner
 from bw2_coop_story import (
     BW2Story, EVENT_WORK, FLAG_BASE, GYM_INTRO, GYM_TRAINERS, GYM_WORK, _read_save,
 )
@@ -53,7 +53,7 @@ def _gym_wins(event_work, badges, pocket):
     return trainers
 
 
-class _StoryFrame(White2Partner):
+class _StoryFrame(BW2Partner):
     scratch_size = 0x340
 
     def compare_and_store(self, scene, records):
@@ -61,10 +61,10 @@ class _StoryFrame(White2Partner):
         return self._call(scene, PAYLOAD | 1, PAYLOAD + len(COMPARE_STORE), payload, len(records)) == 1
 
 
-class White2LiveStory(BW2Story):
+class BW2LiveStory(BW2Story):
     def __init__(self, client, session, rom_path, reader):
         super().__init__(client, session, rom_path)
-        if self.game != "POKEMON W2" or reader.key != self.game:
+        if reader.key != self.game:
             raise SocialError("coop_incompatible_rom")
         self.field = _StoryFrame(reader, rom_path)
         self.lock = RLock()
@@ -173,3 +173,6 @@ class White2LiveStory(BW2Story):
                 if view[0][1] == GYM_ZONE:
                     self._apply(view, blocks, state["live_wins"])
             return self._confirm(state)
+
+
+White2LiveStory = BW2LiveStory

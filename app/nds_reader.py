@@ -1,5 +1,6 @@
 import re
 import struct
+from bw2_coop_actor import BW2_REVISIONS
 import time
 
 import engine
@@ -283,7 +284,8 @@ class NdsReader:
         return field[2] if field else None
 
     def read_coop_field(self):
-        if self.key != "POKEMON W2":
+        revision = BW2_REVISIONS.get(self.key)
+        if revision is None:
             return None
 
         def read(address, size):
@@ -295,9 +297,9 @@ class NdsReader:
             return struct.unpack("<I", read(address, 4))[0]
 
         try:
-            if read(0x023FFE0C, 4) != b"IRDF":
+            if read(0x023FFE0C, 4) != revision.code:
                 return None
-            if read(0x021804F8, 8) != bytes.fromhex("406c704740697047"):
+            if read(revision.field_marker, 8) != bytes.fromhex("406c704740697047"):
                 return None
             system = word(0x021DBC9C)
             if not system or system % 4:
