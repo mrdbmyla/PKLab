@@ -10,7 +10,8 @@ class NdsEmulatorNotFound(Exception):
 
 
 class NdsMemory:
-    def __init__(self, proc_name, root_pid=None):
+    def __init__(self, proc_name, root_pid=None, *, require_pid=False):
+        self.require_pid = require_pid
         self.proc_name = proc_name
         self.root_pid = root_pid
         self.pm = None
@@ -28,7 +29,7 @@ class NdsMemory:
             self.pid = pid
             return
         pids = self.candidates()
-        if not pids:
+        if not pids or (self.require_pid and self.root_pid not in pids):
             raise NdsEmulatorNotFound(f"{self.proc_name} process not found")
         pid = self.root_pid if self.root_pid in pids else pids[0]
         try:

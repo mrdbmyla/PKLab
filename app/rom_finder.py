@@ -113,7 +113,8 @@ def _background_thread():
 
 
 class RomIndex:
-    def __init__(self, cache_path, quick_dirs):
+    def __init__(self, cache_path, quick_dirs, *, scan_drives=True):
+        self.scan_drives = scan_drives
         self.cache_path = cache_path
         self.quick_dirs = list(quick_dirs)
         self.lock = threading.Lock()
@@ -215,8 +216,9 @@ class RomIndex:
         try:
             for d in self.quick_dirs:
                 self._walk(d, seen, max_depth=4)
-            for root in _drives():
-                self._walk(root, seen)
+            if self.scan_drives:
+                for root in _drives():
+                    self._walk(root, seen)
             with self.lock:
                 for key in [k for k in self.items if k not in seen]:
                     del self.items[key]

@@ -4,10 +4,14 @@ import sys
 FROZEN = getattr(sys, "frozen", False)
 _APP_RES = (os.environ.get("PKLAB_RES_DIR") or "").replace("\\", "/")
 BUNDLED = FROZEN or bool(_APP_RES)
+TEST_DATA_DIR = os.environ.get("PKLAB_TEST_DATA_DIR") if os.environ.get("PKLAB_PORT") == "8732" else None
 _SRC_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__))).replace("\\", "/")
 
 
 def _base_dir():
+    if TEST_DATA_DIR:
+        os.makedirs(TEST_DATA_DIR, exist_ok=True)
+        return TEST_DATA_DIR
     if not BUNDLED:
         return "C:/pkmn" if sys.platform == "win32" else _SRC_DIR
     exe_dir = os.path.dirname(sys.executable) if FROZEN else _APP_RES
@@ -38,7 +42,7 @@ def res(*parts):
 
 APP_VERSION = "1.0.3"
 EXE_DIR = os.path.dirname(sys.executable).replace("\\", "/") if FROZEN else ""
-UPDATABLE = FROZEN and sys.platform == "win32" and os.path.normcase(BASE_DIR) != os.path.normcase(EXE_DIR)
+UPDATABLE = FROZEN and not TEST_DATA_DIR and sys.platform == "win32" and os.path.normcase(BASE_DIR) != os.path.normcase(EXE_DIR)
 MAJ_FILE = os.path.join(BASE_DIR, "maj_installee.json")
 
 

@@ -148,7 +148,22 @@ def gen2_rom_for(game_key):
         return GEN2_ROM_PATH
     return next((r["path"] for r in ROM_INDEX.roms("mgba") if r["game"] == game_key and os.path.isfile(r["path"])), None)
 ROM_SCAN_DIRS = [os.path.join(os.path.expanduser("~"), d) for d in ("Downloads", "Desktop", "Documents")]
-ROM_INDEX = rom_finder.RomIndex(os.path.join(BASE_DIR, "rom_index.json"), ROM_SCAN_DIRS)
+TEST_ROMS_DIR = os.path.join(BASE_DIR, "roms") if paths.TEST_DATA_DIR else None
+if TEST_ROMS_DIR:
+    os.makedirs(TEST_ROMS_DIR, exist_ok=True)
+    ROM_SCAN_DIRS = [TEST_ROMS_DIR]
+ROM_INDEX = rom_finder.RomIndex(os.path.join(BASE_DIR, "rom_index.json"), ROM_SCAN_DIRS, scan_drives=not TEST_ROMS_DIR)
+
+
+def _path_in_test_library(path):
+    if not TEST_ROMS_DIR:
+        return True
+    folder = os.path.normcase(os.path.realpath(TEST_ROMS_DIR))
+    target = os.path.normcase(os.path.realpath(path))
+    try:
+        return os.path.commonpath((folder, target)) == folder
+    except ValueError:
+        return False
 
 
 def rom_scan_dirs():
@@ -1414,7 +1429,7 @@ def pick_save_dialog():
             return None
         result = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN,
                                                        file_types=(i18n.tr("Sauvegarde (*.sav)"), i18n.tr("Tous les fichiers (*.*)")))
-        return result[0] if result else None
+        return result[0] if result and _path_in_test_library(result[0]) else None
     except Exception:
         _log_ignored()
         return None
@@ -1429,9 +1444,10 @@ def pick_rom_dialog():
         pattern = ";".join(f"*{ext}" for ext in exts)
         result = webview.windows[0].create_file_dialog(
             webview.FileDialog.OPEN,
+            directory=TEST_ROMS_DIR or "",
             file_types=(f"ROM ({pattern})", i18n.tr("Tous les fichiers (*.*)")),
         )
-        if not result:
+        if not result or not _path_in_test_library(result[0]):
             return None
         return result[0]
     except Exception:
@@ -3051,6 +3067,8 @@ def _same_melon(mem):
     if not IS_WIN:
         return True
     own = _own_melon_pid()
+    if TEST_ROMS_DIR:
+        return own is not None and own == mem.pid
     if own is None or own == mem.pid:
         return True
     try:
@@ -3812,6 +3830,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         return False, "Moteur inconnu"
     if not rom_path or not os.path.isfile(rom_path):
         return False, "ROM introuvable"
+    if not _path_in_test_library(rom_path):
+        return False, "Choisis une copie de la ROM dans le dossier roms de PKLab Test."
     if coop_session is not None:
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
@@ -4371,7 +4391,10 @@ class State:
     def attach_emulator(self):
         if not IS_WIN and (CURRENT_ENGINE_KEY != "melonds" or CURRENT_EMULATOR_PROC is None):
             return False
-        mem = NdsMemory("melonDS.exe", _own_melon_pid() if IS_WIN else CURRENT_EMULATOR_PROC.pid)
+        pid = _own_melon_pid() if IS_WIN else CURRENT_EMULATOR_PROC.pid
+        if TEST_ROMS_DIR and pid is None:
+            return False
+        mem = NdsMemory("melonDS.exe", pid, require_pid=bool(TEST_ROMS_DIR))
         try:
             mem.attach()
         except NdsEmulatorNotFound:
@@ -5554,7 +5577,8 @@ def main():
     ROM_INDEX.start()
 
     atexit.register(stop_emulator)
-    atexit.register(discord_presence.start())
+    if not TEST_ROMS_DIR:
+        atexit.register(discord_presence.start())
 
     try:
         site_version = int(os.path.getmtime(res("pklab.html")))
@@ -5565,7 +5589,7 @@ def main():
     try:
         import webview
         window = webview.create_window(
-            "PKLab",
+            "PKLab test 8732" if TEST_ROMS_DIR else "PKLab",
             site_url,
             width=1180, height=820, min_size=(760, 560),
             maximized=IS_WIN,
