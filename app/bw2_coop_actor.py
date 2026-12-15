@@ -1,5 +1,6 @@
 import struct
 import time
+from threading import Lock
 from typing import NamedTuple
 
 from bw2_coop_rom import MOVE_CODE, REMOVE_CODE, SPAWN_CODE, verified_bw2_rom
@@ -129,6 +130,58 @@ def _hook_code(system_address=GAME_SYSTEM):
     return bytes(code)
 
 
+class BW2PartnerMotion:
+    axes = ("x", "height", "z")
+    stale_after = 1.5
+
+    def __init__(self):
+        self.target = None
+        self.origin = None
+        self.sequence = None
+        self.received_at = None
+        self.sample_at = None
+        self.segment_start = 0.0
+        self.duration = 0.1
+
+    def accept(self, peer, now):
+        previous_received = self.received_at
+        self.received_at = now
+        if peer is None:
+            self.target = self.origin = self.sequence = self.sample_at = None
+            return
+        if self.sequence is not None and peer["sequence"] <= self.sequence:
+            return
+
+        next_pose = {key: peer[key] for key in ("zone", "facing", *self.axes)}
+        current = self.pose(now)
+        previous = self.target
+        previous_sample = self.sample_at
+        self.sample_at = now
+        self.sequence = peer["sequence"]
+        if next_pose == previous:
+            return
+
+        self.segment_start = now
+        self.target = next_pose
+        if (previous is None or next_pose["zone"] != previous["zone"]
+                or now - previous_received >= self.stale_after
+                or max(abs(next_pose[key] - previous[key]) for key in ("x", "z")) > (3 << 16)):
+            self.origin = next_pose
+            return
+        self.origin = current
+        self.duration = max(0.10, min(0.35, now - previous_sample))
+
+    def pose(self, now):
+        if self.target is None or now - self.received_at >= self.stale_after:
+            return None
+        fraction = min(1.0, max(0.0, (now - self.segment_start) / self.duration))
+        return {
+            **self.target,
+            **{axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
+               for axis in self.axes},
+        }
+
+
 class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
@@ -140,6 +193,8 @@ class BW2Partner:
         self.reader = reader
         self.actor = None
         self.scene = None
+        self.last_motion = None
+        self.frame_lock = Lock()
         self.disabled = False
 
     def _read(self, address, size):
@@ -156,6 +211,10 @@ class BW2Partner:
         return struct.unpack("<I", self._read(address, 4))[0]
 
     def _call(self, scene, function, actor, payload=b"", direction=0):
+        with self.frame_lock:
+            return self._call_in_frame(scene, function, actor, payload, direction)
+
+    def _call_in_frame(self, scene, function, actor, payload, direction):
         available = bytes(self.scratch_size)
         if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
             raise ValueError("White 2 command is too large")
@@ -207,11 +266,13 @@ class BW2Partner:
         scene = (field, local_pose["zone"])
         if self.scene != scene:
             self.actor = None
+            self.last_motion = None
         self.scene = scene
         if pose is None or pose["zone"] != scene[1]:
             if self._owned():
                 self._call(scene, self.revision.remove, self.actor)
             self.actor = None
+            self.last_motion = None
             return
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
         if any(type(value) is not int for value in (x, height, z, direction)):
@@ -220,6 +281,7 @@ class BW2Partner:
         if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):
             raise ValueError("Invalid White 2 partner position")
         if not self._owned():
+            self.last_motion = None
             manager = self._word(local_actor + 0x88)
             if manager != self._word(field + 0x40):
                 raise RuntimeError("The White 2 actor manager changed")
@@ -246,7 +308,10 @@ class BW2Partner:
             if not self._owned():
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
-        self._call(scene, self.revision.move, self.actor, struct.pack("<3i", x, height, z), direction)
+        motion = (x, height, z, direction)
+        if motion != self.last_motion:
+            self._call(scene, self.revision.move, self.actor, struct.pack("<3i", x, height, z), direction)
+            self.last_motion = motion
 
 
 White2Partner = BW2Partner

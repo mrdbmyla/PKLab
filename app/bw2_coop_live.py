@@ -78,7 +78,8 @@ class BW2LiveStory(BW2Story):
         word = self.field._word
         system = word(field + 4)
         game = word(field + 8)
-        if word(self.field.reader.coop_system_address) != system or word(system + 0x1C) != game or word(system + 0x18):
+        system_address = self.field.reader.coop_system_address
+        if system_address is None or word(system_address) != system or word(system + 0x1C) != game or word(system + 0x18):
             return None
         saving = word(game + 0x1C0)
         if saving & 0xFF:
