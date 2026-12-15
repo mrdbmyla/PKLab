@@ -1,4 +1,5 @@
 import base64
+import hmac
 import ipaddress
 import re
 import secrets
@@ -8,7 +9,9 @@ import time
 from typing import NamedTuple
 
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 
 PORT = 8733
@@ -16,6 +19,12 @@ PACKET = struct.Struct("!QiiiiB")
 PACKET_SIZE = 12 + PACKET.size + 16
 POSE_FIELDS = ("zone", "x", "height", "z", "facing")
 POSITION_LIMIT = 0x2000 << 16
+CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+CODE_ENCODE = str.maketrans(BASE32_ALPHABET, CODE_ALPHABET)
+CODE_DECODE = str.maketrans(CODE_ALPHABET, BASE32_ALPHABET)
+CODE_ALIASES = str.maketrans({"I": "1", "L": "1", "O": "0"})
+SHARED_ADDRESSES = ipaddress.IPv4Network("100.64.0.0/10")
 
 
 class DirectConfig(NamedTuple):
@@ -24,7 +33,9 @@ class DirectConfig(NamedTuple):
     key: bytes
 
     def invitation(self):
-        return base64.urlsafe_b64encode(ipaddress.IPv4Address(self.address).packed + self.key).decode("ascii")
+        address = ipaddress.IPv4Address(self.address).packed
+        code = base64.b32encode(address + _code_check(self.key, address)).decode("ascii").translate(CODE_ENCODE)
+        return code[:4] + "-" + code[4:]
 
 
 def _address(value):
@@ -47,15 +58,43 @@ def direct_address():
     return "127.0.0.1"
 
 
-def host_config(address):
-    return DirectConfig(True, _address(address), AESGCM.generate_key(bit_length=256))
+def _invite_key(session):
+    if not isinstance(session, str) or re.fullmatch(r"[a-f0-9]{32}", session) is None:
+        raise ValueError("Invalid co-op session")
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
+                info=b"PKLab BW2 direct short invitation v2").derive(bytes.fromhex(session))
 
 
-def guest_config(code):
-    if not isinstance(code, str) or re.fullmatch(r"[A-Za-z0-9_-]{48}", code.strip()) is None:
+def _code_check(key, address):
+    return hmac.digest(key, b"PKLab BW2 IPv4 code v2" + address, "sha256")[:1]
+
+
+def host_config(address, session):
+    return DirectConfig(True, _address(address), _invite_key(session))
+
+
+def guest_config(code, session):
+    if not isinstance(code, str):
         raise ValueError("Invalid host invitation")
-    raw = base64.urlsafe_b64decode(code.strip())
-    return DirectConfig(False, _address(str(ipaddress.IPv4Address(raw[:4]))), raw[4:])
+    code = code.strip()
+    if re.fullmatch(r"[A-Za-z0-9_-]{48}", code):
+        raw = base64.urlsafe_b64decode(code)
+        return DirectConfig(False, _address(str(ipaddress.IPv4Address(raw[:4]))), raw[4:])
+    short = code.upper().translate(CODE_ALIASES)
+    if re.fullmatch(f"[{CODE_ALPHABET}]{{4}}-?[{CODE_ALPHABET}]{{4}}", short) is None:
+        raise ValueError("Invalid host invitation")
+    raw = base64.b32decode(short.replace("-", "").translate(CODE_DECODE))
+    key = _invite_key(session)
+    if not hmac.compare_digest(raw[4:], _code_check(key, raw[:4])):
+        raise ValueError("Invalid host invitation")
+    return DirectConfig(False, _address(str(ipaddress.IPv4Address(raw[:4]))), key)
+
+
+def _listen_address(advertised):
+    address = ipaddress.IPv4Address(advertised)
+    if address.is_private or address in SHARED_ADDRESSES:
+        return str(address)
+    return "0.0.0.0"
 
 
 def _values(pose):
@@ -113,7 +152,7 @@ class PartnerPosition:
 
 
 class DirectMovement:
-    def __init__(self, session, config, *, port=PORT, bind="0.0.0.0"):
+    def __init__(self, session, config, *, port=PORT, bind=None):
         self.config = config
         self.cipher = AESGCM(config.key)
         scope = b"PKLab BW2 direct v1" + bytes.fromhex(session)
@@ -126,7 +165,7 @@ class DirectMovement:
         self.last_sequence = 0
         try:
             if config.host:
-                self.socket.bind((bind, port))
+                self.socket.bind((bind if bind is not None else _listen_address(config.address), port))
             else:
                 self.socket.connect(self.endpoint)
             self.socket.setblocking(False)

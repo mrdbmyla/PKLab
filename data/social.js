@@ -175,11 +175,11 @@
         if (command === "coop_direct_host" || command === "coop_direct_address") {
             let config = await coopApi("direct_code", {session: id});
             if (!config.code || command === "coop_direct_address") {
-                const address = prompt(tr("Adresse IPv4 joignable par ton ami"), config.address);
+                const address = prompt(tr("Adresse IPv4 joignable par ton ami (réseau local, VPN ou Internet)"), config.address);
                 if (address === null) return;
                 config = await coopApi("direct_host", {session: id, address: address.trim()});
             }
-            prompt(tr("Copie ce code et envoie-le à ton ami"), config.code);
+            prompt(tr("Copie ce code de 8 caractères et envoie-le à ton ami"), config.code);
             return;
         }
         if (command === "coop_direct_guest") {

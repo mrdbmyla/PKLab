@@ -3783,7 +3783,7 @@ def white2_coop_menu(data):
                 settings = _COOP_DIRECT.get(session)
                 return {"code": settings.invitation(), "address": settings.address} if settings and settings.host else {"address": direct_address()}
             try:
-                settings = host_config(data.get("address")) if role == "host" else guest_config(data.get("code"))
+                settings = host_config(data.get("address"), session) if role == "host" else guest_config(data.get("code"), session)
             except ValueError as error:
                 raise SocialError("coop_direct_invalid") from error
             _COOP_DIRECT[session] = settings

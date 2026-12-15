@@ -1396,8 +1396,8 @@ Code d’hébergement	Host code
 Entrer le code d’hébergement	Enter host code
 Hôte direct	Direct host
 Invité direct	Direct guest
-Adresse IPv4 joignable par ton ami	IPv4 address your friend can reach
-Copie ce code et envoie-le à ton ami	Copy this code and send it to your friend
+Adresse IPv4 joignable par ton ami (réseau local, VPN ou Internet)	IPv4 address your friend can reach (local network, VPN or Internet)
+Copie ce code de 8 caractères et envoie-le à ton ami	Copy this 8-character code and send it to your friend
 Colle le code d’hébergement de ton ami	Paste your friend’s host code
 Configure le code d’hébergement avant de lancer la coop.	Set up the host code before starting co-op.
 Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.	The host PC is unreachable. The host must start the game first.
