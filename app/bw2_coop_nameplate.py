@@ -15,6 +15,34 @@ CAP_COLORS = (
 )
 BADGE_ACCENT = (247, 185, 87)
 TRANSPARENT_KEY = (255, 0, 255)
+TRADE_ICON_SIZE = (25, 21)
+TRADE_ICON_MOTION = ((0, 0), (-1, 1), (-2, 1), (-1, 0), (0, 0), (1, -1), (1, -2), (0, -1))
+
+
+def trade_icon_frame(now):
+    return int(now * 10) % len(TRADE_ICON_MOTION)
+
+
+def trade_icon_tiles(frame):
+    gold_y, mint_y = TRADE_ICON_MOTION[frame]
+    ink = (38, 50, 69)
+    cream = (249, 240, 217)
+    mint = (156, 221, 211)
+    tiles = [
+        ((8, 4, 15, 7), ink), ((9, 5, 14, 6), cream),
+        ((13, 3, 14, 8), cream), ((14, 4, 15, 7), cream), ((15, 5, 16, 6), cream),
+        ((9, 14, 17, 17), ink), ((11, 15, 16, 16), mint),
+        ((9, 15, 10, 16), mint), ((10, 14, 11, 17), mint), ((11, 13, 12, 18), mint),
+    ]
+    for x, y, lid, body in ((2, 8 + gold_y, (238, 189, 121), (185, 132, 99)),
+                            (15, 6 + mint_y, (169, 216, 209), (103, 155, 156))):
+        tiles.extend((
+            ((x, y, x + 8, y + 8), ink),
+            ((x + 1, y + 1, x + 7, y + 4), lid),
+            ((x + 1, y + 4, x + 7, y + 7), body),
+            ((x + 3, y + 2, x + 4, y + 6), cream),
+        ))
+    return tiles
 
 
 def valid_cap(value):
@@ -87,6 +115,8 @@ def upper_screen(width, height, settings):
 
 
 class PartnerNameplate:
+    invitation_frame = None
+
     def __init__(self, emulator):
         import win32api
         import win32con
@@ -162,7 +192,10 @@ class PartnerNameplate:
                 return 0
             cap, facing, unit, badge_height, gap = self.appearance
             accent = CAP_COLORS[cap] or BADGE_ACCENT
-            if badge_height:
+            if self.invitation_frame is not None:
+                for box, color in trade_icon_tiles(self.invitation_frame):
+                    self._fill(dc, tuple(value * unit for value in box), color)
+            elif badge_height:
                 self._fill(dc, (0, 2, width, badge_height), (7, 11, 18), 13)
                 self._fill(dc, (0, 0, width, badge_height - 2), (64, 77, 98), 13)
                 self._fill(dc, (1, 1, width - 1, badge_height - 3), (22, 29, 42), 11)
@@ -248,11 +281,12 @@ class PartnerNameplate:
             previous = 0
         return previous or flags.HWND_TOP, placed
 
-    def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None):
+    def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None, *, invitation_frame=None):
         win = self.win
         flags = self.constants
         cap = cap if valid_cap(cap) else 0
-        if not (owner and canvas and projected and (nickname or cap) and win.IsWindowVisible(canvas)
+        if not (owner and canvas and projected and (nickname or cap or invitation_frame is not None)
+                and win.IsWindowVisible(canvas)
                 and win.IsWindowVisible(owner) and not win.IsIconic(owner)):
             self.hide()
             return
@@ -273,12 +307,13 @@ class PartnerNameplate:
         if transparent == bool(on_talk):
             win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style ^ flags.WS_EX_TRANSPARENT)
         self.on_talk = on_talk
-        label = (nickname or "")[:24]
+        label = (nickname or "")[:24] if invitation_frame is None else ""
         unit = max(1, round(top_width / 256))
-        badge_height = 22 if label else 0
-        gap = 11 * unit if label else 0
+        badge_height = TRADE_ICON_SIZE[1] * unit if invitation_frame is not None else 22 if label else 0
+        gap = 11 * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
-        changed = label != self.label or appearance != self.appearance
+        changed = (label, appearance, invitation_frame) != (self.label, self.appearance, self.invitation_frame)
+        self.invitation_frame = invitation_frame
         if label and (self.bounds is None or label != self.label):
             dc = win.GetDC(self.hwnd)
             font = win.SelectObject(dc, self._font())
@@ -289,7 +324,8 @@ class PartnerNameplate:
                 win.SelectObject(dc, font)
                 win.ReleaseDC(self.hwnd, dc)
         self.label, self.appearance = label, appearance
-        width = max(8 * unit, min(self.label_width, round(top_width)) if label else 0)
+        width = (TRADE_ICON_SIZE[0] * unit if invitation_frame is not None
+                 else max(8 * unit, min(self.label_width, round(top_width)) if label else 0))
         height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
         if px * top_width < width / 2 or (1 - px) * top_width < width / 2 or py * top_height < badge_height + gap:

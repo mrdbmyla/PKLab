@@ -2,7 +2,7 @@ import struct
 from functools import partial
 
 from bw2_coop_actor import BW2Partner, PARTNER_ID, REQUEST
-from bw2_coop_nameplate import PartnerNameplate, project_partner
+from bw2_coop_nameplate import PartnerNameplate, project_partner, trade_icon_frame
 from coop_direct import AutomaticMovement, PartnerPosition
 from nds_mem import MEMORY_ACCESS_ERRORS
 
@@ -162,8 +162,9 @@ class BW2PartyDisplay:
                         and abs(local["height"] - pose["height"]) <= 32768
                         and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
                 talk = partial(self.on_talk, avatar.peer) if self.on_talk and near else None
-                title = "↔ Veut échanger" if avatar.peer in invitations and near else avatar.name
-                avatar.label.show(owner, canvas, head, title, pose.get("cap", 0), pose["facing"], talk)
+                frame = trade_icon_frame(now) if avatar.peer in invitations and near else None
+                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
+                                  invitation_frame=frame)
             except avatar.label.win.error:
                 avatar.close_label()
 
