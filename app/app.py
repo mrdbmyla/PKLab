@@ -2453,7 +2453,7 @@ def _trade_input_reader(proc, exe):
     finally:
         pm.close_process()
     if address is not None:
-        return address, address + len(mappings) + 48
+        return address, address + len(mappings) + 80
     return None
 
 
@@ -2475,14 +2475,15 @@ def _block_melonds_inputs(proc, address=None):
         if address is None:
             return False
         key_mask = address + len(mappings) + 48
-        if any(value > 0xFFF for value in struct.unpack("<II", pm.read_bytes(key_mask, 8))):
+        masks = struct.unpack("<II24xI", pm.read_bytes(key_mask, 36))
+        if any(value > 0xFFF for value in masks):
             return False
         if pm.read_bytes(address, len(mappings)) != mappings:
             return False
         _MELONDS_INPUT_LOCKS[proc] = (pm, address, mappings)
         pm.write_bytes(address, b"\xff" * len(mappings), len(mappings))
-        pm.write_uint(key_mask, 0xFFF)
-        pm.write_uint(key_mask + 8, 0)
+        neutral = struct.pack("<II24xI", 0xFFF, 0xFFF, 0xFFF)
+        pm.write_bytes(key_mask, neutral, len(neutral))
         return True
     except Exception:
         _log_ignored()
@@ -4011,8 +4012,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     try:
                         with frame_lock:
                             group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
-                                         and (dialogue is None or dialogue.menu.active is None), cap)
+                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap,
+                                         labels=dialogue is None or dialogue.menu.active is None)
                     except (RuntimeError, ValueError, OSError) as error:
                         report("display", error)
                 elif pose != shown or now >= next_refresh:
@@ -4030,7 +4031,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     try:
                         dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
-                                      local, party_peers, direct.client.friend_names)
+                                      local, party_peers, direct.client.friend_names, group.heads)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()

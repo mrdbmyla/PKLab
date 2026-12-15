@@ -1,8 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
+from pathlib import Path
+import sys
+import time
+import tomllib
 from textwrap import wrap
 
-from bw2_coop_nameplate import PartnerNameplate, upper_screen
+from bw2_coop_nameplate import PartnerNameplate, TRANSPARENT_KEY, upper_screen
 
 
 def nearby_partners(local, peers, friends, *, facing=True):
@@ -328,12 +332,36 @@ class TradeDialogue:
                 self._submit("offer", selection={"kind": "pokemon", "slot": entry["slot"]})
 
 
+BUBBLE_FILL = (252, 251, 247)
+BUBBLE_EDGE = (106, 113, 127)
+
+
+def bubble_layout(screen, panel, head):
+    left, top, width, height = screen
+    panel_width, panel_height = panel
+    if head is None:
+        return (round(left + (width - panel_width) / 2), round(top + height - panel_height - 4),
+                panel_width, panel_height), (0, 0)
+    x, y = left + head[0] * width, top + head[1] * height
+    above = y - top
+    below = top + height - y
+    tail_size = max(10, min(29, round(width * 0.036)))
+    at_top = above < panel_height + tail_size + 5 and below > above
+    total_height = min(panel_height + tail_size, round(height))
+    x0 = max(left, min(x - panel_width * 0.62, left + width - panel_width))
+    y0 = y + 4 if at_top else y - total_height - 4
+    y0 = max(top, min(y0, top + height - total_height))
+    return (round(x0), round(y0), panel_width, total_height), (round(x - x0), -tail_size if at_top else tail_size)
+
+
 class TradeWindow(PartnerNameplate):
     def __init__(self, emulator, choose, scroll):
         self.choose, self.scroll = choose, scroll
         self.content = None
         self.rows = []
         self.footer = None
+        self.tail = (0, 0)
+        self.unit = 20
         super().__init__(emulator)
 
     def _hit_test(self, *args):
@@ -345,7 +373,7 @@ class TradeWindow(PartnerNameplate):
             if top <= y < bottom:
                 self.choose(index)
                 return 0
-        if self.footer and y >= self.footer[0]:
+        if self.footer and self.footer[0] <= y < self.footer[0] + self.unit:
             _, right, pages = self.footer
             x = position & 0xFFFF
             if pages[0] and right - 58 <= x < right - 30:
@@ -353,6 +381,28 @@ class TradeWindow(PartnerNameplate):
             elif pages[1] and right - 30 <= x:
                 self.scroll(4)
         return 0
+
+    def _font(self):
+        size = min(22, max(12, self.unit - 5))
+        if self.font is None or self.font_height != size:
+            if self.font is not None:
+                self.win.DeleteObject(self.font)
+            desc = self.win.LOGFONT()
+            desc.lfFaceName = "Segoe UI"
+            desc.lfHeight = -size
+            desc.lfWeight = 600
+            self.font = self.win.CreateFontIndirect(desc)
+            self.font_height = size
+        return self.font
+
+    def _triangle(self, dc, points, color):
+        region = self.win.CreatePolygonRgn(points, self.constants.ALTERNATE)
+        brush = self.win.CreateSolidBrush(self.api.RGB(*color))
+        try:
+            self.win.FillRgn(dc, region, brush)
+        finally:
+            self.win.DeleteObject(brush)
+            self.win.DeleteObject(region)
 
     def _paint(self, hwnd, *_):
         win, flags = self.win, self.constants
@@ -363,11 +413,20 @@ class TradeWindow(PartnerNameplate):
                 return 0
             _, _, width, height = win.GetClientRect(hwnd)
             title, subtitle, lines, choices, selected, pages = self.content
-            self._fill(dc, (0, 0, width, height), (25, 30, 45))
-            self._fill(dc, (1, 1, width - 1, height - 1), (54, 68, 96), 10)
-            self._fill(dc, (3, 3, width - 3, height - 3), (246, 245, 232), 9)
-            self._fill(dc, (4, 4, width - 4, 29), (48, 63, 91), 7)
-            self._fill(dc, (10, 48, width - 10, 49), (210, 206, 192))
+            tip, tail = self.tail
+            unit = self.unit
+            top, bottom = max(0, -tail), height - max(0, tail)
+            self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
+            self._fill(dc, (0, top, width, bottom), BUBBLE_EDGE, 19)
+            self._fill(dc, (2, top + 2, width - 2, bottom - 2), (220, 224, 229), 16)
+            self._fill(dc, (4, top + 4, width - 4, bottom - 4), BUBBLE_FILL, 14)
+            if tail:
+                tip = min(width - 1, max(0, tip))
+                base = min(width - 39, max(39, tip + (14 if tip < width * .75 else -14)))
+                edge, point, toward = (bottom - 5, height - 1, 1) if tail > 0 else (top + 5, 0, -1)
+                self._triangle(dc, ((base - 18, edge), (base + 18, edge), (tip, point)), BUBBLE_EDGE)
+                self._triangle(dc, ((base - 15, edge - toward), (base + 14, edge - toward),
+                                    (tip + 2 if tip < base else tip - 2, point - 4 * toward)), BUBBLE_FILL)
             previous = win.SelectObject(dc, self._font())
             win.SetBkMode(dc, flags.TRANSPARENT)
 
@@ -376,35 +435,39 @@ class TradeWindow(PartnerNameplate):
                 win.DrawText(dc, value, -1, rect, flags.DT_LEFT | flags.DT_SINGLELINE | flags.DT_VCENTER |
                              flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
 
-            text(title, (13, 6, width - 10, 28), (255, 228, 166))
-            text(subtitle, (13, 29, width - 10, 48), (38, 48, 71))
-            top = 52
+            cursor = top + 8
+            text(title, (15, cursor, width - 12, cursor + unit), (71, 96, 114))
+            cursor += unit
+            text(subtitle, (15, cursor, width - 12, cursor + unit), (38, 42, 52))
+            cursor += unit
             for line in lines:
-                text(line, (13, top, width - 10, top + 20), (57, 65, 81))
-                top += 20
+                text(line, (15, cursor, width - 12, cursor + unit), (51, 56, 67))
+                cursor += unit
+            cursor += 2
             self.rows = []
             for index, name in enumerate(choices):
-                bottom = top + 23
-                self.rows.append((top, bottom))
+                next_row = cursor + unit
+                self.rows.append((cursor, next_row))
                 if index == selected:
-                    self._fill(dc, (8, top, width - 8, bottom - 2), (242, 222, 177), 6)
-                    self._fill(dc, (9, top + 4, 11, bottom - 6), (176, 115, 64))
-                text(("▶  " if index == selected else "     ") + name, (15, top, width - 10, bottom), (35, 44, 64))
-                top = bottom
-            self.footer = top, width - 8, pages
-            text("A Valider  ·  B Retour", (13, top, width - (68 if any(pages) else 10), top + 18), (82, 91, 109))
+                    self._fill(dc, (10, cursor, width - 10, next_row - 1), (228, 238, 241), 6)
+                    middle = (cursor + next_row) // 2
+                    self._triangle(dc, ((16, middle - 4), (16, middle + 4), (22, middle)), (68, 127, 146))
+                text(name, (29, cursor, width - 12, next_row), (38, 42, 52))
+                cursor = next_row
+            self.footer = cursor, width - 8, pages
+            text("A Valider  ·  B Retour", (15, cursor, width - (68 if any(pages) else 12), cursor + unit), (91, 101, 117))
             for enabled, offset, arrow in zip(pages, (66, 38), ("▲", "▼")):
                 if enabled:
                     left = width - offset
-                    self._fill(dc, (left, top, left + 25, top + 18), (53, 80, 110), 6)
-                    text(arrow, (left + 6, top, left + 25, top + 18), (243, 246, 255))
+                    self._fill(dc, (left, cursor + 2, left + 25, cursor + unit - 2), (228, 238, 241), 6)
+                    text(arrow, (left + 6, cursor, left + 25, cursor + unit), (68, 93, 110))
         finally:
             if previous is not None:
                 win.SelectObject(dc, previous)
             win.EndPaint(hwnd, paint)
         return 0
 
-    def show_trade(self, owner, canvas, content):
+    def show_trade(self, owner, canvas, content, head=None):
         win, flags = self.win, self.constants
         if not (content and owner and canvas and win.IsWindowVisible(canvas)
                 and win.IsWindowVisible(owner) and not win.IsIconic(owner)):
@@ -413,20 +476,27 @@ class TradeWindow(PartnerNameplate):
         viewport, menu = self._game_viewport(canvas)
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
-        box = upper_screen(width, height - menu, self._read_settings()) or (0, 0, width, height - menu)
-        left, top, screen_w, screen_h = box
-        panel_w = max(1, min(round(screen_w - 16), 450))
-        panel_h = 76 + 20 * len(content[2]) + 23 * len(content[3])
-        bounds = (round(origin_x + left + (screen_w - panel_w) / 2),
-                  round(origin_y + max(0, min(top + menu + max(0, screen_h - panel_h - 8), height - panel_h))),
-                  panel_w, min(panel_h, height))
+        left, top, screen_w, screen_h = upper_screen(width, height - menu, self._read_settings()) or (
+            0, 0, width, height - menu)
+        if screen_w < 120 or screen_h < 90:
+            self.hide()
+            return
+        rows = 3 + len(content[2]) + len(content[3])
+        room_for_tail = max(10, min(29, round(screen_w * 0.036))) if head else 0
+        unit = max(10, min(28, round(screen_w / 27), int((screen_h - room_for_tail - 22) / rows)))
+        panel_w = min(round(screen_w - 8), 640)
+        panel_h = min(round(screen_h - room_for_tail - 4), rows * unit + 15)
+        bounds, tail = bubble_layout((origin_x + left, origin_y + top + menu, screen_w, screen_h),
+                                     (panel_w, panel_h), head)
         self._open()
         if not self.visible:
             style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
             win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style & ~flags.WS_EX_TRANSPARENT)
+            win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), 255,
+                                           flags.LWA_ALPHA | flags.LWA_COLORKEY)
         after, placed = self._stack(owner)
-        changed = content != self.content or bounds != self.bounds
-        self.content = content
+        changed = (content, bounds, tail, unit) != (self.content, self.bounds, self.tail, self.unit)
+        self.content, self.tail, self.unit = content, tail, unit
         if changed or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
@@ -434,6 +504,119 @@ class TradeWindow(PartnerNameplate):
             win.InvalidateRect(self.hwnd, None, False)
         self.visible = True
         win.PumpWaitingMessages()
+
+
+SDL_COMMANDS = (("A", "a", 0), ("B", "b", 1), ("Up", "up", 11), ("Down", "down", 12),
+                ("Left", "left", 13), ("Right", "right", 14), ("L", "pageup", 9), ("R", "pagedown", 10))
+
+
+class MelonGamepad:
+    def __init__(self, emulator):
+        root = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+        self.settings = Path(emulator).with_name("melonDS.toml")
+        self.bindings = {}
+        self.device = self.next_check = 0
+        self.joystick = self.controller = None
+        self.sdl = None
+        try:
+            sdl = ctypes.CDLL(str(root / "controller_bundle" / "SDL2.dll"))
+        except OSError:
+            return
+
+        pointer, integer = ctypes.c_void_p, ctypes.c_int
+        for name, result, args in (
+            ("InitSubSystem", integer, (ctypes.c_uint32,)), ("QuitSubSystem", None, (ctypes.c_uint32,)),
+            ("SetHint", integer, (ctypes.c_char_p, ctypes.c_char_p)), ("NumJoysticks", integer, ()),
+            ("JoystickOpen", pointer, (integer,)), ("JoystickClose", None, (pointer,)),
+            ("JoystickGetAttached", integer, (pointer,)), ("JoystickUpdate", None, ()),
+            ("JoystickGetButton", ctypes.c_uint8, (pointer, integer)),
+            ("JoystickGetHat", ctypes.c_uint8, (pointer, integer)),
+            ("JoystickGetAxis", ctypes.c_int16, (pointer, integer)),
+            ("GameControllerOpen", pointer, (integer,)), ("GameControllerClose", None, (pointer,)),
+            ("GameControllerGetButton", ctypes.c_uint8, (pointer, integer)),
+            ("GameControllerGetAxis", ctypes.c_int16, (pointer, integer)),
+        ):
+            function = getattr(sdl, "SDL_" + name)
+            function.restype = result
+            function.argtypes = args
+        sdl.SDL_SetHint(b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", b"1")
+        if sdl.SDL_InitSubSystem(0x2000) == 0:
+            self.sdl = sdl
+
+    def _disconnect(self):
+        if self.controller:
+            self.sdl.SDL_GameControllerClose(self.controller)
+            self.controller = None
+        if self.joystick:
+            self.sdl.SDL_JoystickClose(self.joystick)
+            self.joystick = None
+
+    def close(self):
+        if self.sdl is not None:
+            self._disconnect()
+            self.sdl.SDL_QuitSubSystem(0x2000)
+            self.sdl = None
+
+    def _refresh(self):
+        now = time.monotonic()
+        if now < self.next_check:
+            return
+        self.next_check = now + 0.5
+        try:
+            with self.settings.open("rb") as file:
+                config = tomllib.load(file).get("Instance0", {})
+        except (OSError, ValueError):
+            config = {}
+        self.bindings = config.get("Joystick", {})
+        count = self.sdl.SDL_NumJoysticks()
+        selected = config.get("JoystickID", 0)
+        device = selected if type(selected) is int and 0 <= selected < count else 0
+        if device != self.device or self.joystick and not self.sdl.SDL_JoystickGetAttached(self.joystick):
+            self._disconnect()
+        if not self.joystick and count > 0:
+            self.device = device
+            self.joystick = self.sdl.SDL_JoystickOpen(device)
+            if self.joystick:
+                self.controller = self.sdl.SDL_GameControllerOpen(device)
+
+    def _mapped(self, binding):
+        sdl, joy = self.sdl, self.joystick
+        button = binding & 0xFFFF
+        if button != 0xFFFF:
+            if button & 0x100:
+                direction = button & 15
+                if sdl.SDL_JoystickGetHat(joy, (button >> 4) & 15) & direction:
+                    return True
+            elif sdl.SDL_JoystickGetButton(joy, button):
+                return True
+        if not binding & 0x10000:
+            return False
+        axis = sdl.SDL_JoystickGetAxis(joy, (binding >> 24) & 15)
+        axis_mode = (binding >> 20) & 15
+        return axis_mode < 3 and (axis > 16384, axis < -16384, axis > 0)[axis_mode]
+
+    def commands(self):
+        if self.sdl is None:
+            return None
+        sdl = self.sdl
+        sdl.SDL_JoystickUpdate()
+        self._refresh()
+        if not self.joystick:
+            return None
+        result = set()
+        for key, command, standard in SDL_COMMANDS:
+            binding = self.bindings.get(key, -1)
+            if type(binding) is int and binding >= 0:
+                if self._mapped(binding):
+                    result.add(command)
+            elif self.controller and sdl.SDL_GameControllerGetButton(self.controller, standard):
+                result.add(command)
+        if self.controller:
+            x, y = (sdl.SDL_GameControllerGetAxis(self.controller, axis) for axis in (0, 1))
+            result.update(stick_directions(x, -y))
+        elif not any(type(self.bindings.get(key)) is int and self.bindings[key] >= 0 for key, _, _ in SDL_COMMANDS):
+            return None
+        return result
 
 
 class JoystickState(ctypes.Structure):
@@ -497,12 +680,15 @@ class TradeRuntime:
         self.focused = False
         self.repeats = {}
         self.gamepad = Gamepad()
+        self.melon_pad = MelonGamepad(emulator)
 
     def click(self, peer):
         self.click_peer = peer
 
     def _commands(self, active):
-        result = self.gamepad.commands()
+        result = self.melon_pad.commands()
+        if result is None:
+            result = self.gamepad.commands()
         for mask, key in ((0x41, "a"), (0x58, "a"), (0x0D, "a"), (0x42, "b"), (0x5A, "b"), (0x1B, "b"),
                           (0x26, "up"), (0x28, "down"), (0x25, "left"), (0x27, "right"),
                           (0x21, "pageup"), (0x22, "pagedown")):
@@ -534,7 +720,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -553,7 +739,8 @@ class TradeRuntime:
             self.repeats.clear()
             return
         foreground = win.GetForegroundWindow()
-        ours = bool(foreground and win.GetAncestor(foreground, 2) == win.GetAncestor(owner, 2))
+        ours = bool(foreground and win.GetAncestor(foreground, 2) in
+                    (win.GetAncestor(owner, 2), win.GetAncestor(canvas, 2)))
         near = nearby_partners(local, peers, friends, facing=False)
         active = self.menu.active is not None
         current = self._commands(active) if ours else set()
@@ -580,9 +767,11 @@ class TradeRuntime:
                         self.menu.scroll(step)
                         break
         self.menu.tick(now, near if ours else ())
-        self.window.show_trade(owner, canvas, self.menu.screen())
+        head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
+        self.window.show_trade(owner, canvas, self.menu.screen(), head)
 
     def close(self):
         self.menu.shutdown()
         self.scan_worker.shutdown(wait=False, cancel_futures=True)
+        self.melon_pad.close()
         self.window.close()

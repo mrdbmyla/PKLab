@@ -97,6 +97,7 @@ class BW2PartyDisplay:
         self.emulator = emulator
         self.on_talk = on_talk
         self.avatars = {}
+        self.heads = {}
         self.order = 0
         self.local_cap = None
         self.local_name = None
@@ -120,8 +121,9 @@ class BW2PartyDisplay:
             pose, avatar.name, avatar.peer = actors.get(seat, (None, None, None))
             avatar.track.receive(pose, now, speed)
 
-    def render(self, now, owner, canvas, embedded, cap=0):
-        local = self._show_local_cap(owner, canvas, embedded, cap)
+    def render(self, now, owner, canvas, embedded, cap=0, *, labels=True):
+        self.heads.clear()
+        local = self._show_local_cap(owner, canvas, embedded and labels, cap)
         avatars = tuple(self.avatars.values())
         if now >= self.next_cleanup:
             self.next_cleanup = now + 0.3
@@ -148,6 +150,11 @@ class BW2PartyDisplay:
                 avatar.hide()
                 continue
             head = project_partner(actor._read, actor.scene[0], actor.actor)
+            if head is not None:
+                self.heads[avatar.peer] = head
+            if not labels:
+                avatar.hide()
+                continue
             if avatar.label is None:
                 avatar.label = PartnerNameplate(self.emulator)
             try:

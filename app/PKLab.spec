@@ -3,6 +3,9 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = []
 binaries = [('mgba_bundle/mGBA.exe', 'mgba_bundle'), ('melonds_bundle/melonDS.exe', 'melonds_bundle')]
+_controller = "C:/pkmn/app/controller_bundle/"
+binaries.append((_controller + "SDL2.dll", "controller_bundle"))
+datas.append((_controller + "SDL2-LICENSE.txt", "controller_bundle"))
 hiddenimports = []
 tmp_ret = collect_all('webview')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
