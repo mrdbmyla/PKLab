@@ -372,11 +372,11 @@ class NdsReader:
                 return None
             if word(system + 0x14) != field or word(field + 0xE8) != zone or word(core + 0x1C) != actor:
                 return None
-            native_gait = struct.unpack_from("<H", state, 0x2A)[0]
+            action, _, native_gait = struct.unpack_from("<3H", state, 0x26)
             gait = IDLE_ANIMATION
-            if native_gait == NATIVE_ANIMATIONS[RUN_ANIMATION]:
+            if 0x58 <= action <= 0x5B or native_gait == NATIVE_ANIMATIONS[RUN_ANIMATION]:
                 gait = RUN_ANIMATION
-            elif native_gait in (1, NATIVE_ANIMATIONS[WALK_ANIMATION]):
+            elif 0x04 <= action <= 0x17:
                 gait = WALK_ANIMATION
             return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing, "gait": gait}
         except Exception:

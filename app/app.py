@@ -25,7 +25,7 @@ except Exception:
     _PYCAW_AVAILABLE = False
 
 import discord_presence
-from coop_direct import AutomaticMovement, PartnerPosition
+from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
@@ -3775,8 +3775,9 @@ def white2_coop_menu(data):
 def _sync_bw2_coop(proc, story, direct, nameplate=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
-    next_refresh = last_local_at = 0.0
-    story_call = last_local = shown = None
+    next_refresh = 0.0
+    story_call = shown = None
+    samples = LocalCoopPose()
     track = PartnerPosition()
     active_route = None
     peer_on_map = False
@@ -3814,13 +3815,11 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None):
                     local_wins = ()
                 story_call = relay.submit(story.sync_story, local_wins)
 
+            if now >= next_render or now >= next_packet:
+                samples.observe(story.field.reader.read_coop_pose(), now)
             if now >= next_packet:
                 next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
-                local_pose = story.field.reader.read_coop_pose()
-                if local_pose is not None:
-                    last_local, last_local_at = local_pose, now
-                elif now - last_local_at < 0.18:
-                    local_pose = last_local
+                local_pose = samples.packet(now)
                 try:
                     peer = direct.exchange(sequence, local_pose)
                 except OSError as error:

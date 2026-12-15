@@ -130,6 +130,31 @@ def _automatic_received_pose(number, values):
     return number, peer
 
 
+class LocalCoopPose:
+    def __init__(self):
+        self.pose = None
+        self.sampled_at = 0.0
+        self.gait = None
+
+    def observe(self, pose, now):
+        if pose is None:
+            return
+        if self.pose is None or self.pose["zone"] != pose["zone"]:
+            self.gait = None
+        self.pose = pose
+        self.sampled_at = now
+        if "gait" in pose:
+            self.gait = pose["gait"] if self.gait is None else max(self.gait, pose["gait"])
+
+    def packet(self, now):
+        gait, self.gait = self.gait, None
+        if self.pose is None or now - self.sampled_at >= 0.18:
+            return None
+        if gait is None:
+            return self.pose
+        return {**self.pose, "gait": gait}
+
+
 class PartnerPosition:
     axes = ("x", "height", "z")
 
@@ -138,20 +163,29 @@ class PartnerPosition:
         self.origin = None
         self.started = 0.0
         self.ends = 0.0
+        self.running_until = self.animated_until = 0.0
 
     def receive(self, pose, now, speed):
         if pose == self.target:
             return
         previous = self.target
         origin = self.at(now)
-        previous_at = self.started
+        previous_at, previous_end = self.started, self.ends
         self.target = pose
         self.started = now
         self.ends = now
         self.origin = pose
         if pose is None or previous is None or pose["zone"] != previous["zone"]:
+            self.running_until = self.animated_until = 0.0
             return
         distance = max(abs(pose[key] - previous[key]) for key in ("x", "z"))
+        if "gait" in pose:
+            if pose["gait"] == 2:
+                self.running_until = now + 0.18
+            if distance:
+                self.animated_until = now + 0.18
+            elif self.animated_until > now:
+                self.animated_until = min(self.animated_until, max(now + 0.08, previous_end))
         if distance > (7 << 16):
             return
         self.origin = origin
@@ -159,13 +193,20 @@ class PartnerPosition:
         self.ends = now + min(hi, max(lo, now - previous_at))
 
     def at(self, now):
-        if self.target is None or now >= self.ends:
-            return self.target
-        fraction = max(0.0, now - self.started) / (self.ends - self.started)
-        return {**self.target, **{
-            axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
-            for axis in self.axes
-        }}
+        pose = self.target
+        if pose is None:
+            return None
+        if now < self.ends:
+            fraction = max(0.0, now - self.started) / (self.ends - self.started)
+            pose = {**pose, **{
+                axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
+                for axis in self.axes
+            }}
+        if "gait" in pose:
+            gait = (2 if now < self.running_until else 1) if now < max(self.animated_until, self.ends) else 0
+            if pose["gait"] != gait:
+                pose = {**pose, "gait": gait}
+        return pose
 
 
 class DirectMovement:
