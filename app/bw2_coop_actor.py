@@ -231,7 +231,14 @@ class BW2Partner:
         if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
             return False
         hook = _hook_code(system_address)
-        if self.installed_hook != hook or self._read(FRAME_CALL, 4) != PARTNER_FRAME_CALL:
+        frame_call = self._read(FRAME_CALL, 4)
+        if (self.installed_hook is None and frame_call in (ORIGINAL_FRAME_CALL, PARTNER_FRAME_CALL)
+                and self._read(SCRATCH, len(hook)) == hook):
+            routine = self.revision.move
+            if self._read(routine & ~1, len(MOVE_CODE)) != MOVE_CODE:
+                raise RuntimeError("The BW2 actor routine changed")
+            self.installed_hook = hook
+        if self.installed_hook != hook or frame_call != PARTNER_FRAME_CALL:
             self._clear_frame()
             self.queued_pose = None
             if (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
@@ -295,14 +302,28 @@ class BW2Partner:
             if not 1 <= count <= 64 or not slots <= local_actor < slots + 0x100 * count:
                 raise RuntimeError("Invalid White 2 actor slots")
             entries = self._read(slots, count * 0x100)
-            actors = [struct.unpack_from("<I4xH", entries, offset) for offset in range(0, len(entries), 0x100)]
-            if any(flags & 1 and actor_id == PARTNER_ID for flags, actor_id in actors):
-                raise RuntimeError("The White 2 partner slot is already occupied")
-            if all(flags & 1 for flags, _ in actors):
-                raise RuntimeError("The White 2 actor manager is full")
             descriptor = bytearray(self._read(self.revision.actor_template, 36))
             if descriptor[:4] != bytes.fromhex("ff00e700"):
                 raise RuntimeError("The White 2 actor template changed")
+            offsets = range(0, len(entries), 0x100)
+            active = [offset for offset in offsets if entries[offset] & 1]
+            partners = [offset for offset in active
+                        if struct.unpack_from("<H", entries, offset + 8)[0] == PARTNER_ID]
+            if partners:
+                if len(partners) != 1:
+                    raise RuntimeError("The White 2 partner slot is ambiguous")
+                offset = partners[0]
+                actor = slots + offset
+                graphics = struct.unpack_from("<H", entries, offset + 0xC)[0]
+                renderer, owner = struct.unpack_from("<II", entries, offset + 0x84)
+                if (actor == local_actor or graphics != struct.unpack_from("<H", descriptor, 2)[0]
+                        or owner != manager or not self.reader.in_ram(renderer)):
+                    raise RuntimeError("The White 2 partner slot is already occupied")
+                self.actor = actor
+                self.queued_pose = None
+                return self._queue_move(scene, (x, height, z, direction))
+            if len(active) == count:
+                raise RuntimeError("The White 2 actor manager is full")
             struct.pack_into("<H", descriptor, 0, PARTNER_ID)
             struct.pack_into("<H", descriptor, 0xC, direction)
             struct.pack_into("<HHi", descriptor, 0x1C, x >> 16, z >> 16, height)
