@@ -19,6 +19,10 @@ SPAWN = 0x021668A5
 MOVE = 0x02167BFD
 REMOVE = 0x02166971
 PARTNER_ID = 0xFD
+IDLE_ANIMATION = 0
+WALK_ANIMATION = 1
+RUN_ANIMATION = 2
+NATIVE_ANIMATIONS = (0, 2, 10)
 
 
 class BW2Revision(NamedTuple):
@@ -234,7 +238,8 @@ class BW2Partner:
 
     def _queue_move(self, scene, pose):
         x, height, z, direction, *animation = pose
-        gait = animation[0] if animation else 0
+        gait = animation[0] if animation else IDLE_ANIMATION
+        native_gait = NATIVE_ANIMATIONS[gait]
         system_address = self.reader.coop_system_address
         if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
             return False
@@ -265,7 +270,7 @@ class BW2Partner:
             return False
         if status == 2 and pose == self.queued_pose:
             return True
-        command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, gait + 1, *scene,
+        command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, native_gait + 1, *scene,
                               x, height, z)
         self._write(REQUEST, command)
         self._write(REQUEST, struct.pack("<I", 1))
@@ -298,8 +303,8 @@ class BW2Partner:
         x, height, z, direction = (pose[key] for key in ("x", "height", "z", "facing"))
         if any(type(value) is not int for value in (x, height, z, direction)):
             raise ValueError("Invalid White 2 partner position")
-        gait = pose.get("gait", 0)
-        if type(gait) is not int or gait not in (0, 1, 2):
+        gait = pose.get("gait", IDLE_ANIMATION)
+        if type(gait) is not int or not IDLE_ANIMATION <= gait <= RUN_ANIMATION:
             raise ValueError("Invalid BW2 partner animation")
         bound = 0x2000 << 16
         if not (0 <= x < bound and 0 <= z < bound and -bound <= height < bound and 0 <= direction <= 3):

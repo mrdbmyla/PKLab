@@ -1,6 +1,7 @@
 import re
 import struct
-from bw2_coop_actor import BW2_REVISIONS, GAME_SYSTEM
+from bw2_coop_actor import (BW2_REVISIONS, GAME_SYSTEM, IDLE_ANIMATION,
+                            NATIVE_ANIMATIONS, RUN_ANIMATION, WALK_ANIMATION)
 from bw2_coop_rom import FIELD_MARKER
 import time
 
@@ -371,9 +372,13 @@ class NdsReader:
                 return None
             if word(system + 0x14) != field or word(field + 0xE8) != zone or word(core + 0x1C) != actor:
                 return None
-            gait = struct.unpack_from("<H", state, 0x2A)[0]
-            return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing,
-                                  "gait": gait if gait in (1, 2) else 0}
+            native_gait = struct.unpack_from("<H", state, 0x2A)[0]
+            gait = IDLE_ANIMATION
+            if native_gait == NATIVE_ANIMATIONS[RUN_ANIMATION]:
+                gait = RUN_ANIMATION
+            elif native_gait in (1, NATIVE_ANIMATIONS[WALK_ANIMATION]):
+                gait = WALK_ANIMATION
+            return field, actor, {"zone": zone, "x": x, "height": height, "z": z, "facing": facing, "gait": gait}
         except Exception:
             return None
 
