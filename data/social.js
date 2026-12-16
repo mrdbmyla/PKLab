@@ -292,6 +292,14 @@
         if (atEnd) log.scrollTop = log.scrollHeight;
     }
 
+    function spectatorTrait(id, label, value, description) {
+        return '<span class="fiche-chip spectator-fiche-trait"' +
+            (description ? ' tabindex="0" aria-describedby="' + id + '"' : "") + '><b>' +
+            renderText(label) + "</b>" + safe(value) +
+            (description ? '<span id="' + id + '" class="spectator-fiche-tip" role="tooltip">' +
+                safe(description) + "</span>" : "") + "</span>";
+    }
+
     function renderSpectatorFiche(view) {
         const mon = view.team?.[view.ficheSlot];
         if (!mon) {
@@ -301,8 +309,18 @@
         const name = view.names?.[mon.id];
         $("socialSpectatorFicheTitle").textContent = name ? (I18N?.names[name] || tr(name)) : "#" + mon.id;
         const sprite = $("socialSpectatorFicheSprite");
-        const spritePath = "/data/sprites/" + Number(mon.id) + ".png";
-        if (sprite.getAttribute("src") !== spritePath) sprite.src = spritePath;
+        const spriteFile = Number(mon.id) + ".png";
+        const normalSprite = "/data/sprites/" + spriteFile;
+        const shiny = mon.shiny === true;
+        const spritePath = shiny ? SHINY_SPRITE_URL + spriteFile : normalSprite;
+        if (sprite.dataset.source !== spritePath) {
+            sprite.dataset.source = spritePath;
+            sprite.onerror = shiny ? () => {
+                sprite.onerror = null;
+                sprite.src = normalSprite;
+            } : null;
+            sprite.src = spritePath;
+        }
         const ability = view.ficheData?.abilities?.[mon.abilityId];
         const talent = ability ? (I18N?.ability?.[ability] || I18N?.names[ability] || tr(ability)) :
             mon.abilityId ? "#" + mon.abilityId : "—";
@@ -319,15 +337,13 @@
                 (description ? '<p class="spectator-fiche-description">' + safe(description) + "</p>" : "") +
                 '</td><td class="pw">' + safe(pp) + " PP</td></tr>";
         }).join("");
-        const effect = ability ? abilityDescription(ability) : "";
-        const traits = '<div class="fiche-chips"><span class="fiche-chip"><b>' + renderText("Talent") + "</b>" +
-            safe(talent) + '</span><span class="fiche-chip"><b>' + renderText("Nature") + "</b>" +
-            safe(mon.nature ? tr(mon.nature) : "—") + "</span></div>" +
-            (effect ? '<p class="spectator-fiche-description">' + safe(effect) + "</p>" : "");
         const rows = attacks ? '<table class="fiche-table"><tbody>' + attacks + "</tbody></table>" :
             '<p class="fiche-empty">' + renderText("Attaques indisponibles") + "</p>";
-        update("socialSpectatorFicheBody", ficheSection(renderText("Attaques"), rows) +
-            '<div class="fiche-sec spectator-fiche-talent">' + traits + "</div>");
+        update("socialSpectatorFicheBody", ficheSection(renderText("Attaques"), rows));
+        update("socialSpectatorFicheTraits",
+            spectatorTrait("socialSpectatorTalentTip", "Talent", talent, ability ? abilityDescription(ability) : "") +
+            spectatorTrait("socialSpectatorNatureTip", "Nature", mon.nature ? tr(mon.nature) : "—",
+                mon.nature ? tr(natureDescription(mon.nature)) : ""));
     }
 
     function closeSpectatorFiche(view) {
