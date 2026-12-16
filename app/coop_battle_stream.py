@@ -1,6 +1,8 @@
 import asyncio
 from collections import deque
 import json
+import re
+import secrets
 import threading
 import time
 from urllib.parse import urlsplit, urlunsplit
@@ -10,7 +12,7 @@ from websockets.sync.client import connect
 
 from coop_spectate_store import _jpeg_size_ok
 from coop_stream import STREAM_PATH, duplex
-from social_relay import SocialError, pokemon
+from social_relay import SocialError, pokemon, text
 
 
 VIDEO_LIMIT = 96 * 1024
@@ -77,6 +79,7 @@ def battle_connection(endpoint, token, link, role):
     headers = {"Authorization": f"Bearer {token}", "X-PKLab-Coop": link, "X-PKLab-Battle": role}
     if role == "watch":
         headers["X-PKLab-Battle-Format"] = "webp"
+        headers["X-PKLab-Battle-Chat"] = "group"
     else:
         headers["X-PKLab-Battle-Notifications"] = "chat"
     return connect(address, additional_headers=headers, compression=None, open_timeout=3,
@@ -96,6 +99,10 @@ class BattleViewer:
         self.frame = None
         self.socket = None
         self.chat_notices = deque(maxlen=8)
+        self.room = None
+        self.room_messages = []
+        self.group_outbox = deque()
+        self.group_results = {}
         self.worker = threading.Thread(target=self._receive, args=(connect_video, link),
                                        name="pklab-battle-viewer", daemon=True)
         self.worker.start()
@@ -122,6 +129,19 @@ class BattleViewer:
             if not self.closed:
                 self.chat_notices.append(identifier)
 
+    def send_group(self, body):
+        body = text(body, 500)
+        with self.ready:
+            if not self.room or not self.sharing or self.closed or len(self.group_results) >= 8:
+                raise SocialError("battle_group_unavailable")
+            nonce = secrets.token_hex(8)
+            self.group_results[nonce] = None
+            self.group_outbox.append((nonce, self.room, body))
+            self.ready.wait_for(lambda: self.closed or self.group_results[nonce] is not None, 2.5)
+            status = self.group_results.pop(nonce)
+            if status != "sent":
+                raise SocialError(status or "battle_group_unavailable")
+
     def _receive(self, connect_video, link):
         try:
             with connect_video(link, "watch") as socket:
@@ -134,6 +154,10 @@ class BattleViewer:
                         notices = tuple(self.chat_notices) if self.sharing else ()
                         if notices:
                             self.chat_notices.clear()
+                        outgoing = tuple(item for item in self.group_outbox if item[0] in self.group_results)
+                        self.group_outbox.clear()
+                    for nonce, room, body in outgoing:
+                        socket.send(json.dumps({"group": body, "room": room, "nonce": nonce}))
                     for identifier in notices:
                         socket.send(json.dumps({"chat": identifier}))
                     try:
@@ -149,7 +173,12 @@ class BattleViewer:
                             status = json.loads(message)
                             if "team" in status:
                                 self.team = status["team"]
-                            else:
+                            elif "battle_chat" in status:
+                                self.room = status.get("room")
+                                self.room_messages = status["battle_chat"]
+                            elif (nonce := status.get("battle_ack")) in self.group_results:
+                                self.group_results[nonce] = status["result"]
+                            elif "sharing" in status:
                                 self.sharing = status["sharing"]
                                 if not self.sharing:
                                     self.frame = None
@@ -175,6 +204,19 @@ class VideoPeer:
         self.closed = False
         self.lossless = False
         self.notices = deque(maxlen=8)
+        self.chat_room = None
+        self.group_chat = False
+        self.pending_chat = None
+        self.chat_acks = deque(maxlen=16)
+
+    def offer_chat(self, room):
+        self.pending_chat = {"battle_chat": list(room.messages) if room else [],
+                             "room": room.identifier if room else None}
+        self.wake.set()
+
+    def ack_chat(self, nonce, result):
+        self.chat_acks.append({"battle_ack": nonce, "result": result})
+        self.wake.set()
 
     def offer_notice(self, message):
         self.notices.append(message)
@@ -217,14 +259,66 @@ class VideoPeer:
             if self.pending_team is not None:
                 team, self.pending_team = self.pending_team, None
                 await asyncio.wait_for(self.socket.send(json.dumps({"team": team})), 0.9)
+            if self.pending_chat is not None:
+                chat, self.pending_chat = self.pending_chat, None
+                await asyncio.wait_for(self.socket.send(json.dumps(chat, ensure_ascii=False)), 0.9)
+            while self.chat_acks:
+                await asyncio.wait_for(self.socket.send(json.dumps(self.chat_acks.popleft())), 0.9)
             if frame is not None:
                 await asyncio.wait_for(self.socket.send(frame), 0.9)
+
+
+class BattleChatRoom:
+    def __init__(self, identifier):
+        self.identifier = identifier
+        self.publishers = set()
+        self.viewers = set()
+        self.messages = deque(maxlen=30)
+        self.sent_at = {}
+        self.sequence = 0
+
+    def post(self, me, author, body):
+        now = time.monotonic()
+        if now - self.sent_at.get(me, -10.0) < 0.65:
+            raise SocialError("slow_down")
+        self.sent_at = {peer: sent for peer, sent in self.sent_at.items() if now - sent < 1}
+        self.sent_at[me] = now
+        self.sequence += 1
+        message = {**author, "sender": me, "body": body, "id": self.sequence, "at": time.time()}
+        self.messages.append(message)
+        for viewer in self.viewers:
+            viewer.offer_chat(self)
+        return message
 
 
 class BattleRelay:
     def __init__(self):
         self.publishers = {}
         self.viewers = {}
+        self.rooms = {}
+
+    @staticmethod
+    def attach_viewer(viewer, room):
+        if not viewer.group_chat or viewer.chat_room is room:
+            return
+        if viewer.chat_room is not None:
+            viewer.chat_room.viewers.discard(viewer)
+        viewer.chat_room = room
+        if room is not None:
+            room.viewers.add(viewer)
+        viewer.offer_chat(room)
+
+    def announce_room(self, player, stream, viewer, identifier):
+        if stream.chat_room is not None or not isinstance(identifier, str) or not re.fullmatch(r"[a-f0-9]{32}", identifier):
+            return
+        key = player, identifier
+        if key not in self.rooms:
+            self.rooms[key] = BattleChatRoom(identifier)
+        room = self.rooms[key]
+        room.publishers.add(stream)
+        stream.chat_room = room
+        if viewer is not None:
+            self.attach_viewer(viewer, room)
 
     async def handle(self, socket, store, admissions, token, link, role):
         if role not in ("publish", "watch") or admissions.locked():
@@ -248,13 +342,18 @@ class BattleRelay:
             stream.accepts_notices = socket.request.headers.get_all("X-PKLab-Battle-Notifications") == ["chat"]
         else:
             stream.accepts_lossless = accepts_lossless
+            stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if key in own:
             own[key].close()
         own[key] = stream
         if counterpart := other.get(key):
+            if publisher:
+                self.attach_viewer(counterpart, None)
             counterpart.notify(True, accepts_lossless and not publisher)
-            if not publisher and counterpart.team is not None:
-                stream.offer_team(counterpart.team)
+            if not publisher:
+                if counterpart.team is not None:
+                    stream.offer_team(counterpart.team)
+                self.attach_viewer(stream, counterpart.chat_room)
         stream.notify(key in other, publisher and key in other and other[key].accepts_lossless)
 
         async def receive():
@@ -262,6 +361,7 @@ class BattleRelay:
             credits = 6.0
             next_team = 0.0
             last_notice = 0
+            author = None
             last_frame = time.monotonic()
             while True:
                 try:
@@ -278,8 +378,28 @@ class BattleRelay:
                     check_at = now + 2
                 if message is None:
                     continue
-                if not publisher and isinstance(message, str) and len(message) <= 100:
-                    identifier = json.loads(message).get("chat")
+                if not publisher and isinstance(message, str) and len(message) <= 6500:
+                    payload = json.loads(message)
+                    nonce = payload.get("nonce")
+                    if "group" in payload and stream.group_chat and isinstance(nonce, str) and re.fullmatch(r"[a-f0-9]{16}", nonce):
+                        try:
+                            room = stream.chat_room
+                            if room is None or room.identifier != payload.get("room"):
+                                raise SocialError("battle_group_unavailable")
+                            body = text(payload["group"], 500)
+                            if author is None:
+                                author = await asyncio.to_thread(store.battle_chat_author, me)
+                            fighter = other.get(key)
+                            if own.get(key) is not stream or fighter is None or fighter.chat_room is not room:
+                                raise SocialError("battle_group_unavailable")
+                            notice = room.post(me, author, body)
+                            if fighter.accepts_notices:
+                                fighter.offer_notice(notice)
+                            stream.ack_chat(nonce, "sent")
+                        except SocialError as error:
+                            stream.ack_chat(nonce, str(error))
+                        continue
+                    identifier = payload.get("chat")
                     if (type(identifier) is int and last_notice < identifier < 2**63
                             and key in other and other[key].accepts_notices):
                         notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
@@ -289,11 +409,14 @@ class BattleRelay:
                     continue
                 if publisher and isinstance(message, str) and len(message) <= 3072:
                     if now >= next_team:
-                        team = json.loads(message)["team"]
+                        payload = json.loads(message)
+                        team = payload["team"]
                         if not isinstance(team, list) or len(team) > 6:
                             raise ValueError("Invalid team")
                         stream.team = [battle_mon(mon) for mon in team]
                         next_team = now + 0.45
+                        if own.get(key) is stream and "room" in payload:
+                            self.announce_room(me, stream, other.get(key), payload["room"])
                         if viewer := other.get(key):
                             viewer.offer_team(stream.team)
                     continue
@@ -318,7 +441,17 @@ class BattleRelay:
         except (WebSocketException, OSError, ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
             pass
         finally:
+            room = stream.chat_room
             if own.get(key) is stream:
                 del own[key]
                 if counterpart := other.get(key):
                     counterpart.notify(False)
+                    if publisher and counterpart.chat_room is room:
+                        self.attach_viewer(counterpart, None)
+            if room is not None:
+                if publisher:
+                    room.publishers.discard(stream)
+                    if not room.publishers:
+                        self.rooms.pop((me, room.identifier), None)
+                else:
+                    room.viewers.discard(stream)

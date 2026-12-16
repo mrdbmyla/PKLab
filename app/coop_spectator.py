@@ -1,4 +1,5 @@
 import json
+import secrets
 from collections import deque
 from pathlib import Path
 import tomllib
@@ -153,6 +154,8 @@ class BattleSpectator:
         self.process, self.session, self.direct, self.client = process, session, direct, client
         self.battle, self.capture, self.team = battle, capture, team
         self.publishers = {}
+        self.room_marker = None
+        self.room_id = None
         self.viewer = None
         self.viewer_lock = threading.Lock()
         self.pending_notices = {}
@@ -177,9 +180,12 @@ class BattleSpectator:
             self.capture_worker = threading.Thread(target=self._capture_frames, args=(marker,),
                                                    name="pklab-battle-capture", daemon=True)
             self.capture_worker.start()
+        if marker is not self.room_marker:
+            self.room_marker = marker
+            self.room_id = secrets.token_hex(16)
         for peer, (link, _) in tuple(self.direct.links.items()):
             if link not in self.publishers:
-                worker = threading.Thread(target=self._publish, args=(peer, link, marker),
+                worker = threading.Thread(target=self._publish, args=(peer, link, marker, self.room_id),
                                           name="pklab-battle-share", daemon=True)
                 self.publishers[link] = worker
                 worker.start()
@@ -250,11 +256,12 @@ class BattleSpectator:
                 self.latest = None
                 self.frames.notify_all()
 
-    def _publish(self, peer, link, marker):
+    def _publish(self, peer, link, marker, room_id):
         watching, lossless, sequence = False, False, -1
         previous_team, next_team = None, 0.0
         try:
             with self.client.coop_battle_connection(link, "publish") as socket:
+                socket.send(json.dumps({"team": self.team(), "room": room_id}))
                 while self._active(peer, link, marker):
                     try:
                         status = json.loads(socket.recv(timeout=0 if watching else 0.2))

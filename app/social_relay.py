@@ -99,6 +99,16 @@ class SocialStore:
             me = profile["id"]
             return me, self.coop_packets.pair(db, me, session)
 
+    def battle_chat_author(self, player):
+        with closing(self.connect()) as db:
+            row = db.execute("""
+                SELECT p.nickname, a.species AS avatar
+                FROM profiles p LEFT JOIN profile_avatars a ON a.profile = p.id WHERE p.id = ?
+            """, (player,)).fetchone()
+        if row is None:
+            raise SocialError("identity")
+        return dict(row)
+
     def battle_notice(self, me, peer, identifier):
         first, second = sorted((me, peer))
         with closing(self.connect()) as db:

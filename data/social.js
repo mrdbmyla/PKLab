@@ -280,10 +280,24 @@
         const log = $("socialSpectatorMessages");
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 38;
         const clock = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
-        const messages = result.messages || [];
-        if (messages.length && (view.lastMessage || 0) > messages.at(-1).id) return;
-        const newest = messages.findLast(message => message.sender === view.peer && message.id > view.lastMessage);
-        view.lastMessage = messages.at(-1)?.id || view.lastMessage || 0;
+        const privateMessages = result.messages || view.privateMessages || [];
+        const privateEnd = privateMessages.at(-1)?.id || 0;
+        if ((view.lastMessage || 0) > privateEnd) return;
+        const newest = privateMessages.findLast(message => message.sender === view.peer && message.id > view.lastMessage);
+        if (result.messages) {
+            view.privateMessages = privateMessages;
+            view.firstMessage ??= privateEnd;
+            view.lastMessage = privateEnd;
+        }
+        const groupMessages = result.groupMessages || [];
+        if (result.group !== view.group || (groupMessages.at(-1)?.id || 0) >= (view.groupMessages?.at(-1)?.id || 0)) {
+            view.group = result.group;
+            view.groupMessages = groupMessages;
+        }
+        const messages = [
+            ...(view.groupMessages || []),
+            ...privateMessages.filter(message => message.id > view.firstMessage).map(message => ({...message, private: true})),
+        ].sort((a, b) => Math.floor(a.at) - Math.floor(b.at) || Number(!!a.private) - Number(!!b.private) || a.id - b.id);
         if (newest) {
             const toast = $("socialSpectatorToast");
             update("socialSpectatorToast", "<b>" + safe(newest.nickname) + "</b><span>" + messageHtml(newest.body) + "</span>");
@@ -296,7 +310,8 @@
             const stamp = Number.isFinite(message.at) ? '<time>' + clock.format(message.at * 1000) + '</time>' : "";
             return '<article class="social-message' + (own ? ' spectator-chat-mine' : '') + '">' +
                 avatarHtml(message.avatar, message.nickname) + '<div class="social-message-card">' +
-                '<div class="social-message-meta"><b>' + safe(message.nickname) + '</b>' + stamp +
+                '<div class="social-message-meta"><b>' + safe(message.nickname) + '</b>' +
+                (message.private ? '<small>' + renderText("Message privé") + '</small>' : '') + stamp +
                 '</div><div class="spectator-chat-text">' + messageHtml(message.body) + '</div></div></article>';
         }).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + "</p>");
         if (atEnd) log.scrollTop = log.scrollHeight;
@@ -424,7 +439,8 @@
             renderBattleChat(view, result);
             if (spectating === view) $("socialSpectatorChatStatus").textContent = "";
         } catch (error) {
-            if (spectating === view) $("socialSpectatorChatStatus").textContent = tr(errors[error.message] || "Message indisponible");
+            if (spectating === view) $("socialSpectatorChatStatus").textContent = tr(error.message === "battle_group_unavailable" ?
+                "Tchat du combat indisponible" : errors[error.message] || "Message indisponible");
         } finally {
             view.sending = false;
         }

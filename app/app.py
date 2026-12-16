@@ -4032,14 +4032,20 @@ def white2_coop_menu(data):
         row = spectator.direct.links.get(peer) if isinstance(peer, str) else None
         if row is None:
             raise SocialError("spectate_unavailable")
-        payload = {"body": data["body"], "nonce": secrets.token_hex(16)} if "body" in data else {}
-        result = spectator.client.coop_battle_chat(row[0], **payload)
         viewer = spectator.viewer
         same_viewer = viewer is not None and viewer.link == row[0]
-        if result.get("sent"):
-            spectator.notify_watched_player(row[0], result["sent"])
-        team = viewer.team if same_viewer else []
-        return {**result, "team": team, "names": {mon["id"]: TRACKER._name(mon["id"]) for mon in team}}
+        if "body" in data:
+            if not same_viewer:
+                raise SocialError("battle_group_unavailable")
+            viewer.send_group(data["body"])
+        result = spectator.client.coop_battle_chat(row[0]) if "body" not in data else {}
+        team, group_messages, group = [], [], None
+        if same_viewer:
+            with viewer.ready:
+                team, group_messages = viewer.team, viewer.room_messages
+                group = viewer.room if viewer.sharing and not viewer.closed else None
+        return {**result, "groupMessages": group_messages, "group": group,
+                "team": team, "names": {mon["id"]: TRACKER._name(mon["id"]) for mon in team}}
     if isinstance(action, str) and action.startswith("trade_"):
         return _coop_trade_menu(data)
     if action == "list":
