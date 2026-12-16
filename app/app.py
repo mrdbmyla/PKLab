@@ -4223,7 +4223,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                             except (RuntimeError, ValueError):
                                 head = None
                             nameplate.show(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name,
-                                           pose.get("cap", 0), pose["facing"])
+                                           pose.get("cap", 0), pose["facing"], plain_name=True)
                         else:
                             nameplate.hide()
                     except Exception as error:

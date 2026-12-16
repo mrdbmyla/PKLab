@@ -147,6 +147,8 @@ def upper_screen(width, height, settings):
 class PartnerNameplate:
     invitation_frame = None
     battle_frame = None
+    plain_name = False
+    name_font = None
 
     def __init__(self, emulator, message_handlers=None):
         import win32api
@@ -213,6 +215,31 @@ class PartnerNameplate:
             self.font = self.win.CreateFontIndirect(desc)
         return self.font
 
+    def _name_font(self):
+        if self.name_font is None:
+            desc = self.win.LOGFONT()
+            desc.lfFaceName = "Bahnschrift"
+            desc.lfHeight = -15
+            desc.lfWeight = 500
+            desc.lfQuality = self.constants.NONANTIALIASED_QUALITY
+            self.name_font = self.win.CreateFontIndirect(desc)
+        return self.name_font
+
+    def _paint_plain_name(self, dc, top, width, bottom):
+        win, flags = self.win, self.constants
+        font = win.SelectObject(dc, self._name_font())
+        text_flags = (flags.DT_CENTER | flags.DT_VCENTER | flags.DT_SINGLELINE |
+                      flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
+        try:
+            win.SetBkMode(dc, flags.TRANSPARENT)
+            win.SetTextColor(dc, self.api.RGB(15, 21, 33))
+            for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
+                win.DrawText(dc, self.label, -1, (3 + dx, top + dy, width - 3 + dx, bottom + dy), text_flags)
+            win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+            win.DrawText(dc, self.label, -1, (3, top, width - 3, bottom), text_flags)
+        finally:
+            win.SelectObject(dc, font)
+
     def _paint(self, hwnd, *_):
         win = self.win
         flags = self.constants
@@ -232,8 +259,10 @@ class PartnerNameplate:
             elif self.invitation_frame is not None:
                 for box, color in trade_icon_tiles(self.invitation_frame):
                     self._fill(dc, tuple(value * unit for value in box), color)
-            if self.label and badge_height:
-                name_y = BATTLE_ICON_SIZE * unit + 2 if battle else 0
+            name_y = BATTLE_ICON_SIZE * unit + 2 if battle else 0
+            if self.label and self.plain_name:
+                self._paint_plain_name(dc, name_y, width, badge_height)
+            elif self.label and badge_height:
                 self._fill(dc, (0, name_y + 2, width, badge_height), (7, 11, 18), 13)
                 self._fill(dc, (0, name_y, width, badge_height - 2), (64, 77, 98), 13)
                 self._fill(dc, (1, name_y + 1, width - 1, badge_height - 3), (22, 29, 42), 11)
@@ -321,7 +350,7 @@ class PartnerNameplate:
         return previous or flags.HWND_TOP, placed
 
     def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None, *,
-             invitation_frame=None, clamp_to_screen=False, battle_frame=None):
+             invitation_frame=None, clamp_to_screen=False, battle_frame=None, plain_name=False):
         win = self.win
         flags = self.constants
         cap = cap if valid_cap(cap) else 0
@@ -353,19 +382,22 @@ class PartnerNameplate:
         label = "" if invitation_frame is not None and not battle else (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
         icon_height = icon_size[1] * unit if icon_size else 0
-        badge_height = icon_height + (22 + (2 if battle else 0) if label else 0)
+        name_height = (19 if plain_name else 22) + (2 if battle else 0)
+        badge_height = icon_height + (name_height if label else 0)
         gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
-        changed = (label, appearance, invitation_frame, battle_frame) != (
+        style_changed = self.plain_name != plain_name
+        changed = style_changed or (label, appearance, invitation_frame, battle_frame) != (
             self.label, self.appearance, self.invitation_frame, self.battle_frame)
         self.invitation_frame = invitation_frame
         self.battle_frame = battle_frame
-        if label and (self.bounds is None or label != self.label):
+        self.plain_name = plain_name
+        if label and (self.bounds is None or label != self.label or style_changed):
             dc = win.GetDC(self.hwnd)
-            font = win.SelectObject(dc, self._font())
+            font = win.SelectObject(dc, self._name_font() if plain_name else self._font())
             try:
                 text_width, _ = win.GetTextExtentPoint32(dc, label)
-                self.label_width = text_width + 26
+                self.label_width = text_width + (8 if plain_name else 26)
             finally:
                 win.SelectObject(dc, font)
                 win.ReleaseDC(self.hwnd, dc)
@@ -415,6 +447,9 @@ class PartnerNameplate:
         if self.font is not None:
             self.win.DeleteObject(self.font)
             self.font = None
+        if self.name_font is not None:
+            self.win.DeleteObject(self.name_font)
+            self.name_font = None
 
 
 

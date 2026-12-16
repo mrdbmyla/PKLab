@@ -174,7 +174,8 @@ class BW2PartyDisplay:
                     talk = partial(self.on_spectate, avatar.peer)
                 frame = trade_icon_frame(now) if invited and not fighting else None
                 avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
-                                  invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None)
+                                  invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None,
+                                  plain_name=True)
             except avatar.label.win.error:
                 avatar.close_label()
         if self.on_spectate:
@@ -228,7 +229,7 @@ class BW2PartyDisplay:
         if self.local_cap is None:
             self.local_cap = PartnerNameplate(self.emulator)
         try:
-            self.local_cap.show(owner, canvas, head, self.local_name, cap, pose["facing"])
+            self.local_cap.show(owner, canvas, head, self.local_name, cap, pose["facing"], plain_name=True)
         except self.local_cap.win.error:
             self.local_cap.close()
             self.local_cap = None
