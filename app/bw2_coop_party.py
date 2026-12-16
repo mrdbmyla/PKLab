@@ -2,7 +2,7 @@ import struct
 from functools import partial
 
 from bw2_coop_actor import BW2Partner, PARTNER_ID, REQUEST
-from bw2_coop_nameplate import PartnerNameplate, project_partner, trade_icon_frame
+from bw2_coop_nameplate import PartnerNameplate, battle_icon_frame, project_partner, trade_icon_frame
 from coop_direct import AutomaticMovement, PartnerPosition
 from nds_mem import MEMORY_ACCESS_ERRORS
 
@@ -91,11 +91,12 @@ class PartyAvatar:
 
 
 class BW2PartyDisplay:
-    def __init__(self, reader, rom, emulator, on_talk=None):
+    def __init__(self, reader, rom, emulator, on_talk=None, on_spectate=None):
         self.reader = reader
         self.rom = rom
         self.emulator = emulator
         self.on_talk = on_talk
+        self.on_spectate = on_spectate
         self.avatars = {}
         self.heads = {}
         self.order = 0
@@ -119,6 +120,8 @@ class BW2PartyDisplay:
             actors[seat] = pose, data.get("nickname"), peer
         for seat, avatar in self.avatars.items():
             pose, avatar.name, avatar.peer = actors.get(seat, (None, None, None))
+            if pose and pose.get("battle") and avatar.track.target and "cap" in avatar.track.target:
+                pose = {**pose, "cap": avatar.track.target["cap"]}
             avatar.track.receive(pose, now, speed)
 
     def render(self, now, owner, canvas, embedded, cap=0, *, labels=True, invitations=()):
@@ -165,9 +168,12 @@ class BW2PartyDisplay:
                         and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
                 invited = avatar.peer in invitations
                 talk = partial(self.on_talk, avatar.peer) if self.on_talk and (near or invited) else None
-                frame = trade_icon_frame(now) if invited else None
+                fighting = pose.get("battle", False)
+                if fighting and self.on_spectate:
+                    talk = partial(self.on_spectate, avatar.peer)
+                frame = trade_icon_frame(now) if invited and not fighting else None
                 avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
-                                  invitation_frame=frame)
+                                  invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None)
             except avatar.label.win.error:
                 avatar.close_label()
 

@@ -20,6 +20,7 @@ PACKET = struct.Struct("!QiiiiB")
 PACKET_SIZE = 12 + PACKET.size + 16
 GAIT_SEQUENCE_FLAG = 1 << 63
 CAP_SEQUENCE_FLAG = 1 << 62
+BATTLE_CAP = 6
 POSE_FIELDS = ("zone", "x", "height", "z", "facing")
 POSITION_LIMIT = 0x2000 << 16
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -118,7 +119,7 @@ def _pose(values):
 
 def _automatic_packet_values(sequence, pose):
     gait = pose.get("gait", 3) if pose else 3
-    cap = pose.get("cap", 7) if pose else 7
+    cap = BATTLE_CAP if pose and pose.get("battle") else pose.get("cap", 7) if pose else 7
     return GAIT_SEQUENCE_FLAG | CAP_SEQUENCE_FLAG | (sequence << 5) | (cap << 2) | gait, *_values(pose)
 
 
@@ -130,8 +131,11 @@ def _automatic_received_pose(number, values):
         if number & CAP_SEQUENCE_FLAG:
             cap = (number >> 2) & 7
             number = (number ^ CAP_SEQUENCE_FLAG) >> 5
-            if peer is not None and cap < 6:
-                peer["cap"] = cap
+            if peer is not None:
+                if cap == BATTLE_CAP:
+                    peer["battle"] = True
+                elif cap < BATTLE_CAP:
+                    peer["cap"] = cap
         else:
             number >>= 2
         if peer is not None and gait != 3:
@@ -144,6 +148,7 @@ class LocalCoopPose:
         self.pose = None
         self.sampled_at = 0.0
         self.gait = None
+        self.battle_pose = None
 
     def observe(self, pose, now):
         if pose is None:
@@ -155,8 +160,13 @@ class LocalCoopPose:
         if "gait" in pose:
             self.gait = pose["gait"] if self.gait is None else max(self.gait, pose["gait"])
 
-    def packet(self, now):
+    def packet(self, now, battle=False):
         gait, self.gait = self.gait, None
+        if battle:
+            if self.battle_pose is None and self.pose is not None and now - self.sampled_at < 2:
+                self.battle_pose = {**self.pose, "gait": 0, "battle": True}
+            return self.battle_pose
+        self.battle_pose = None
         if self.pose is None or now - self.sampled_at >= 0.18:
             return None
         if gait is None:

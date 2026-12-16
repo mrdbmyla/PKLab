@@ -78,76 +78,56 @@ class BattleSpectator:
     def __init__(self, process, session, direct, client, battle, capture):
         self.process, self.session, self.direct, self.client = process, session, direct, client
         self.battle, self.capture = battle, capture
-        self.lock = threading.Lock()
-        self.share = self.publisher = None
+        self.publishers = {}
         self.closed = False
-        self.error = ""
+        self.frame_lock = threading.Lock()
+        self.cached_frame = self.frame_marker = None
+        self.next_frame = 0.0
+        self.next_sync = 0.0
 
-    def peer_link(self, peer):
-        row = self.direct.links.get(peer) if isinstance(peer, str) else None
-        if row is None:
-            raise SocialError("spectate_unavailable")
-        return row[0]
-
-    def status(self):
-        marker = self.battle()
-        with self.lock:
-            share = self.share
-            return {"battle": marker is not None, "peer": share[0] if share and share[3] == marker else None,
-                    "error": self.error}
-
-    def start(self, peer):
-        link = self.peer_link(peer)
-        marker = self.battle()
+    def sync(self, now, marker):
+        if self.closed or now < self.next_sync:
+            return
+        self.next_sync = now + 0.5
+        self.publishers = {link: worker for link, worker in self.publishers.items() if worker.is_alive()}
         if marker is None:
-            raise SocialError("spectate_no_battle")
-        with self.lock:
-            if self.closed:
-                raise SocialError("spectate_unavailable")
-            if self.share:
-                if self.share[0] == peer and self.share[3] == marker:
-                    return self.status_unlocked()
-                raise SocialError("spectate_already_sharing")
-            if self.publisher is not None and self.publisher.is_alive():
-                raise SocialError("spectate_busy")
-            token = peer, link, uuid4().hex, marker
-            self.share = token
-            self.error = ""
-            self.publisher = threading.Thread(target=self._publish, args=(token,), name="pklab-battle-share", daemon=True)
-            self.publisher.start()
-            return self.status_unlocked()
-
-    def stop(self):
-        with self.lock:
-            self.share = None
+            return
+        for peer, (link, _) in tuple(self.direct.links.items()):
+            if link not in self.publishers:
+                worker = threading.Thread(target=self._publish, args=(peer, link, marker),
+                                          name="pklab-battle-share", daemon=True)
+                self.publishers[link] = worker
+                worker.start()
 
     def close(self):
-        with self.lock:
-            self.closed = True
-            self.share = None
+        self.closed = True
 
     def watch(self, peer, ticket=None, seq=None):
-        with self.lock:
-            if self.closed:
-                raise SocialError("spectate_unavailable")
-        return self.client.coop_spectate(self.peer_link(peer), "watch", ticket=ticket, seq=seq)
+        row = self.direct.links.get(peer) if isinstance(peer, str) else None
+        if self.closed or row is None:
+            raise SocialError("spectate_unavailable")
+        return self.client.coop_spectate(row[0], "watch", ticket=ticket, seq=seq)
 
-    def status_unlocked(self):
-        return {"battle": True, "peer": self.share[0], "error": self.error}
+    def _active(self, peer, link, marker):
+        row = self.direct.links.get(peer)
+        return not self.closed and row is not None and row[0] == link and self.battle() is marker
 
-    def _active(self, token):
-        if self.battle() != token[3]:
-            return False
-        with self.lock:
-            return self.share is token
+    def _frame(self, marker):
+        with self.frame_lock:
+            now = time.monotonic()
+            if self.frame_marker is not marker or now >= self.next_frame:
+                self.cached_frame = battle_jpeg(self.capture()) if self.battle() is marker and not self.closed else None
+                self.frame_marker = marker
+                self.next_frame = now + FRAME_INTERVAL
+            return self.cached_frame
 
-    def _publish(self, token):
-        peer, link, ticket, _ = token
+    def _publish(self, peer, link, marker):
+        ticket = uuid4().hex
         seq, watching = 0, False
         try:
-            while self._active(token):
-                frame = battle_jpeg(self.capture()) if watching else None
-                if not self._active(token):
+            while self._active(peer, link, marker):
+                frame = self._frame(marker) if watching else None
+                if not self._active(peer, link, marker):
                     break
                 if frame is None:
                     result = self.client.coop_spectate(link, "offer", ticket=ticket)
@@ -156,14 +136,9 @@ class BattleSpectator:
                     seq += 1
                 watching = result["watching"]
                 time.sleep(FRAME_INTERVAL if watching else 0.65)
-        except (SocialError, OSError, ValueError, RuntimeError) as error:
-            with self.lock:
-                if self.share is token:
-                    self.error = str(error)
+        except (SocialError, OSError, ValueError, RuntimeError):
+            pass
         finally:
-            with self.lock:
-                if self.share is token:
-                    self.share = None
             try:
                 self.client.coop_spectate(link, "stop", ticket=ticket)
             except (SocialError, OSError):

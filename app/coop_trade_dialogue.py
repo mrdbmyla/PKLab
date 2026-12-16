@@ -785,7 +785,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None)):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -830,8 +830,11 @@ class TradeRuntime:
             elif "a" in pressed:
                 partner = nearby_partner(local, peers, friends)
                 if partner:
-                    invitation = self.menu.invitations.get(partner[0])
-                    self.menu.open(partner, invitation, chat=not invitation and bool(unread.get(partner[0])))
+                    if spectate and peers[partner[0]].get("battle"):
+                        spectate(partner[0])
+                    else:
+                        invitation = self.menu.invitations.get(partner[0])
+                        self.menu.open(partner, invitation, chat=not invitation and bool(unread.get(partner[0])))
         elif active and ours:
             if "b" in pressed:
                 self.menu.back()

@@ -1008,6 +1008,7 @@ _SAVE_EDITS_PATH = os.path.join(BASE_DIR, "save-editor-edits.json")
 _SAVE_EDIT_TIMES = None
 _TRADE_FILES = TradeFiles(Path(BASE_DIR) / "coop-trades")
 _COOP_TALK = deque(maxlen=1)
+_COOP_WATCH = deque(maxlen=1)
 _COOP_TRADE_LIVE = None
 
 
@@ -3995,6 +3996,15 @@ def white2_coop_menu(data):
     if not IS_WIN:
         return {"available": False, "sessions": []}
     if action == "talk":
+        spectator = _COOP_SPECTATOR
+        try:
+            session, peer = _COOP_WATCH.popleft()
+        except IndexError:
+            pass
+        else:
+            if spectator and spectator.process is CURRENT_EMULATOR_PROC and spectator.session == session:
+                member = spectator.direct.members.get(peer, {})
+                return {"peer": peer, "watch": session, "nickname": member.get("nickname")}
         try:
             return {"peer": _COOP_TALK.popleft()}
         except IndexError:
@@ -4003,17 +4013,10 @@ def white2_coop_menu(data):
         return _coop_trade_menu(data)
     if isinstance(action, str) and action.startswith("spectate_"):
         spectator = _COOP_SPECTATOR
-        if action == "spectate_status":
-            return spectator.status() if spectator else {"battle": False, "peer": None, "error": ""}
         if spectator is None or spectator.process is not CURRENT_EMULATOR_PROC or _COOP_HUNT is not None:
             raise SocialError("spectate_unavailable")
-        if action == "spectate_stop":
-            spectator.stop()
-            return spectator.status()
         if data.get("session") != spectator.session:
             raise SocialError("spectate_unavailable")
-        if action == "spectate_start":
-            return spectator.start(data.get("peer"))
         if action == "spectate_watch":
             return spectator.watch(data.get("peer"), data.get("ticket"), data.get("seq"))
         raise SocialError("invalid")
@@ -4052,7 +4055,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None):
+def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = 0.0
@@ -4108,11 +4111,14 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
 
             cap = getattr(getattr(story, "client", None), "coop_cap", 0)
             if now >= next_render or now >= next_packet:
-                local = story.field.reader.read_coop_pose()
+                marker = spectator.battle() if spectator else None
+                local = story.field.reader.read_coop_pose() if marker is None else None
                 samples.observe({**local, "cap": cap} if local is not None and cap else local, now)
             if now >= next_packet:
                 next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
-                local_pose = samples.packet(now)
+                if spectator:
+                    spectator.sync(now, marker)
+                local_pose = samples.packet(now, battle=marker is not None)
                 try:
                     peer = direct.exchange(sequence, local_pose)
                 except OSError as error:
@@ -4170,7 +4176,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                         dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
                                       local, party_peers, participants, group.heads,
-                                      inbox=direct.client.chat_inbox)
+                                      inbox=direct.client.chat_inbox, spectate=group.on_spectate)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
@@ -4314,7 +4320,11 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                     talk = dialogue.click
                                 except Exception:
                                     _log_ignored()
-                            group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=talk)
+                            def watch_battle(peer):
+                                _COOP_WATCH.append((session, peer))
+
+                            group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=talk,
+                                                    on_spectate=watch_battle)
 
                             def battle_marker():
                                 state = STATE
@@ -4338,7 +4348,7 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                             spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
                                                                           battle_marker, capture_battle)
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue), story
+                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator), story
             except NdsEmulatorNotFound:
                 pass
             time.sleep(0.25)

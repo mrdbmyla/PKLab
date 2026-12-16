@@ -427,8 +427,7 @@ if (I18N) {
     }
     .bar-btn:hover:not(:disabled) { border-color: var(--accent-dim); color: var(--accent); }
     .bar-btn:disabled { cursor: default; opacity: 0.6; }
-    #spectateBroadcast { color: #ffba97; border-color: #9c625c; }
-    #spectateBroadcast[hidden], #socialSpectator[hidden], #socialSpectatorImage[hidden] { display: none; }
+    #socialSpectator[hidden], #socialSpectatorImage[hidden] { display: none; }
     #socialSpectatorImage { display: block; width: auto; height: auto; max-width: 100%; max-height: 47vh;
         margin: 0 auto; border: 1px solid var(--card-border); background: #111820; image-rendering: pixelated; }
     #socialSpectatorHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -3071,7 +3070,6 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         <div id="embeddedMenuBar"></div>
         <div id="topbarSpacer"></div>
         <button id="socialPlay" class="bar-btn" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">Amis</button>
-        <button id="spectateBroadcast" class="bar-btn" type="button" hidden>Arrêter le partage</button>
         <div id="shiny4Bar" hidden>
             <div id="shiny4Slots"></div>
             <span id="shiny4Online" class="bar-btn" title="Ta position revient à la fin de la chasse" hidden>Coop · chasse en cours</span>
@@ -8724,6 +8722,13 @@ document.addEventListener("keydown", e => {
                 <p class="social-muted" data-social-text="Scores issus des journaux des joueurs, non vérifiés."></p>
             </section>
         </div>
+        <section id="socialSpectator" class="social-box social-stack" hidden aria-labelledby="socialSpectatorTitle">
+            <div id="socialSpectatorHeader"><strong id="socialSpectatorTitle"></strong>
+                <button id="socialSpectatorClose" type="button" class="bar-btn">Quitter le direct</button>
+            </div>
+            <p id="socialSpectatorStatus" class="social-muted" aria-live="polite"></p>
+            <img id="socialSpectatorImage" alt="Combat en direct dans melonDS" hidden>
+        </section>
         <div id="socialMainView" class="social-columns">
             <div class="social-directory">
                 <section class="social-box social-stack">
@@ -8772,13 +8777,6 @@ document.addEventListener("keydown", e => {
                     </details>
                     <div id="socialTrade" class="social-box" hidden></div>
         <div id="socialCoop" class="social-box social-stack" hidden></div>
-        <section id="socialSpectator" class="social-box social-stack" hidden aria-labelledby="socialSpectatorTitle">
-            <div id="socialSpectatorHeader"><strong id="socialSpectatorTitle"></strong>
-                <button id="socialSpectatorClose" type="button" class="bar-btn">Quitter le direct</button>
-            </div>
-            <p id="socialSpectatorStatus" class="social-muted" aria-live="polite"></p>
-            <img id="socialSpectatorImage" alt="Combat en direct dans melonDS" hidden>
-        </section>
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
