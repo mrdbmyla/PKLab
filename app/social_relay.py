@@ -164,6 +164,15 @@ class SocialStore:
                 if species is not None and (type(species) is not int or species not in social_messages.AVATARS):
                     raise SocialError("invalid_avatar")
                 social_messages.set_avatar(db, me, species)
+            elif action == "battle_chat":
+                try:
+                    peer = self.coop_packets.pair(db, me, data.get("session"))
+                except social_coop.CoopError as error:
+                    raise SocialError(str(error)) from error
+                if "body" in data and not social_messages.send(db, me, peer, text(data["body"], 500),
+                                                               text(data.get("nonce"), 40), int(time.time())):
+                    raise SocialError("slow_down")
+                return {"messages": social_messages.thread(db, me, peer)}
             elif action == "send_dm":
                 peer = code(data.get("peer"))
                 if not social_messages.is_friend(db, me, peer):
@@ -318,7 +327,7 @@ class SocialStore:
         trophies = [row["trophy"] for row in db.execute(
             "SELECT trophy FROM challenge_trophies WHERE profile = ?", (me,))]
         leaders = social_progress.ranking(db, data.get("rankGame"), data.get("rankMetric"))
-        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer,
+        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
                 "avatar": social_messages.avatar(db, me), "avatarChoices": social_messages.AVATARS,
                 "challenge": challenge, "trophies": trophies, "ranking": leaders}
 

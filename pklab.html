@@ -8724,6 +8724,17 @@ document.addEventListener("keydown", e => {
             </div>
             <p id="socialSpectatorStatus" class="social-muted" aria-live="polite"></p>
             <canvas id="socialSpectatorImage" role="img" aria-label="Combat en direct dans melonDS" hidden></canvas>
+            <aside id="socialSpectatorSide">
+                <h3 data-social-text="Équipe"></h3>
+                <div id="socialSpectatorTeam" class="social-party"></div>
+                <h3 data-social-text="Discussion"></h3>
+                <div id="socialSpectatorMessages" class="social-stack" role="log" aria-live="polite"></div>
+                <form id="socialSpectatorChat" class="social-compose">
+                    <input id="socialSpectatorMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
+                    <button class="bar-btn" type="submit" data-social-text="Envoyer"></button>
+                </form>
+                <div id="socialSpectatorChatStatus" class="social-muted" role="status"></div>
+            </aside>
         </section>
         <div id="socialMainView" class="social-columns">
             <div class="social-directory">

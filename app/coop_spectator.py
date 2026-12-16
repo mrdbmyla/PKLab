@@ -9,7 +9,7 @@ from PIL import Image
 
 from websockets.exceptions import WebSocketException
 
-from coop_battle_stream import BattleViewer, VIDEO_EDGE, VIDEO_INTERVAL, VIDEO_LIMIT
+from coop_battle_stream import BattleViewer, VIDEO_INTERVAL, VIDEO_LIMIT, VIDEO_SIZE
 from social_relay import SocialError
 
 
@@ -63,21 +63,23 @@ def capture_battle_window(hwnd, pid):
 def battle_jpeg(image):
     if image is None:
         return None
-    image.thumbnail((VIDEO_EDGE, VIDEO_EDGE), Image.Resampling.NEAREST)
+    image.thumbnail(VIDEO_SIZE, Image.Resampling.NEAREST)
     if all(high - low < 6 for low, high in image.getextrema()):
         return None
-    for quality, subsampling in ((89, 0), (82, 0), (80, 2), (70, 2), (58, 2), (44, 2), (32, 2)):
-        output = BytesIO()
-        image.save(output, "JPEG", quality=quality, subsampling=subsampling)
-        if output.tell() <= VIDEO_LIMIT:
-            return output.getvalue()
+    for bounds in (VIDEO_SIZE, (1280, 720), (768, 512)):
+        image.thumbnail(bounds, Image.Resampling.NEAREST)
+        for quality, subsampling in ((88, 0), (79, 2), (62, 2), (43, 2)):
+            output = BytesIO()
+            image.save(output, "JPEG", quality=quality, subsampling=subsampling)
+            if output.tell() <= VIDEO_LIMIT:
+                return output.getvalue()
     return None
 
 
 class BattleSpectator:
-    def __init__(self, process, session, direct, client, battle, capture):
+    def __init__(self, process, session, direct, client, battle, capture, team=tuple):
         self.process, self.session, self.direct, self.client = process, session, direct, client
-        self.battle, self.capture = battle, capture
+        self.battle, self.capture, self.team = battle, capture, team
         self.publishers = {}
         self.viewer = None
         self.viewer_lock = threading.Lock()
@@ -162,6 +164,7 @@ class BattleSpectator:
 
     def _publish(self, peer, link, marker):
         watching, sequence = False, -1
+        previous_team, next_team = None, 0.0
         try:
             with self.client.coop_battle_connection(link, "publish") as socket:
                 while self._active(peer, link, marker):
@@ -178,6 +181,13 @@ class BattleSpectator:
                         pass
                     if not watching:
                         continue
+                    now = time.monotonic()
+                    if now >= next_team:
+                        team = self.team()
+                        if team != previous_team:
+                            socket.send(json.dumps({"team": team}))
+                            previous_team = team
+                        next_team = now + 0.55
                     with self.frames:
                         self.frames.wait_for(lambda: self.closed or
                                              self.latest is not None and self.latest[1] != sequence, 0.05)

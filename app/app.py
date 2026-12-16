@@ -4022,6 +4022,20 @@ def white2_coop_menu(data):
             return {"peer": _COOP_TALK.popleft()}
         except IndexError:
             return {}
+    if action == "spectate_chat":
+        spectator = _COOP_SPECTATOR
+        if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC
+                or spectator.session != data.get("session")):
+            raise SocialError("spectate_unavailable")
+        peer = data.get("peer")
+        row = spectator.direct.links.get(peer) if isinstance(peer, str) else None
+        if row is None:
+            raise SocialError("spectate_unavailable")
+        payload = {"body": data["body"], "nonce": secrets.token_hex(16)} if "body" in data else {}
+        result = spectator.client.coop_battle_chat(row[0], **payload)
+        viewer = spectator.viewer
+        team = viewer.team if viewer is not None and viewer.link == row[0] else []
+        return {**result, "team": team, "names": {mon["id"]: TRACKER._name(mon["id"]) for mon in team}}
     if isinstance(action, str) and action.startswith("trade_"):
         return _coop_trade_menu(data)
     if action == "list":
@@ -4281,9 +4295,9 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                             if IS_WIN:
                                 def request(kind, peer, **data):
                                     if kind.startswith("chat_"):
-                                        if kind == "chat_send":
-                                            client.request({"action": "send_dm", "peer": peer,
-                                                            "body": data["body"], "nonce": secrets.token_hex(16)})
+                                        if row := direct.links.get(peer):
+                                            message = {"body": data["body"], "nonce": secrets.token_hex(16)} if kind == "chat_send" else {}
+                                            return client.coop_battle_chat(row[0], **message)
                                         snapshot = STATE.last_output_json if STATE else None
                                         return client.request({"action": "sync", "peer": peer},
                                                               json.loads(snapshot) if snapshot else None, TRACKER.get(rom_path))
@@ -4349,8 +4363,13 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                 except (win32gui.error, win32ui.error):
                                     return None
 
+                            def battle_team():
+                                state = STATE
+                                snapshot = state.last_output_json if state and battle_marker() else None
+                                return client.party(json.loads(snapshot) if snapshot else None)[1]
+
                             spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
-                                                                          battle_marker, capture_battle)
+                                                                          battle_marker, capture_battle, battle_team)
                         _COOP_TRADE_LIVE = proc, rom_path, story
                         return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator), story
             except NdsEmulatorNotFound:

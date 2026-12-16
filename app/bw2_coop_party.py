@@ -104,6 +104,7 @@ class BW2PartyDisplay:
         self.local_name = None
         self.cleaner = None
         self.next_cleanup = 0.0
+        self.mouse_down = False
 
     def receive(self, members, poses, now, speed, me=None):
         self.local_name = members.get(me, {}).get("nickname")
@@ -176,6 +177,36 @@ class BW2PartyDisplay:
                                   invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None)
             except avatar.label.win.error:
                 avatar.close_label()
+        if self.on_spectate:
+            self._battle_click(canvas, avatars)
+
+    def _battle_click(self, canvas, avatars):
+        labels = [(avatar.peer, avatar.label) for avatar in avatars if avatar.label and avatar.label.battle_body]
+        if not labels or not canvas:
+            self.mouse_down = False
+            return
+        label = labels[0][1]
+        down = bool(label.api.GetAsyncKeyState(label.constants.VK_LBUTTON) & 0x8000)
+        clicked = down and not self.mouse_down
+        self.mouse_down = down
+        if not clicked:
+            return
+        win = label.win
+        point = win.GetCursorPos()
+        hwnd = win.WindowFromPoint(point)
+        if hwnd != canvas and not win.IsChild(canvas, hwnd):
+            return
+        foreground = win.GetForegroundWindow()
+        if not foreground or win.GetAncestor(foreground, 2) != win.GetAncestor(canvas, 2):
+            return
+        matches = []
+        for peer, badge in labels:
+            x, y, unit, bottom = badge.battle_body
+            dx, dy = point[0] - x, point[1] - y
+            if abs(dx) <= 11 * unit and -3 * unit <= dy <= 30 * unit and point[1] < bottom:
+                matches.append((dx * dx + (dy - 12 * unit) ** 2, peer))
+        if matches:
+            self.on_spectate(min(matches)[1])
 
     def _show_local_cap(self, owner, canvas, embedded, cap):
         view = self.reader.read_coop_field() if (cap or self.local_name) and embedded and owner and canvas else None

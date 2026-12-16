@@ -254,6 +254,13 @@ class SocialClient:
                 raise SocialError("identity")
         return battle_connection(cfg["relay"], cfg["token"], link, role)
 
+    def coop_battle_chat(self, link, **data):
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        return self.send(cfg, "battle_chat", session=link, **data)
+
     def coop_trade(self, action, session, peer, **data):
         with self.lock:
             cfg = self.migrate_pilot(self.load())
@@ -349,10 +356,10 @@ class SocialClient:
                     friend["id"]: friend["nickname"] for friend in result.get("friends", [])
                     if friend.get("state") == "friend"
                 }
-                self.chat_inbox = time.monotonic(), {
+                self.chat_inbox = time.monotonic(), result.get("unread", {
                     friend["id"]: friend["unread"] for friend in result.get("friends", [])
                     if friend.get("state") == "friend" and friend.get("unread", 0) > 0
-                }
+                })
                 self.me = result.get("me")
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
                         "shareProgress": friends, "community": community, "localProgress": stats,

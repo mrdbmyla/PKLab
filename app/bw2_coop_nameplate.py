@@ -164,6 +164,7 @@ class PartnerNameplate:
         self.on_talk = None
         self.hwnd = None
         self.bounds = None
+        self.battle_body = None
         self.visible = False
         self.label = ""
         self.appearance = None
@@ -345,7 +346,7 @@ class PartnerNameplate:
         label = "" if icon_size else (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
         badge_height = icon_size[1] * unit if icon_size else 22 if label else 0
-        gap = 11 * unit if badge_height else 0
+        gap = (3 if battle_frame is not None else 11) * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
         changed = (label, appearance, invitation_frame, battle_frame) != (
             self.label, self.appearance, self.invitation_frame, self.battle_frame)
@@ -366,13 +367,15 @@ class PartnerNameplate:
         height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
         x, y = px * top_width - width / 2, py * top_height - badge_height - gap
-        if icon_size or clamp_to_screen:
+        if (icon_size and battle_frame is None) or clamp_to_screen:
             x = max(0, min(x, top_width - width))
             y = max(0, min(y, top_height - height))
         elif x < 0 or x + width > top_width or y < 0:
             self.hide()
             return
         bounds = (round(origin_x + left + x), round(origin_y + menu + top + y), width, height)
+        self.battle_body = (origin_x + left + px * top_width, origin_y + menu + top + py * top_height,
+                            top_width / 256, origin_y + menu + top + top_height) if battle_frame is not None else None
         after, placed = self._stack(owner)
         if bounds != self.bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
@@ -387,6 +390,7 @@ class PartnerNameplate:
             self.win.ShowWindow(self.hwnd, self.constants.SW_HIDE)
         self.visible = False
         self.on_talk = None
+        self.battle_body = None
 
     def close(self):
         if self.class_name is None:

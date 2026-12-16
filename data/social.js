@@ -106,6 +106,7 @@
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({...data, action}),
+            signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(6500) : undefined,
         });
         const result = await response.json();
         if (!result.ok) throw new Error(result.error);
@@ -136,6 +137,7 @@
         spectatorContext.clearRect(0, 0, spectatorCanvas.width, spectatorCanvas.height);
         if (previous) {
             previous.controller.abort();
+            clearTimeout(previous.chatTimer);
             syncGameLayout();
         }
     }
@@ -193,7 +195,7 @@
                             view.ended = true;
                             break;
                         }
-                        if (length > 65536) throw new Error("Invalid battle frame");
+                        if (length > 98304) throw new Error("Invalid battle frame");
                         if (bytes.byteLength - offset - 4 < length) break;
                         if (length) view.pending = bytes.subarray(offset + 4, offset + 4 + length);
                         offset += 4 + length;
@@ -228,7 +230,11 @@
     function startSpectator(session, peer, nickname) {
         closeSpectator();
         const friend = current?.friends.find(row => row.id === peer);
-        const view = {session, peer, controller: new AbortController()};
+        const view = {session, peer, controller: new AbortController(), chatTimer: null};
+        $("socialSpectatorMessage").value = "";
+        $("socialSpectatorChatStatus").textContent = "";
+        update("socialSpectatorTeam", "");
+        update("socialSpectatorMessages", "");
         spectating = view;
         dialog.classList.add("social-battle-live");
         document.body.classList.add("social-battle-screen");
@@ -239,7 +245,54 @@
         $("socialSpectator").hidden = false;
         $("socialSpectatorClose").focus();
         receiveBattle(view);
+        refreshBattleChat(view);
     }
+
+    function renderBattleChat(view, result) {
+        if (spectating !== view) return;
+        const team = result.team || [];
+        update("socialSpectatorTeam", team.map(mon => {
+            const name = result.names?.[mon.id];
+            const label = (name ? (I18N?.names[name] || tr(name)) : "#" + mon.id) + " · " + tr("Nv.") + " " + mon.level;
+            return '<span class="social-mon" title="' + safe(label) + '"><img src="/data/sprites/' + Number(mon.id) +
+                '.png" alt="' + safe(label) + '">' + (mon.shiny ? "✦ " : "") + safe(mon.level) + "</span>";
+        }).join("") || '<span class="social-muted">' + renderText("Équipe en attente…") + "</span>");
+        const log = $("socialSpectatorMessages");
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 38;
+        update("socialSpectatorMessages", result.messages.map(message =>
+            '<div><b>' + safe(message.nickname) + '</b> · ' + messageHtml(message.body) + '</div>'
+        ).join(""));
+        if (atEnd) log.scrollTop = log.scrollHeight;
+    }
+
+    async function refreshBattleChat(view) {
+        if (spectating !== view) return;
+        try {
+            if (!view.sending) renderBattleChat(view, await coopApi("spectate_chat", {session: view.session, peer: view.peer}));
+        } catch (_) {
+        } finally {
+            if (spectating === view) view.chatTimer = setTimeout(() => refreshBattleChat(view), 900);
+        }
+    }
+
+    $("socialSpectatorChat").addEventListener("submit", async event => {
+        event.preventDefault();
+        const view = spectating;
+        const input = $("socialSpectatorMessage");
+        const body = input.value.trim();
+        if (!view || !body || view.sending) return;
+        view.sending = true;
+        try {
+            const result = await coopApi("spectate_chat", {session: view.session, peer: view.peer, body});
+            if (spectating === view && input.value.trim() === body) input.value = "";
+            renderBattleChat(view, result);
+            if (spectating === view) $("socialSpectatorChatStatus").textContent = "";
+        } catch (error) {
+            if (spectating === view) $("socialSpectatorChatStatus").textContent = tr(errors[error.message] || "Message indisponible");
+        } finally {
+            view.sending = false;
+        }
+    });
 
     $("socialSpectatorClose").addEventListener("click", closeDrawer);
     new ResizeObserver(positionBattleScreen).observe($("gameViewPlaceholder"));
@@ -829,7 +882,16 @@
         document.body.classList.toggle("social-game-live", inGame);
         dialog.showModal();
         syncGameLayout();
-        run(sync, false);
+        if ($("socialContent").hidden && $("socialSetup").hidden) {
+            status("Connexion au service Amis…");
+            run(async () => {
+                status("Connexion au service Amis…");
+                await sync();
+                status("");
+            }, false);
+        } else {
+            run(sync, false);
+        }
     }
 
     function closeDrawer() {

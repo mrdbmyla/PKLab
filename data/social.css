@@ -123,7 +123,8 @@
 #socialSpectator {
     position: relative;
     display: grid;
-    place-items: center;
+    grid-template-columns: minmax(0, 1fr) clamp(220px, 24%, 320px);
+    grid-template-rows: minmax(0, 1fr);
     width: 100%;
     height: 100%;
 }
@@ -141,9 +142,22 @@
     border-radius: 7px;
     background: #111820e6;
 }
-#socialSpectatorStatus { position: absolute; z-index: 1; bottom: 20px; margin: 0; }
+#socialSpectatorStatus { position: absolute; z-index: 1; bottom: 20px; left: 16px; margin: 0; }
 #socialSpectatorStatus:empty { display: none; }
-#socialSpectatorImage { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+#socialSpectatorImage { grid-column: 1; grid-row: 1; width: 100%; height: 100%; min-width: 0; min-height: 0;
+    object-fit: contain; image-rendering: pixelated; }
+#socialSpectatorSide { grid-column: 2; grid-row: 1; min-height: 0; padding: 66px 12px 12px;
+    display: flex; flex-direction: column; gap: 10px; background: var(--window); border-left: 1px solid var(--card-border); }
+#socialSpectatorTeam { min-height: 36px; }
+#socialSpectatorTeam .social-mon { font-size: 11px; }
+#socialSpectatorMessages { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+#socialSpectatorChat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#socialSpectatorChat input { width: 100%; min-width: 0; box-sizing: border-box; }
+#socialSpectatorChatStatus:empty { display: none; }
+@media (max-width: 800px) {
+    #socialSpectator { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) min(39%, 208px); }
+    #socialSpectatorSide { grid-column: 1; grid-row: 2; padding: 8px; border-left: 0; }
+}
 .social-game-live #gameViewPlaceholder > span { visibility: hidden; }
 @media (max-width: 980px) {
     .social-game-live #socialDialog:not(.social-battle-live) { width: 54vw; }
