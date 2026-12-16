@@ -92,7 +92,7 @@ def _unit(vector):
     return tuple(value / length for value in vector)
 
 
-def project_partner(read, field, actor):
+def project_partner(read, field, actor, *, battle=False):
     eye_camera = struct.unpack("<I", read(field + 0x10, 4))[0]
     camera = struct.unpack("<I", read(eye_camera + 0xC, 4))[0]
     mode, sine, cosine, aspect, _, near, far, _, *look = struct.unpack("<17i", read(camera, 68))
@@ -103,13 +103,15 @@ def project_partner(read, field, actor):
     forward = _unit(tuple(t - e for t, e in zip(target, eye)))
     right = _unit(_cross(forward, up))
     vertical = _cross(right, forward)
-    relative = (x - eye[0], y + 28 * 4096 - eye[1], z - eye[2])
+    elevation = 0 if battle else 28 * 4096
+    relative = (x - eye[0], y + elevation - eye[1], z - eye[2])
     depth = _dot(relative, forward)
     if not near < depth < far:
         return None
     scale = cosine / (sine * depth)
     projected_x = (1 + _dot(relative, right) * scale * 4096 / aspect) / 2
-    projected_y = (1 - _dot(relative, vertical) * scale) / 2
+    sprite_top = 26 * 4096 if battle else 0
+    projected_y = (1 - (_dot(relative, vertical) + sprite_top) * scale) / 2
     if 0 < projected_x < 1 and 0 < projected_y < 1:
         return projected_x, projected_y
     return None
@@ -346,7 +348,7 @@ class PartnerNameplate:
         label = "" if icon_size else (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
         badge_height = icon_size[1] * unit if icon_size else 22 if label else 0
-        gap = (3 if battle_frame is not None else 11) * unit if badge_height else 0
+        gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
         changed = (label, appearance, invitation_frame, battle_frame) != (
             self.label, self.appearance, self.invitation_frame, self.battle_frame)

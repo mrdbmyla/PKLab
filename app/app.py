@@ -27,6 +27,7 @@ except Exception:
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
+from coop_battle_stream import battle_team_snapshot
 from coop_spectator import BattleSpectator, BattleWindowCapture
 from collections import deque
 from pathlib import Path
@@ -4363,7 +4364,7 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                             def battle_team():
                                 state = STATE
                                 snapshot = state.last_output_json if state and battle_marker() else None
-                                return client.party(json.loads(snapshot) if snapshot else None)[1]
+                                return battle_team_snapshot(json.loads(snapshot) if snapshot else None)
 
                             spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
                                                                           battle_marker, capture_battle, battle_team)

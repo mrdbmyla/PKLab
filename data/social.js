@@ -254,10 +254,21 @@
         if (spectating !== view) return;
         const team = result.team || [];
         update("socialSpectatorTeam", team.map(mon => {
-            const name = result.names?.[mon.id];
-            const label = (name ? (I18N?.names[name] || tr(name)) : "#" + mon.id) + " · " + tr("Nv.") + " " + mon.level;
-            return '<span class="social-mon" title="' + safe(label) + '"><img src="/data/sprites/' + Number(mon.id) +
-                '.png" alt="' + safe(label) + '">' + (mon.shiny ? "✦ " : "") + safe(mon.level) + "</span>";
+            const translated = result.names?.[mon.id];
+            const name = translated ? (I18N?.names[translated] || tr(translated)) : "#" + mon.id;
+            const types = [mon.type1, mon.type2].filter(type => type && Object.hasOwn(TYPE_COLORS, type));
+            const hp = Number.isInteger(mon.hpCur) && Number.isInteger(mon.hpMax) && mon.hpMax > 0 ?
+                '<div class="spectator-mon-hp"><meter min="0" max="' + mon.hpMax + '" value="' + mon.hpCur +
+                '" low="' + Math.ceil(mon.hpMax * .25) + '" high="' + Math.ceil(mon.hpMax * .5) +
+                '" optimum="' + mon.hpMax + '" aria-label="' + renderText("PV") + '"></meter><span>' +
+                mon.hpCur + ' / ' + mon.hpMax + ' ' + renderText("PV") + '</span></div>' : "";
+            const status = mon.hpCur === 0 ? '<span class="social-muted">' + renderText("K.O.") + "</span>" :
+                statusBadge(mon.status);
+            return '<article class="spectator-mon"><img src="/data/sprites/' + Number(mon.id) + '.png" alt="">' +
+                '<div class="spectator-mon-info"><strong title="' + safe(name) + '">' + safe(name) +
+                (mon.shiny ? ' <span class="spectator-mon-shiny">✦</span>' : "") + '</strong>' +
+                '<div class="spectator-mon-meta"><span>' + renderText("Nv.") + ' ' + safe(mon.level) +
+                "</span>" + typeTagList(types) + status + "</div></div>" + hp + "</article>";
         }).join("") || '<span class="social-muted">' + renderText("Équipe en attente…") + "</span>");
         const log = $("socialSpectatorMessages");
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 38;

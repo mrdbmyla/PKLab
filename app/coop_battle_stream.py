@@ -10,12 +10,42 @@ from websockets.sync.client import connect
 
 from coop_spectate_store import _jpeg_size_ok
 from coop_stream import STREAM_PATH, duplex
-from social_relay import pokemon
+from social_relay import SocialError, pokemon
 
 
 VIDEO_LIMIT = 96 * 1024
 VIDEO_SIZE = (2560, 1440)
 VIDEO_INTERVAL = 1 / 60
+
+
+BATTLE_TYPES = frozenset(("Normal", "Combat", "Vol", "Poison", "Sol", "Roche", "Insecte", "Spectre",
+                          "Acier", "Feu", "Eau", "Plante", "Electrik", "Psy", "Glace", "Dragon", "Tenebres", "Fee"))
+BATTLE_STATUSES = frozenset(("slp", "frz", "tox", "psn", "brn", "par"))
+
+
+def battle_mon(value):
+    result = pokemon(value)
+    hp, maximum = value.get("hpCur"), value.get("hpMax")
+    if type(hp) is int and type(maximum) is int and 0 <= hp <= maximum <= 999 and maximum > 0:
+        result.update(hpCur=hp, hpMax=maximum)
+    for key in ("type1", "type2", "status"):
+        detail = value.get(key)
+        allowed = BATTLE_STATUSES if key == "status" else BATTLE_TYPES
+        if isinstance(detail, str) and detail in allowed:
+            result[key] = detail
+    return result
+
+
+def battle_team_snapshot(snapshot):
+    if not snapshot or not snapshot.get("game") or time.time() - snapshot.get("updated", 0) > 10:
+        return []
+    team = []
+    for mon in snapshot.get("playerMons", [])[:6]:
+        try:
+            team.append(battle_mon(mon))
+        except SocialError:
+            continue
+    return team
 
 
 def video_frame_valid(frame):
@@ -245,12 +275,12 @@ class BattleRelay:
                             other[key].offer_notice(notice)
                             last_notice = identifier
                     continue
-                if publisher and isinstance(message, str) and len(message) <= 1024:
+                if publisher and isinstance(message, str) and len(message) <= 2048:
                     if now >= next_team:
                         team = json.loads(message)["team"]
                         if not isinstance(team, list) or len(team) > 6:
                             raise ValueError("Invalid team")
-                        stream.team = [pokemon(mon) for mon in team]
+                        stream.team = [battle_mon(mon) for mon in team]
                         next_team = now + 0.45
                         if viewer := other.get(key):
                             viewer.offer_team(stream.team)
