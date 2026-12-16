@@ -54,7 +54,7 @@ class Tracker:
         self.game = None
         self.soul_session = None
         self.soul_party = {}
-        self.soul_zone = self.soul_label = None
+        self.soul_zone = self.soul_label = self.soul_field_since = None
 
     def path(self, rom_path):
         return os.path.join(self.dir, _key(rom_path) + ".json")
@@ -104,7 +104,7 @@ class Tracker:
         self.ko_pending = {}
         self.soul_session = None
         self.soul_party = {}
-        self.soul_zone = self.soul_label = None
+        self.soul_zone = self.soul_label = self.soul_field_since = None
 
     def _event(self, kind, **kw):
         ev = {"t": int(time.time()), "k": kind, **kw}
@@ -118,7 +118,7 @@ class Tracker:
             return f"#{species}"
 
     def update(self, rom_path, entries, player_entries, battle_type, area, game=None, foes=None, trainer=None,
-               visible=None, *, soul_zone=None, soul_label=None):
+               visible=None, *, soul_zone=None, soul_label=None, soul_field=False):
         with self.lock:
             self._switch(rom_path)
             self.soul_zone, self.soul_label = soul_zone, soul_label
@@ -127,6 +127,10 @@ class Tracker:
             if self.data is None:
                 return
             now = time.time()
+            if not (self.soul_session and soul_field and not battle_type):
+                self.soul_field_since = None
+            elif self.soul_field_since is None:
+                self.soul_field_since = now
             d = self.data
             if self.last_tick is not None:
                 d["play"] += min(now - self.last_tick, 10)
@@ -218,8 +222,10 @@ class Tracker:
                 b["soul_session"] = self.soul_session
                 b["soul_area"] = area_key
                 if area_key not in run:
+                    first = entries[0][1]
                     run[area_key] = {"sp": b["species"], "label": self.soul_label or f"Zone {self.soul_zone}",
-                                     "st": "pending", "t": int(now)}
+                                     "st": "pending", "t": int(now),
+                                     "wildId": _ident(first) if first.get("pid") is not None else None}
                     b["soul_new"] = area_key
                     self.dirty = True
         elif self.battle is not None and now - self.battle["seen"] > BATTLE_GAP:
@@ -319,12 +325,10 @@ class Tracker:
                     r = d["routes"].get(wild.get("area") or "")
                     if d["nuzlocke"] and r and r["st"] == "pending" and r["sp"] == m["species"]:
                         r.update(st="alive", id=i)
-                    if self.soul_session and wild.get("soul_session") == self.soul_session:
-                        entry = self._soul_run().get(wild.get("soul_area"))
-                        if entry and entry["st"] == "pending" and entry["sp"] == m["species"]:
-                            entry.update(st="alive", id=i)
                 else:
                     self._event("gift", sp=m["species"], name=self._name(m["species"]))
+                if self.soul_session:
+                    self._soul_capture(m, i, wild if caught else None)
                 self.dirty = True
             prev = self.hp.get(i)
             if self.soul_session and prev == 0 and m.get("hpCur") == 0:
@@ -351,15 +355,29 @@ class Tracker:
         d = self.data
         if self.battle is not None:
             return
-        books = [d["routes"]] if d["nuzlocke"] else []
-        if self.soul_session:
-            books.append(self._soul_run())
-        for book in books:
-            for entry in book.values():
-                gap = 12 if "ended" in entry else CAPTURE_WINDOW + 60
-                if entry["st"] == "pending" and now - entry.get("ended", entry.get("t", now)) > gap:
+        if d["nuzlocke"]:
+            for entry in d["routes"].values():
+                if entry["st"] == "pending" and now - entry.get("t", now) > CAPTURE_WINDOW + 60:
                     entry["st"] = "miss"
                     self.dirty = True
+        if self.soul_session and self.soul_field_since is not None:
+            for entry in self._soul_run().values():
+                if (entry["st"] == "pending" and
+                        now - max(self.soul_field_since, entry.get("ended", entry["t"])) > 6):
+                    entry["st"] = "miss"
+                    self.dirty = True
+
+    def _soul_capture(self, mon, identity, wild):
+        run = self._soul_run()
+        entry = run.get(wild.get("soul_new")) if wild and wild.get("soul_session") == self.soul_session else None
+        if mon.get("pid") is not None:
+            match = next((row for row in run.values()
+                          if row["st"] == "pending" and row.get("wildId") == identity), None)
+            if match is not None:
+                entry = match
+        if (entry and entry["st"] == "pending" and entry["sp"] == mon["species"] and
+                (not entry.get("wildId") or entry["wildId"] == identity)):
+            entry.update(st="alive", id=identity)
 
     def _soul_ko(self, identity):
         for entry in self._soul_run().values():

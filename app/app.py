@@ -4167,6 +4167,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                 marker = spectator.battle() if spectator else None
                 in_battle = marker is not None
                 local = story.field.reader.read_coop_pose() if not in_battle else None
+                if soul is not None:
+                    soul.field_visible = local is not None
                 samples.observe({**local, "cap": cap} if local is not None and cap else local, now)
             if now >= next_packet:
                 next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
@@ -5362,9 +5364,11 @@ class State:
         visible = _visible_foes(entries, battle_type)
         try:
             b = self.minimap_bundle or {}
+            soul = _COOP_SOUL_LINK
+            field_visible = bool(soul and soul[0] is CURRENT_EMULATOR_PROC and soul[1].field_visible)
             TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
                            getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None,
-                           visible=visible, soul_zone=soul_zone,
+                           visible=visible, soul_zone=soul_zone, soul_field=field_visible,
                            soul_label=b.get("displayName") if b.get("name") == f"G5_ZONE_{soul_zone}" else None)
         except Exception as e:
             self.log(f"[Journal] {e!r}")

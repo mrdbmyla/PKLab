@@ -12,6 +12,7 @@ class SoulLink:
         self.sent = {}
         self.next_sync = 0.0
         self.closed = False
+        self.field_visible = False
 
     def _active(self):
         return len(self.state["ready"]) == 2 and self.client.me in self.state["ready"]
