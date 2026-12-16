@@ -218,9 +218,9 @@ class PartnerNameplate:
     def _name_font(self):
         if self.name_font is None:
             desc = self.win.LOGFONT()
-            desc.lfFaceName = "Bahnschrift"
+            desc.lfFaceName = "Trebuchet MS"
             desc.lfHeight = -15
-            desc.lfWeight = 500
+            desc.lfWeight = 400
             desc.lfQuality = self.constants.NONANTIALIASED_QUALITY
             self.name_font = self.win.CreateFontIndirect(desc)
         return self.name_font
@@ -232,10 +232,9 @@ class PartnerNameplate:
                       flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
         try:
             win.SetBkMode(dc, flags.TRANSPARENT)
-            win.SetTextColor(dc, self.api.RGB(15, 21, 33))
-            for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
-                win.DrawText(dc, self.label, -1, (3 + dx, top + dy, width - 3 + dx, bottom + dy), text_flags)
-            win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+            win.SetTextColor(dc, self.api.RGB(83, 87, 87))
+            win.DrawText(dc, self.label, -1, (4, top + 1, width - 2, bottom + 1), text_flags)
+            win.SetTextColor(dc, self.api.RGB(246, 245, 240))
             win.DrawText(dc, self.label, -1, (3, top, width - 3, bottom), text_flags)
         finally:
             win.SelectObject(dc, font)
