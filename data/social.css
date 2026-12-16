@@ -137,6 +137,13 @@
     justify-content: space-between;
     gap: 8px;
 }
+#socialSpectatorHeader strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.spectator-controls { display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; }
+.spectator-controls select { max-width: min(185px, 30vw); padding: 5px 8px; border: 1px solid var(--card-border);
+    border-radius: 7px; background: var(--window); color: var(--text); font: inherit; }
+#socialLiveBattlePlayers .social-muted { margin: 0; }
+#socialLiveBattles[hidden], #socialSpectatorPicker[hidden] { display: none; }
+.social-live-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #socialSpectatorHeader strong, #socialSpectatorStatus {
     padding: 7px 10px;
     border-radius: 7px;

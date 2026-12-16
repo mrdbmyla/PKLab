@@ -8723,8 +8723,12 @@ document.addEventListener("keydown", e => {
             </section>
         </div>
         <section id="socialSpectator" hidden aria-labelledby="socialSpectatorTitle">
-            <div id="socialSpectatorHeader"><strong id="socialSpectatorTitle"></strong>
-                <button id="socialSpectatorClose" type="button" class="bar-btn">Quitter le direct</button>
+            <div id="socialSpectatorHeader">
+                <strong id="socialSpectatorTitle"></strong>
+                <div class="spectator-controls">
+                    <select id="socialSpectatorPicker" data-social-label="Choisir le joueur à regarder" hidden></select>
+                    <button id="socialSpectatorClose" type="button" class="bar-btn" data-social-text="Quitter le direct"></button>
+                </div>
             </div>
             <p id="socialSpectatorStatus" class="social-muted" aria-live="polite"></p>
             <div id="socialSpectatorToast" role="status" hidden></div>
@@ -8754,6 +8758,10 @@ document.addEventListener("keydown", e => {
         </section>
         <div id="socialMainView" class="social-columns">
             <div class="social-directory">
+                <section id="socialLiveBattles" class="social-box social-stack" hidden>
+                    <h3 data-social-text="Combats en direct"></h3>
+                    <div id="socialLiveBattlePlayers" class="social-stack"></div>
+                </section>
                 <section class="social-box social-stack">
                     <h3 data-social-text="Amis"></h3>
                     <form id="socialFriendForm" class="social-line">

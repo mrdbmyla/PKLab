@@ -14,6 +14,9 @@
     let coop = {sessions: []};
     let tradePanel = null;
     let spectating = null;
+    let battleDirectory = {session: null, battles: []};
+    let battleDirectoryBusy = false;
+    let watchOrder = 0;
     let talkBusy = false;
     const coopGames = {
         "POKEMON W2": {romKey: "pklabWhite2CoopRom", label: "Coop Blanc 2"},
@@ -128,7 +131,45 @@
     const spectatorCanvas = $("socialSpectatorImage");
     const spectatorContext = spectatorCanvas.getContext("2d", {alpha: false});
 
-    function closeSpectator() {
+    function renderBattleDirectory() {
+        const {session, battles} = battleDirectory;
+        $("socialLiveBattles").hidden = !session;
+        update("socialLiveBattlePlayers", battles.map(({peer, nickname}) =>
+            '<button type="button" class="bar-btn social-live-player" data-watch-peer="' + safe(peer) + '">' +
+            safe(nickname) + '</button>').join("") ||
+            '<p class="social-muted">' + renderText("Aucun joueur en combat") + '</p>');
+        const picker = $("socialSpectatorPicker");
+        const view = spectating;
+        const choices = view && session === view.session ? battles : [];
+        picker.hidden = !view || !choices.some(({peer}) => peer !== view.peer);
+        const currentChoice = view && !choices.some(({peer}) => peer === view.peer) ?
+            [{peer: view.peer, nickname: view.nickname}, ...choices] : choices;
+        update("socialSpectatorPicker", currentChoice.map(({peer, nickname}) =>
+            '<option value="' + safe(peer) + '">' + safe(nickname) + '</option>').join(""));
+        if (view) picker.value = view.peer;
+    }
+
+    async function refreshBattleDirectory() {
+        if (!dialog.open || document.hidden || battleDirectoryBusy) return;
+        battleDirectoryBusy = true;
+        try {
+            const result = await coopApi("spectate_list");
+            if (dialog.open) {
+                battleDirectory = {session: result.session, battles: result.battles || []};
+                renderBattleDirectory();
+            }
+        } catch (_) {
+        } finally {
+            battleDirectoryBusy = false;
+        }
+    }
+
+    function chooseBattle(peer) {
+        const choice = battleDirectory.battles.find(entry => entry.peer === peer);
+        if (choice && battleDirectory.session) startSpectator(battleDirectory.session, peer, choice.nickname);
+    }
+
+    function closeSpectator(switching = false) {
         const previous = spectating;
         spectating = null;
         dialog.classList.remove("social-battle-live");
@@ -142,7 +183,7 @@
             previous.controller.abort();
             clearTimeout(previous.chatTimer);
             clearTimeout(previous.toastTimer);
-            syncGameLayout();
+            if (!switching) syncGameLayout();
         }
     }
 
@@ -180,7 +221,7 @@
             const response = await fetch("/api/coop/battle-video", {
                 method: "POST",
                 headers: {"Content-Type": "application/json"},
-                body: JSON.stringify({session: view.session, peer: view.peer}),
+                body: JSON.stringify({session: view.session, peer: view.peer, order: view.order}),
                 signal: view.controller.signal,
             });
             if (!response.ok || !response.body) throw new Error("Battle stream unavailable");
@@ -215,7 +256,13 @@
             if (spectating === view && view.ended) {
                 $("socialSpectatorStatus").textContent = tr("Le partage du combat est terminé.");
                 setTimeout(() => {
-                    if (spectating === view) closeDrawer();
+                    if (spectating !== view) return;
+                    if (battleDirectory.session === view.session && battleDirectory.battles.some(row => row.peer !== view.peer)) {
+                        closeSpectator();
+                        $("socialLiveBattlePlayers").querySelector("button")?.focus();
+                    } else {
+                        closeDrawer();
+                    }
                 }, 900);
             } else if (spectating === view) {
                 throw new Error("Battle stream disconnected");
@@ -234,9 +281,13 @@
     }
 
     function startSpectator(session, peer, nickname) {
-        closeSpectator();
+        if (spectating?.session === session && spectating.peer === peer && !spectating.ended) return;
+        const switching = !!spectating;
+        closeSpectator(switching);
         const friend = current?.friends.find(row => row.id === peer);
-        const view = {session, peer, controller: new AbortController(), chatTimer: null};
+        nickname ||= friend?.nickname || tr("Combat en direct");
+        watchOrder = Math.max(Date.now() * 1000, watchOrder + 1);
+        const view = {session, peer, nickname, order: watchOrder, controller: new AbortController(), chatTimer: null};
         $("socialSpectatorMessage").value = "";
         $("socialSpectatorChatStatus").textContent = "";
         update("socialSpectatorTeam", "");
@@ -246,10 +297,12 @@
         document.body.classList.add("social-battle-screen");
         positionBattleScreen();
         syncGameLayout();
-        $("socialSpectatorTitle").textContent = nickname || friend?.nickname || tr("Combat en direct");
+        $("socialSpectatorTitle").textContent = nickname;
         $("socialSpectatorStatus").textContent = tr("Connexion au direct…");
         $("socialSpectator").hidden = false;
-        $("socialSpectatorClose").focus();
+        renderBattleDirectory();
+        (switching && !$("socialSpectatorPicker").hidden ? $("socialSpectatorPicker") : $("socialSpectatorClose")).focus();
+        refreshBattleDirectory();
         receiveBattle(view);
         refreshBattleChat(view);
     }
@@ -446,6 +499,12 @@
         }
     });
 
+    $("socialLiveBattlePlayers").addEventListener("click", event => {
+        const button = event.target.closest("[data-watch-peer]");
+        if (button) chooseBattle(button.dataset.watchPeer);
+    });
+    $("socialSpectatorPicker").addEventListener("change", event => chooseBattle(event.currentTarget.value));
+    setInterval(refreshBattleDirectory, 800);
     $("socialSpectatorClose").addEventListener("click", closeDrawer);
     new ResizeObserver(positionBattleScreen).observe($("gameViewPlaceholder"));
 
@@ -1037,6 +1096,7 @@
         const inGame = opener === $("socialPlay") && !document.body.classList.contains("no-embed");
         document.body.classList.toggle("social-game-live", inGame);
         dialog.showModal();
+        refreshBattleDirectory();
         syncGameLayout();
         if ($("socialContent").hidden && $("socialSetup").hidden) {
             status("Connexion au service Amis…");

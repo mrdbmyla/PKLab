@@ -157,7 +157,9 @@ class BattleSpectator:
         self.room_marker = None
         self.room_id = None
         self.viewer = None
+        self.viewer_order = 0
         self.viewer_lock = threading.Lock()
+        self.live_battles = ()
         self.pending_notices = {}
         self.closed = False
         self.frames = threading.Condition()
@@ -238,11 +240,15 @@ class BattleSpectator:
                 messages = self.pending_notices.setdefault(link, deque(maxlen=8))
                 messages.append((time.monotonic(), identifier))
 
-    def open_viewer(self, peer):
+    def open_viewer(self, peer, order=None):
         row = self.direct.links.get(peer) if isinstance(peer, str) else None
         with self.viewer_lock:
             if self.closed or row is None:
                 raise SocialError("spectate_unavailable")
+            if type(order) is int:
+                if order <= self.viewer_order:
+                    raise SocialError("spectate_unavailable")
+                self.viewer_order = order
             if self.viewer is not None:
                 self.viewer.close()
             self.viewer = BattleViewer(self.client.coop_battle_connection, row[0])

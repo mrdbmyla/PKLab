@@ -4023,6 +4023,12 @@ def white2_coop_menu(data):
             return {"peer": _COOP_TALK.popleft()}
         except IndexError:
             return {}
+    if action == "spectate_list":
+        spectator = _COOP_SPECTATOR
+        if (spectator is None or spectator.closed or spectator.process is not CURRENT_EMULATOR_PROC
+                or _COOP_HUNT is not None):
+            return {"session": None, "battles": []}
+        return {"session": spectator.session, "battles": spectator.live_battles}
     if action == "spectate_chat":
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC
@@ -4149,7 +4155,10 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     spectator.sync(now, marker)
                 local_pose = samples.packet(now, battle=in_battle)
                 try:
-                    peer = direct.exchange(sequence, local_pose)
+                    if group is not None:
+                        peer = direct.exchange(sequence, local_pose, battle=in_battle)
+                    else:
+                        peer = direct.exchange(sequence, local_pose)
                 except OSError as error:
                     report("movement", error)
                     peer = direct.last_pose(local_pose)
@@ -4157,6 +4166,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     logged.pop("movement", None)
                 sequence += 1
                 if group is not None:
+                    if spectator is not None:
+                        spectator.live_battles = direct.live_battles()
                     party_peers = {person: pose for person, pose in peer.items()
                                    if person != direct.client.me and direct.members.get(person, {}).get("joined")}
                     group.receive(direct.members, peer, now, CURRENT_SPEED, direct.client.me)
@@ -5843,7 +5854,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         try:
-            viewer = spectator.open_viewer(data.get("peer"))
+            viewer = spectator.open_viewer(data.get("peer"), data.get("order"))
         except SocialError:
             self.send_error(404)
             return
