@@ -289,7 +289,7 @@
             update("socialSpectatorToast", "<b>" + safe(newest.nickname) + "</b><span>" + messageHtml(newest.body) + "</span>");
             toast.hidden = false;
             clearTimeout(view.toastTimer);
-            view.toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+            view.toastTimer = setTimeout(() => { toast.hidden = true; }, 4000);
         }
         update("socialSpectatorMessages", messages.map(message => {
             const own = !!current?.me && current.me === message.sender;
@@ -407,7 +407,7 @@
             if (!view.sending) renderBattleChat(view, await coopApi("spectate_chat", {session: view.session, peer: view.peer}));
         } catch (_) {
         } finally {
-            if (spectating === view) view.chatTimer = setTimeout(() => refreshBattleChat(view), 900);
+            if (spectating === view) view.chatTimer = setTimeout(() => refreshBattleChat(view), 450);
         }
     }
 

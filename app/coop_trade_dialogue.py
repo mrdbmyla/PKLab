@@ -92,9 +92,11 @@ class TradeDialogue:
         if not partner:
             return False
         if self.active:
-            if trade is None or (self.mode != "talk" and self.mode not in CHAT_MODES):
+            if chat and self.direct_chat:
+                self.job = self.queued = None
+            elif trade is None or (self.mode != "talk" and self.mode not in CHAT_MODES):
                 return False
-            if self.direct_chat:
+            elif self.direct_chat:
                 self.close()
                 if not self.lock():
                     return False
@@ -725,6 +727,9 @@ class TradeRuntime:
         self.emulator = emulator
         self.chat_notice = None
         self.chat_peer = None
+        self.battle_peer = None
+        self.battle_reply = False
+        self.battle_drafts = {}
         self.inbox_call = None
         self.next_inbox = 0.0
         self.keys = ctypes.windll.user32
@@ -763,6 +768,9 @@ class TradeRuntime:
         except self.chat_notice.win.error:
             self.chat_notice.close()
             self.chat_notice = None
+
+    def reply_in_battle(self, peer):
+        self.battle_peer = peer
 
     def _click_chat(self, peer):
         self.chat_peer = peer
@@ -824,17 +832,37 @@ class TradeRuntime:
             self.repeats.clear()
             return
         if in_battle:
-            if self.menu.active:
-                self.menu.close()
-            self.window.hide()
+            peer, self.battle_peer = self.battle_peer, None
+            self.click_peer = self.chat_peer = None
             if self.chat_notice is not None:
                 self.chat_notice.hide()
-            self.click_peer = self.chat_peer = None
-            self.focused = False
-            return
-        fresh_at, unread = inbox
-        unread = unread or {}
-        self._poll_inbox(now, fresh_at, friends)
+            if self.menu.active and not self.battle_reply:
+                self.menu.close()
+            if peer in friends:
+                if self.menu.active:
+                    self.battle_drafts[self.menu.active[0]] = self.menu.draft
+                if not self.menu.active or self.menu.active[0] != peer:
+                    self.battle_reply = self.menu.open((peer, friends[peer]), chat=True)
+                    if self.battle_reply:
+                        self.menu.draft = self.battle_drafts.get(peer, "")
+                if self.battle_reply:
+                    self.menu.mode = "compose"
+                    self.menu.index = self.menu.offset = 0
+            if not self.menu.active:
+                self.battle_reply = False
+                self.window.hide()
+                self.focused = False
+                return
+            unread = {}
+        else:
+            self.battle_peer = None
+            if self.battle_reply:
+                self.menu.close()
+                self.battle_reply = False
+            self.battle_drafts.clear()
+            fresh_at, unread = inbox
+            unread = unread or {}
+            self._poll_inbox(now, fresh_at, friends)
         foreground = win.GetForegroundWindow()
         ours = bool(foreground and (foreground == self.window.hwnd or win.GetAncestor(foreground, 2) in
                     (win.GetAncestor(owner, 2), win.GetAncestor(canvas, 2))))
@@ -876,11 +904,12 @@ class TradeRuntime:
                     if key in pressed:
                         self.menu.scroll(step)
                         break
-        self.menu.tick(now, tuple(friends.items()))
+        self.menu.tick(now, () if in_battle else tuple(friends.items()))
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
         self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
-        self._show_chat_notice(owner, canvas, friends, unread)
+        if not in_battle:
+            self._show_chat_notice(owner, canvas, friends, unread)
 
     def close(self):
         self.menu.shutdown()

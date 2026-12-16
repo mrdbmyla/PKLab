@@ -4210,7 +4210,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     try:
                         visible = in_battle and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
                         battle_toast.show_pending(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                                  spectator.notices if visible else None)
+                                                  spectator.notices if visible else None,
+                                                  dialogue.reply_in_battle if dialogue is not None else None)
                     except Exception as error:
                         report("battle message", error)
                 if nameplate is not None:

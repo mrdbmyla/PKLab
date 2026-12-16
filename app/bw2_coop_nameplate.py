@@ -464,23 +464,53 @@ class PartnerNameplate:
 
 
 class BattleChatToast(PartnerNameplate):
-    message = None
-    deadline = 0.0
+    row_height = 62
+    gap = 5
 
-    def show_pending(self, now, owner, canvas, notices):
+    def __init__(self, emulator):
+        super().__init__(emulator)
+        self.messages = {}
+
+    def show_pending(self, now, owner, canvas, notices, reply=None):
         if notices is None:
-            self.message = None
-            self.deadline = 0.0
-        elif now >= self.deadline:
-            self.message = notices.popleft() if notices else None
-            if self.message is not None:
-                self.deadline = now + 6
-        if self.message is None:
-            self.hide()
+            self.messages.clear()
         else:
-            self.show_message(owner, canvas, self.message)
+            for peer, (deadline, _) in tuple(self.messages.items()):
+                if now >= deadline:
+                    del self.messages[peer]
+            while True:
+                try:
+                    message = notices.popleft()
+                except IndexError:
+                    break
+                peer = message["peer"]
+                self.messages.pop(peer, None)
+                self.messages[peer] = now + 4, message
+        if self.messages:
+            latest = [message for _, message in reversed(self.messages.values())]
+            self.show_message(owner, canvas, latest[:3], reply)
+        else:
+            self.hide()
 
-    def show_message(self, owner, canvas, message):
+    def _row_at(self, y):
+        index, offset = divmod(y, self.row_height + self.gap)
+        if self.on_talk is not None and 0 <= index < len(self.label) and offset < self.row_height:
+            return self.label[index][0]
+        return None
+
+    def _hit_test(self, hwnd, message, wparam, position):
+        if self.bounds is None:
+            return -1
+        y = struct.unpack("<h", struct.pack("<H", (position >> 16) & 0xFFFF))[0]
+        return 1 if self._row_at(y - self.bounds[1]) is not None else -1
+
+    def _talk(self, hwnd, message, wparam, position):
+        y = struct.unpack("<h", struct.pack("<H", (position >> 16) & 0xFFFF))[0]
+        if (peer := self._row_at(y)) is not None:
+            self.on_talk(peer)
+        return 0
+
+    def show_message(self, owner, canvas, messages, reply):
         win, flags = self.win, self.constants
         if not (owner and canvas and win.IsWindowVisible(canvas) and not win.IsIconic(owner)):
             self.hide()
@@ -492,9 +522,15 @@ class BattleChatToast(PartnerNameplate):
             self.hide()
             return
         self._open()
-        toast_width = min(390, width - 24)
-        bounds = (origin_x + width - toast_width - 12, origin_y + menu + 12, toast_width, 88)
-        content = (message["nickname"], " ".join(message["body"].split()))
+        style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
+        if bool(style & flags.WS_EX_TRANSPARENT) == bool(reply):
+            win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style ^ flags.WS_EX_TRANSPARENT)
+        self.on_talk = reply
+        toast_width = min(380, width - 24)
+        count = max(1, (height - menu - 24 + self.gap) // (self.row_height + self.gap))
+        content = tuple((msg["peer"], msg["nickname"], " ".join(msg["body"].split())) for msg in messages[:count])
+        toast_height = len(content) * (self.row_height + self.gap) - self.gap
+        bounds = (origin_x + width - toast_width - 12, origin_y + menu + 12, toast_width, toast_height)
         after, placed = self._stack(owner)
         if self.bounds != bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
@@ -513,19 +549,22 @@ class BattleChatToast(PartnerNameplate):
             self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
             if not self.label:
                 return 0
-            self._fill(dc, (0, 0, width, height), (82, 98, 124), 13)
-            self._fill(dc, (1, 1, width - 1, height - 1), (17, 26, 40), 12)
-            self._fill(dc, (11, 12, 14, 27), BADGE_ACCENT, 3)
-            name, body = self.label
             font = win.SelectObject(dc, self._font())
             try:
                 win.SetBkMode(dc, flags.TRANSPARENT)
-                win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
-                win.DrawText(dc, name, -1, (20, 10, width - 12, 27),
-                             flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
-                win.SetTextColor(dc, self.api.RGB(247, 250, 255))
-                win.DrawText(dc, body, -1, (12, 34, width - 12, height - 10),
-                             flags.DT_WORDBREAK | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
+                for index, (_, name, body) in enumerate(self.label):
+                    top = index * (self.row_height + self.gap)
+                    bottom = top + self.row_height
+                    self._fill(dc, (0, top, width, bottom), (82, 98, 124), 13)
+                    self._fill(dc, (1, top + 1, width - 1, bottom - 1), (17, 26, 40), 12)
+                    win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
+                    text_flags = flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX
+                    win.DrawText(dc, name, -1, (12, top + 7, width - 32, top + 25), text_flags)
+                    if self.on_talk is not None:
+                        win.DrawText(dc, "↩", -1, (width - 27, top + 7, width - 9, top + 25), text_flags)
+                    win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+                    win.DrawText(dc, body, -1, (12, top + 27, width - 12, bottom - 5),
+                                 flags.DT_WORDBREAK | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
             finally:
                 win.SelectObject(dc, font)
         finally:

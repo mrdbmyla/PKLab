@@ -259,7 +259,7 @@ class BattleSpectator:
                     try:
                         status = json.loads(socket.recv(timeout=0 if watching else 0.2))
                         if message := status.get("message"):
-                            self.notices.append(message)
+                            self.notices.append({**message, "peer": peer})
                         else:
                             watching = status["watching"]
                             lossless = status.get("lossless") is True
