@@ -133,6 +133,8 @@
         dialog.classList.remove("social-battle-live");
         document.body.classList.remove("social-battle-screen");
         $("socialSpectator").hidden = true;
+        $("socialSpectatorFiche").hidden = true;
+        $("socialSpectatorTeam").hidden = false;
         spectatorCanvas.hidden = true;
         spectatorContext.clearRect(0, 0, spectatorCanvas.width, spectatorCanvas.height);
         if (previous) {
@@ -253,7 +255,9 @@
     function renderBattleChat(view, result) {
         if (spectating !== view) return;
         const team = result.team || [];
-        update("socialSpectatorTeam", team.map(mon => {
+        view.team = team;
+        view.names = result.names || {};
+        update("socialSpectatorTeam", team.map((mon, slot) => {
             const translated = result.names?.[mon.id];
             const name = translated ? (I18N?.names[translated] || tr(translated)) : "#" + mon.id;
             const types = [mon.type1, mon.type2].filter(type => type && Object.hasOwn(TYPE_COLORS, type));
@@ -264,19 +268,82 @@
                 mon.hpCur + ' / ' + mon.hpMax + ' ' + renderText("PV") + '</span></div>' : "";
             const status = mon.hpCur === 0 ? '<span class="social-muted">' + renderText("K.O.") + "</span>" :
                 statusBadge(mon.status);
-            return '<article class="spectator-mon"><img src="/data/sprites/' + Number(mon.id) + '.png" alt="">' +
+            return '<button type="button" class="spectator-mon" data-party-slot="' + slot + '"><img src="/data/sprites/' + Number(mon.id) + '.png" alt="">' +
                 '<div class="spectator-mon-info"><strong title="' + safe(name) + '">' + safe(name) +
                 (mon.shiny ? ' <span class="spectator-mon-shiny">✦</span>' : "") + '</strong>' +
                 '<div class="spectator-mon-meta"><span>' + renderText("Nv.") + ' ' + safe(mon.level) +
-                "</span>" + typeTagList(types) + status + "</div></div>" + hp + "</article>";
+                "</span>" + typeTagList(types) + status + "</div></div>" + hp + "</button>";
         }).join("") || '<span class="social-muted">' + renderText("Équipe en attente…") + "</span>");
+        if (view.ficheSlot != null) renderSpectatorFiche(view);
         const log = $("socialSpectatorMessages");
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 38;
-        update("socialSpectatorMessages", result.messages.map(message =>
-            '<div><b>' + safe(message.nickname) + '</b> · ' + messageHtml(message.body) + '</div>'
-        ).join(""));
+        const clock = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
+        const messages = result.messages || [];
+        if (messages.length && (view.lastMessage || 0) > messages.at(-1).id) return;
+        view.lastMessage = messages.at(-1)?.id || view.lastMessage;
+        update("socialSpectatorMessages", messages.map(message => {
+            const own = !!current?.me && current.me === message.sender;
+            const stamp = Number.isFinite(message.at) ? '<time>' + clock.format(message.at * 1000) + '</time>' : "";
+            return '<article class="social-message' + (own ? ' spectator-chat-mine' : '') + '">' +
+                avatarHtml(message.avatar, message.nickname) + '<div class="social-message-card">' +
+                '<div class="social-message-meta"><b>' + safe(message.nickname) + '</b>' + stamp +
+                '</div><div class="spectator-chat-text">' + messageHtml(message.body) + '</div></div></article>';
+        }).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + "</p>");
         if (atEnd) log.scrollTop = log.scrollHeight;
     }
+
+    function renderSpectatorFiche(view) {
+        const mon = view.team?.[view.ficheSlot];
+        if (!mon) {
+            closeSpectatorFiche(view);
+            return;
+        }
+        const name = view.names?.[mon.id];
+        $("socialSpectatorFicheTitle").textContent = name ? (I18N?.names[name] || tr(name)) : "#" + mon.id;
+        const ability = view.ficheData?.abilities?.[mon.abilityId];
+        const talent = ability ? (I18N?.ability?.[ability] || I18N?.names[ability] || tr(ability)) :
+            mon.abilityId ? "#" + mon.abilityId : "—";
+        const attacks = (mon.moves || []).map((id, slot) => {
+            if (!id) return "";
+            const move = view.ficheData?.moves?.[id];
+            const remaining = mon.pp?.[slot];
+            const maximum = mon.ppMaxMoves?.[slot];
+            const pp = Number.isInteger(remaining) ? remaining + (maximum ? " / " + maximum : "") : "—";
+            return '<li><span>' + safe(move?.[0] || "#" + id) + '</span><b>' + safe(pp) + ' PP</b></li>';
+        }).join("");
+        update("socialSpectatorFicheBody",
+            '<dl><div><dt>' + renderText("Talent") + '</dt><dd>' + safe(talent) +
+            '</dd></div><div><dt>' + renderText("Nature") + '</dt><dd>' + safe(mon.nature ? tr(mon.nature) : "—") +
+            '</dd></div></dl><h4>' + renderText("Attaques") + '</h4>' +
+            (attacks ? '<ul>' + attacks + '</ul>' : '<p class="social-muted">' + renderText("Attaques indisponibles") + '</p>'));
+    }
+
+    function closeSpectatorFiche(view) {
+        const slot = view.ficheSlot;
+        view.ficheSlot = null;
+        $("socialSpectatorFiche").hidden = true;
+        $("socialSpectatorTeam").hidden = false;
+        $("socialSpectatorTeam").querySelector('[data-party-slot="' + slot + '"]')?.focus();
+    }
+
+    $("socialSpectatorTeam").addEventListener("click", async event => {
+        const button = event.target.closest("[data-party-slot]");
+        const view = spectating;
+        if (!button || !view) return;
+        view.ficheSlot = Number(button.dataset.partySlot);
+        $("socialSpectatorTeam").hidden = true;
+        $("socialSpectatorFiche").hidden = false;
+        renderSpectatorFiche(view);
+        $("socialSpectatorFicheBack").focus();
+        try {
+            view.ficheData = await loadFicheData(14);
+            if (spectating === view && view.ficheSlot != null) renderSpectatorFiche(view);
+        } catch (_) {
+        }
+    });
+    $("socialSpectatorFicheBack").addEventListener("click", () => {
+        if (spectating) closeSpectatorFiche(spectating);
+    });
 
     async function refreshBattleChat(view) {
         if (spectating !== view) return;

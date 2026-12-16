@@ -8727,6 +8727,13 @@ document.addEventListener("keydown", e => {
             <aside id="socialSpectatorSide">
                 <h3 data-social-text="Équipe"></h3>
                 <div id="socialSpectatorTeam" class="social-party"></div>
+                <section id="socialSpectatorFiche" hidden aria-labelledby="socialSpectatorFicheTitle">
+                    <div class="spectator-fiche-header">
+                        <strong id="socialSpectatorFicheTitle"></strong>
+                        <button id="socialSpectatorFicheBack" type="button" class="bar-btn" data-social-text="Retour à l’équipe"></button>
+                    </div>
+                    <div id="socialSpectatorFicheBody"></div>
+                </section>
                 <h3 data-social-text="Discussion"></h3>
                 <div id="socialSpectatorMessages" class="social-stack" role="log" aria-live="polite"></div>
                 <form id="socialSpectatorChat" class="social-compose">

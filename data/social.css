@@ -151,7 +151,9 @@
 #socialSpectatorTeam { min-height: 36px; max-height: 57%; display: grid; align-content: start; gap: 6px; overflow: auto; }
 .spectator-mon { min-width: 0; display: grid; grid-template-columns: 35px minmax(0, 1fr);
     align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--card-border);
-    border-radius: 9px; background: var(--plate, var(--window)); }
+    border-radius: 9px; background: var(--plate, var(--window)); color: var(--text);
+    font: inherit; text-align: left; cursor: pointer; }
+.spectator-mon:is(:hover, :focus-visible) { border-color: var(--accent); }
 .spectator-mon img { width: 35px; height: 35px; object-fit: contain; image-rendering: pixelated; }
 .spectator-mon-info strong { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .spectator-mon-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; color: var(--text-dim); font-size: 11px; }
@@ -163,7 +165,21 @@
 .spectator-mon-hp meter::-webkit-meter-optimum-value { background: #69d6a5; }
 .spectator-mon-hp meter::-webkit-meter-suboptimum-value { background: #edbe62; }
 .spectator-mon-hp meter::-webkit-meter-even-less-good-value { background: #f27b75; }
+#socialSpectatorFiche { min-height: 0; max-height: 57%; overflow: auto; padding: 8px; border: 1px solid var(--card-border);
+    border-radius: 9px; background: var(--plate, var(--window)); }
+.spectator-fiche-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+#socialSpectatorFiche dl, #socialSpectatorFiche ul { margin: 8px 0; padding: 0; }
+#socialSpectatorFiche dl div, #socialSpectatorFiche li { display: flex; justify-content: space-between; gap: 6px; }
+#socialSpectatorFiche dt { color: var(--text-dim); }
+#socialSpectatorFiche dd, #socialSpectatorFiche h4 { margin: 0; }
+#socialSpectatorFiche li { padding: 4px 0; border-top: 1px solid var(--card-border); }
+#socialSpectatorFiche li b { white-space: nowrap; }
 #socialSpectatorMessages { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
+#socialSpectatorMessages .social-message { min-width: 0; margin: 0; }
+#socialSpectatorMessages .social-message-card { min-width: 0; }
+#socialSpectatorMessages .spectator-chat-mine { flex-direction: row-reverse; }
+#socialSpectatorMessages .spectator-chat-mine .social-message-card { border-color: var(--accent-dim); }
+.spectator-chat-text { white-space: pre-wrap; line-height: 1.4; }
 #socialSpectatorChat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 #socialSpectatorChat input { width: 100%; min-width: 0; box-sizing: border-box; }
 #socialSpectatorChatStatus:empty { display: none; }

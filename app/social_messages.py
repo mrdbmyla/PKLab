@@ -69,7 +69,7 @@ def send(db, me, peer, body, nonce, now):
 def thread(db, me, peer):
     first, second = sorted((me, peer))
     messages = [dict(row) for row in db.execute("""
-        SELECT m.id, m.at, m.body, p.nickname, a.species AS avatar
+        SELECT m.id, m.at, m.body, m.sender, p.nickname, a.species AS avatar
         FROM direct_messages m JOIN profiles p ON p.id = m.sender
         LEFT JOIN profile_avatars a ON a.profile = p.id
         WHERE m.peer_a = ? AND m.peer_b = ? ORDER BY m.id DESC LIMIT 100

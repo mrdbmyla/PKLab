@@ -4134,13 +4134,19 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
             cap = getattr(getattr(story, "client", None), "coop_cap", 0)
             if now >= next_render or now >= next_packet:
                 marker = spectator.battle() if spectator else None
-                local = story.field.reader.read_coop_pose() if marker is None else None
+                in_battle = marker is not None
+                if not in_battle:
+                    try:
+                        in_battle = story.field.reader._battle_state(None)[0] is True
+                    except (ValueError, *MEMORY_ACCESS_ERRORS):
+                        pass
+                local = story.field.reader.read_coop_pose() if not in_battle else None
                 samples.observe({**local, "cap": cap} if local is not None and cap else local, now)
             if now >= next_packet:
                 next_packet = now + (0.06 if CURRENT_SPEED > 1 else 0.075)
                 if spectator:
                     spectator.sync(now, marker)
-                local_pose = samples.packet(now, battle=marker is not None)
+                local_pose = samples.packet(now, battle=in_battle)
                 try:
                     peer = direct.exchange(sequence, local_pose)
                 except OSError as error:
@@ -4175,7 +4181,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     try:
                         with frame_lock:
                             group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, cap,
+                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not in_battle, cap,
                                          labels=dialogue is None or dialogue.menu.active is None,
                                          invitations=dialogue.menu.invitations if dialogue else ())
                     except (RuntimeError, ValueError, OSError) as error:
@@ -4199,7 +4205,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
                                       local, party_peers, participants, group.heads,
                                       inbox=direct.client.chat_inbox, spectate=group.on_spectate,
-                                      battle_notices=spectator.notices if marker is not None and spectator else None)
+                                      battle_notices=spectator.notices if marker is not None and spectator else None,
+                                      in_battle=in_battle)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
@@ -4210,7 +4217,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                         field = story.field
                         if (shown is not None and pose is not None and field.scene and field.actor
                                 and field.scene[1] == pose["zone"] and story.partner_name
-                                and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None):
+                                and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not in_battle):
                             try:
                                 head = project_partner(field._read, field.scene[0], field.actor)
                             except (RuntimeError, ValueError):
@@ -5319,6 +5326,8 @@ class State:
         entries = visible
         signature = ",".join(f'{l}:{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for l, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
 
+        if battle_type and active_key in ("POKEMON B2", "POKEMON W2"):
+            signature += repr([(item["mon"].get("moves"), item["mon"].get("pp")) for item in player_entries])
         signature += f"|{active_key}|{battle_type}|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
 
         now = time.time()

@@ -224,23 +224,27 @@ class PartnerNameplate:
                 return 0
             cap, facing, unit, badge_height, gap = self.appearance
             accent = CAP_COLORS[cap] or BADGE_ACCENT
-            if self.battle_frame is not None:
-                for box, color in battle_icon_tiles(self.battle_frame):
-                    self._fill(dc, tuple(value * unit for value in box), color)
+            battle = self.battle_frame is not None
+            if battle:
+                left = (width - BATTLE_ICON_SIZE * unit) // 2
+                for (x1, y1, x2, y2), color in battle_icon_tiles(self.battle_frame):
+                    self._fill(dc, (left + x1 * unit, y1 * unit, left + x2 * unit, y2 * unit), color)
             elif self.invitation_frame is not None:
                 for box, color in trade_icon_tiles(self.invitation_frame):
                     self._fill(dc, tuple(value * unit for value in box), color)
-            elif badge_height:
-                self._fill(dc, (0, 2, width, badge_height), (7, 11, 18), 13)
-                self._fill(dc, (0, 0, width, badge_height - 2), (64, 77, 98), 13)
-                self._fill(dc, (1, 1, width - 1, badge_height - 3), (22, 29, 42), 11)
-                self._fill(dc, (7, 8, 12, 13), accent, 5)
+            if self.label and badge_height:
+                name_y = BATTLE_ICON_SIZE * unit + 2 if battle else 0
+                self._fill(dc, (0, name_y + 2, width, badge_height), (7, 11, 18), 13)
+                self._fill(dc, (0, name_y, width, badge_height - 2), (64, 77, 98), 13)
+                self._fill(dc, (1, name_y + 1, width - 1, badge_height - 3), (22, 29, 42), 11)
+                if not battle:
+                    self._fill(dc, (7, 8, 12, 13), accent, 5)
                 font = win.SelectObject(dc, self._font())
                 try:
                     win.SetBkMode(dc, flags.TRANSPARENT)
                     win.SetTextColor(dc, self.api.RGB(247, 250, 255))
-                    win.DrawText(dc, self.label, -1, (17, 0, width - 8, badge_height - 2),
-                                 flags.DT_LEFT | flags.DT_VCENTER | flags.DT_SINGLELINE |
+                    win.DrawText(dc, self.label, -1, (8 if battle else 17, name_y, width - 8, badge_height - 2),
+                                 (flags.DT_CENTER if battle else flags.DT_LEFT) | flags.DT_VCENTER | flags.DT_SINGLELINE |
                                  flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
                 finally:
                     win.SelectObject(dc, font)
@@ -345,9 +349,11 @@ class PartnerNameplate:
         self.on_talk = on_talk
         icon_size = ((BATTLE_ICON_SIZE, BATTLE_ICON_SIZE) if battle_frame is not None
                      else TRADE_ICON_SIZE if invitation_frame is not None else None)
-        label = "" if icon_size else (nickname or "")[:24]
+        battle = battle_frame is not None
+        label = "" if invitation_frame is not None and not battle else (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
-        badge_height = icon_size[1] * unit if icon_size else 22 if label else 0
+        icon_height = icon_size[1] * unit if icon_size else 0
+        badge_height = icon_height + (22 + (2 if battle else 0) if label else 0)
         gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
         changed = (label, appearance, invitation_frame, battle_frame) != (
@@ -364,10 +370,12 @@ class PartnerNameplate:
                 win.SelectObject(dc, font)
                 win.ReleaseDC(self.hwnd, dc)
         self.label, self.appearance = label, appearance
-        width = (icon_size[0] * unit if icon_size
-                 else max(8 * unit, min(self.label_width, round(top_width)) if label else 0))
+        icon_width = icon_size[0] * unit if icon_size else 0
+        width = max(icon_width, min(self.label_width, round(top_width)) if label else 0)
         height = badge_height + (gap + 3 * unit if cap else 0)
         px, py = projected
+        if battle:
+            width = max(icon_width, min(width, math.floor(2 * min(px, 1 - px) * top_width)))
         x, y = px * top_width - width / 2, py * top_height - badge_height - gap
         if (icon_size and battle_frame is None) or clamp_to_screen:
             x = max(0, min(x, top_width - width))

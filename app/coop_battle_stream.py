@@ -33,6 +33,16 @@ def battle_mon(value):
         allowed = BATTLE_STATUSES if key == "status" else BATTLE_TYPES
         if isinstance(detail, str) and detail in allowed:
             result[key] = detail
+    ability = value.get("abilityId")
+    if type(ability) is int and 1 <= ability <= 255:
+        result["abilityId"] = ability
+    nature = value.get("nature")
+    if isinstance(nature, str) and 1 <= len(nature) <= 24:
+        result["nature"] = nature
+    for key, limit in (("moves", 1000), ("pp", 64), ("ppMaxMoves", 64)):
+        values = value.get(key)
+        if isinstance(values, list) and len(values) <= 4 and all(type(item) is int and 0 <= item <= limit for item in values):
+            result[key] = values
     return result
 
 
@@ -275,7 +285,7 @@ class BattleRelay:
                             other[key].offer_notice(notice)
                             last_notice = identifier
                     continue
-                if publisher and isinstance(message, str) and len(message) <= 2048:
+                if publisher and isinstance(message, str) and len(message) <= 3072:
                     if now >= next_team:
                         team = json.loads(message)["team"]
                         if not isinstance(team, list) or len(team) > 6:

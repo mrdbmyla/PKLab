@@ -806,7 +806,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None, battle_notices=None):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None, battle_notices=None, in_battle=False):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -826,6 +826,16 @@ class TradeRuntime:
             self.last.clear()
             self.focused = False
             self.repeats.clear()
+            return
+        if in_battle:
+            if self.menu.active:
+                self.menu.close()
+            self.window.hide()
+            if self.chat_notice is not None:
+                self.chat_notice.hide()
+            self.click_peer = self.chat_peer = None
+            self.focused = False
+            self._show_battle_notice(now, owner, canvas, battle_notices)
             return
         fresh_at, unread = inbox
         unread = unread or {}

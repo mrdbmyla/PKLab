@@ -100,6 +100,11 @@ def decode_pokemon(mem, nds_addr, gen=5):
     species_offset = 0x08 + offset_a
     want = {species_offset: "species", species_offset + 4: "tid", species_offset + 6: "sid",
             0x38 + offset_b: "iv_low", 0x3A + offset_b: "iv_high", 0x40 + offset_b: "nature_word"}
+    want[species_offset + 12] = "ability_word"
+    attack_offset = 0x28 + offset_b
+    for slot in range(4):
+        want[attack_offset + 2 * slot] = f"move{slot}"
+    want.update({attack_offset + 8: "pp01", attack_offset + 10: "pp23"})
     last = max(want)
     words = struct.unpack_from(f"<{(last - 6) // 2}H", raw, 0x08)
     got = {}
@@ -153,8 +158,11 @@ def decode_pokemon(mem, nds_addr, gen=5):
         if max(hp_iv, atk_iv, def_iv, spe_iv, spa_iv, spd_iv) <= 31:
             ivs = {"hp": hp_iv, "atk": atk_iv, "def": def_iv, "spa": spa_iv, "spd": spd_iv, "spe": spe_iv}
 
+    moves = [got[f"move{slot}"] for slot in range(4)]
+    pp = list(struct.pack("<HH", got["pp01"], got["pp23"]))
     return {
         "species": species, "hpCur": hp_cur, "hpMax": hp_max, "level": level,
+        "abilityId": got["ability_word"] >> 8, "moves": moves, "pp": pp,
         "ability": ability, "nature": nature, "ivs": ivs,
         "pid": pid, "ot": (tid, sid), "shiny": shiny, "status": status,
     }
@@ -200,6 +208,9 @@ def serialize_mon(label, mon, hack_mode, opponent_player_entries=None):
         "status": status_key(mon.get("status") or 0),
         "weak4": weak4, "weak2": weak2, "resist": resist, "immune": immune,
     }
+    for field in ("abilityId", "moves", "pp", "ppMaxMoves"):
+        if field in mon:
+            out[field] = mon[field]
     if opponent_player_entries is not None:
         threat4, threat2 = compute_threats(t1, t2, opponent_player_entries, hack_mode)
         out["threat4"] = threat4

@@ -579,7 +579,7 @@ class NdsReader:
         ptr, sp, mx, hp = struct.unpack_from("<I", head, 0)[0], *struct.unpack_from("<HHH", head, 0xC)
         if ptr not in (pp, self.live_alias.get(pp)) or sp != mon["species"] or mx != mon["hpMax"] or hp > mx:
             return None
-        return hp, self._status5(head), battle_moves(head, 0x104), self._stages5(head)
+        return hp, self._status5(head), battle_moves(head, 0x104, with_max=True), self._stages5(head)
 
     @staticmethod
     def _stages5(b):
@@ -668,7 +668,7 @@ class NdsReader:
     def _put5(mon, got):
         mon["hpCur"], mon["status"] = got[0], got[1]
         if got[2]:
-            mon["moves"], mon["pp"] = got[2]
+            mon["moves"], mon["pp"], mon["ppMaxMoves"] = got[2]
         if got[3] is not None:
             mon["stages"] = got[3]
 
@@ -886,4 +886,4 @@ class NdsReader:
             self.live_hp[pp] = NDS_RAM + i
             head = ram[i:i + 0x13C]
             self._put5(mon, (struct.unpack_from("<H", head, 0x10)[0], self._status5(head),
-                             battle_moves(head, 0x104), self._stages5(head)))
+                             battle_moves(head, 0x104, with_max=True), self._stages5(head)))
