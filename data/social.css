@@ -101,6 +101,22 @@
     .social-game-live .social-compose :is(input, select) { min-width: 0; }
 }
 .social-game-live #socialDialog::backdrop { background: #070a1240; }
+#socialDialog.social-battle-live {
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(1040px, calc(100vw - 28px));
+    max-height: calc(100dvh - 24px);
+    padding: 12px;
+    animation: none;
+}
+#socialDialog.social-battle-live::backdrop { background: #060910da; }
+#socialDialog.social-battle-live .social-banner,
+#socialDialog.social-battle-live #socialSetup,
+#socialDialog.social-battle-live #socialContent > :not(#socialSpectator),
+#socialDialog.social-battle-live #socialStatus { display: none; }
+#socialDialog.social-battle-live #socialSpectator { gap: 12px; }
+#socialDialog.social-battle-live #socialSpectatorStatus:empty { display: none; }
 .social-game-live #gameViewPlaceholder > span { visibility: hidden; }
 @media (max-width: 980px) {
     .social-game-live #socialDialog { width: 54vw; }

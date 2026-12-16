@@ -245,6 +245,15 @@ class SocialClient:
                 raise SocialError("identity")
         return self.send(cfg, "coop_spectate", session=session, op=op, **data)
 
+    def coop_battle_connection(self, link, role):
+        from coop_battle_stream import battle_connection
+
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        return battle_connection(cfg["relay"], cfg["token"], link, role)
+
     def coop_trade(self, action, session, peer, **data):
         with self.lock:
             cfg = self.migrate_pilot(self.load())

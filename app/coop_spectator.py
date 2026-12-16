@@ -1,18 +1,16 @@
-import base64
+import json
 import ctypes
 from io import BytesIO
 import struct
 import threading
 import time
-from uuid import uuid4
 
 from PIL import Image
 
-from coop_spectate_store import MAX_FRAME
+from websockets.exceptions import WebSocketException
+
+from coop_battle_stream import BattleViewer, VIDEO_EDGE, VIDEO_INTERVAL, VIDEO_LIMIT
 from social_relay import SocialError
-
-
-FRAME_INTERVAL = 0.21
 
 
 def capture_battle_window(hwnd, pid):
@@ -63,14 +61,16 @@ def capture_battle_window(hwnd, pid):
 
 
 def battle_jpeg(image):
-    if image is None or all(high - low < 6 for low, high in image.getextrema()):
+    if image is None:
         return None
-    image.thumbnail((384, 384), Image.Resampling.BOX)
-    for quality in (67, 55, 43, 31):
+    image.thumbnail((VIDEO_EDGE, VIDEO_EDGE), Image.Resampling.NEAREST)
+    if all(high - low < 6 for low, high in image.getextrema()):
+        return None
+    for quality, subsampling in ((89, 0), (82, 0), (80, 2), (70, 2), (58, 2), (44, 2), (32, 2)):
         output = BytesIO()
-        image.save(output, "JPEG", quality=quality)
-        if output.tell() <= MAX_FRAME:
-            return base64.b64encode(output.getvalue()).decode("ascii")
+        image.save(output, "JPEG", quality=quality, subsampling=subsampling)
+        if output.tell() <= VIDEO_LIMIT:
+            return output.getvalue()
     return None
 
 
@@ -79,6 +79,8 @@ class BattleSpectator:
         self.process, self.session, self.direct, self.client = process, session, direct, client
         self.battle, self.capture = battle, capture
         self.publishers = {}
+        self.viewer = None
+        self.viewer_lock = threading.Lock()
         self.closed = False
         self.frame_lock = threading.Lock()
         self.cached_frame = self.frame_marker = None
@@ -101,12 +103,31 @@ class BattleSpectator:
 
     def close(self):
         self.closed = True
+        self.unwatch()
+
+    def unwatch(self, peer=None):
+        row = self.direct.links.get(peer) if isinstance(peer, str) else None
+        with self.viewer_lock:
+            if self.viewer and (peer is None or row and self.viewer[0] == row[0]):
+                self.viewer[1].close()
+                self.viewer = None
 
     def watch(self, peer, ticket=None, seq=None):
         row = self.direct.links.get(peer) if isinstance(peer, str) else None
-        if self.closed or row is None:
-            raise SocialError("spectate_unavailable")
-        return self.client.coop_spectate(row[0], "watch", ticket=ticket, seq=seq)
+        with self.viewer_lock:
+            if self.closed or row is None:
+                raise SocialError("spectate_unavailable")
+            link = row[0]
+            if self.viewer and self.viewer[0] != link:
+                self.viewer[1].close()
+                self.viewer = None
+            if self.viewer is None or (self.viewer[1].closed and not self.viewer[1].failed):
+                self.viewer = link, BattleViewer(self.client.coop_battle_connection, link)
+            viewer = self.viewer[1]
+        try:
+            return viewer.watch(ticket, seq)
+        except OSError as error:
+            raise SocialError("spectate_unavailable") from error
 
     def _active(self, peer, link, marker):
         row = self.direct.links.get(peer)
@@ -118,28 +139,25 @@ class BattleSpectator:
             if self.frame_marker is not marker or now >= self.next_frame:
                 self.cached_frame = battle_jpeg(self.capture()) if self.battle() is marker and not self.closed else None
                 self.frame_marker = marker
-                self.next_frame = now + FRAME_INTERVAL
+                self.next_frame = now + VIDEO_INTERVAL * 0.72
             return self.cached_frame
 
     def _publish(self, peer, link, marker):
-        ticket = uuid4().hex
-        seq, watching = 0, False
+        watching, previous = False, None
         try:
-            while self._active(peer, link, marker):
-                frame = self._frame(marker) if watching else None
-                if not self._active(peer, link, marker):
-                    break
-                if frame is None:
-                    result = self.client.coop_spectate(link, "offer", ticket=ticket)
-                else:
-                    result = self.client.coop_spectate(link, "frame", ticket=ticket, frame=frame, seq=seq)
-                    seq += 1
-                watching = result["watching"]
-                time.sleep(FRAME_INTERVAL if watching else 0.65)
-        except (SocialError, OSError, ValueError, RuntimeError):
+            with self.client.coop_battle_connection(link, "publish") as socket:
+                while self._active(peer, link, marker):
+                    started = time.monotonic()
+                    try:
+                        watching = json.loads(socket.recv(timeout=0 if watching else 0.2))["watching"]
+                        previous = None
+                    except TimeoutError:
+                        pass
+                    if watching and self._active(peer, link, marker):
+                        frame = self._frame(marker)
+                        if frame is not None and frame != previous and self._active(peer, link, marker):
+                            socket.send(frame)
+                            previous = frame
+                        time.sleep(max(0, VIDEO_INTERVAL - (time.monotonic() - started)))
+        except (KeyError, OSError, ValueError, RuntimeError, WebSocketException):
             pass
-        finally:
-            try:
-                self.client.coop_spectate(link, "stop", ticket=ticket)
-            except (SocialError, OSError):
-                pass

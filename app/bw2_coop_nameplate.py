@@ -45,7 +45,7 @@ def trade_icon_tiles(frame):
     return tiles
 
 
-BATTLE_ICON_SIZE = 19
+BATTLE_ICON_SIZE = 13
 
 
 def battle_icon_frame(now):
@@ -57,14 +57,14 @@ def battle_icon_tiles(frame):
     sine, cosine = math.sin(angle), math.cos(angle)
     for y in range(BATTLE_ICON_SIZE):
         for x in range(BATTLE_ICON_SIZE):
-            dx, dy = x - 9, y - 9
+            dx, dy = x - 6, y - 6
             radius = dx * dx + dy * dy
-            if radius > 81:
+            if radius > 36:
                 continue
             axis = dy * cosine - dx * sine
-            if radius >= 64 or 5 < radius <= 14 or abs(axis) < 1 and radius > 14:
+            if radius >= 27 or 2 < radius <= 7 or abs(axis) < 0.75 and radius > 7:
                 color = (32, 32, 49)
-            elif radius <= 5:
+            elif radius <= 2:
                 color = (255, 255, 250)
             elif axis < 0:
                 color = (236, 70, 80)

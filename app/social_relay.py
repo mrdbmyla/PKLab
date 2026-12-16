@@ -90,14 +90,18 @@ class SocialStore:
             raise SocialError("identity")
         return hashlib.sha256(token.encode("ascii")).hexdigest()
 
-    def subscribe_coop(self, token, session, stream):
+    def coop_pair(self, token, session):
         credential = self._credential(token)
-        with self.coop_packets.lock, closing(self.connect()) as db:
+        with closing(self.connect()) as db:
             profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
             if profile is None:
                 raise SocialError("identity")
             me = profile["id"]
-            peer = self.coop_packets.pair(db, me, session)
+            return me, self.coop_packets.pair(db, me, session)
+
+    def subscribe_coop(self, token, session, stream):
+        with self.coop_packets.lock:
+            me, peer = self.coop_pair(token, session)
             self.coop_packets.subscribe(session, me, peer, stream)
             return me, peer
 

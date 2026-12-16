@@ -124,7 +124,13 @@
     }
 
     function closeSpectator() {
+        const previous = spectating;
         spectating = null;
+        dialog.classList.remove("social-battle-live");
+        if (previous) {
+            coopApi("spectate_unwatch", {session: previous.session, peer: previous.peer}).catch(() => {});
+            syncGameLayout();
+        }
         $("socialSpectator").hidden = true;
         $("socialSpectatorImage").hidden = true;
         $("socialSpectatorImage").removeAttribute("src");
@@ -162,7 +168,7 @@
             $("socialSpectatorStatus").textContent = tr("Direct indisponible");
             return;
         }
-        setTimeout(() => receiveBattle(view), 205);
+        setTimeout(() => receiveBattle(view), 0);
     }
 
     function startSpectator(session, peer, nickname) {
@@ -170,6 +176,8 @@
         const friend = current?.friends.find(row => row.id === peer);
         const view = {session, peer, ticket: null, seq: null, displayed: false};
         spectating = view;
+        dialog.classList.add("social-battle-live");
+        syncGameLayout();
         $("socialSpectatorTitle").textContent = nickname || friend?.nickname || tr("Combat en direct");
         $("socialSpectatorStatus").textContent = tr("Connexion au direct…");
         $("socialSpectator").hidden = false;
@@ -723,6 +731,10 @@
 
     function syncGameLayout() {
         if (opener !== $("socialPlay") || !dialog.open || document.body.classList.contains("no-embed")) return;
+        if (spectating) {
+            setGameLayout({spectating: true});
+            return;
+        }
         setGameLayout({
             drawer: dialog.offsetWidth / document.documentElement.clientWidth,
             compact: compactGameLayout.matches,

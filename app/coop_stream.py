@@ -83,7 +83,7 @@ class StreamPeer:
                 await asyncio.wait_for(self.socket.send(frame), 1.5)
 
 
-async def stream_connection(socket, store, admissions):
+async def stream_connection(socket, store, admissions, battles):
     if socket.request.path != STREAM_PATH:
         await socket.close(code=1008, reason="Unknown path")
         return
@@ -91,6 +91,13 @@ async def stream_connection(socket, store, admissions):
     sessions = socket.request.headers.get_all("X-PKLab-Coop")
     if len(tokens) != 1 or len(sessions) != 1 or not tokens[0].startswith("Bearer "):
         await socket.close(code=1008, reason="Session required")
+        return
+    roles = socket.request.headers.get_all("X-PKLab-Battle")
+    if roles:
+        if len(roles) == 1:
+            await battles.handle(socket, store, admissions, tokens[0][7:], sessions[0], roles[0])
+        else:
+            await socket.close(code=1008, reason="Invalid battle role")
         return
     if admissions.locked():
         await socket.close(code=1013, reason="Relay busy")
@@ -140,9 +147,12 @@ async def stream_connection(socket, store, admissions):
 
 
 def stream_server(store, port):
+    from coop_battle_stream import BattleRelay, VIDEO_LIMIT
+
     admissions = asyncio.Semaphore(32)
-    return serve(lambda socket: stream_connection(socket, store, admissions), "127.0.0.1", port,
-                 compression=None, max_size=512, max_queue=4, write_limit=2048,
+    battles = BattleRelay()
+    return serve(lambda socket: stream_connection(socket, store, admissions, battles), "127.0.0.1", port,
+                 compression=None, max_size=VIDEO_LIMIT, max_queue=4, write_limit=2048,
                  open_timeout=4, close_timeout=1, ping_interval=20, ping_timeout=10)
 
 

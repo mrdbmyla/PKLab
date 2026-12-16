@@ -428,7 +428,7 @@ if (I18N) {
     .bar-btn:hover:not(:disabled) { border-color: var(--accent-dim); color: var(--accent); }
     .bar-btn:disabled { cursor: default; opacity: 0.6; }
     #socialSpectator[hidden], #socialSpectatorImage[hidden] { display: none; }
-    #socialSpectatorImage { display: block; width: auto; height: auto; max-width: 100%; max-height: 47vh;
+    #socialSpectatorImage { display: block; width: auto; height: auto; max-width: 100%; max-height: min(81vh, calc(100dvh - 100px));
         margin: 0 auto; border: 1px solid var(--card-border); background: #111820; image-rendering: pixelated; }
     #socialSpectatorHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     #socialSpectator p { margin: 0; }

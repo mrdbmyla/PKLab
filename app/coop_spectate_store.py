@@ -12,7 +12,7 @@ MAX_SPECTATE_BODY = (MAX_FRAME * 4 // 3) + 512
 LEASE = 2.5
 
 
-def _jpeg_size_ok(jpeg):
+def _jpeg_size_ok(jpeg, max_side=384):
     if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
         return False
     offset = 2
@@ -25,7 +25,7 @@ def _jpeg_size_ok(jpeg):
         if marker in (0xC0, 0xC2) and size >= 8:
             height = int.from_bytes(jpeg[offset + 5:offset + 7], "big")
             width = int.from_bytes(jpeg[offset + 7:offset + 9], "big")
-            return 16 <= width <= 384 and 16 <= height <= 384
+            return 16 <= width <= max_side and 16 <= height <= max_side
         if marker == 0xDA:
             return False
         offset = end

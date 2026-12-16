@@ -1564,6 +1564,8 @@ _EMBED_REFITS = []
 OWN_HWND = None
 EMBED_DESIRED_VISIBLE = True
 _SOCIAL_GAME_LAYOUT = None
+_SOCIAL_SPECTATE_LAYOUT = (1, True)
+_SOCIAL_SPECTATE_HIDDEN = None
 _SOCIAL_GAME_DISABLED = set()
 _SOCIAL_GAME_CLIPPED = None
 _EMBED_LAYOUT_LOCK = threading.RLock()
@@ -2119,7 +2121,7 @@ def resize_embedded_canvas():
 
 
 def _resize_embedded_canvas():
-    global CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, _SOCIAL_GAME_CLIPPED
+    global CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, _SOCIAL_GAME_CLIPPED, _SOCIAL_SPECTATE_HIDDEN
     if IS_WIN and (_SOCIAL_GAME_LAYOUT is not None or _SOCIAL_GAME_DISABLED):
         user32 = _user32()
         windows = shiny4.S["hwnds"] if shiny4.active() else [CURRENT_CANVAS_HWND]
@@ -2137,6 +2139,17 @@ def _resize_embedded_canvas():
         if _user32().IsWindow(_SOCIAL_GAME_CLIPPED):
             shiny4.unclip(_SOCIAL_GAME_CLIPPED)
         _SOCIAL_GAME_CLIPPED = None
+    if _SOCIAL_GAME_LAYOUT == _SOCIAL_SPECTATE_LAYOUT and CURRENT_CANVAS_HWND and not shiny4.active():
+        user32 = _user32()
+        if user32.IsWindow(CURRENT_CANVAS_HWND):
+            if user32.IsWindowVisible(CURRENT_CANVAS_HWND):
+                user32.ShowWindow(CURRENT_CANVAS_HWND, SW_HIDE)
+                _SOCIAL_SPECTATE_HIDDEN = CURRENT_CANVAS_HWND
+            return
+    if _SOCIAL_SPECTATE_HIDDEN is not None:
+        if _SOCIAL_SPECTATE_HIDDEN == CURRENT_CANVAS_HWND and EMBED_DESIRED_VISIBLE:
+            _user32().ShowWindow(CURRENT_CANVAS_HWND, 4)
+        _SOCIAL_SPECTATE_HIDDEN = None
     if shiny4.active():
         shiny4.tile()
         return
@@ -4017,6 +4030,9 @@ def white2_coop_menu(data):
             raise SocialError("spectate_unavailable")
         if data.get("session") != spectator.session:
             raise SocialError("spectate_unavailable")
+        if action == "spectate_unwatch":
+            spectator.unwatch(data.get("peer"))
+            return {}
         if action == "spectate_watch":
             return spectator.watch(data.get("peer"), data.get("ticket"), data.get("seq"))
         raise SocialError("invalid")
@@ -5896,7 +5912,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/social-game-layout":
             data = self._read_json_body()
             fraction = data.get("drawer")
-            if fraction is None:
+            if data.get("spectating") is True and CURRENT_ENGINE_KEY == "melonds":
+                set_social_game_layout(_SOCIAL_SPECTATE_LAYOUT)
+            elif fraction is None:
                 set_social_game_layout(None)
             elif type(fraction) in (float, int) and 0 < fraction <= 0.75:
                 set_social_game_layout((fraction, data.get("compact") is True))
