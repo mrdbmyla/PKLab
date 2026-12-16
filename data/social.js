@@ -16,6 +16,8 @@
     let spectating = null;
     let battleDirectory = {session: null, battles: []};
     let battleDirectoryBusy = false;
+    let soulLink = null;
+    let soulPending = null;
     let watchOrder = 0;
     let talkBusy = false;
     const coopGames = {
@@ -83,6 +85,10 @@
         coop_save_pending: "Tous les joueurs doivent sauvegarder leur progression.",
         coop_party_full: "La partie est complète (4 joueurs).",
         coop_trade_unavailable: "Cet échange est indisponible.",
+        coop_soul_duo: "Le Soul Link est disponible dans une coop à deux joueurs.",
+        coop_soul_waiting: "Les deux joueurs doivent activer le Soul Link.",
+        coop_soul_started: "Cette partie Soul Link a déjà commencé.",
+        coop_soul_starter: "Choisis un Pokémon disponible dans ton équipe.",
         coop_trade_changed: "L’offre a changé. Vérifie les deux propositions avant de confirmer.",
         coop_trade_same_kind: "Proposez chacun un Pokémon ou chacun un lot d’objets.",
         coop_trade_bad_save: "Cette sauvegarde est illisible ou incompatible.",
@@ -561,13 +567,90 @@
         let invite = "";
         if (!existing) {
             invite = action("Inviter en coop", "coop_create", peer.id);
-        } else if (activeParty?.members && !Object.hasOwn(activeParty.members, peer.id)
+        } else if (activeParty?.members && !activeParty.soulReady?.length && !Object.hasOwn(activeParty.members, peer.id)
                    && Object.keys(activeParty.members).length < 4) {
             invite = action("Inviter dans ma partie", "coop_invite", activeParty.id + ":" + peer.id);
         }
         update("socialCoop", '<h3>' + renderText("Coop Noir 2 / Blanc 2") + '</h3>' + settings + rows + invite +
             '<p class="social-muted">' + renderText("Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
     }
+
+    function soulSession() {
+        return coop.sessions.find(session => session.id === coop.active && session.joined &&
+            ["POKEMON W2", "POKEMON B2"].includes(session.game) &&
+            Object.values(session.members || {}).filter(member => member.joined).length === 2 &&
+            Object.keys(session.members || {}).length === 2);
+    }
+
+    function renderSoulLink() {
+        const session = soulSession();
+        $("socialSoulLink").hidden = !session;
+        if (!session) return;
+        const view = soulLink?.session === session.id ? soulLink.state : null;
+        const ready = view?.ready || session.soulReady || [];
+        const selected = $("socialSoulStarter")?.value;
+        let content;
+        if (ready.length < 2) {
+            const joined = ready.includes(current?.me);
+            content = '<p class="social-muted">' + renderText(joined ? "En attente de ton partenaire" :
+                "Les premières captures d’une même zone sont liées. Un K.O. condamne les deux.") + '</p>' +
+                '<div class="social-line">' + (joined ? action("Annuler l’activation", "soul_leave", session.id) :
+                    action("Activer Soul Link", "soul_join", session.id)) + '</div>';
+        } else {
+            const status = {waiting: "En attente", linked: "Lié", lost: "Perdu"};
+            const coords = Object.entries(session.members).filter(([, member]) => member.joined);
+            const starter = view?.starter ? "" : '<div class="social-line">' +
+                '<select id="socialSoulStarter" aria-label="' + renderText("Choisir le starter") + '"><option value="">' +
+                renderText("Choisir le starter") + "</option>" + (view?.starters || []).map(mon =>
+                    '<option value="' + safe(mon.id) + '">' + safe(I18N?.names[mon.name] || tr(mon.name)) +
+                    "</option>").join("") + "</select>" + action("Lier mon starter", "soul_starter", session.id) + "</div>";
+            const pairs = (view?.pairs || []).map(pair => {
+                const players = coords.map(([id, member]) => {
+                    const mon = pair.players[id];
+                    return '<div class="soul-member">' + (mon ? '<img alt="" src="/data/sprites/' + Number(mon.species) +
+                        '.png">' : "") + '<div><small>' + safe(member.nickname) + '</small><br>' +
+                        (mon ? safe(I18N?.names[mon.name] || tr(mon.name)) : "—") + '</div></div>';
+                }).join("");
+                return '<div class="soul-pair" data-state="' + safe(pair.status) + '"><div class="soul-pair-title"><b>' +
+                    safe(pair.area === "starter" ? tr("Starters") : tr(pair.label)) + '</b><small>' +
+                    renderText(status[pair.status]) + '</small></div><div class="soul-pair-roster">' + players + "</div></div>";
+            }).join("");
+            content = '<p class="social-muted">' + renderText("Retire les deux Pokémon du run si un duo est perdu.") + "</p>" +
+                starter + (pairs ? '<div class="soul-pairs">' + pairs + "</div>" :
+                    '<p class="social-muted">' + renderText("Aucun lien enregistré") + "</p>");
+        }
+        update("socialSoulContent", content);
+        const starterSelect = $("socialSoulStarter");
+        if (selected && starterSelect && [...starterSelect.options].some(option => option.value === selected)) {
+            starterSelect.value = selected;
+        }
+    }
+
+    async function refreshSoulLink(actionName = "soul_state", starter) {
+        const session = soulSession();
+        if (!session) return;
+        if (soulPending) {
+            if (actionName === "soul_state") return;
+            await soulPending.catch(() => {});
+            if (soulSession()?.id === session.id) return refreshSoulLink(actionName, starter);
+            return;
+        }
+        const request = coopApi(actionName, {session: session.id, starter});
+        soulPending = request;
+        try {
+            const result = await request;
+            if (soulSession()?.id === session.id) {
+                soulLink = {session: session.id, state: result.soul};
+                renderSoulLink();
+            }
+        } finally {
+            if (soulPending === request) soulPending = null;
+        }
+    }
+
+    setInterval(() => {
+        if (dialog.open && !document.hidden && soulSession()) refreshSoulLink().catch(() => {});
+    }, 2100);
 
     function tradeText(offer) {
         if (!offer) return renderText("Aucune offre");
@@ -944,6 +1027,7 @@
         $("socialChat").hidden = !hasConversation;
         $("socialGroupHint").hidden = hasConversation;
         renderCoop(peer);
+        renderSoulLink();
         if (!hasConversation) return;
 
         $("socialRoomTitle").textContent = peer ? peer.nickname : selected.name;
@@ -1276,6 +1360,10 @@
             if (room === activeRoom && peer === activePeer) return;
             selectConversation(room, peer);
             run(sync, false);
+        } else if (command.startsWith("soul_")) {
+            const starter = command === "soul_starter" ? $("socialSoulStarter")?.value : undefined;
+            if (command === "soul_starter" && !starter) return;
+            run(() => refreshSoulLink(command, starter));
         } else if (command === "coop_trade" || command.startsWith("coop_trade_")) {
             run(() => tradeAction(command, id));
         } else if (command.startsWith("coop_")) {

@@ -142,7 +142,18 @@
 .spectator-controls select { max-width: min(185px, 30vw); padding: 5px 8px; border: 1px solid var(--card-border);
     border-radius: 7px; background: var(--window); color: var(--text); font: inherit; }
 #socialLiveBattlePlayers .social-muted { margin: 0; }
-#socialLiveBattles[hidden], #socialSpectatorPicker[hidden] { display: none; }
+#socialSoulLink[hidden], #socialLiveBattles[hidden], #socialSpectatorPicker[hidden] { display: none; }
+.soul-pairs { display: grid; gap: 7px; max-height: 340px; overflow: auto; }
+.soul-pair { display: grid; gap: 5px; padding: 8px; border: 1px solid var(--card-border);
+    border-radius: 8px; background: var(--window); }
+.soul-pair-title { display: flex; gap: 6px; justify-content: space-between; align-items: baseline; }
+.soul-pair-title small { white-space: nowrap; color: var(--text-dim); }
+.soul-pair[data-state="linked"] .soul-pair-title small { color: #80ce9a; }
+.soul-pair[data-state="lost"] .soul-pair-title small { color: #ed8585; }
+.soul-pair-roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.soul-member { display: flex; min-width: 0; gap: 4px; align-items: center; overflow-wrap: anywhere; }
+.soul-member img { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; }
+#socialSoulContent p { margin: 0; }
 .social-live-player { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 #socialSpectatorHeader strong, #socialSpectatorStatus {
     padding: 7px 10px;

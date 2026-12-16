@@ -195,13 +195,17 @@ class SocialClient:
         return exchange
 
     def coop_request(self, action, *, rom_path=None, game=None, session=None, peer=None,
-                     nonce=None, revision=None, event=None, expected_rom=None):
+                     nonce=None, revision=None, event=None, expected_rom=None, encounters=None):
         fields = {
             "coop_create": {"peer": peer, "nonce": nonce},
             "coop_list": {},
             "coop_invite": {"session": session, "peer": peer},
             "coop_join": {"session": session},
             "coop_state": {"session": session},
+            "coop_soul_state": {"session": session},
+            "coop_soul_join": {"session": session},
+            "coop_soul_leave": {"session": session},
+            "coop_soul_sync": {"session": session, "encounters": encounters},
             "coop_checkpoint": {"session": session, "revision": revision, "event": event},
             "coop_saved": {"session": session, "revision": revision},
             "coop_live_win": {"session": session, "event": event},

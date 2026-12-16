@@ -5,6 +5,7 @@ import secrets
 from threading import Lock
 import time
 
+import coop_soul_link
 import coop_trade_store
 from social_messages import is_friend
 from social_progress import valid_game
@@ -13,7 +14,7 @@ from social_progress import valid_game
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
     "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win", "coop_invite",
-}) | coop_trade_store.ACTIONS
+}) | coop_trade_store.ACTIONS | coop_soul_link.ACTIONS
 
 LIVE_GAMES = frozenset({"POKEMON B2", "POKEMON W2"})
 LIVE_WINS = ("aspertia.gym.pedro", "aspertia.gym.serena", "aspertia.gym.cheren")
@@ -63,6 +64,7 @@ def install(db):
         );
     """)
     coop_trade_store.install(db)
+    coop_soul_link.install(db)
 
 
 class CoopError(ValueError):
@@ -173,6 +175,7 @@ def _view(db, row, me):
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": saved, "confirmed": min(saved.values()),
+        "soulReady": coop_soul_link.readiness(db, row["id"]) if row["game"] in LIVE_GAMES and len(party) == 2 else [],
     }
 
 
@@ -436,6 +439,10 @@ def request(db, me, action, data):
         raise CoopError("coop_session_closed")
     members = _members(db, row)
     saved = _saved_revisions(members)
+    if action in coop_soul_link.ACTIONS:
+        if row["game"] not in LIVE_GAMES or len(members) != 2:
+            raise CoopError("coop_soul_duo")
+        return coop_soul_link.request(db, session, me, saved, action, data, CoopError)
     if action == "coop_close":
         has_extra = db.execute("SELECT 1 FROM coop_members WHERE session = ?", (session,)).fetchone()
         if me != row["host"] and (has_extra or me != row["guest"]):
@@ -450,6 +457,8 @@ def request(db, me, action, data):
             raise CoopError("coop_save_pending")
         db.execute("UPDATE coop_sessions SET closed = 1 WHERE id = ?", (session,))
     elif action == "coop_invite":
+        if coop_soul_link.readiness(db, session):
+            raise CoopError("coop_soul_duo")
         _invite(db, row, me, data)
     elif action == "coop_join":
         if me == row["host"]:

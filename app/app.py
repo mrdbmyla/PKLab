@@ -36,6 +36,7 @@ from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
+from soul_link import SoulLink
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
@@ -3847,6 +3848,7 @@ def _install_bundled_linux_emulator(engine_key, local):
 _WHITE2_COOP_PROCESS = None
 _COOP_HUNT = None
 _COOP_SPECTATOR = None
+_COOP_SOUL_LINK = None
 
 
 class _CoopHunt:
@@ -4023,6 +4025,13 @@ def white2_coop_menu(data):
             return {"peer": _COOP_TALK.popleft()}
         except IndexError:
             return {}
+    if isinstance(action, str) and action.startswith("soul_"):
+        soul = _COOP_SOUL_LINK
+        kind = action.removeprefix("soul_")
+        if (soul is None or soul[0] is not CURRENT_EMULATOR_PROC or
+                soul[1].session != data.get("session") or kind not in ("state", "join", "leave", "starter")):
+            raise SocialError("coop_soul_duo")
+        return soul[1].menu(kind, data.get("starter"))
     if action == "spectate_list":
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.closed or spectator.process is not CURRENT_EMULATOR_PROC
@@ -4089,7 +4098,8 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None, battle_toast=None):
+def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None,
+                   battle_toast=None, soul=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = 0.0
@@ -4112,6 +4122,15 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
             STATE.log(f"[Coop] {reason}")
         logged[channel] = reason
         return reason in terminal
+
+    def sync_story(local_wins):
+        state = story.sync_story(local_wins)
+        if soul is not None:
+            try:
+                soul.pulse(state)
+            except (SocialError, OSError, ValueError) as error:
+                report("soul link", error)
+        return state
 
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-coop-story") as relay:
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
@@ -4141,7 +4160,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                 except (RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
                     report("story", error)
                     local_wins = ()
-                story_call = relay.submit(story.sync_story, local_wins)
+                story_call = relay.submit(sync_story, local_wins)
 
             cap = getattr(getattr(story, "client", None), "coop_cap", 0)
             if now >= next_render or now >= next_packet:
@@ -4302,9 +4321,9 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
 
 
 def _run_white2_coop_game(proc, exe, rom_path, session, direct):
-    global _COOP_TRADE_LIVE, _COOP_SPECTATOR
+    global _COOP_TRADE_LIVE, _COOP_SPECTATOR, _COOP_SOUL_LINK
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
-    nameplate = group = dialogue = spectator = battle_toast = None
+    nameplate = group = dialogue = spectator = battle_toast = soul = None
     try:
         if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
@@ -4403,7 +4422,9 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                 except Exception:
                                     _log_ignored()
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator, battle_toast), story
+                        soul = SoulLink(client, TRACKER, session, rom_path)
+                        _COOP_SOUL_LINK = proc, soul
+                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator, battle_toast, soul), story
             except NdsEmulatorNotFound:
                 pass
             time.sleep(0.25)
@@ -4431,6 +4452,10 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                 nameplate.close()
             except Exception:
                 _log_ignored()
+        if soul is not None:
+            soul.close()
+            if _COOP_SOUL_LINK == (proc, soul):
+                _COOP_SOUL_LINK = None
         if _COOP_TRADE_LIVE is not None and _COOP_TRADE_LIVE[0] is proc:
             _COOP_TRADE_LIVE = None
         if mem.pm is not None:
@@ -5135,10 +5160,11 @@ class State:
         target = _catch_target(entries) if battle_type == "wild" else None
         self._store_catch_ctx(self.nds.gen, *getattr(self, "catch_cache", (None, None)), player_entries,
                               entries[target][1].get("status") if target is not None else 0)
-        self._write_output(self.nds_game_key, entries, player_entries, battle_type)
+        loc = self.nds.read_location(party_addr)
+        zone = loc["zone"] if loc is not None and self.nds_game_key in ("POKEMON B2", "POKEMON W2") else None
+        self._write_output(self.nds_game_key, entries, player_entries, battle_type, soul_zone=zone)
         self.game_clock = self.nds.game_clock()
         month = self.game_clock[0] if self.game_clock and self.nds.gen == 5 else None
-        loc = self.nds.read_location(party_addr)
         if loc is not None:
             loc = {"x": loc["x"], "y": loc["y"], "mapGroup": month or 0, "mapNum": loc["zone"]}
         self._update_minimap(self.nds_game_key, loc,
@@ -5327,7 +5353,7 @@ class State:
             self.log(f"Erreur rendu minimap: {e}")
             self.minimap_bundle = None
 
-    def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None):
+    def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None, *, soul_zone=None):
         if battle_type and not getattr(self, "cur_battle", None):
             self.battle_marker = object()
         self.cur_battle, self.cur_battle_t, self.cur_battle_proc = battle_type, time.time(), CURRENT_EMULATOR_PROC
@@ -5338,7 +5364,8 @@ class State:
             b = self.minimap_bundle or {}
             TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
                            getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None,
-                           visible=visible)
+                           visible=visible, soul_zone=soul_zone,
+                           soul_label=b.get("displayName") if b.get("name") == f"G5_ZONE_{soul_zone}" else None)
         except Exception as e:
             self.log(f"[Journal] {e!r}")
 
