@@ -300,6 +300,9 @@
         }
         const name = view.names?.[mon.id];
         $("socialSpectatorFicheTitle").textContent = name ? (I18N?.names[name] || tr(name)) : "#" + mon.id;
+        const sprite = $("socialSpectatorFicheSprite");
+        const spritePath = "/data/sprites/" + Number(mon.id) + ".png";
+        if (sprite.getAttribute("src") !== spritePath) sprite.src = spritePath;
         const ability = view.ficheData?.abilities?.[mon.abilityId];
         const talent = ability ? (I18N?.ability?.[ability] || I18N?.names[ability] || tr(ability)) :
             mon.abilityId ? "#" + mon.abilityId : "—";
@@ -309,14 +312,22 @@
             const remaining = mon.pp?.[slot];
             const maximum = mon.ppMaxMoves?.[slot];
             const pp = Number.isInteger(remaining) ? remaining + (maximum ? " / " + maximum : "") : "—";
-            return '<tr><td>' + safe(move?.[0] || "#" + id) + '</td><td class="pw">' + safe(pp) + ' PP</td></tr>';
+            const type = Object.hasOwn(TYPE_COLORS, move?.[1]) ? typeTag(move[1]) : "";
+            const description = view.moveDescriptions?.[id];
+            return '<tr><td><div class="spectator-fiche-move"><strong>' + safe(move?.[0] || "#" + id) +
+                "</strong>" + type + "</div>" +
+                (description ? '<p class="spectator-fiche-description">' + safe(description) + "</p>" : "") +
+                '</td><td class="pw">' + safe(pp) + " PP</td></tr>";
         }).join("");
+        const effect = ability ? abilityDescription(ability) : "";
         const traits = '<div class="fiche-chips"><span class="fiche-chip"><b>' + renderText("Talent") + "</b>" +
             safe(talent) + '</span><span class="fiche-chip"><b>' + renderText("Nature") + "</b>" +
-            safe(mon.nature ? tr(mon.nature) : "—") + "</span></div>";
+            safe(mon.nature ? tr(mon.nature) : "—") + "</span></div>" +
+            (effect ? '<p class="spectator-fiche-description">' + safe(effect) + "</p>" : "");
         const rows = attacks ? '<table class="fiche-table"><tbody>' + attacks + "</tbody></table>" :
             '<p class="fiche-empty">' + renderText("Attaques indisponibles") + "</p>";
-        update("socialSpectatorFicheBody", ficheSection(renderText("Attaques"), rows) + '<div class="fiche-sec">' + traits + "</div>");
+        update("socialSpectatorFicheBody", ficheSection(renderText("Attaques"), rows) +
+            '<div class="fiche-sec spectator-fiche-talent">' + traits + "</div>");
     }
 
     function closeSpectatorFiche(view) {
@@ -326,6 +337,7 @@
         $("socialSpectatorTeam").querySelector('[data-party-slot="' + slot + '"]')?.focus();
     }
 
+    let spectatorMoveDescriptions;
     $("socialSpectatorTeam").addEventListener("click", async event => {
         const button = event.target.closest("[data-party-slot]");
         const view = spectating;
@@ -333,11 +345,18 @@
         view.ficheSlot = Number(button.dataset.partySlot);
         renderSpectatorFiche(view);
         if (view.ficheSlot != null && !spectatorFiche.open) spectatorFiche.showModal();
-        try {
-            view.ficheData = await loadFicheData(14);
-            if (spectating === view && view.ficheSlot != null) renderSpectatorFiche(view);
-        } catch (_) {
-        }
+        const language = ["fr", "en", "es"].includes(PKLAB_LANG) ? PKLAB_LANG : "en";
+        spectatorMoveDescriptions ??= fetch("/data/ui/hist/move_desc_" + language + ".json")
+            .then(response => response.ok ? response.json() : null)
+            .catch(() => null);
+        await Promise.allSettled([
+            loadFicheData(14).then(data => { view.ficheData = data; }),
+            spectatorMoveDescriptions.then(data => {
+                view.moveDescriptions = data;
+                if (!data) spectatorMoveDescriptions = null;
+            }),
+        ]);
+        if (spectating === view && view.ficheSlot != null) renderSpectatorFiche(view);
     });
     $("socialSpectatorFicheBack").addEventListener("click", () => {
         if (spectating) closeSpectatorFiche(spectating);
