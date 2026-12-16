@@ -155,6 +155,7 @@ class BattleSpectator:
         self.publishers = {}
         self.viewer = None
         self.viewer_lock = threading.Lock()
+        self.pending_notices = {}
         self.closed = False
         self.frames = threading.Condition()
         self.capture_worker = None
@@ -192,6 +193,14 @@ class BattleSpectator:
                 self.viewer.close()
                 self.viewer = None
 
+    def notify_watched_player(self, link, identifier):
+        with self.viewer_lock:
+            if self.viewer is not None and not self.viewer.closed and self.viewer.link == link:
+                self.viewer.notify_chat(identifier)
+            else:
+                messages = self.pending_notices.setdefault(link, deque(maxlen=8))
+                messages.append((time.monotonic(), identifier))
+
     def open_viewer(self, peer):
         row = self.direct.links.get(peer) if isinstance(peer, str) else None
         with self.viewer_lock:
@@ -200,6 +209,10 @@ class BattleSpectator:
             if self.viewer is not None:
                 self.viewer.close()
             self.viewer = BattleViewer(self.client.coop_battle_connection, row[0])
+            now = time.monotonic()
+            for queued_at, identifier in self.pending_notices.pop(row[0], ()):
+                if now - queued_at < 10:
+                    self.viewer.notify_chat(identifier)
             return self.viewer
 
     def _active(self, peer, link, marker):

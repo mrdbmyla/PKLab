@@ -35,7 +35,7 @@ from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
-from bw2_coop_nameplate import PartnerNameplate, project_partner
+from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, project_partner
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
@@ -4036,8 +4036,8 @@ def white2_coop_menu(data):
         result = spectator.client.coop_battle_chat(row[0], **payload)
         viewer = spectator.viewer
         same_viewer = viewer is not None and viewer.link == row[0]
-        if same_viewer and result.get("sent"):
-            viewer.notify_chat(result["sent"])
+        if result.get("sent"):
+            spectator.notify_watched_player(row[0], result["sent"])
         team = viewer.team if same_viewer else []
         return {**result, "team": team, "names": {mon["id"]: TRACKER._name(mon["id"]) for mon in team}}
     if isinstance(action, str) and action.startswith("trade_"):
@@ -4077,7 +4077,7 @@ def white2_coop_menu(data):
     raise SocialError("invalid")
 
 
-def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None):
+def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None, battle_toast=None):
     sequence = time.time_ns() // 1000
     next_story = next_packet = next_render = 0.0
     next_refresh = 0.0
@@ -4200,13 +4200,19 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
                                       local, party_peers, participants, group.heads,
                                       inbox=direct.client.chat_inbox, spectate=group.on_spectate,
-                                      battle_notices=spectator.notices if marker is not None and spectator else None,
                                       in_battle=in_battle or local is None)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
                         group.on_talk = _COOP_TALK.append
                         dialogue = None
+                if battle_toast is not None:
+                    try:
+                        visible = in_battle and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
+                        battle_toast.show_pending(now, OWN_HWND, CURRENT_CANVAS_HWND,
+                                                  spectator.notices if visible else None)
+                    except Exception as error:
+                        report("battle message", error)
                 if nameplate is not None:
                     try:
                         field = story.field
@@ -4279,7 +4285,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
 def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     global _COOP_TRADE_LIVE, _COOP_SPECTATOR
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
-    nameplate = group = dialogue = spectator = None
+    nameplate = group = dialogue = spectator = battle_toast = None
     try:
         if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
@@ -4370,8 +4376,13 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
 
                             spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
                                                                           battle_marker, capture_battle, battle_team)
+                            if IS_WIN:
+                                try:
+                                    battle_toast = BattleChatToast(exe)
+                                except Exception:
+                                    _log_ignored()
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator), story
+                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator, battle_toast), story
             except NdsEmulatorNotFound:
                 pass
             time.sleep(0.25)
@@ -4380,6 +4391,8 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     finally:
         if spectator is not None:
             spectator.close()
+        if battle_toast is not None:
+            battle_toast.close()
             if _COOP_SPECTATOR is spectator:
                 _COOP_SPECTATOR = None
         if dialogue is not None:

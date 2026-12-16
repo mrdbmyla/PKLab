@@ -134,12 +134,14 @@
         dialog.classList.remove("social-battle-live");
         document.body.classList.remove("social-battle-screen");
         $("socialSpectator").hidden = true;
+        $("socialSpectatorToast").hidden = true;
         if (spectatorFiche.open) spectatorFiche.close();
         spectatorCanvas.hidden = true;
         spectatorContext.clearRect(0, 0, spectatorCanvas.width, spectatorCanvas.height);
         if (previous) {
             previous.controller.abort();
             clearTimeout(previous.chatTimer);
+            clearTimeout(previous.toastTimer);
             syncGameLayout();
         }
     }
@@ -280,7 +282,15 @@
         const clock = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
         const messages = result.messages || [];
         if (messages.length && (view.lastMessage || 0) > messages.at(-1).id) return;
-        view.lastMessage = messages.at(-1)?.id || view.lastMessage;
+        const newest = messages.findLast(message => message.sender === view.peer && message.id > view.lastMessage);
+        view.lastMessage = messages.at(-1)?.id || view.lastMessage || 0;
+        if (newest) {
+            const toast = $("socialSpectatorToast");
+            update("socialSpectatorToast", "<b>" + safe(newest.nickname) + "</b><span>" + messageHtml(newest.body) + "</span>");
+            toast.hidden = false;
+            clearTimeout(view.toastTimer);
+            view.toastTimer = setTimeout(() => { toast.hidden = true; }, 6000);
+        }
         update("socialSpectatorMessages", messages.map(message => {
             const own = !!current?.me && current.me === message.sender;
             const stamp = Number.isFinite(message.at) ? '<time>' + clock.format(message.at * 1000) + '</time>' : "";

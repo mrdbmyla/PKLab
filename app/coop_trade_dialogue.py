@@ -6,7 +6,7 @@ import time
 import tomllib
 from textwrap import wrap
 
-from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, TRANSPARENT_KEY, upper_screen
+from bw2_coop_nameplate import PartnerNameplate, TRANSPARENT_KEY, upper_screen
 
 
 def nearby_partners(local, peers, friends, *, facing=True):
@@ -86,12 +86,22 @@ class TradeDialogue:
         self.invitations = {}
         self.invitation_deadlines = {}
         self.probe_index = 0
+        self.next_probe = 0.0
 
     def open(self, partner, trade=None, *, chat=False):
-        if self.active or not partner or not (self.lock_chat() if chat else self.lock()):
+        if not partner:
             return False
-        if self.job is not None and self.job[0] == "probe_state":
-            self.job = None
+        if self.active:
+            if trade is None or (self.mode != "talk" and self.mode not in CHAT_MODES):
+                return False
+            if self.direct_chat:
+                self.close()
+                if not self.lock():
+                    return False
+            else:
+                self.queued = None
+        elif not (self.lock_chat() if chat else self.lock()):
+            return False
         self.active, self.trade = partner, trade
         self.direct_chat = chat
         self.mode = "chat" if chat else "talk" if trade is None else "trade"
@@ -116,7 +126,7 @@ class TradeDialogue:
 
     def _submit(self, kind, partner=None, **data):
         if self.job is not None:
-            if self.job[0] in ("state", "chat_state") and kind != self.job[0]:
+            if self.job[0] in ("state", "chat_state", "probe_state") and kind != self.job[0]:
                 self.queued = kind, data
             return
         selected = partner or self.active
@@ -157,7 +167,7 @@ class TradeDialogue:
                         self.error = ""
                     if kind.startswith("chat_"):
                         self.messages = result.get("messages", [])
-                        if kind == "chat_send":
+                        if kind == "chat_send" and self.mode in CHAT_MODES:
                             self.draft = ""
                             self.mode = "chat"
                     elif kind == "inventory":
@@ -174,20 +184,23 @@ class TradeDialogue:
                             self.mode = "trade"
                     if kind not in ("state", "chat_state"):
                         self.index = self.offset = 0
-            self.next_poll = now + (1.7 if kind.startswith("chat_") else 0.65 if self.active else 1.25)
+            if kind == "probe_state":
+                self.next_probe = now + 0.9
+            else:
+                self.next_poll = now + (1.7 if kind.startswith("chat_") else 0.65)
         if self.job is None and self.queued is not None:
             kind, data = self.queued
             self.queued = None
             self._submit(kind, **data)
-        if self.job is not None or now < self.next_poll:
+        if self.job is not None:
             return
-        if self.active and self.mode == "trade":
+        if self.active and self.mode == "trade" and now >= self.next_poll:
             self._submit("state")
-        elif self.active and self.mode == "chat":
-            self._submit("chat_state")
-        elif not self.active and participants:
+        elif participants and now >= self.next_probe:
             self._submit("probe_state", participants[self.probe_index % len(participants)])
             self.probe_index += 1
+        elif self.active and self.mode == "chat" and now >= self.next_poll:
+            self._submit("chat_state")
 
     @staticmethod
     def _label(offer):
@@ -296,6 +309,8 @@ class TradeDialogue:
             rows.append(("Fermer", "close"))
         else:
             rows = [("Proposer un échange", "begin"), ("Fermer", "close")]
+        if self.mode in {"talk", "chat"} and self.active[0] in self.invitations:
+            rows.insert(0, ("Voir la demande d’échange", "invitation"))
         if self.error:
             lines += (self.error,)
         elif pending:
@@ -350,6 +365,9 @@ class TradeDialogue:
         action = self.options[self.index][1]
         if action == "close":
             self.close()
+        elif action == "invitation":
+            if trade := self.invitations.get(self.active[0]):
+                self.open(self.active, trade)
         elif action in ("party", "box", "items", "inventory", "trade", "talk") or isinstance(action, str) and action in CHAT_MODES:
             self.mode = action
             self.index = self.offset = 0
@@ -706,9 +724,6 @@ class TradeRuntime:
         self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
         self.emulator = emulator
         self.chat_notice = None
-        self.battle_toast = None
-        self.battle_toast_message = None
-        self.battle_toast_until = 0.0
         self.chat_peer = None
         self.inbox_call = None
         self.next_inbox = 0.0
@@ -749,24 +764,6 @@ class TradeRuntime:
             self.chat_notice.close()
             self.chat_notice = None
 
-    def _show_battle_notice(self, now, owner, canvas, notices):
-        if notices:
-            try:
-                self.battle_toast_message = notices.pop()
-                notices.clear()
-                self.battle_toast_until = now + 6
-            except IndexError:
-                pass
-        if notices is None or now >= self.battle_toast_until:
-            self.battle_toast_message = None
-        if self.battle_toast_message is None:
-            if self.battle_toast is not None:
-                self.battle_toast.hide()
-            return
-        if self.battle_toast is None:
-            self.battle_toast = BattleChatToast(self.emulator)
-        self.battle_toast.show_message(owner, canvas, self.battle_toast_message)
-
     def _click_chat(self, peer):
         self.chat_peer = peer
 
@@ -806,7 +803,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None, battle_notices=None, in_battle=False):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None, in_battle=False):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -822,7 +819,6 @@ class TradeRuntime:
             self.window.hide()
             if self.chat_notice is not None:
                 self.chat_notice.hide()
-            self._show_battle_notice(now, owner, canvas, None)
             self.last.clear()
             self.focused = False
             self.repeats.clear()
@@ -835,7 +831,6 @@ class TradeRuntime:
                 self.chat_notice.hide()
             self.click_peer = self.chat_peer = None
             self.focused = False
-            self._show_battle_notice(now, owner, canvas, battle_notices)
             return
         fresh_at, unread = inbox
         unread = unread or {}
@@ -848,17 +843,16 @@ class TradeRuntime:
         pressed = self._pressed(now, current, active, ours)
         clicked, self.click_peer = self.click_peer, None
         chat_peer, self.chat_peer = self.chat_peer, None
-        if not active and (ours or chat_peer in friends):
+        invited = self.menu.invitations.get(clicked)
+        if clicked in friends and invited:
+            self.menu.open((clicked, friends[clicked]), invited)
+        elif not active and (ours or chat_peer in friends):
             if chat_peer in friends:
                 self.menu.open((chat_peer, friends[chat_peer]), chat=True)
             elif clicked:
-                invited = self.menu.invitations.get(clicked)
-                if invited and clicked in friends:
-                    self.menu.open((clicked, friends[clicked]), invited)
-                else:
-                    partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
-                    if partner:
-                        self.menu.open(partner, chat=bool(unread.get(partner[0])))
+                partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
+                if partner:
+                    self.menu.open(partner)
             elif "a" in pressed:
                 partner = nearby_partner(local, peers, friends)
                 if partner:
@@ -866,7 +860,7 @@ class TradeRuntime:
                         spectate(partner[0])
                     else:
                         invitation = self.menu.invitations.get(partner[0])
-                        self.menu.open(partner, invitation, chat=not invitation and bool(unread.get(partner[0])))
+                        self.menu.open(partner, invitation)
         elif active and ours:
             if "b" in pressed:
                 self.menu.back()
@@ -886,8 +880,7 @@ class TradeRuntime:
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
         self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
-        self._show_chat_notice(owner, canvas, friends, unread if battle_notices is None else {})
-        self._show_battle_notice(now, owner, canvas, battle_notices)
+        self._show_chat_notice(owner, canvas, friends, unread)
 
     def close(self):
         self.menu.shutdown()
@@ -896,5 +889,3 @@ class TradeRuntime:
         self.window.close()
         if self.chat_notice is not None:
             self.chat_notice.close()
-        if self.battle_toast is not None:
-            self.battle_toast.close()

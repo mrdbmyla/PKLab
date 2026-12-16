@@ -95,6 +95,7 @@ class BattleViewer:
         self.team = []
         self.frame = None
         self.socket = None
+        self.chat_notices = deque(maxlen=8)
         self.worker = threading.Thread(target=self._receive, args=(connect_video, link),
                                        name="pklab-battle-viewer", daemon=True)
         self.worker.start()
@@ -118,12 +119,8 @@ class BattleViewer:
 
     def notify_chat(self, identifier):
         with self.ready:
-            socket = self.socket if self.sharing and not self.closed else None
-        if socket is not None:
-            try:
-                socket.send(json.dumps({"chat": identifier}))
-            except (OSError, WebSocketException):
-                pass
+            if not self.closed:
+                self.chat_notices.append(identifier)
 
     def _receive(self, connect_video, link):
         try:
@@ -134,8 +131,13 @@ class BattleViewer:
                     with self.ready:
                         if self.closed or time.monotonic() >= self.deadline:
                             return
+                        notices = tuple(self.chat_notices) if self.sharing else ()
+                        if notices:
+                            self.chat_notices.clear()
+                    for identifier in notices:
+                        socket.send(json.dumps({"chat": identifier}))
                     try:
-                        message = socket.recv(timeout=0.35)
+                        message = socket.recv(timeout=0.1)
                     except TimeoutError:
                         continue
                     with self.ready:

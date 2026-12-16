@@ -163,7 +163,8 @@ class BW2PartyDisplay:
             head = project_partner(actor._read, actor.scene[0], actor.actor, battle=fighting)
             if head is not None:
                 self.heads[avatar.peer] = head
-            if not labels:
+            invited = avatar.peer in invitations and not fighting
+            if not labels and not invited:
                 avatar.hide()
                 continue
             if avatar.label is None:
@@ -172,7 +173,6 @@ class BW2PartyDisplay:
                 near = (local and local["zone"] == pose["zone"]
                         and abs(local["height"] - pose["height"]) <= 32768
                         and abs(local["x"] - pose["x"]) + abs(local["z"] - pose["z"]) <= 131072)
-                invited = avatar.peer in invitations
                 talk = partial(self.on_talk, avatar.peer) if self.on_talk and (near or invited) else None
                 if fighting and self.on_spectate:
                     talk = partial(self.on_spectate, avatar.peer)

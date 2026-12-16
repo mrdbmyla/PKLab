@@ -464,6 +464,22 @@ class PartnerNameplate:
 
 
 class BattleChatToast(PartnerNameplate):
+    message = None
+    deadline = 0.0
+
+    def show_pending(self, now, owner, canvas, notices):
+        if notices is None:
+            self.message = None
+            self.deadline = 0.0
+        elif now >= self.deadline:
+            self.message = notices.popleft() if notices else None
+            if self.message is not None:
+                self.deadline = now + 6
+        if self.message is None:
+            self.hide()
+        else:
+            self.show_message(owner, canvas, self.message)
+
     def show_message(self, owner, canvas, message):
         win, flags = self.win, self.constants
         if not (owner and canvas and win.IsWindowVisible(canvas) and not win.IsIconic(owner)):
