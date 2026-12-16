@@ -27,6 +27,7 @@ except Exception:
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
+from coop_spectator import BattleSpectator, capture_battle_window
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
@@ -3830,6 +3831,7 @@ def _install_bundled_linux_emulator(engine_key, local):
 
 _WHITE2_COOP_PROCESS = None
 _COOP_HUNT = None
+_COOP_SPECTATOR = None
 
 
 class _CoopHunt:
@@ -3999,6 +4001,22 @@ def white2_coop_menu(data):
             return {}
     if isinstance(action, str) and action.startswith("trade_"):
         return _coop_trade_menu(data)
+    if isinstance(action, str) and action.startswith("spectate_"):
+        spectator = _COOP_SPECTATOR
+        if action == "spectate_status":
+            return spectator.status() if spectator else {"battle": False, "peer": None, "error": ""}
+        if spectator is None or spectator.process is not CURRENT_EMULATOR_PROC or _COOP_HUNT is not None:
+            raise SocialError("spectate_unavailable")
+        if action == "spectate_stop":
+            spectator.stop()
+            return spectator.status()
+        if data.get("session") != spectator.session:
+            raise SocialError("spectate_unavailable")
+        if action == "spectate_start":
+            return spectator.start(data.get("peer"))
+        if action == "spectate_watch":
+            return spectator.watch(data.get("peer"), data.get("ticket"), data.get("seq"))
+        raise SocialError("invalid")
     if action == "list":
         rows = SOCIAL.coop_request("coop_list")["sessions"]
         proc = CURRENT_EMULATOR_PROC
@@ -4228,9 +4246,9 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
 
 
 def _run_white2_coop_game(proc, exe, rom_path, session, direct):
-    global _COOP_TRADE_LIVE
+    global _COOP_TRADE_LIVE, _COOP_SPECTATOR
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
-    nameplate = group = dialogue = None
+    nameplate = group = dialogue = spectator = None
     try:
         if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
@@ -4297,6 +4315,28 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                 except Exception:
                                     _log_ignored()
                             group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=talk)
+
+                            def battle_marker():
+                                state = STATE
+                                if (state and CURRENT_EMULATOR_PROC is proc and proc.poll() is None
+                                        and _COOP_HUNT is None and not shiny4.active()
+                                        and getattr(state, "cur_battle_proc", None) is proc
+                                        and getattr(state, "cur_battle", None) in ("wild", "trainer")
+                                        and time.time() - state.cur_battle_t < 1.0):
+                                    return state.battle_marker
+                                return None
+
+                            def capture_battle():
+                                import win32gui
+                                import win32ui
+
+                                try:
+                                    return capture_battle_window(CURRENT_CANVAS_HWND, proc.pid)
+                                except (win32gui.error, win32ui.error):
+                                    return None
+
+                            spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
+                                                                          battle_marker, capture_battle)
                         _COOP_TRADE_LIVE = proc, rom_path, story
                         return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue), story
             except NdsEmulatorNotFound:
@@ -4305,6 +4345,10 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     except Exception:
         _log_ignored()
     finally:
+        if spectator is not None:
+            spectator.close()
+            if _COOP_SPECTATOR is spectator:
+                _COOP_SPECTATOR = None
         if dialogue is not None:
             try:
                 dialogue.close()
@@ -5217,7 +5261,9 @@ class State:
             self.minimap_bundle = None
 
     def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None):
-        self.cur_battle, self.cur_battle_t = battle_type, time.time()
+        if battle_type and not getattr(self, "cur_battle", None):
+            self.battle_marker = object()
+        self.cur_battle, self.cur_battle_t, self.cur_battle_proc = battle_type, time.time(), CURRENT_EMULATOR_PROC
         hack_mode = self.hack_mode if hack_mode is None else hack_mode
         player_entries = [pe for pe in player_entries if (pe["mon"]["hpMax"] or 0) > 1]
         visible = _visible_foes(entries, battle_type)

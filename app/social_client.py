@@ -238,6 +238,13 @@ class SocialClient:
             params.update(game=game, rom=digest)
         return self.send(cfg, action, **params)
 
+    def coop_spectate(self, session, op, **data):
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        return self.send(cfg, "coop_spectate", session=session, op=op, **data)
+
     def coop_trade(self, action, session, peer, **data):
         with self.lock:
             cfg = self.migrate_pilot(self.load())

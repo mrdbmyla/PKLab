@@ -12,6 +12,7 @@ import time
 import social_coop
 import social_messages
 import social_progress
+from coop_spectate_store import BattleStreams, MAX_SPECTATE_BODY
 
 
 class SocialError(ValueError):
@@ -45,6 +46,7 @@ class SocialStore:
     def __init__(self, path):
         self.path = path
         self.coop_packets = social_coop.TransportPackets()
+        self.battle_streams = BattleStreams()
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS profiles (
@@ -101,13 +103,15 @@ class SocialStore:
 
     def request(self, token, action, data):
         credential = self._credential(token)
-        if action == "coop_transport":
+        if action in ("coop_transport", "coop_spectate"):
             with closing(self.connect()) as db:
                 db.execute("BEGIN")
                 profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
                 if profile is None:
                     raise SocialError("identity")
                 try:
+                    if action == "coop_spectate":
+                        return self.battle_streams.request(db, profile["id"], data)
                     return self.coop_packets.exchange(db, profile["id"], data)
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
@@ -330,10 +334,11 @@ class RelayHandler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
+            if not 0 < length <= MAX_SPECTATE_BODY or self.headers.get_content_type() != "application/json":
                 raise SocialError("invalid")
             data = json.loads(self.rfile.read(length))
-            if not isinstance(data, dict):
+            if not isinstance(data, dict) or (length > 8192 and (
+                    data.get("action") != "coop_spectate" or data.get("op") != "frame")):
                 raise SocialError("invalid")
             scheme, _, token = self.headers.get("Authorization", "").partition(" ")
             if scheme != "Bearer":

@@ -13,6 +13,9 @@
     let current = null;
     let coop = {sessions: []};
     let tradePanel = null;
+    let spectating = null;
+    let broadcast = {battle: false, peer: null, error: ""};
+    let broadcastPoll = false;
     let talkBusy = false;
     const coopGames = {
         "POKEMON W2": {romKey: "pklabWhite2CoopRom", label: "Coop Blanc 2"},
@@ -122,6 +125,93 @@
         return result;
     }
 
+    function closeSpectator() {
+        spectating = null;
+        $("socialSpectator").hidden = true;
+        $("socialSpectatorImage").hidden = true;
+        $("socialSpectatorImage").removeAttribute("src");
+    }
+
+    async function receiveBattle(view) {
+        if (spectating !== view || !dialog.open) return;
+        try {
+            const result = await coopApi("spectate_watch", {session: view.session, peer: view.peer,
+                ticket: view.ticket, seq: view.seq});
+            if (spectating !== view || !dialog.open) return;
+            if (!result.sharing && view.displayed) {
+                $("socialSpectatorImage").hidden = true;
+                $("socialSpectatorImage").removeAttribute("src");
+                $("socialSpectatorStatus").textContent = tr("Le partage du combat est terminé.");
+                return;
+            }
+            if (result.frame) {
+                $("socialSpectatorImage").src = "data:image/jpeg;base64," + result.frame;
+                $("socialSpectatorImage").hidden = false;
+                $("socialSpectatorStatus").textContent = "";
+                view.displayed = true;
+                view.ticket = result.ticket;
+                view.seq = result.seq;
+            } else if (!result.sharing || !view.displayed || (result.ticket && result.ticket !== view.ticket)) {
+                view.displayed = false;
+                $("socialSpectatorImage").hidden = true;
+                $("socialSpectatorImage").removeAttribute("src");
+                $("socialSpectatorStatus").textContent = result.sharing ? tr("En attente de l’image…") :
+                    tr("En attente du partage de son combat…");
+            }
+        } catch (error) {
+            if (spectating !== view) return;
+            $("socialSpectatorImage").hidden = true;
+            $("socialSpectatorStatus").textContent = tr("Direct indisponible");
+            return;
+        }
+        setTimeout(() => receiveBattle(view), 205);
+    }
+
+    function startSpectator(session, peer) {
+        closeSpectator();
+        const friend = current?.friends.find(row => row.id === peer);
+        const view = {session, peer, ticket: null, seq: null, displayed: false};
+        spectating = view;
+        $("socialSpectatorTitle").textContent = friend?.nickname || tr("Combat en direct");
+        $("socialSpectatorStatus").textContent = tr("En attente du partage de son combat…");
+        $("socialSpectator").hidden = false;
+        $("socialSpectator").scrollIntoView({block: "nearest"});
+        receiveBattle(view);
+    }
+
+    async function refreshBroadcast() {
+        if (broadcastPoll) return;
+        broadcastPoll = true;
+        try {
+            const next = await coopApi("spectate_status");
+            const changed = next.battle !== broadcast.battle || next.peer !== broadcast.peer;
+            broadcast = next;
+            $("spectateBroadcast").hidden = !broadcast.peer;
+            if (changed && dialog.open) renderCoop(current?.friends.find(friend => friend.id === activePeer));
+        } catch (_) {
+            $("spectateBroadcast").hidden = true;
+        } finally {
+            broadcastPoll = false;
+        }
+    }
+
+    $("socialSpectatorClose").addEventListener("click", closeSpectator);
+    $("spectateBroadcast").addEventListener("click", async () => {
+        try {
+            await coopApi("spectate_stop");
+            await refreshBroadcast();
+        } catch (error) {
+            $("spectateBroadcast").hidden = true;
+        }
+    });
+    setInterval(() => {
+        if (!libraryScreen.hidden) {
+            $("spectateBroadcast").hidden = true;
+        } else {
+            refreshBroadcast();
+        }
+    }, 1400);
+
     async function chooseCoopRom(expectedGame) {
         const response = await fetch("/api/pick-rom", {method: "POST"});
         const {path} = await response.json();
@@ -162,13 +252,16 @@
             const saved = session.revision > 0 && session.confirmed === session.revision;
             const host = session.host === current.me;
             const statusText = active ? "Coop en cours" : host ? "Coop prête" : "Le PC de ton ami héberge la partie";
+            const spectator = active && session.members?.[peer.id]?.joined ? action("Regarder son combat", "coop_spectate_watch", session.id) : "";
+            const share = spectator && broadcast.battle && !broadcast.peer ?
+                action("Partager mon combat", "coop_spectate_start", session.id) : "";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par tous les joueurs" : "En attente des sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
                 (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : "Rejoindre la partie", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 (session.members?.[peer.id]?.joined ? action("Échanger", "coop_trade", session.id) : "") +
-                progress + '</div>';
+                spectator + share + progress + '</div>';
         }).join("");
         const existing = activeParty || sessions.find(session => session.game === preferred);
         let invite = "";
@@ -297,6 +390,16 @@
     }
 
     async function coopAction(command, id) {
+        if (command === "coop_spectate_watch") {
+            startSpectator(id, activePeer);
+            return;
+        }
+        if (command === "coop_spectate_start") {
+            await coopApi("spectate_start", {session: id, peer: activePeer});
+            await refreshBroadcast();
+            closeDrawer();
+            return;
+        }
         if (command === "coop_pick") {
             await chooseCoopRom();
             return;
@@ -493,6 +596,7 @@
     });
 
     function selectConversation(room, peer) {
+        if (spectating && spectating.peer !== peer) closeSpectator();
         activeRoom = room;
         activePeer = peer;
         if (tradePanel?.peer !== peer) tradePanel = null;
@@ -741,6 +845,7 @@
             event.clientY < bounds.top || event.clientY >= bounds.bottom) closeDrawer();
     });
     function finishClose() {
+        closeSpectator();
         dialog.classList.remove("social-drawer-closing");
         const trigger = opener;
         opener = null;
