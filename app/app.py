@@ -4135,11 +4135,6 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
             if now >= next_render or now >= next_packet:
                 marker = spectator.battle() if spectator else None
                 in_battle = marker is not None
-                if not in_battle:
-                    try:
-                        in_battle = story.field.reader._battle_state(None)[0] is True
-                    except (ValueError, *MEMORY_ACCESS_ERRORS):
-                        pass
                 local = story.field.reader.read_coop_pose() if not in_battle else None
                 samples.observe({**local, "cap": cap} if local is not None and cap else local, now)
             if now >= next_packet:
@@ -4181,7 +4176,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                     try:
                         with frame_lock:
                             group.render(now, OWN_HWND, CURRENT_CANVAS_HWND,
-                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not in_battle, cap,
+                                         EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and local is not None, cap,
                                          labels=dialogue is None or dialogue.menu.active is None,
                                          invitations=dialogue.menu.invitations if dialogue else ())
                     except (RuntimeError, ValueError, OSError) as error:
@@ -4206,7 +4201,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                       local, party_peers, participants, group.heads,
                                       inbox=direct.client.chat_inbox, spectate=group.on_spectate,
                                       battle_notices=spectator.notices if marker is not None and spectator else None,
-                                      in_battle=in_battle)
+                                      in_battle=in_battle or local is None)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
