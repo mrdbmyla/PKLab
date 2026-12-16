@@ -219,13 +219,18 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocke
     stop()
     x, y, w, h = geom()
     layout = 2
-    stem, dirs = prepare(root, exe, rom, state, layout, mute_others)
     procs, hwnds = [], []
-    for d in dirs:
-        si = subprocess.STARTUPINFO()
-        si.dwFlags = 1
-        si.wShowWindow = 7
-        procs.append(subprocess.Popen([os.path.join(d, "melonDS.exe"), rom], cwd=d, startupinfo=si))
+    try:
+        stem, dirs = prepare(root, exe, rom, state, layout, mute_others)
+        for d in dirs:
+            si = subprocess.STARTUPINFO()
+            si.dwFlags = 1
+            si.wShowWindow = 7
+            procs.append(subprocess.Popen([os.path.join(d, "melonDS.exe"), rom], cwd=d, startupinfo=si))
+    except OSError as error:
+        for p in procs:
+            _kill(p)
+        return False, str(error)
     for p in procs:
         h = None
         end = time.time() + 25

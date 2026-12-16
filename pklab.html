@@ -3067,6 +3067,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
         <button id="socialPlay" class="bar-btn" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">Amis</button>
         <div id="shiny4Bar" hidden>
             <div id="shiny4Slots"></div>
+            <span id="shiny4Online" class="bar-btn" title="Ta position revient à la fin de la chasse" hidden>Coop · chasse en cours</span>
             <button id="shiny4Reset" class="bar-btn" type="button" title="Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)">Reset ×4</button>
             <button id="shiny4Quit" class="bar-btn" type="button" title="Revenir à une seule fenêtre, au point de départ">Quitter ×4</button>
         </div>
@@ -4110,6 +4111,7 @@ async function shiny4Refresh() {
     try { d = await (await fetch("/api/shiny4-status")).json(); } catch (e) { return; }
     shiny4Btn.hidden = !d.available || d.active;
     shiny4Bar.hidden = !d.active;
+    document.getElementById("shiny4Online").hidden = !d.active || !d.online;
     if (!d.active) return;
     const html = (d.slots || []).map((sl, i) => {
         const mons = sl.show || [];

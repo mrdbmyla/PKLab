@@ -3144,8 +3144,10 @@ def stop_emulator():
         _stop_emulator()
 
 
-def _stop_emulator():
+def _stop_emulator(*, keep_coop_hunt=False):
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, CURRENT_EMBEDDED_HMENU, _LAST_RESIZE_PARAMS, LINUX_EMU_WID
+    if not keep_coop_hunt and _COOP_HUNT is not None:
+        _finish_coop_hunt(_COOP_HUNT)
     if _SOCIAL_GAME_LAYOUT is not None or _MELONDS_INPUT_LOCKS or _AZAHAR_INPUT_LOCKS:
         set_social_game_layout(None)
     if shiny4.active():
@@ -3329,7 +3331,14 @@ def _shiny4_vertical(hwnd):
         resize_embedded_canvas()
 
 
-def _shiny4_promote(i):
+def _shiny4_promote(i, *, generation=None):
+    with _SAVE_LAUNCH_LOCK:
+        if generation is not None and shiny4.S["gen"] != generation:
+            return False
+        return _shiny4_promote_locked(i)
+
+
+def _shiny4_promote_locked(i):
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, CURRENT_SPEED
     k = shiny4.promote(i)
     if not k:
@@ -3360,6 +3369,9 @@ def _shiny4_promote(i):
                   (os.path.join(k["dir"], k["stem"] + ".ml1"), state1_path("melonds", rom))]
     k["seen"] = {src: _shiny4_mtime(src) for src, _ in k["pairs"]}
     k["backed"] = set()
+    if _COOP_HUNT is not None:
+        k["seen"].pop(k["pairs"][0][0], None)
+        _shiny4_sync_once(k)
     CURRENT_EMULATOR_PROC = k["proc"]
     CURRENT_CANVAS_HWND = k["hwnd"]
     shiny4.unclip(k["hwnd"])
@@ -3375,6 +3387,8 @@ def _shiny4_promote(i):
         STATE.log(f"[Shiny x4] shiny dans la fenêtre {i + 1} : les 3 autres sont fermées")
         STATE.request_redetect()
     _shiny4_flash()
+    if _COOP_HUNT is not None:
+        _finish_coop_hunt(_COOP_HUNT, k["proc"])
     return True
 
 
@@ -3559,7 +3573,7 @@ def _shiny4_loop(gen):
             SHINY4_TIMING.update(last=dt, max=max(SHINY4_TIMING["max"], dt), n=SHINY4_TIMING["n"] + 1)
             found = shiny4.S["found"]
             if found is not None and shiny4.S["gen"] == gen:
-                _shiny4_promote(found)
+                _shiny4_promote(found, generation=gen)
                 break
             if time.time() - last_audio > 1.0 and shiny4.S["procs"]:
                 last_audio = time.time()
@@ -3585,7 +3599,12 @@ def _wait_new_file(path, before, timeout=8.0):
 
 
 def shiny4_start():
-    global CURRENT_EMULATOR_PROC, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
+    with _SAVE_LAUNCH_LOCK:
+        return _shiny4_start()
+
+
+def _shiny4_start():
+    global CURRENT_EMULATOR_PROC, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, _COOP_HUNT
     if not IS_WIN:
         return {"ok": False, "error": "Mode shiny ×4 : Windows seulement pour l'instant"}
     if shiny4.active():
@@ -3593,84 +3612,123 @@ def shiny4_start():
     rom, proc = CURRENT_ROM_PATH, CURRENT_EMULATOR_PROC
     if CURRENT_ENGINE_KEY != "melonds" or not rom or proc is None or proc.poll() is not None:
         return {"ok": False, "error": "Lance d'abord un jeu DS dans PKLab"}
-    st = state1_path("melonds", rom)
-    before = os.path.getmtime(st) if os.path.isfile(st) else None
-    if before is not None:
-        try:
-            shutil.copy2(st, st + ".avant_shiny4")
-        except OSError:
-            pass
-    if not send_save_state_hotkey(load=False) or not _wait_new_file(st, before):
-        return {"ok": False, "error": "Sauvegarde rapide impossible : clique dans le jeu puis réessaie"}
     exe = _ensure_bundled_extracted("melonds")
     if not exe:
         return {"ok": False, "error": "melonDS introuvable"}
-    stop_emulator()
-    _ensure_melonds_keyboard_defaults(os.path.dirname(exe))
-    load_rom_side_data(rom)
     own = OWN_HWND or _find_window_containing(os.getpid(), "PKLab", timeout=5.0)
     if not own:
         return {"ok": False, "error": "Fenêtre PKLab introuvable"}
-    SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
-    ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st,
-                           mute_others=not _PYCAW_AVAILABLE,
-                           input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None)
-    if not ok:
-        launch_emulator("melonds", rom, load_state=True)
-        return {"ok": False, "error": err}
-    CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = "melonds", rom
-    CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
-    threading.Thread(target=_shiny4_loop, args=(shiny4.S["gen"],), daemon=True).start()
-    if STATE:
-        STATE.request_redetect()
-    return {"ok": True}
+    if _COOP_HUNT is not None:
+        return {"ok": False, "error": "La reprise de la coop est en cours"}
+    hunt = None
+    if _WHITE2_COOP_PROCESS is not None and _WHITE2_COOP_PROCESS[0] is proc:
+        if _TRADE_FILES.pending(Path(rom).with_suffix(".sav")):
+            return {"ok": False, "error": "Sauvegarde en jeu pour terminer l’échange avant de lancer le ×4"}
+        if _COOP_TRADE_LIVE is None or _COOP_TRADE_LIVE[0] is not proc:
+            return {"ok": False, "error": "La coop est encore en cours de connexion"}
+        hunt = _COOP_HUNT = _CoopHunt(proc, rom, _WHITE2_COOP_PROCESS[1])
+        if not hunt.ready.wait(10.0) or hunt.error:
+            _finish_coop_hunt(hunt, proc)
+            return {"ok": False, "error": hunt.error or "Impossible de préparer la coop pour le ×4"}
+    try:
+        st = state1_path("melonds", rom)
+        before = os.path.getmtime(st) if os.path.isfile(st) else None
+        if before is not None:
+            try:
+                shutil.copy2(st, st + ".avant_shiny4")
+            except OSError:
+                pass
+        if not send_save_state_hotkey(load=False) or not _wait_new_file(st, before):
+            if hunt is not None:
+                _finish_coop_hunt(hunt, proc)
+            return {"ok": False, "error": "Sauvegarde rapide impossible : clique dans le jeu puis réessaie"}
+        _stop_emulator(keep_coop_hunt=hunt is not None)
+        _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=hunt is None)
+        load_rom_side_data(rom)
+        SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
+        ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st,
+                               mute_others=not _PYCAW_AVAILABLE,
+                               input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None)
+        if not ok:
+            recovered, recovery_error = _shiny4_restore(rom, hunt)
+            return {"ok": False, "error": err if recovered else f"{err} · {recovery_error}"}
+        CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = "melonds", rom
+        CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
+        threading.Thread(target=_shiny4_loop, args=(shiny4.S["gen"],), daemon=True).start()
+        if STATE:
+            STATE.request_redetect()
+        return {"ok": True}
+    except (OSError, RuntimeError, ValueError) as error:
+        if hunt is not None:
+            if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+                _finish_coop_hunt(hunt, proc)
+            else:
+                shiny4.stop()
+                _shiny4_restore(rom, hunt)
+        return {"ok": False, "error": str(error)}
 
 
 def shiny4_keep(i):
-    if not shiny4.active() or not 0 <= i < shiny4.N:
-        return {"ok": False, "error": "Mode shiny ×4 inactif"}
-    return {"ok": _shiny4_promote(i)}
+    with _SAVE_LAUNCH_LOCK:
+        if not shiny4.active() or not 0 <= i < shiny4.N:
+            return {"ok": False, "error": "Mode shiny ×4 inactif"}
+        return {"ok": _shiny4_promote_locked(i)}
+
+
+def _shiny4_restore(rom, hunt):
+    ok, err = _launch_emulator("melonds", rom, load_state=True, hunt=hunt)
+    if ok and CURRENT_EMULATOR_PROC is not None:
+        threading.Thread(target=_shiny4_quit_load, args=(CURRENT_EMULATOR_PROC, hunt), daemon=True).start()
+    elif hunt is not None:
+        _finish_coop_hunt(hunt)
+    if STATE:
+        STATE.request_redetect()
+    return ok, err
 
 
 def shiny4_quit():
-    if not shiny4.active():
-        return {"ok": True}
-    rom = shiny4.S["rom"]
-    stop_emulator()
-    ok, err = launch_emulator("melonds", rom, load_state=True)
-    if ok and CURRENT_EMULATOR_PROC is not None:
-        threading.Thread(target=_shiny4_quit_load, args=(CURRENT_EMULATOR_PROC,), daemon=True).start()
-    if STATE:
-        STATE.request_redetect()
-    return {"ok": ok, "error": err}
+    with _SAVE_LAUNCH_LOCK:
+        if not shiny4.active():
+            return {"ok": True}
+        rom, hunt = shiny4.S["rom"], _COOP_HUNT
+        _stop_emulator(keep_coop_hunt=hunt is not None)
+        ok, err = _shiny4_restore(rom, hunt)
+        return {"ok": ok, "error": err}
 
 
-def _shiny4_quit_load(proc):
-    end = time.time() + 25
-    while time.time() < end and proc.poll() is None:
-        h = CURRENT_CANVAS_HWND
-        if CURRENT_EMULATOR_PROC is proc and h and shiny4._running(h):
-            break
-        time.sleep(0.2)
-    else:
-        return
-    time.sleep(1.5)
-    for _ in range(2):
-        h = CURRENT_CANVAS_HWND
-        if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None or not h:
+def _shiny4_quit_load(proc, hunt=None):
+    restored = False
+    try:
+        end = time.time() + 25
+        while time.time() < end and proc.poll() is None:
+            h = CURRENT_CANVAS_HWND
+            if CURRENT_EMULATOR_PROC is proc and h and shiny4._running(h):
+                break
+            time.sleep(0.2)
+        else:
             return
-        shiny4._fake_activate(h)
-        time.sleep(0.05)
-        shiny4._post_key([h], shiny4.VK_F1, False)
-        time.sleep(0.08)
-        shiny4._post_key([h], shiny4.VK_F1, True)
-        time.sleep(2.0)
+        time.sleep(1.5)
+        for _ in range(2):
+            h = CURRENT_CANVAS_HWND
+            if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None or not h:
+                return
+            shiny4._fake_activate(h)
+            time.sleep(0.05)
+            shiny4._post_key([h], shiny4.VK_F1, False)
+            time.sleep(0.08)
+            shiny4._post_key([h], shiny4.VK_F1, True)
+            time.sleep(2.0)
+        restored = CURRENT_EMULATOR_PROC is proc and proc.poll() is None
+    finally:
+        if hunt is not None:
+            _finish_coop_hunt(hunt, proc if restored else None)
 
 
 def shiny4_status():
     d = shiny4.status()
     d["timing"] = dict(SHINY4_TIMING)
     d["speed"] = CURRENT_SPEED
+    d["online"] = _COOP_HUNT is not None
     proc = CURRENT_EMULATOR_PROC
     d["available"] = d["active"] or (IS_WIN and CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None)
     return d
@@ -3771,6 +3829,50 @@ def _install_bundled_linux_emulator(engine_key, local):
 
 
 _WHITE2_COOP_PROCESS = None
+_COOP_HUNT = None
+
+
+class _CoopHunt:
+    def __init__(self, process, rom, session):
+        self.process, self.rom, self.session = process, rom, session
+        self.ready = threading.Event()
+        self.wake = threading.Event()
+        self.target = self.error = None
+
+
+def _finish_coop_hunt(hunt, target=None):
+    if _COOP_HUNT is hunt and not hunt.wake.is_set():
+        hunt.target = target
+        hunt.wake.set()
+
+
+def _coop_hunt_standby(hunt, direct, story):
+    refresh = None
+    next_refresh = 0.0
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-coop-hunt") as relay:
+        while not hunt.wake.is_set():
+            now = time.monotonic()
+            if refresh is not None and refresh.done():
+                try:
+                    state = refresh.result()
+                    if isinstance(direct, CoopPartyMovement):
+                        direct.configure(state)
+                except SocialError as error:
+                    if str(error) in ("coop_session_inactive", "unknown_coop_session", "coop_session_closed", "identity"):
+                        _finish_coop_hunt(hunt)
+                        break
+                except (OSError, ValueError):
+                    _log_ignored()
+                refresh = None
+            if refresh is None and now >= next_refresh:
+                next_refresh = now + 1.0
+                refresh = relay.submit(story._state)
+            try:
+                direct.exchange(time.time_ns() // 1000, None)
+            except OSError:
+                pass
+            hunt.wake.wait(0.08)
+    return hunt.target
 
 
 def _coop_trade_busy(path):
@@ -3832,6 +3934,8 @@ def _coop_trade_menu(data):
     if action not in ("begin", "state", "inventory", "offer", "prepare", "cancel"):
         raise SocialError("invalid")
     with _SAVE_LAUNCH_LOCK:
+        if _COOP_HUNT is not None and _COOP_HUNT.session == session:
+            raise SocialError("Les échanges reprennent après la chasse ×4")
         trade = SOCIAL.coop_trade("begin" if action == "begin" else "state", session, peer)
         if trade is None:
             return {"trade": None}
@@ -3902,7 +4006,8 @@ def white2_coop_menu(data):
         active = _WHITE2_COOP_PROCESS
         return {
             "available": True, "gameOpen": game_open,
-            "active": active[1] if game_open and active and active[0] is proc else None,
+            "active": (_COOP_HUNT.session if game_open and _COOP_HUNT is not None
+                       else active[1] if game_open and active and active[0] is proc else None),
             "sessions": [row for row in rows if row["game"] in BW2_REVISIONS
                          and row["rom"] == BW2_REVISIONS[row["game"]].digest],
         }
@@ -3941,6 +4046,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
     party_peers = {}
     local = None
     peer_on_map = False
+    handoff = None
     logged = {}
     terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
                 "coop_session_closed", "coop_guest_pending"}
@@ -3954,6 +4060,10 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
 
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-coop-story") as relay:
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+            request = _COOP_HUNT
+            if request is not None and request.process is proc:
+                handoff = request
+                break
             now = time.monotonic()
             if story_call is not None and story_call.done():
                 try:
@@ -4072,17 +4182,53 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
     if CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
         try:
             with frame_lock:
+                if handoff is not None and story._view() is None:
+                    raise RuntimeError("Reviens sur la carte avant de lancer le ×4 en coop")
                 if group is not None:
                     group.remove()
+                    if handoff is not None and any(avatar.actor.actor is not None for avatar in group.avatars.values()):
+                        raise RuntimeError("Impossible de retirer les avatars avant la chasse")
                 else:
                     story.field.update(None)
                     story.field._clear_frame()
-        except RuntimeError:
-            _log_ignored()
+        except (RuntimeError, ValueError, *MEMORY_ACCESS_ERRORS) as error:
+            if handoff is not None:
+                handoff.error = str(error)
+            else:
+                _log_ignored()
+    return handoff
 
 
 def _run_white2_coop(proc, exe, rom_path, session, direct):
-    global _WHITE2_COOP_PROCESS, _COOP_TRADE_LIVE
+    global _WHITE2_COOP_PROCESS, _COOP_HUNT
+    try:
+        while proc is CURRENT_EMULATOR_PROC and proc.poll() is None:
+            handoff, story = _run_white2_coop_game(proc, exe, rom_path, session, direct)
+            if handoff is None:
+                break
+            handoff.ready.set()
+            try:
+                target = _coop_hunt_standby(handoff, direct, story)
+                if target is None or target is not CURRENT_EMULATOR_PROC or target.poll() is not None:
+                    break
+                proc, exe = target, target.args[0]
+                _WHITE2_COOP_PROCESS = proc, session
+            finally:
+                if _COOP_HUNT is handoff:
+                    _COOP_HUNT = None
+    finally:
+        request = _COOP_HUNT
+        if request is not None and request.session == session:
+            request.error = "La connexion coop a été interrompue"
+            request.ready.set()
+            _COOP_HUNT = None
+        direct.close()
+        if _WHITE2_COOP_PROCESS == (proc, session):
+            _WHITE2_COOP_PROCESS = None
+
+
+def _run_white2_coop_game(proc, exe, rom_path, session, direct):
+    global _COOP_TRADE_LIVE
     mem = NdsMemory(os.path.basename(exe), proc.pid, require_pid=True)
     nameplate = group = dialogue = None
     try:
@@ -4152,8 +4298,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                                     _log_ignored()
                             group = BW2PartyDisplay(story.field.reader, rom_path, exe, on_talk=talk)
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue)
-                        return
+                        return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue), story
             except NdsEmulatorNotFound:
                 pass
             time.sleep(0.25)
@@ -4175,13 +4320,11 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                 nameplate.close()
             except Exception:
                 _log_ignored()
-        direct.close()
         if _COOP_TRADE_LIVE is not None and _COOP_TRADE_LIVE[0] is proc:
             _COOP_TRADE_LIVE = None
-        if _WHITE2_COOP_PROCESS == (proc, session):
-            _WHITE2_COOP_PROCESS = None
         if mem.pm is not None:
             mem.pm.close_process()
+    return None, None
 
 
 def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None):
@@ -4189,7 +4332,7 @@ def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None
         return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
 
 
-def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
+def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hunt=None):
     global _WHITE2_COOP_PROCESS
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
@@ -4210,6 +4353,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
     coop_host = None
     coop_party = None
     if coop_session is not None:
+        if shiny4.active():
+            return False, "Termine la chasse ×4 avant de lancer une autre partie coop"
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
         if not IS_WIN or engine_key != "melonds" or load_state:
@@ -4297,8 +4442,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
         if state and engine_key == "mgba":
             args += ["-t", state]
         _kill_stale_emulator()
-        stop_emulator()
-        if direct is not None and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
+        _stop_emulator(keep_coop_hunt=hunt is not None)
+        if (direct is not None or hunt is not None) and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
             return False, "Impossible de préparer melonDS pour la coop"
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
@@ -4325,7 +4470,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None):
             if cfg["needs_script"]:
                 threading.Thread(target=_hide_window_by_title, args=(proc.pid, "Script"), daemon=True).start()
             threading.Thread(target=embed_emulator_window, args=(engine_key, proc.pid), daemon=True).start()
-        if state and engine_key in ("melonds", "azahar"):
+        if state and hunt is None and engine_key in ("melonds", "azahar"):
             threading.Thread(target=_load_state1_when_ready, args=(proc,), daemon=True).start()
         if direct is not None:
             _WHITE2_COOP_PROCESS = (proc, coop_session)
