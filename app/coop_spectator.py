@@ -15,7 +15,7 @@ from websockets.exceptions import WebSocketException
 
 from bw2_coop_nameplate import upper_screen
 from coop_battle_stream import BattleViewer, VIDEO_INTERVAL, VIDEO_LIMIT, VIDEO_SIZE
-from social_relay import SocialError
+from social_relay import SocialError, text
 
 
 def battle_crop(size, viewport, settings):
@@ -161,6 +161,10 @@ class BattleSpectator:
         self.pending_notices = {}
         self.closed = False
         self.frames = threading.Condition()
+        self.room_messages = []
+        self.room_channels = set()
+        self.room_outbox = deque()
+        self.room_results = {}
         self.capture_worker = None
         self.receivers = set()
         self.lossless_receivers = set()
@@ -181,8 +185,13 @@ class BattleSpectator:
                                                    name="pklab-battle-capture", daemon=True)
             self.capture_worker.start()
         if marker is not self.room_marker:
-            self.room_marker = marker
-            self.room_id = secrets.token_hex(16)
+            with self.frames:
+                self.room_marker = marker
+                self.room_id = secrets.token_hex(16)
+                self.room_messages = []
+                self.room_channels.clear()
+                self.room_outbox.clear()
+                self.frames.notify_all()
         for peer, (link, _) in tuple(self.direct.links.items()):
             if link not in self.publishers:
                 worker = threading.Thread(target=self._publish, args=(peer, link, marker, self.room_id),
@@ -198,6 +207,28 @@ class BattleSpectator:
             if self.viewer is not None:
                 self.viewer.close()
                 self.viewer = None
+
+    def room_chat_available(self):
+        return bool(self.room_channels)
+
+    def room_chat(self, body=None):
+        if body is not None:
+            body = text(body, 500)
+        with self.frames:
+            room_id = self.room_id
+            if self.closed or not self.room_channels or self.battle() is not self.room_marker:
+                raise SocialError("battle_group_unavailable")
+            if body is not None:
+                nonce = secrets.token_hex(8)
+                self.room_results[nonce] = None
+                self.room_outbox.append((nonce, body))
+                self.frames.notify_all()
+                self.frames.wait_for(lambda: self.closed or self.room_id != room_id or
+                                     self.room_results[nonce] is not None, 2.5)
+                result = self.room_results.pop(nonce)
+                if result != "sent":
+                    raise SocialError(result or "battle_group_unavailable")
+            return {"messages": self.room_messages}
 
     def notify_watched_player(self, link, identifier):
         with self.viewer_lock:
@@ -267,7 +298,21 @@ class BattleSpectator:
                         status = json.loads(socket.recv(timeout=0 if watching else 0.2))
                         if message := status.get("message"):
                             self.notices.append({**message, "peer": peer})
-                        else:
+                        elif "battle_chat" in status:
+                            messages = status["battle_chat"]
+                            with self.frames:
+                                if status.get("room") == self.room_id == room_id:
+                                    self.room_channels.add(link)
+                                    if (messages[-1]["id"] if messages else 0) >= (
+                                            self.room_messages[-1]["id"] if self.room_messages else 0):
+                                        self.room_messages = messages
+                        elif "battle_ack" in status:
+                            with self.frames:
+                                nonce = status["battle_ack"]
+                                if room_id == self.room_id and nonce in self.room_results:
+                                    self.room_results[nonce] = status["result"]
+                                    self.frames.notify_all()
+                        elif "watching" in status:
                             watching = status["watching"]
                             lossless = status.get("lossless") is True
                             with self.frames:
@@ -283,6 +328,13 @@ class BattleSpectator:
                                 self.frames.notify_all()
                     except TimeoutError:
                         pass
+                    with self.frames:
+                        outgoing = []
+                        if room_id == self.room_id and link in self.room_channels:
+                            outgoing = [(nonce, body) for nonce, body in self.room_outbox if nonce in self.room_results]
+                            self.room_outbox.clear()
+                    for nonce, body in outgoing:
+                        socket.send(json.dumps({"group": body, "room": room_id, "nonce": nonce}))
                     if not watching:
                         continue
                     now = time.monotonic()
@@ -294,6 +346,7 @@ class BattleSpectator:
                         next_team = now + 0.55
                     with self.frames:
                         self.frames.wait_for(lambda: self.closed or
+                                             (bool(self.room_outbox) and link in self.room_channels) or
                                              self.latest is not None and self.latest[1] != sequence, 0.05)
                         latest = self.latest
                     if latest is not None and latest[0] is marker and latest[1] != sequence and self._active(peer, link, marker):
@@ -306,4 +359,6 @@ class BattleSpectator:
             with self.frames:
                 self.receivers.discard(link)
                 self.lossless_receivers.discard(link)
+                if room_id == self.room_id:
+                    self.room_channels.discard(link)
                 self.frames.notify_all()

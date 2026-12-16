@@ -35,7 +35,7 @@ from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_
 from social_client import SocialClient
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
-from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, project_partner
+from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
@@ -4217,7 +4217,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                         visible = in_battle and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
                         battle_toast.show_pending(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                                   spectator.notices if visible else None,
-                                                  dialogue.reply_in_battle if dialogue is not None else None)
+                                                  dialogue.reply_in_battle if dialogue is not None else None,
+                                                  group=visible and spectator.room_chat_available())
                     except Exception as error:
                         report("battle message", error)
                 if nameplate is not None:
@@ -4315,6 +4316,8 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                             if IS_WIN:
                                 def request(kind, peer, **data):
                                     if kind.startswith("chat_"):
+                                        if peer == BATTLE_GROUP:
+                                            return spectator.room_chat(data["body"] if kind == "chat_send" else None)
                                         if row := direct.links.get(peer):
                                             message = {"body": data["body"], "nonce": secrets.token_hex(16)} if kind == "chat_send" else {}
                                             return client.coop_battle_chat(row[0], **message)

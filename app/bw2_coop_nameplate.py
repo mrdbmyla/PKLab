@@ -463,15 +463,23 @@ class PartnerNameplate:
 
 
 
+BATTLE_GROUP = "battle_group"
+BATTLE_GROUP_LABEL = "Tchat du combat"
+
+
 class BattleChatToast(PartnerNameplate):
     row_height = 62
     gap = 5
+    group_height = 32
+    group_button = False
+    draw_group = False
 
     def __init__(self, emulator):
         super().__init__(emulator)
         self.messages = {}
 
-    def show_pending(self, now, owner, canvas, notices, reply=None):
+    def show_pending(self, now, owner, canvas, notices, reply=None, *, group=False):
+        self.group_button = bool(group and reply and notices is not None)
         if notices is None:
             self.messages.clear()
         else:
@@ -486,13 +494,17 @@ class BattleChatToast(PartnerNameplate):
                 peer = message["peer"]
                 self.messages.pop(peer, None)
                 self.messages[peer] = now + 4, message
-        if self.messages:
+        if self.messages or self.group_button:
             latest = [message for _, message in reversed(self.messages.values())]
             self.show_message(owner, canvas, latest[:3], reply)
         else:
             self.hide()
 
     def _row_at(self, y):
+        if self.group_button:
+            if self.on_talk is not None and 0 <= y < self.group_height:
+                return BATTLE_GROUP
+            y -= self.group_height + self.gap
         index, offset = divmod(y, self.row_height + self.gap)
         if self.on_talk is not None and 0 <= index < len(self.label) and offset < self.row_height:
             return self.label[index][0]
@@ -527,16 +539,21 @@ class BattleChatToast(PartnerNameplate):
             win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style ^ flags.WS_EX_TRANSPARENT)
         self.on_talk = reply
         toast_width = min(380, width - 24)
-        count = max(1, (height - menu - 24 + self.gap) // (self.row_height + self.gap))
+        header = self.group_height + self.gap if self.group_button else 0
+        count = max(0, (height - menu - 24 - header + self.gap) // (self.row_height + self.gap))
         content = tuple((msg["peer"], msg["nickname"], " ".join(msg["body"].split())) for msg in messages[:count])
-        toast_height = len(content) * (self.row_height + self.gap) - self.gap
+        toast_height = header + len(content) * (self.row_height + self.gap) - self.gap
+        if toast_height <= 0:
+            self.hide()
+            return
         bounds = (origin_x + width - toast_width - 12, origin_y + menu + 12, toast_width, toast_height)
         after, placed = self._stack(owner)
         if self.bounds != bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
-        if content != self.label or not self.visible:
+        if content != self.label or self.draw_group != self.group_button or not self.visible:
             self.label = content
+            self.draw_group = self.group_button
             win.InvalidateRect(self.hwnd, None, False)
         self.visible = True
         win.PumpWaitingMessages()
@@ -547,18 +564,23 @@ class BattleChatToast(PartnerNameplate):
         try:
             _, _, width, height = win.GetClientRect(hwnd)
             self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
-            if not self.label:
-                return 0
             font = win.SelectObject(dc, self._font())
             try:
                 win.SetBkMode(dc, flags.TRANSPARENT)
+                text_flags = flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX
+                header = 0
+                if self.draw_group:
+                    self._fill(dc, (0, 0, width, self.group_height), (82, 98, 124), 13)
+                    self._fill(dc, (1, 1, width - 1, self.group_height - 1), (17, 26, 40), 12)
+                    win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
+                    win.DrawText(dc, BATTLE_GROUP_LABEL, -1, (12, 7, width - 12, 25), text_flags)
+                    header = self.group_height + self.gap
                 for index, (_, name, body) in enumerate(self.label):
-                    top = index * (self.row_height + self.gap)
+                    top = header + index * (self.row_height + self.gap)
                     bottom = top + self.row_height
                     self._fill(dc, (0, top, width, bottom), (82, 98, 124), 13)
                     self._fill(dc, (1, top + 1, width - 1, bottom - 1), (17, 26, 40), 12)
                     win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
-                    text_flags = flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX
                     win.DrawText(dc, name, -1, (12, top + 7, width - 32, top + 25), text_flags)
                     if self.on_talk is not None:
                         win.DrawText(dc, "↩", -1, (width - 27, top + 7, width - 9, top + 25), text_flags)

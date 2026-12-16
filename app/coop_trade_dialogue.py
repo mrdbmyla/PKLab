@@ -6,7 +6,7 @@ import time
 import tomllib
 from textwrap import wrap
 
-from bw2_coop_nameplate import PartnerNameplate, TRANSPARENT_KEY, upper_screen
+from bw2_coop_nameplate import BATTLE_GROUP, BATTLE_GROUP_LABEL, PartnerNameplate, TRANSPARENT_KEY, upper_screen
 
 
 def nearby_partners(local, peers, friends, *, facing=True):
@@ -56,6 +56,7 @@ ERRORS = {
     "coop_trade_save_changed": "La sauvegarde a changé. L’échange préparé est conservé.",
     "coop_trade_unavailable": "Cet échange est indisponible.",
     "unavailable": "Connexion coupée. Réessaie.",
+    "battle_group_unavailable": "Le tchat du combat est indisponible.",
 }
 
 
@@ -224,7 +225,7 @@ class TradeDialogue:
             lines = ("Qu’est-ce qu’on fait ?",)
             rows = [("Proposer un échange", "begin"), ("Discuter", "chat"), ("À plus tard", "close")]
         elif self.mode == "chat":
-            subtitle = f"Discussion avec {title}"
+            subtitle = "Tous les spectateurs" if self.active[0] == BATTLE_GROUP else f"Discussion avec {title}"
             recent = self.messages[-2:]
             lines = tuple(f"{msg['nickname']} · {msg['body']}" for msg in recent)
             rows = [("Phrase rapide", "phrases"), ("Écrire un message", "compose"),
@@ -838,14 +839,15 @@ class TradeRuntime:
                 self.chat_notice.hide()
             if self.menu.active and not self.battle_reply:
                 self.menu.close()
-            if peer in friends:
+            if peer in friends or peer == BATTLE_GROUP:
                 if self.menu.active:
                     self.battle_drafts[self.menu.active[0]] = self.menu.draft
                 if not self.menu.active or self.menu.active[0] != peer:
-                    self.battle_reply = self.menu.open((peer, friends[peer]), chat=True)
+                    name = BATTLE_GROUP_LABEL if peer == BATTLE_GROUP else friends[peer]
+                    self.battle_reply = self.menu.open((peer, name), chat=True)
                     if self.battle_reply:
                         self.menu.draft = self.battle_drafts.get(peer, "")
-                if self.battle_reply:
+                if self.battle_reply and peer != BATTLE_GROUP:
                     self.menu.mode = "compose"
                     self.menu.index = self.menu.offset = 0
             if not self.menu.active:

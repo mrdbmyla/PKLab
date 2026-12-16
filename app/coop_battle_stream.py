@@ -76,10 +76,10 @@ def battle_connection(endpoint, token, link, role):
     if url.scheme != "https" and not (url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost", "::1")):
         raise ValueError("Insecure battle relay")
     address = urlunsplit(("wss" if url.scheme == "https" else "ws", url.netloc, STREAM_PATH, "", ""))
-    headers = {"Authorization": f"Bearer {token}", "X-PKLab-Coop": link, "X-PKLab-Battle": role}
+    headers = {"Authorization": f"Bearer {token}", "X-PKLab-Coop": link, "X-PKLab-Battle": role,
+               "X-PKLab-Battle-Chat": "group"}
     if role == "watch":
         headers["X-PKLab-Battle-Format"] = "webp"
-        headers["X-PKLab-Battle-Chat"] = "group"
     else:
         headers["X-PKLab-Battle-Notifications"] = "chat"
     return connect(address, additional_headers=headers, compression=None, open_timeout=3,
@@ -286,8 +286,9 @@ class BattleChatRoom:
         self.sequence += 1
         message = {**author, "sender": me, "body": body, "id": self.sequence, "at": time.time()}
         self.messages.append(message)
-        for viewer in self.viewers:
-            viewer.offer_chat(self)
+        for stream in self.viewers | self.publishers:
+            if stream.group_chat:
+                stream.offer_chat(self)
         return message
 
 
@@ -317,6 +318,8 @@ class BattleRelay:
         room = self.rooms[key]
         room.publishers.add(stream)
         stream.chat_room = room
+        if stream.group_chat:
+            stream.offer_chat(room)
         if viewer is not None:
             self.attach_viewer(viewer, room)
 
@@ -338,11 +341,11 @@ class BattleRelay:
             return
         stream = VideoPeer(socket)
         accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
+        stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if publisher:
             stream.accepts_notices = socket.request.headers.get_all("X-PKLab-Battle-Notifications") == ["chat"]
         else:
             stream.accepts_lossless = accepts_lossless
-            stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if key in own:
             own[key].close()
         own[key] = stream
@@ -378,7 +381,7 @@ class BattleRelay:
                     check_at = now + 2
                 if message is None:
                     continue
-                if not publisher and isinstance(message, str) and len(message) <= 6500:
+                if isinstance(message, str) and len(message) <= 6500:
                     payload = json.loads(message)
                     nonce = payload.get("nonce")
                     if "group" in payload and stream.group_chat and isinstance(nonce, str) and re.fullmatch(r"[a-f0-9]{16}", nonce):
@@ -389,36 +392,35 @@ class BattleRelay:
                             body = text(payload["group"], 500)
                             if author is None:
                                 author = await asyncio.to_thread(store.battle_chat_author, me)
-                            fighter = other.get(key)
+                            fighter = stream if publisher else other.get(key)
                             if own.get(key) is not stream or fighter is None or fighter.chat_room is not room:
                                 raise SocialError("battle_group_unavailable")
                             notice = room.post(me, author, body)
-                            if fighter.accepts_notices:
+                            if not publisher and fighter.accepts_notices:
                                 fighter.offer_notice(notice)
                             stream.ack_chat(nonce, "sent")
                         except SocialError as error:
                             stream.ack_chat(nonce, str(error))
                         continue
-                    identifier = payload.get("chat")
-                    if (type(identifier) is int and last_notice < identifier < 2**63
-                            and key in other and other[key].accepts_notices):
-                        notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
-                        if notice and own.get(key) is stream and key in other and other[key].accepts_notices:
-                            other[key].offer_notice(notice)
-                            last_notice = identifier
-                    continue
-                if publisher and isinstance(message, str) and len(message) <= 3072:
-                    if now >= next_team:
-                        payload = json.loads(message)
-                        team = payload["team"]
-                        if not isinstance(team, list) or len(team) > 6:
-                            raise ValueError("Invalid team")
-                        stream.team = [battle_mon(mon) for mon in team]
-                        next_team = now + 0.45
-                        if own.get(key) is stream and "room" in payload:
-                            self.announce_room(me, stream, other.get(key), payload["room"])
-                        if viewer := other.get(key):
-                            viewer.offer_team(stream.team)
+                    if publisher:
+                        if len(message) <= 3072 and now >= next_team:
+                            team = payload["team"]
+                            if not isinstance(team, list) or len(team) > 6:
+                                raise ValueError("Invalid team")
+                            stream.team = [battle_mon(mon) for mon in team]
+                            next_team = now + 0.45
+                            if own.get(key) is stream and "room" in payload:
+                                self.announce_room(me, stream, other.get(key), payload["room"])
+                            if viewer := other.get(key):
+                                viewer.offer_team(stream.team)
+                    else:
+                        identifier = payload.get("chat")
+                        if (type(identifier) is int and last_notice < identifier < 2**63
+                                and key in other and other[key].accepts_notices):
+                            notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
+                            if notice and own.get(key) is stream and key in other and other[key].accepts_notices:
+                                other[key].offer_notice(notice)
+                                last_notice = identifier
                     continue
                 if not publisher or not isinstance(message, bytes) or len(message) > VIDEO_LIMIT:
                     await socket.close(1008, "Invalid video frame")
