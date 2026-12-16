@@ -1,4 +1,5 @@
 import asyncio
+from collections import deque
 import json
 import threading
 import time
@@ -13,8 +14,19 @@ from social_relay import pokemon
 
 
 VIDEO_LIMIT = 96 * 1024
-VIDEO_SIZE = (1920, 1080)
+VIDEO_SIZE = (2560, 1440)
 VIDEO_INTERVAL = 1 / 60
+
+
+def video_frame_valid(frame):
+    if frame[:4] == b"RIFF":
+        if (len(frame) < 25 or frame[8:16] != b"WEBPVP8L" or frame[20] != 0x2f
+                or int.from_bytes(frame[4:8], "little") + 8 != len(frame)):
+            return False
+        size = int.from_bytes(frame[21:25], "little")
+        width, height = (size & 16383) + 1, ((size >> 14) & 16383) + 1
+        return 16 <= width <= VIDEO_SIZE[0] and 16 <= height <= VIDEO_SIZE[1]
+    return _jpeg_size_ok(frame, *VIDEO_SIZE)
 
 
 def battle_connection(endpoint, token, link, role):
@@ -23,6 +35,10 @@ def battle_connection(endpoint, token, link, role):
         raise ValueError("Insecure battle relay")
     address = urlunsplit(("wss" if url.scheme == "https" else "ws", url.netloc, STREAM_PATH, "", ""))
     headers = {"Authorization": f"Bearer {token}", "X-PKLab-Coop": link, "X-PKLab-Battle": role}
+    if role == "watch":
+        headers["X-PKLab-Battle-Format"] = "webp"
+    else:
+        headers["X-PKLab-Battle-Notifications"] = "chat"
     return connect(address, additional_headers=headers, compression=None, open_timeout=3,
                    close_timeout=0.35, max_size=VIDEO_LIMIT, max_queue=2, proxy=None)
 
@@ -38,6 +54,7 @@ class BattleViewer:
         self.seq = -1
         self.team = []
         self.frame = None
+        self.socket = None
         self.worker = threading.Thread(target=self._receive, args=(connect_video, link),
                                        name="pklab-battle-viewer", daemon=True)
         self.worker.start()
@@ -59,9 +76,20 @@ class BattleViewer:
             self.sharing = False
             self.ready.notify_all()
 
+    def notify_chat(self, identifier):
+        with self.ready:
+            socket = self.socket if self.sharing and not self.closed else None
+        if socket is not None:
+            try:
+                socket.send(json.dumps({"chat": identifier}))
+            except (OSError, WebSocketException):
+                pass
+
     def _receive(self, connect_video, link):
         try:
             with connect_video(link, "watch") as socket:
+                with self.ready:
+                    self.socket = socket
                 while True:
                     with self.ready:
                         if self.closed or time.monotonic() >= self.deadline:
@@ -103,10 +131,17 @@ class VideoPeer:
         self.pending_team = None
         self.frame = None
         self.closed = False
+        self.lossless = False
+        self.notices = deque(maxlen=8)
 
-    def notify(self, active):
-        if self.active != active:
+    def offer_notice(self, message):
+        self.notices.append(message)
+        self.wake.set()
+
+    def notify(self, active, lossless=False):
+        if (self.active, self.lossless) != (active, lossless):
             self.active = active
+            self.lossless = lossless
             if not active:
                 self.frame = None
             self.wake.set()
@@ -128,9 +163,15 @@ class VideoPeer:
                 return
             active, frame = self.active, self.frame
             self.frame = None
-            if active != last_active:
-                await asyncio.wait_for(self.socket.send(json.dumps({key: active})), 0.9)
-                last_active = active
+            state = (active, self.lossless)
+            if state != last_active:
+                status = {key: active}
+                if self.lossless:
+                    status["lossless"] = True
+                await asyncio.wait_for(self.socket.send(json.dumps(status)), 0.9)
+                last_active = state
+            while self.notices:
+                await asyncio.wait_for(self.socket.send(json.dumps({"message": self.notices.popleft()})), 0.9)
             if self.pending_team is not None:
                 team, self.pending_team = self.pending_team, None
                 await asyncio.wait_for(self.socket.send(json.dumps({"team": team})), 0.9)
@@ -160,19 +201,25 @@ class BattleRelay:
             await socket.close(1013, "Battle relay busy")
             return
         stream = VideoPeer(socket)
+        accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
+        if publisher:
+            stream.accepts_notices = socket.request.headers.get_all("X-PKLab-Battle-Notifications") == ["chat"]
+        else:
+            stream.accepts_lossless = accepts_lossless
         if key in own:
             own[key].close()
         own[key] = stream
         if counterpart := other.get(key):
-            counterpart.notify(True)
+            counterpart.notify(True, accepts_lossless and not publisher)
             if not publisher and counterpart.team is not None:
                 stream.offer_team(counterpart.team)
-        stream.notify(key in other)
+        stream.notify(key in other, publisher and key in other and other[key].accepts_lossless)
 
         async def receive():
             check_at = time.monotonic() + 2
             credits = 6.0
             next_team = 0.0
+            last_notice = 0
             last_frame = time.monotonic()
             while True:
                 try:
@@ -188,6 +235,15 @@ class BattleRelay:
                             return
                     check_at = now + 2
                 if message is None:
+                    continue
+                if not publisher and isinstance(message, str) and len(message) <= 100:
+                    identifier = json.loads(message).get("chat")
+                    if (type(identifier) is int and last_notice < identifier < 2**63
+                            and key in other and other[key].accepts_notices):
+                        notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
+                        if notice and own.get(key) is stream and key in other and other[key].accepts_notices:
+                            other[key].offer_notice(notice)
+                            last_notice = identifier
                     continue
                 if publisher and isinstance(message, str) and len(message) <= 1024:
                     if now >= next_team:
@@ -207,16 +263,17 @@ class BattleRelay:
                 if credits < 1:
                     continue
                 credits -= 1
-                if not _jpeg_size_ok(message, max(VIDEO_SIZE), VIDEO_SIZE[1]):
+                if not video_frame_valid(message):
                     await socket.close(1008, "Invalid video frame")
                     return
                 if viewer := other.get(key):
-                    viewer.frame = message
-                    viewer.wake.set()
+                    if viewer.accepts_lossless or message[:4] != b"RIFF":
+                        viewer.frame = message
+                        viewer.wake.set()
 
         try:
             await duplex(receive(), stream.write("watching" if publisher else "sharing"))
-        except (WebSocketException, OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError):
+        except (WebSocketException, OSError, ValueError, KeyError, TypeError, AttributeError, asyncio.TimeoutError):
             pass
         finally:
             if own.get(key) is stream:

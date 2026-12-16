@@ -27,7 +27,7 @@ except Exception:
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
-from coop_spectator import BattleSpectator, capture_battle_window
+from coop_spectator import BattleSpectator, BattleWindowCapture
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
@@ -4034,7 +4034,10 @@ def white2_coop_menu(data):
         payload = {"body": data["body"], "nonce": secrets.token_hex(16)} if "body" in data else {}
         result = spectator.client.coop_battle_chat(row[0], **payload)
         viewer = spectator.viewer
-        team = viewer.team if viewer is not None and viewer.link == row[0] else []
+        same_viewer = viewer is not None and viewer.link == row[0]
+        if same_viewer and result.get("sent"):
+            viewer.notify_chat(result["sent"])
+        team = viewer.team if same_viewer else []
         return {**result, "team": team, "names": {mon["id"]: TRACKER._name(mon["id"]) for mon in team}}
     if isinstance(action, str) and action.startswith("trade_"):
         return _coop_trade_menu(data)
@@ -4194,7 +4197,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                         dialogue.step(now, OWN_HWND, CURRENT_CANVAS_HWND,
                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and not shiny4.active(),
                                       local, party_peers, participants, group.heads,
-                                      inbox=direct.client.chat_inbox, spectate=group.on_spectate)
+                                      inbox=direct.client.chat_inbox, spectate=group.on_spectate,
+                                      battle_notices=spectator.notices if marker is not None and spectator else None)
                     except Exception as error:
                         report("trade dialogue", error)
                         dialogue.close()
@@ -4354,14 +4358,7 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                     return state.battle_marker
                                 return None
 
-                            def capture_battle():
-                                import win32gui
-                                import win32ui
-
-                                try:
-                                    return capture_battle_window(CURRENT_CANVAS_HWND, proc.pid)
-                                except (win32gui.error, win32ui.error):
-                                    return None
+                            capture_battle = BattleWindowCapture(exe, lambda: CURRENT_CANVAS_HWND, proc.pid)
 
                             def battle_team():
                                 state = STATE

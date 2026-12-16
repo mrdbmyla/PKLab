@@ -1,19 +1,67 @@
 import json
+from collections import deque
+from pathlib import Path
+import tomllib
 import ctypes
 from io import BytesIO
 import struct
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, features
 
 from websockets.exceptions import WebSocketException
 
+from bw2_coop_nameplate import upper_screen
 from coop_battle_stream import BattleViewer, VIDEO_INTERVAL, VIDEO_LIMIT, VIDEO_SIZE
 from social_relay import SocialError
 
 
-def capture_battle_window(hwnd, pid):
+def battle_crop(size, viewport, settings):
+    offset_x, offset_y, width, height = viewport
+    screen = upper_screen(width, height, {**settings, "ScreenSwap": False})
+    if screen is None:
+        return None
+    x, y, screen_w, screen_h = screen
+    gap = max(0, min(256, int(settings.get("ScreenGap", 0)))) * screen_w / 256
+    if settings.get("ScreenSizing", 0) != 4:
+        if settings.get("ScreenLayout", 0) == 2:
+            screen_w = screen_w * 2 + gap
+        else:
+            screen_h = screen_h * 2 + gap
+    left, top = round(offset_x + x), round(offset_y + y)
+    right, bottom = round(offset_x + x + screen_w), round(offset_y + y + screen_h)
+    if 0 <= left < right <= size[0] and 0 <= top < bottom <= size[1]:
+        return left, top, right, bottom
+    return None
+
+
+class BattleWindowCapture:
+    def __init__(self, emulator, window, pid):
+        self.settings_path = Path(emulator).with_name("melonDS.toml")
+        self.next_read = 0.0
+        self.settings = None
+        self.window, self.pid = window, pid
+
+    def __call__(self):
+        import win32gui
+        import win32ui
+
+        now = time.monotonic()
+        if now >= self.next_read:
+            self.next_read = now + 1
+            try:
+                with self.settings_path.open("rb") as file:
+                    self.settings = tomllib.load(file).get("Instance0", {}).get("Window0", {})
+            except (OSError, ValueError):
+                self.settings = None
+        try:
+            return capture_battle_window(self.window(), self.pid, self.settings)
+        except (win32gui.error, win32ui.error):
+            return None
+
+
+def capture_battle_window(hwnd, pid, settings=None):
     import win32gui
     import win32process
     import win32ui
@@ -51,7 +99,23 @@ def capture_battle_window(hwnd, pid):
         data = ctypes.create_string_buffer(width * height * 4)
         if gdi32.GetDIBits(source, bitmap.GetHandle(), 0, height, data, header, 0) != height:
             return None
-        return Image.frombytes("RGB", (width, height), data.raw, "raw", "BGRX")
+        image = Image.frombytes("RGB", (width, height), data.raw, "raw", "BGRX")
+        if settings is not None:
+            viewport = (0, 0, width, height)
+            origin_x, origin_y = win32gui.ClientToScreen(hwnd, (0, 0))
+            def screen_child(child, _):
+                nonlocal viewport
+                if win32gui.GetParent(child) != hwnd or not win32gui.IsWindowVisible(child):
+                    return True
+                _, _, w, h = win32gui.GetClientRect(child)
+                if win32gui.GetClassName(child).startswith("Qt") and w >= width * 0.8 and h >= height * 0.8:
+                    x, y = win32gui.ClientToScreen(child, (0, 0))
+                    viewport = (x - origin_x, y - origin_y, w, h)
+                return True
+            win32gui.EnumChildWindows(hwnd, screen_child, None)
+            if box := battle_crop(image.size, viewport, settings):
+                image = image.crop(box)
+        return image
     finally:
         if target is not None:
             if selected is not None:
@@ -60,15 +124,23 @@ def capture_battle_window(hwnd, pid):
         win32gui.ReleaseDC(hwnd, source)
 
 
-def battle_jpeg(image):
+HAS_WEBP = features.check("webp")
+
+
+def battle_jpeg(image, lossless=False):
     if image is None:
         return None
     image.thumbnail(VIDEO_SIZE, Image.Resampling.NEAREST)
     if all(high - low < 6 for low, high in image.getextrema()):
         return None
-    for bounds in (VIDEO_SIZE, (1280, 720), (768, 512)):
+    for bounds in (VIDEO_SIZE, (1920, 1080), (1280, 720), (768, 512)):
         image.thumbnail(bounds, Image.Resampling.NEAREST)
-        for quality, subsampling in ((88, 0), (79, 2), (62, 2), (43, 2)):
+        if lossless and HAS_WEBP:
+            output = BytesIO()
+            image.save(output, "WEBP", lossless=True, method=0, quality=75)
+            if output.tell() <= VIDEO_LIMIT:
+                return output.getvalue()
+        for quality, subsampling in ((95, 0), (87, 0), (80, 2), (65, 2), (45, 2)):
             output = BytesIO()
             image.save(output, "JPEG", quality=quality, subsampling=subsampling)
             if output.tell() <= VIDEO_LIMIT:
@@ -87,6 +159,8 @@ class BattleSpectator:
         self.frames = threading.Condition()
         self.capture_worker = None
         self.receivers = set()
+        self.lossless_receivers = set()
+        self.notices = deque(maxlen=8)
         self.latest = None
         self.sequence = 0
         self.next_sync = 0.0
@@ -143,13 +217,14 @@ class BattleSpectator:
                         previous, deadline = None, 0.0
                         self.frames.wait(0.2)
                         continue
+                    lossless = self.receivers == self.lossless_receivers
                 now = time.perf_counter()
                 if deadline > now:
                     time.sleep(deadline - now)
                 if self.closed or self.battle() is not marker:
                     return
                 started = time.perf_counter()
-                frame = battle_jpeg(self.capture())
+                frame = battle_jpeg(self.capture(), lossless)
                 with self.frames:
                     if frame is not None and frame != previous and self.receivers:
                         self.sequence += 1
@@ -163,20 +238,29 @@ class BattleSpectator:
                 self.frames.notify_all()
 
     def _publish(self, peer, link, marker):
-        watching, sequence = False, -1
+        watching, lossless, sequence = False, False, -1
         previous_team, next_team = None, 0.0
         try:
             with self.client.coop_battle_connection(link, "publish") as socket:
                 while self._active(peer, link, marker):
                     try:
-                        watching = json.loads(socket.recv(timeout=0 if watching else 0.2))["watching"]
-                        with self.frames:
-                            if watching:
-                                self.receivers.add(link)
-                                sequence = -1
-                            else:
-                                self.receivers.discard(link)
-                            self.frames.notify_all()
+                        status = json.loads(socket.recv(timeout=0 if watching else 0.2))
+                        if message := status.get("message"):
+                            self.notices.append(message)
+                        else:
+                            watching = status["watching"]
+                            lossless = status.get("lossless") is True
+                            with self.frames:
+                                if watching:
+                                    self.receivers.add(link)
+                                    sequence = -1
+                                else:
+                                    self.receivers.discard(link)
+                                if watching and lossless:
+                                    self.lossless_receivers.add(link)
+                                else:
+                                    self.lossless_receivers.discard(link)
+                                self.frames.notify_all()
                     except TimeoutError:
                         pass
                     if not watching:
@@ -194,10 +278,12 @@ class BattleSpectator:
                         latest = self.latest
                     if latest is not None and latest[0] is marker and latest[1] != sequence and self._active(peer, link, marker):
                         _, sequence, frame = latest
-                        socket.send(frame)
+                        if lossless or frame[:4] != b"RIFF":
+                            socket.send(frame)
         except (KeyError, OSError, ValueError, RuntimeError, WebSocketException):
             pass
         finally:
             with self.frames:
                 self.receivers.discard(link)
+                self.lossless_receivers.discard(link)
                 self.frames.notify_all()

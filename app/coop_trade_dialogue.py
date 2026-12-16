@@ -6,7 +6,7 @@ import time
 import tomllib
 from textwrap import wrap
 
-from bw2_coop_nameplate import PartnerNameplate, TRANSPARENT_KEY, upper_screen
+from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, TRANSPARENT_KEY, upper_screen
 
 
 def nearby_partners(local, peers, friends, *, facing=True):
@@ -706,6 +706,9 @@ class TradeRuntime:
         self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
         self.emulator = emulator
         self.chat_notice = None
+        self.battle_toast = None
+        self.battle_toast_message = None
+        self.battle_toast_until = 0.0
         self.chat_peer = None
         self.inbox_call = None
         self.next_inbox = 0.0
@@ -746,6 +749,24 @@ class TradeRuntime:
             self.chat_notice.close()
             self.chat_notice = None
 
+    def _show_battle_notice(self, now, owner, canvas, notices):
+        if notices:
+            try:
+                self.battle_toast_message = notices.pop()
+                notices.clear()
+                self.battle_toast_until = now + 6
+            except IndexError:
+                pass
+        if notices is None or now >= self.battle_toast_until:
+            self.battle_toast_message = None
+        if self.battle_toast_message is None:
+            if self.battle_toast is not None:
+                self.battle_toast.hide()
+            return
+        if self.battle_toast is None:
+            self.battle_toast = BattleChatToast(self.emulator)
+        self.battle_toast.show_message(owner, canvas, self.battle_toast_message)
+
     def _click_chat(self, peer):
         self.chat_peer = peer
 
@@ -785,7 +806,7 @@ class TradeRuntime:
         self.last, self.was_active, self.focused = current, active, ours
         return pressed
 
-    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None):
+    def step(self, now, owner, canvas, embedded, local, peers, friends, heads=None, *, inbox=(0.0, None), spectate=None, battle_notices=None):
         if self.scanner is not None and self.scanner.done():
             try:
                 addresses = self.scanner.result()
@@ -801,6 +822,7 @@ class TradeRuntime:
             self.window.hide()
             if self.chat_notice is not None:
                 self.chat_notice.hide()
+            self._show_battle_notice(now, owner, canvas, None)
             self.last.clear()
             self.focused = False
             self.repeats.clear()
@@ -854,7 +876,8 @@ class TradeRuntime:
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
         self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
-        self._show_chat_notice(owner, canvas, friends, unread)
+        self._show_chat_notice(owner, canvas, friends, unread if battle_notices is None else {})
+        self._show_battle_notice(now, owner, canvas, battle_notices)
 
     def close(self):
         self.menu.shutdown()
@@ -863,3 +886,5 @@ class TradeRuntime:
         self.window.close()
         if self.chat_notice is not None:
             self.chat_notice.close()
+        if self.battle_toast is not None:
+            self.battle_toast.close()

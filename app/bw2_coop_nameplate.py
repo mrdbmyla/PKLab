@@ -405,3 +405,58 @@ class PartnerNameplate:
         if self.font is not None:
             self.win.DeleteObject(self.font)
             self.font = None
+
+
+
+class BattleChatToast(PartnerNameplate):
+    def show_message(self, owner, canvas, message):
+        win, flags = self.win, self.constants
+        if not (owner and canvas and win.IsWindowVisible(canvas) and not win.IsIconic(owner)):
+            self.hide()
+            return
+        viewport, menu = self._game_viewport(canvas)
+        origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
+        _, _, width, height = win.GetClientRect(viewport)
+        if width < 132 or height < 110:
+            self.hide()
+            return
+        self._open()
+        toast_width = min(390, width - 24)
+        bounds = (origin_x + width - toast_width - 12, origin_y + menu + 12, toast_width, 88)
+        content = (message["nickname"], " ".join(message["body"].split()))
+        after, placed = self._stack(owner)
+        if self.bounds != bounds or not self.visible or not placed:
+            win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
+            self.bounds = bounds
+        if content != self.label or not self.visible:
+            self.label = content
+            win.InvalidateRect(self.hwnd, None, False)
+        self.visible = True
+        win.PumpWaitingMessages()
+
+    def _paint(self, hwnd, *_):
+        win, flags = self.win, self.constants
+        dc, paint = win.BeginPaint(hwnd)
+        try:
+            _, _, width, height = win.GetClientRect(hwnd)
+            self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
+            if not self.label:
+                return 0
+            self._fill(dc, (0, 0, width, height), (82, 98, 124), 13)
+            self._fill(dc, (1, 1, width - 1, height - 1), (17, 26, 40), 12)
+            self._fill(dc, (11, 12, 14, 27), BADGE_ACCENT, 3)
+            name, body = self.label
+            font = win.SelectObject(dc, self._font())
+            try:
+                win.SetBkMode(dc, flags.TRANSPARENT)
+                win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
+                win.DrawText(dc, name, -1, (20, 10, width - 12, 27),
+                             flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
+                win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+                win.DrawText(dc, body, -1, (12, 34, width - 12, height - 10),
+                             flags.DT_WORDBREAK | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
+            finally:
+                win.SelectObject(dc, font)
+        finally:
+            win.EndPaint(hwnd, paint)
+        return 0

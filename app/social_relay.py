@@ -99,6 +99,16 @@ class SocialStore:
             me = profile["id"]
             return me, self.coop_packets.pair(db, me, session)
 
+    def battle_notice(self, me, peer, identifier):
+        first, second = sorted((me, peer))
+        with closing(self.connect()) as db:
+            row = db.execute("""
+                SELECT m.id, m.body, p.nickname
+                FROM direct_messages m JOIN profiles p ON p.id = m.sender
+                WHERE m.id = ? AND m.peer_a = ? AND m.peer_b = ? AND m.sender = ? AND m.at >= ?
+            """, (identifier, first, second, me, int(time.time()) - 25)).fetchone()
+        return dict(row) if row else None
+
     def subscribe_coop(self, token, session, stream):
         with self.coop_packets.lock:
             me, peer = self.coop_pair(token, session)
@@ -172,7 +182,16 @@ class SocialStore:
                 if "body" in data and not social_messages.send(db, me, peer, text(data["body"], 500),
                                                                text(data.get("nonce"), 40), int(time.time())):
                     raise SocialError("slow_down")
-                return {"messages": social_messages.thread(db, me, peer)}
+                result = {"messages": social_messages.thread(db, me, peer)}
+                if "body" in data:
+                    first, second = sorted((me, peer))
+                    sent = db.execute("""
+                        SELECT id FROM direct_messages
+                        WHERE peer_a = ? AND peer_b = ? AND sender = ? AND nonce = ?
+                    """, (first, second, me, data["nonce"])).fetchone()
+                    if sent:
+                        result["sent"] = sent["id"]
+                return result
             elif action == "send_dm":
                 peer = code(data.get("peer"))
                 if not social_messages.is_friend(db, me, peer):

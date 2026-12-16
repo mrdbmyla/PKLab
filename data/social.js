@@ -149,7 +149,9 @@
             while (view.pending && spectating === view && !view.ended) {
                 const frame = view.pending;
                 view.pending = null;
-                const bitmap = await createImageBitmap(new Blob([frame], {type: "image/jpeg"}));
+                const type = frame[0] === 82 && frame[1] === 73 && frame[2] === 70 && frame[3] === 70 ?
+                    "image/webp" : "image/jpeg";
+                const bitmap = await createImageBitmap(new Blob([frame], {type}));
                 try {
                     if (spectating !== view || view.ended) return;
                     if (spectatorCanvas.width !== bitmap.width || spectatorCanvas.height !== bitmap.height) {
