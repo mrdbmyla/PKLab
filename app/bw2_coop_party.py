@@ -74,6 +74,7 @@ class PartyAvatar:
         self.last = None
         self.refresh = 0.0
         self.name = None
+        self.name_color = None
         self.peer = None
         self.label = None
 
@@ -102,12 +103,15 @@ class BW2PartyDisplay:
         self.order = 0
         self.local_cap = None
         self.local_name = None
+        self.local_name_color = None
         self.cleaner = None
         self.next_cleanup = 0.0
         self.mouse_down = False
 
     def receive(self, members, poses, now, speed, me=None):
-        self.local_name = members.get(me, {}).get("nickname")
+        profile = members.get(me, {})
+        self.local_name = profile.get("nickname")
+        self.local_name_color = profile.get("nameColor")
         actors = {}
         for peer, pose in poses.items():
             data = members.get(peer)
@@ -118,9 +122,9 @@ class BW2PartyDisplay:
                 continue
             if seat not in self.avatars:
                 self.avatars[seat] = PartyAvatar(self.reader, self.rom, seat)
-            actors[seat] = pose, data.get("nickname"), peer
+            actors[seat] = pose, data.get("nickname"), peer, data.get("nameColor")
         for seat, avatar in self.avatars.items():
-            pose, avatar.name, avatar.peer = actors.get(seat, (None, None, None))
+            pose, avatar.name, avatar.peer, avatar.name_color = actors.get(seat, (None, None, None, None))
             if pose and pose.get("battle") and avatar.track.target and "cap" in avatar.track.target:
                 pose = {**pose, "cap": avatar.track.target["cap"]}
             avatar.track.receive(pose, now, speed)
@@ -175,7 +179,7 @@ class BW2PartyDisplay:
                 frame = trade_icon_frame(now) if invited and not fighting else None
                 avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
                                   invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None,
-                                  plain_name=True)
+                                  plain_name=True, name_color=avatar.name_color)
             except avatar.label.win.error:
                 avatar.close_label()
         if self.on_spectate:
@@ -229,7 +233,8 @@ class BW2PartyDisplay:
         if self.local_cap is None:
             self.local_cap = PartnerNameplate(self.emulator)
         try:
-            self.local_cap.show(owner, canvas, head, self.local_name, cap, pose["facing"], plain_name=True)
+            self.local_cap.show(owner, canvas, head, self.local_name, cap, pose["facing"],
+                                plain_name=True, name_color=self.local_name_color)
         except self.local_cap.win.error:
             self.local_cap.close()
             self.local_cap = None

@@ -377,7 +377,7 @@ class SocialClient:
                 "add_friend": ("code",), "accept_friend": ("code",), "remove_friend": ("code",),
                 "create_room": ("name",), "join_room": ("code",), "leave_room": ("room",),
                 "rotate_invite": ("room",), "send": ("room", "body", "nonce"),
-                "send_dm": ("peer", "body", "nonce"), "set_avatar": ("species",),
+                "send_dm": ("peer", "body", "nonce"), "set_avatar": ("species",), "coop_name_color": ("color",),
                 "create_challenge": ("room", "game", "metric", "goal"),
                 "join_challenge": ("room", "challenge"), "close_challenge": ("room", "challenge"),
             }

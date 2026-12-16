@@ -149,6 +149,7 @@ class PartnerNameplate:
     battle_frame = None
     plain_name = False
     name_font = None
+    name_color = (246, 245, 240)
 
     def __init__(self, emulator, message_handlers=None):
         import win32api
@@ -232,9 +233,10 @@ class PartnerNameplate:
                       flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
         try:
             win.SetBkMode(dc, flags.TRANSPARENT)
-            win.SetTextColor(dc, self.api.RGB(83, 87, 87))
-            win.DrawText(dc, self.label, -1, (4, top + 1, width - 2, bottom + 1), text_flags)
-            win.SetTextColor(dc, self.api.RGB(246, 245, 240))
+            win.SetTextColor(dc, self.api.RGB(0, 0, 0))
+            for dx, dy in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)):
+                win.DrawText(dc, self.label, -1, (3 + dx, top + dy, width - 3 + dx, bottom + dy), text_flags)
+            win.SetTextColor(dc, self.api.RGB(*self.name_color))
             win.DrawText(dc, self.label, -1, (3, top, width - 3, bottom), text_flags)
         finally:
             win.SelectObject(dc, font)
@@ -349,7 +351,7 @@ class PartnerNameplate:
         return previous or flags.HWND_TOP, placed
 
     def show(self, owner, canvas, projected, nickname, cap=0, facing=0, on_talk=None, *,
-             invitation_frame=None, clamp_to_screen=False, battle_frame=None, plain_name=False):
+             invitation_frame=None, clamp_to_screen=False, battle_frame=None, plain_name=False, name_color=None):
         win = self.win
         flags = self.constants
         cap = cap if valid_cap(cap) else 0
@@ -385,12 +387,21 @@ class PartnerNameplate:
         badge_height = icon_height + (name_height if label else 0)
         gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
         appearance = cap, facing if cap else 0, unit, badge_height, gap
+        color = PartnerNameplate.name_color
+        if isinstance(name_color, str) and len(name_color) == 7 and name_color.startswith("#"):
+            try:
+                rgb = tuple(bytes.fromhex(name_color[1:]))
+                if len(rgb) == 3:
+                    color = (254, 0, 255) if rgb == TRANSPARENT_KEY else rgb
+            except ValueError:
+                pass
         style_changed = self.plain_name != plain_name
-        changed = style_changed or (label, appearance, invitation_frame, battle_frame) != (
+        changed = style_changed or self.name_color != color or (label, appearance, invitation_frame, battle_frame) != (
             self.label, self.appearance, self.invitation_frame, self.battle_frame)
         self.invitation_frame = invitation_frame
         self.battle_frame = battle_frame
         self.plain_name = plain_name
+        self.name_color = color
         if label and (self.bounds is None or label != self.label or style_changed):
             dc = win.GetDC(self.hwnd)
             font = win.SelectObject(dc, self._name_font() if plain_name else self._font())

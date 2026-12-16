@@ -169,6 +169,14 @@ class SocialStore:
                         self.coop_packets.disconnect(session=session)
             elif action in ("create_room", "join_room"):
                 return self.join(db, me, action, data)
+            elif action == "coop_name_color":
+                color = data.get("color")
+                if not isinstance(color, str) or re.fullmatch(r"#[a-fA-F0-9]{6}", color) is None:
+                    raise SocialError("invalid")
+                db.execute("""
+                    INSERT INTO coop_name_colors(player, color) VALUES (?, ?)
+                    ON CONFLICT(player) DO UPDATE SET color = excluded.color
+                """, (me, color.lower()))
             elif action == "set_avatar":
                 species = data.get("species")
                 if species is not None and (type(species) is not int or species not in social_messages.AVATARS):
@@ -346,7 +354,8 @@ class SocialStore:
         trophies = [row["trophy"] for row in db.execute(
             "SELECT trophy FROM challenge_trophies WHERE profile = ?", (me,))]
         leaders = social_progress.ranking(db, data.get("rankGame"), data.get("rankMetric"))
-        return {"me": me, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
+        appearance = db.execute("SELECT color FROM coop_name_colors WHERE player = ?", (me,)).fetchone()
+        return {"me": me, "nameColor": appearance["color"] if appearance else None, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
                 "avatar": social_messages.avatar(db, me), "avatarChoices": social_messages.AVATARS,
                 "challenge": challenge, "trophies": trophies, "ranking": leaders}
 

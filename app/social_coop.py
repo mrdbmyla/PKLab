@@ -21,6 +21,10 @@ LIVE_WINS = ("aspertia.gym.pedro", "aspertia.gym.serena", "aspertia.gym.cheren")
 
 def install(db):
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS coop_name_colors (
+            player TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
+            color TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS coop_sessions (
             id TEXT PRIMARY KEY, host TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             guest TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
@@ -153,9 +157,14 @@ def _view(db, row, me):
     ).fetchone()
     members = _members(db, row)
     saved = _saved_revisions(members)
-    party = {player: {"seat": seat, "joined": joined,
-                      "nickname": db.execute("SELECT nickname FROM profiles WHERE id = ?", (player,)).fetchone()[0]}
-             for player, seat, joined, _ in members}
+    party = {}
+    for player, seat, joined, _ in members:
+        profile = db.execute("""
+            SELECT p.nickname, appearance.color
+            FROM profiles p LEFT JOIN coop_name_colors appearance ON appearance.player = p.id
+            WHERE p.id = ?
+        """, (player,)).fetchone()
+        party[player] = {"seat": seat, "joined": joined, "nickname": profile["nickname"], "nameColor": profile["color"]}
     return {
         "id": row["id"], "host": row["host"], "guest": row["guest"],
         "members": party, "links": _links(db, row, members, me),

@@ -124,6 +124,7 @@
         return result;
     }
 
+    const spectatorFiche = $("socialSpectatorFiche");
     const spectatorCanvas = $("socialSpectatorImage");
     const spectatorContext = spectatorCanvas.getContext("2d", {alpha: false});
 
@@ -133,8 +134,7 @@
         dialog.classList.remove("social-battle-live");
         document.body.classList.remove("social-battle-screen");
         $("socialSpectator").hidden = true;
-        $("socialSpectatorFiche").hidden = true;
-        $("socialSpectatorTeam").hidden = false;
+        if (spectatorFiche.open) spectatorFiche.close();
         spectatorCanvas.hidden = true;
         spectatorContext.clearRect(0, 0, spectatorCanvas.width, spectatorCanvas.height);
         if (previous) {
@@ -309,20 +309,20 @@
             const remaining = mon.pp?.[slot];
             const maximum = mon.ppMaxMoves?.[slot];
             const pp = Number.isInteger(remaining) ? remaining + (maximum ? " / " + maximum : "") : "—";
-            return '<li><span>' + safe(move?.[0] || "#" + id) + '</span><b>' + safe(pp) + ' PP</b></li>';
+            return '<tr><td>' + safe(move?.[0] || "#" + id) + '</td><td class="pw">' + safe(pp) + ' PP</td></tr>';
         }).join("");
-        update("socialSpectatorFicheBody",
-            '<dl><div><dt>' + renderText("Talent") + '</dt><dd>' + safe(talent) +
-            '</dd></div><div><dt>' + renderText("Nature") + '</dt><dd>' + safe(mon.nature ? tr(mon.nature) : "—") +
-            '</dd></div></dl><h4>' + renderText("Attaques") + '</h4>' +
-            (attacks ? '<ul>' + attacks + '</ul>' : '<p class="social-muted">' + renderText("Attaques indisponibles") + '</p>'));
+        const traits = '<div class="fiche-chips"><span class="fiche-chip"><b>' + renderText("Talent") + "</b>" +
+            safe(talent) + '</span><span class="fiche-chip"><b>' + renderText("Nature") + "</b>" +
+            safe(mon.nature ? tr(mon.nature) : "—") + "</span></div>";
+        const rows = attacks ? '<table class="fiche-table"><tbody>' + attacks + "</tbody></table>" :
+            '<p class="fiche-empty">' + renderText("Attaques indisponibles") + "</p>";
+        update("socialSpectatorFicheBody", ficheSection(renderText("Attaques"), rows) + '<div class="fiche-sec">' + traits + "</div>");
     }
 
     function closeSpectatorFiche(view) {
         const slot = view.ficheSlot;
         view.ficheSlot = null;
-        $("socialSpectatorFiche").hidden = true;
-        $("socialSpectatorTeam").hidden = false;
+        if (spectatorFiche.open) spectatorFiche.close();
         $("socialSpectatorTeam").querySelector('[data-party-slot="' + slot + '"]')?.focus();
     }
 
@@ -331,10 +331,8 @@
         const view = spectating;
         if (!button || !view) return;
         view.ficheSlot = Number(button.dataset.partySlot);
-        $("socialSpectatorTeam").hidden = true;
-        $("socialSpectatorFiche").hidden = false;
         renderSpectatorFiche(view);
-        $("socialSpectatorFicheBack").focus();
+        if (view.ficheSlot != null && !spectatorFiche.open) spectatorFiche.showModal();
         try {
             view.ficheData = await loadFicheData(14);
             if (spectating === view && view.ficheSlot != null) renderSpectatorFiche(view);
@@ -343,6 +341,19 @@
     });
     $("socialSpectatorFicheBack").addEventListener("click", () => {
         if (spectating) closeSpectatorFiche(spectating);
+    });
+
+    spectatorFiche.addEventListener("cancel", event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (spectating) closeSpectatorFiche(spectating);
+    });
+    spectatorFiche.addEventListener("click", event => {
+        if (event.target !== spectatorFiche || !spectating) return;
+        const box = spectatorFiche.getBoundingClientRect();
+        if (event.clientX < box.left || event.clientX >= box.right || event.clientY < box.top || event.clientY >= box.bottom) {
+            closeSpectatorFiche(spectating);
+        }
     });
 
     async function refreshBattleChat(view) {
@@ -772,6 +783,10 @@
         $("socialNickDisplay").textContent = data.nickname;
         avatarOptions(data);
         $("socialCoopCapField").hidden = !coop.available;
+        $("socialCoopNameColorField").hidden = !coop.available;
+        const color = data.nameColor || "#f6f5f0";
+        const picker = $("socialCoopNameColor");
+        if (picker.value !== color && document.activeElement !== picker) picker.value = color;
         const cap = Number(data.coopCap) || 0;
         $("socialCoopCap").value = String(cap);
         $("socialCoopCapColor").style.backgroundColor = coopCapColors[cap];
@@ -1116,6 +1131,10 @@
     bindForm("socialJoinForm", "socialJoinCode", "join_room", "code");
     bindForm("socialMessageForm", "socialMessage", "send", "body");
     bindForm("socialShinyForm", "socialShinyChoice", "share_shiny", "key");
+    $("socialCoopNameColor").addEventListener("change", event => {
+        const color = event.target.value;
+        run(() => api("coop_name_color", {color}));
+    });
     $("socialCoopCap").addEventListener("change", event => {
         const cap = Number(event.target.value);
         run(async () => {

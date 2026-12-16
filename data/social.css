@@ -165,15 +165,12 @@
 .spectator-mon-hp meter::-webkit-meter-optimum-value { background: #69d6a5; }
 .spectator-mon-hp meter::-webkit-meter-suboptimum-value { background: #edbe62; }
 .spectator-mon-hp meter::-webkit-meter-even-less-good-value { background: #f27b75; }
-#socialSpectatorFiche { min-height: 0; max-height: 57%; overflow: auto; padding: 8px; border: 1px solid var(--card-border);
-    border-radius: 9px; background: var(--plate, var(--window)); }
-.spectator-fiche-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-#socialSpectatorFiche dl, #socialSpectatorFiche ul { margin: 8px 0; padding: 0; }
-#socialSpectatorFiche dl div, #socialSpectatorFiche li { display: flex; justify-content: space-between; gap: 6px; }
-#socialSpectatorFiche dt { color: var(--text-dim); }
-#socialSpectatorFiche dd, #socialSpectatorFiche h4 { margin: 0; }
-#socialSpectatorFiche li { padding: 4px 0; border-top: 1px solid var(--card-border); }
-#socialSpectatorFiche li b { white-space: nowrap; }
+#socialSpectatorFiche { position: fixed; inset: 0; width: min(460px, calc(100vw - 28px)); height: fit-content;
+    margin: auto; box-sizing: border-box; }
+#socialSpectatorFiche::backdrop { background: #070a128c; }
+.spectator-fiche-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#socialSpectatorFiche .fiche-table td { padding-block: 7px; }
+#socialSpectatorFiche .fiche-table td.pw { font-variant-numeric: tabular-nums; }
 #socialSpectatorMessages { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; }
 #socialSpectatorMessages .social-message { min-width: 0; margin: 0; }
 #socialSpectatorMessages .social-message-card { min-width: 0; }
@@ -333,6 +330,7 @@
 .social-profile .social-coop-cap { margin-left: 0; gap: 7px; align-items: center; display: inline-flex; }
 .social-profile .social-coop-cap[hidden] { display: none; }
 .social-coop-cap select { padding: 4px 6px; min-width: 72px; }
+#socialDialog #socialCoopNameColor { width: 35px; height: 27px; padding: 2px; cursor: pointer; }
 .social-coop-cap-color { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--card-border); }
 #socialDialog code { user-select: all; overflow-wrap: anywhere; }
 #socialSetup { max-width: 430px; margin: 14px auto 0; }

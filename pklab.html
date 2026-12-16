@@ -8675,6 +8675,10 @@ document.addEventListener("keydown", e => {
                     <option value="5" data-social-text="Violet"></option>
                 </select>
             </label>
+            <label id="socialCoopNameColorField" class="social-coop-cap" hidden>
+                <span data-social-text="Couleur du pseudo"></span>
+                <input id="socialCoopNameColor" type="color" value="#f6f5f0">
+            </label>
             <span data-social-text="Mon code ami"></span>
             <code id="socialOwnCode"></code>
             <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
@@ -8727,13 +8731,13 @@ document.addEventListener("keydown", e => {
             <aside id="socialSpectatorSide">
                 <h3 data-social-text="Équipe"></h3>
                 <div id="socialSpectatorTeam" class="social-party"></div>
-                <section id="socialSpectatorFiche" hidden aria-labelledby="socialSpectatorFicheTitle">
+                <dialog id="socialSpectatorFiche" class="fiche-card" aria-labelledby="socialSpectatorFicheTitle">
                     <div class="spectator-fiche-header">
-                        <strong id="socialSpectatorFicheTitle"></strong>
-                        <button id="socialSpectatorFicheBack" type="button" class="bar-btn" data-social-text="Retour à l’équipe"></button>
+                        <h2 id="socialSpectatorFicheTitle" class="fiche-name"></h2>
+                        <button id="socialSpectatorFicheBack" type="button" class="bar-btn" data-social-text="Fermer"></button>
                     </div>
                     <div id="socialSpectatorFicheBody"></div>
-                </section>
+                </dialog>
                 <h3 data-social-text="Discussion"></h3>
                 <div id="socialSpectatorMessages" class="social-stack" role="log" aria-live="polite"></div>
                 <form id="socialSpectatorChat" class="social-compose">
