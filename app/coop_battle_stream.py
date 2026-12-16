@@ -1,10 +1,8 @@
 import asyncio
-import base64
 import json
 import threading
 import time
 from urllib.parse import urlsplit, urlunsplit
-from uuid import uuid4
 
 from websockets.exceptions import WebSocketException
 from websockets.sync.client import connect
@@ -15,7 +13,7 @@ from coop_stream import STREAM_PATH, duplex
 
 VIDEO_LIMIT = 64 * 1024
 VIDEO_EDGE = 768
-VIDEO_INTERVAL = 1 / 12
+VIDEO_INTERVAL = 1 / 60
 
 
 def battle_connection(endpoint, token, link, role):
@@ -37,22 +35,19 @@ class BattleViewer:
         self.sharing = False
         self.seq = -1
         self.frame = None
-        self.ticket = uuid4().hex
         self.worker = threading.Thread(target=self._receive, args=(connect_video, link),
                                        name="pklab-battle-viewer", daemon=True)
         self.worker.start()
 
-    def watch(self, ticket, seq):
+    def pull(self, seq):
         with self.ready:
             self.deadline = time.monotonic() + 2.5
-            self.ready.wait_for(lambda: self.closed or self.failed or self.sharing is False and self.seq >= 0
-                                or self.frame is not None and (ticket != self.ticket or seq != self.seq), 0.3)
+            self.ready.wait_for(lambda: self.closed or self.failed or not self.sharing and self.seq >= 0
+                                or self.frame is not None and self.seq != seq, 0.35)
             if self.failed:
-                raise OSError("Battle stream disconnected")
-            result = {"sharing": self.sharing, "ticket": self.ticket, "seq": self.seq}
-            if self.sharing and self.frame is not None and (ticket != self.ticket or seq != self.seq):
-                result["frame"] = base64.b64encode(self.frame).decode("ascii")
-            return result
+                raise ConnectionError("Battle stream disconnected")
+            ended = self.closed or not self.sharing and self.seq >= 0
+            return self.seq, self.frame if self.seq != seq and not ended else None, ended
 
     def close(self):
         with self.ready:
@@ -157,7 +152,8 @@ class BattleRelay:
 
         async def receive():
             check_at = time.monotonic() + 2
-            sent_at = 0.0
+            credits = 6.0
+            last_frame = time.monotonic()
             while True:
                 try:
                     message = await asyncio.wait_for(socket.recv(), 1)
@@ -176,12 +172,14 @@ class BattleRelay:
                 if not publisher or not isinstance(message, bytes) or len(message) > VIDEO_LIMIT:
                     await socket.close(1008, "Invalid video frame")
                     return
-                if now - sent_at < VIDEO_INTERVAL * 0.85:
+                credits = min(6.0, credits + (now - last_frame) * 64)
+                last_frame = now
+                if credits < 1:
                     continue
+                credits -= 1
                 if not _jpeg_size_ok(message, VIDEO_EDGE):
                     await socket.close(1008, "Invalid video frame")
                     return
-                sent_at = now
                 if viewer := other.get(key):
                     viewer.frame = message
                     viewer.wake.set()

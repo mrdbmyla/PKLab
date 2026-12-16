@@ -428,10 +428,6 @@ if (I18N) {
     .bar-btn:hover:not(:disabled) { border-color: var(--accent-dim); color: var(--accent); }
     .bar-btn:disabled { cursor: default; opacity: 0.6; }
     #socialSpectator[hidden], #socialSpectatorImage[hidden] { display: none; }
-    #socialSpectatorImage { display: block; width: auto; height: auto; max-width: 100%; max-height: min(81vh, calc(100dvh - 100px));
-        margin: 0 auto; border: 1px solid var(--card-border); background: #111820; image-rendering: pixelated; }
-    #socialSpectatorHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    #socialSpectator p { margin: 0; }
     #shiny4Bar { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
     #shiny4Bar[hidden], #shiny4Btn[hidden] { display: none; }
     #shiny4Slots { display: flex; gap: 4px; }
@@ -8722,12 +8718,12 @@ document.addEventListener("keydown", e => {
                 <p class="social-muted" data-social-text="Scores issus des journaux des joueurs, non vérifiés."></p>
             </section>
         </div>
-        <section id="socialSpectator" class="social-box social-stack" hidden aria-labelledby="socialSpectatorTitle">
+        <section id="socialSpectator" hidden aria-labelledby="socialSpectatorTitle">
             <div id="socialSpectatorHeader"><strong id="socialSpectatorTitle"></strong>
                 <button id="socialSpectatorClose" type="button" class="bar-btn">Quitter le direct</button>
             </div>
             <p id="socialSpectatorStatus" class="social-muted" aria-live="polite"></p>
-            <img id="socialSpectatorImage" alt="Combat en direct dans melonDS" hidden>
+            <canvas id="socialSpectatorImage" role="img" aria-label="Combat en direct dans melonDS" hidden></canvas>
         </section>
         <div id="socialMainView" class="social-columns">
             <div class="social-directory">

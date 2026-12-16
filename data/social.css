@@ -102,25 +102,52 @@
 }
 .social-game-live #socialDialog::backdrop { background: #070a1240; }
 #socialDialog.social-battle-live {
-    inset: 0;
-    margin: auto;
+    inset: var(--battle-top) auto auto var(--battle-left);
+    width: var(--battle-width);
+    height: var(--battle-height);
     box-sizing: border-box;
-    width: min(1040px, calc(100vw - 28px));
-    max-height: calc(100dvh - 24px);
-    padding: 12px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    background: #000;
     animation: none;
 }
-#socialDialog.social-battle-live::backdrop { background: #060910da; }
+#socialDialog.social-battle-live::backdrop { background: transparent; }
 #socialDialog.social-battle-live .social-banner,
 #socialDialog.social-battle-live #socialSetup,
 #socialDialog.social-battle-live #socialContent > :not(#socialSpectator),
 #socialDialog.social-battle-live #socialStatus { display: none; }
-#socialDialog.social-battle-live #socialSpectator { gap: 12px; }
-#socialDialog.social-battle-live #socialSpectatorStatus:empty { display: none; }
+#socialDialog.social-battle-live #socialContent { margin: 0; height: 100%; }
+#socialSpectator {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+}
+#socialSpectatorHeader {
+    position: absolute;
+    z-index: 1;
+    inset: 12px 12px auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+#socialSpectatorHeader strong, #socialSpectatorStatus {
+    padding: 7px 10px;
+    border-radius: 7px;
+    background: #111820e6;
+}
+#socialSpectatorStatus { position: absolute; z-index: 1; bottom: 20px; margin: 0; }
+#socialSpectatorStatus:empty { display: none; }
+#socialSpectatorImage { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
 .social-game-live #gameViewPlaceholder > span { visibility: hidden; }
 @media (max-width: 980px) {
-    .social-game-live #socialDialog { width: 54vw; }
-    .social-game-live #gameViewPlaceholder { left: 0 !important; }
+    .social-game-live #socialDialog:not(.social-battle-live) { width: 54vw; }
+    .social-game-live:not(.social-battle-screen) #gameViewPlaceholder { left: 0 !important; }
 }
 #socialEmojiToggle { padding: 3px 7px; }
 #socialEmojiToggle img { display: block; width: 26px; height: 26px; }

@@ -123,69 +123,126 @@
         return result;
     }
 
+    const spectatorCanvas = $("socialSpectatorImage");
+    const spectatorContext = spectatorCanvas.getContext("2d", {alpha: false});
+
     function closeSpectator() {
         const previous = spectating;
         spectating = null;
         dialog.classList.remove("social-battle-live");
+        document.body.classList.remove("social-battle-screen");
+        $("socialSpectator").hidden = true;
+        spectatorCanvas.hidden = true;
+        spectatorContext.clearRect(0, 0, spectatorCanvas.width, spectatorCanvas.height);
         if (previous) {
-            coopApi("spectate_unwatch", {session: previous.session, peer: previous.peer}).catch(() => {});
+            previous.controller.abort();
             syncGameLayout();
         }
-        $("socialSpectator").hidden = true;
-        $("socialSpectatorImage").hidden = true;
-        $("socialSpectatorImage").removeAttribute("src");
+    }
+
+    async function paintBattle(view) {
+        if (view.painting) return;
+        view.painting = true;
+        try {
+            while (view.pending && spectating === view && !view.ended) {
+                const frame = view.pending;
+                view.pending = null;
+                const bitmap = await createImageBitmap(new Blob([frame], {type: "image/jpeg"}));
+                try {
+                    if (spectating !== view || view.ended) return;
+                    if (spectatorCanvas.width !== bitmap.width || spectatorCanvas.height !== bitmap.height) {
+                        spectatorCanvas.width = bitmap.width;
+                        spectatorCanvas.height = bitmap.height;
+                    }
+                    spectatorContext.drawImage(bitmap, 0, 0);
+                    spectatorCanvas.hidden = false;
+                    $("socialSpectatorStatus").textContent = "";
+                } finally {
+                    bitmap.close();
+                }
+            }
+        } catch (_) {
+        } finally {
+            view.painting = false;
+        }
     }
 
     async function receiveBattle(view) {
-        if (spectating !== view || !dialog.open) return;
         try {
-            const result = await coopApi("spectate_watch", {session: view.session, peer: view.peer,
-                ticket: view.ticket, seq: view.seq});
-            if (spectating !== view || !dialog.open) return;
-            if (!result.sharing && view.displayed) {
-                $("socialSpectatorImage").hidden = true;
-                $("socialSpectatorImage").removeAttribute("src");
+            const response = await fetch("/api/coop/battle-video", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({session: view.session, peer: view.peer}),
+                signal: view.controller.signal,
+            });
+            if (!response.ok || !response.body) throw new Error("Battle stream unavailable");
+            const reader = response.body.getReader();
+            let buffered = new Uint8Array(0);
+            try {
+                while (spectating === view && !view.ended) {
+                    const {value, done} = await reader.read();
+                    if (done) break;
+                    const bytes = new Uint8Array(buffered.byteLength + value.byteLength);
+                    bytes.set(buffered);
+                    bytes.set(value, buffered.byteLength);
+                    const sizes = new DataView(bytes.buffer);
+                    let offset = 0;
+                    while (bytes.byteLength - offset >= 4) {
+                        const length = sizes.getUint32(offset);
+                        if (length === 0xffffffff) {
+                            view.ended = true;
+                            break;
+                        }
+                        if (length > 65536) throw new Error("Invalid battle frame");
+                        if (bytes.byteLength - offset - 4 < length) break;
+                        if (length) view.pending = bytes.subarray(offset + 4, offset + 4 + length);
+                        offset += 4 + length;
+                    }
+                    buffered = bytes.slice(offset);
+                    if (view.pending && !view.ended) paintBattle(view);
+                }
+            } finally {
+                await reader.cancel().catch(() => {});
+            }
+            if (spectating === view && view.ended) {
                 $("socialSpectatorStatus").textContent = tr("Le partage du combat est terminé.");
-                return;
+                setTimeout(() => {
+                    if (spectating === view) closeDrawer();
+                }, 900);
+            } else if (spectating === view) {
+                throw new Error("Battle stream disconnected");
             }
-            if (result.frame) {
-                $("socialSpectatorImage").src = "data:image/jpeg;base64," + result.frame;
-                $("socialSpectatorImage").hidden = false;
-                $("socialSpectatorStatus").textContent = "";
-                view.displayed = true;
-                view.ticket = result.ticket;
-                view.seq = result.seq;
-            } else if (!result.sharing || !view.displayed || (result.ticket && result.ticket !== view.ticket)) {
-                view.displayed = false;
-                $("socialSpectatorImage").hidden = true;
-                $("socialSpectatorImage").removeAttribute("src");
-                $("socialSpectatorStatus").textContent = result.sharing ? tr("En attente de l’image…") :
-                    tr("Connexion au direct…");
-            }
-        } catch (error) {
-            if (spectating !== view) return;
-            $("socialSpectatorImage").hidden = true;
-            $("socialSpectatorStatus").textContent = tr("Direct indisponible");
-            return;
+        } catch (_) {
+            if (spectating === view) $("socialSpectatorStatus").textContent = tr("Direct indisponible");
         }
-        setTimeout(() => receiveBattle(view), 0);
+    }
+
+    function positionBattleScreen() {
+        if (!spectating) return;
+        const viewport = $("gameViewPlaceholder").getBoundingClientRect();
+        for (const edge of ["left", "top", "width", "height"]) {
+            dialog.style.setProperty("--battle-" + edge, viewport[edge] + "px");
+        }
     }
 
     function startSpectator(session, peer, nickname) {
         closeSpectator();
         const friend = current?.friends.find(row => row.id === peer);
-        const view = {session, peer, ticket: null, seq: null, displayed: false};
+        const view = {session, peer, controller: new AbortController()};
         spectating = view;
         dialog.classList.add("social-battle-live");
+        document.body.classList.add("social-battle-screen");
+        positionBattleScreen();
         syncGameLayout();
         $("socialSpectatorTitle").textContent = nickname || friend?.nickname || tr("Combat en direct");
         $("socialSpectatorStatus").textContent = tr("Connexion au direct…");
         $("socialSpectator").hidden = false;
-        $("socialSpectator").scrollIntoView({block: "nearest"});
+        $("socialSpectatorClose").focus();
         receiveBattle(view);
     }
 
-    $("socialSpectatorClose").addEventListener("click", closeSpectator);
+    $("socialSpectatorClose").addEventListener("click", closeDrawer);
+    new ResizeObserver(positionBattleScreen).observe($("gameViewPlaceholder"));
 
     async function chooseCoopRom(expectedGame) {
         const response = await fetch("/api/pick-rom", {method: "POST"});

@@ -82,9 +82,11 @@ class BattleSpectator:
         self.viewer = None
         self.viewer_lock = threading.Lock()
         self.closed = False
-        self.frame_lock = threading.Lock()
-        self.cached_frame = self.frame_marker = None
-        self.next_frame = 0.0
+        self.frames = threading.Condition()
+        self.capture_worker = None
+        self.receivers = set()
+        self.latest = None
+        self.sequence = 0
         self.next_sync = 0.0
 
     def sync(self, now, marker):
@@ -94,6 +96,10 @@ class BattleSpectator:
         self.publishers = {link: worker for link, worker in self.publishers.items() if worker.is_alive()}
         if marker is None:
             return
+        if self.capture_worker is None or not self.capture_worker.is_alive():
+            self.capture_worker = threading.Thread(target=self._capture_frames, args=(marker,),
+                                                   name="pklab-battle-capture", daemon=True)
+            self.capture_worker.start()
         for peer, (link, _) in tuple(self.direct.links.items()):
             if link not in self.publishers:
                 worker = threading.Thread(target=self._publish, args=(peer, link, marker),
@@ -103,61 +109,85 @@ class BattleSpectator:
 
     def close(self):
         self.closed = True
-        self.unwatch()
-
-    def unwatch(self, peer=None):
-        row = self.direct.links.get(peer) if isinstance(peer, str) else None
+        with self.frames:
+            self.frames.notify_all()
         with self.viewer_lock:
-            if self.viewer and (peer is None or row and self.viewer[0] == row[0]):
-                self.viewer[1].close()
+            if self.viewer is not None:
+                self.viewer.close()
                 self.viewer = None
 
-    def watch(self, peer, ticket=None, seq=None):
+    def open_viewer(self, peer):
         row = self.direct.links.get(peer) if isinstance(peer, str) else None
         with self.viewer_lock:
             if self.closed or row is None:
                 raise SocialError("spectate_unavailable")
-            link = row[0]
-            if self.viewer and self.viewer[0] != link:
-                self.viewer[1].close()
-                self.viewer = None
-            if self.viewer is None or (self.viewer[1].closed and not self.viewer[1].failed):
-                self.viewer = link, BattleViewer(self.client.coop_battle_connection, link)
-            viewer = self.viewer[1]
-        try:
-            return viewer.watch(ticket, seq)
-        except OSError as error:
-            raise SocialError("spectate_unavailable") from error
+            if self.viewer is not None:
+                self.viewer.close()
+            self.viewer = BattleViewer(self.client.coop_battle_connection, row[0])
+            return self.viewer
 
     def _active(self, peer, link, marker):
         row = self.direct.links.get(peer)
         return not self.closed and row is not None and row[0] == link and self.battle() is marker
 
-    def _frame(self, marker):
-        with self.frame_lock:
-            now = time.monotonic()
-            if self.frame_marker is not marker or now >= self.next_frame:
-                self.cached_frame = battle_jpeg(self.capture()) if self.battle() is marker and not self.closed else None
-                self.frame_marker = marker
-                self.next_frame = now + VIDEO_INTERVAL * 0.72
-            return self.cached_frame
+    def _capture_frames(self, marker):
+        deadline = 0.0
+        previous = None
+        try:
+            while not self.closed and self.battle() is marker:
+                with self.frames:
+                    if not self.receivers:
+                        self.latest = None
+                        previous, deadline = None, 0.0
+                        self.frames.wait(0.2)
+                        continue
+                now = time.perf_counter()
+                if deadline > now:
+                    time.sleep(deadline - now)
+                if self.closed or self.battle() is not marker:
+                    return
+                started = time.perf_counter()
+                frame = battle_jpeg(self.capture())
+                with self.frames:
+                    if frame is not None and frame != previous and self.receivers:
+                        self.sequence += 1
+                        self.latest = marker, self.sequence, frame
+                        self.frames.notify_all()
+                        previous = frame
+                deadline = max(deadline + VIDEO_INTERVAL, started + VIDEO_INTERVAL * 0.7)
+        finally:
+            with self.frames:
+                self.latest = None
+                self.frames.notify_all()
 
     def _publish(self, peer, link, marker):
-        watching, previous = False, None
+        watching, sequence = False, -1
         try:
             with self.client.coop_battle_connection(link, "publish") as socket:
                 while self._active(peer, link, marker):
-                    started = time.monotonic()
                     try:
                         watching = json.loads(socket.recv(timeout=0 if watching else 0.2))["watching"]
-                        previous = None
+                        with self.frames:
+                            if watching:
+                                self.receivers.add(link)
+                                sequence = -1
+                            else:
+                                self.receivers.discard(link)
+                            self.frames.notify_all()
                     except TimeoutError:
                         pass
-                    if watching and self._active(peer, link, marker):
-                        frame = self._frame(marker)
-                        if frame is not None and frame != previous and self._active(peer, link, marker):
-                            socket.send(frame)
-                            previous = frame
-                        time.sleep(max(0, VIDEO_INTERVAL - (time.monotonic() - started)))
+                    if not watching:
+                        continue
+                    with self.frames:
+                        self.frames.wait_for(lambda: self.closed or
+                                             self.latest is not None and self.latest[1] != sequence, 0.05)
+                        latest = self.latest
+                    if latest is not None and latest[0] is marker and latest[1] != sequence and self._active(peer, link, marker):
+                        _, sequence, frame = latest
+                        socket.send(frame)
         except (KeyError, OSError, ValueError, RuntimeError, WebSocketException):
             pass
+        finally:
+            with self.frames:
+                self.receivers.discard(link)
+                self.frames.notify_all()

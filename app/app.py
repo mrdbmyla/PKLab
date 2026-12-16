@@ -4024,18 +4024,6 @@ def white2_coop_menu(data):
             return {}
     if isinstance(action, str) and action.startswith("trade_"):
         return _coop_trade_menu(data)
-    if isinstance(action, str) and action.startswith("spectate_"):
-        spectator = _COOP_SPECTATOR
-        if spectator is None or spectator.process is not CURRENT_EMULATOR_PROC or _COOP_HUNT is not None:
-            raise SocialError("spectate_unavailable")
-        if data.get("session") != spectator.session:
-            raise SocialError("spectate_unavailable")
-        if action == "spectate_unwatch":
-            spectator.unwatch(data.get("peer"))
-            return {}
-        if action == "spectate_watch":
-            return spectator.watch(data.get("peer"), data.get("ticket"), data.get("seq"))
-        raise SocialError("invalid")
     if action == "list":
         rows = SOCIAL.coop_request("coop_list")["sessions"]
         proc = CURRENT_EMULATOR_PROC
@@ -5804,7 +5792,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         self._guarded(self._post)
 
+    def _battle_feed(self, data):
+        spectator = _COOP_SPECTATOR
+        if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC or _COOP_HUNT is not None
+                or data.get("session") != spectator.session):
+            self.send_error(404)
+            return
+        try:
+            viewer = spectator.open_viewer(data.get("peer"))
+        except SocialError:
+            self.send_error(404)
+            return
+        try:
+            self.close_connection = True
+            self.connection.settimeout(1.0)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            sequence = -1
+            while not spectator.closed:
+                sequence, frame, ended = viewer.pull(sequence)
+                if ended:
+                    self.wfile.write(b"\xff\xff\xff\xff")
+                    break
+                self.wfile.write(struct.pack("!I", len(frame) if frame else 0) + (frame or b""))
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            viewer.close()
+
     def _post(self):
+        if self.path == "/api/coop/battle-video":
+            if (self.headers.get_content_type() != "application/json"
+                    or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):
+                self.send_error(400)
+                return
+            self._battle_feed(self._read_json_body())
+            return
         if self.path == "/api/coop":
             if (self.headers.get_content_type() != "application/json"
                     or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):
