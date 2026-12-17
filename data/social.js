@@ -702,7 +702,7 @@
         const selected = $("socialSoulStarter")?.value;
         const graveOpen = !!document.querySelector("#socialHomeSoulBody .social-soul-grave")?.open;
         const rules = view?.rules || session.soulRules || {};
-        const host = session.host === me;
+        const host = session.host === me || (!!session.hostAway && !!session.members?.[me]?.joined);
         const rulesLine = '<div class="social-soul-rules"><span class="social-label">' + renderText("Règles") + '</span>' + (host ?
             soulRuleKeys.map(key => '<button class="social-soul-rule" type="button" data-social-action="soul_rule" data-id="' + key +
                 '" aria-pressed="' + !!rules[key] + '">' + renderText(soulRuleLabels[key]) + '</button>').join("") :
@@ -1905,7 +1905,8 @@
             run(sync, false);
         } else if (command === "soul_rule") {
             const session = soulCandidate();
-            if (!session || session.host !== current?.me || !soulRuleKeys.includes(id)) return;
+            const steer = session && (session.host === current?.me || (session.hostAway && session.members?.[current?.me]?.joined));
+            if (!steer || !soulRuleKeys.includes(id)) return;
             const rules = soulLink?.session === session.id && soulLink.state.rules || session.soulRules || {};
             run(async () => {
                 const result = await api("coop_soul_rules", {session: session.id, rules: {[id]: !rules[id]}});

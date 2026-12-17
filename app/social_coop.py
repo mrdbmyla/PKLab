@@ -103,6 +103,17 @@ def _joined(members):
     return any(seat and joined for _, seat, joined, _ in members)
 
 
+def _host_away(db, row):
+    seen = db.execute("SELECT seen FROM profiles WHERE id = ?", (row["host"],)).fetchone()
+    return seen is None or seen["seen"] < int(time.time()) - 20
+
+
+def _steers(db, row, members, me):
+    if me == row["host"]:
+        return True
+    return any(player == me and joined for player, _, joined, _ in members) and _host_away(db, row)
+
+
 def _links(db, row, members, me):
     active = {player: seat for player, seat, joined, _ in members if joined}
     if me not in active:
@@ -179,6 +190,7 @@ def _view(db, row, me):
         "soulPlanned": coop_soul_link.flags(db, row["id"])[0],
         "soulStarted": coop_soul_link.flags(db, row["id"])[1],
         "soulRules": coop_soul_link.rules(db, row["id"]),
+        "hostAway": _host_away(db, row),
     }
 
 
@@ -443,7 +455,7 @@ def request(db, me, action, data):
     members = _members(db, row)
     saved = _saved_revisions(members)
     if action == "coop_soul_rules":
-        if me != row["host"] or row["game"] not in LIVE_GAMES:
+        if not _steers(db, row, members, me) or row["game"] not in LIVE_GAMES:
             raise CoopError("forbidden")
         coop_soul_link.set_rules(db, session, data.get("rules"), CoopError)
         return {"session": _view(db, row, me)}
