@@ -131,10 +131,22 @@
 <p class="astuce">Windows peut demander d'autoriser Azahar sur le réseau. Tu peux refuser : PKLab n'a besoin que de la connexion locale.</p></article>
 
 <article id="privacy" hidden><h1>Confidentialité</h1>
-<p>PKLab n'a ni compte ni télémétrie. Rien n'est envoyé depuis ton PC.</p>
+<p>Sans le volet Amis, PKLab n'a ni compte ni télémétrie : tes jeux, tes sauvegardes et ton équipe restent sur ton PC.</p>
 <h2>Ce que PKLab télécharge</h2>
 <ul><li>Les mises à jour, depuis GitHub.</li><li>Des cartes publiques, gardées ensuite sur ton PC.</li><li>Des images de Pokémon de secours.</li><li>L'émulateur Azahar, pour la 3DS.</li><li>La police de l'interface, depuis Google Fonts.</li></ul>
-<p>Le serveur de PKLab n'écoute que sur ton PC (127.0.0.1) : il n'est pas joignable depuis le réseau. Le code complet est public sur <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p></article>
+<p>Le serveur de PKLab n'écoute que sur ton PC (127.0.0.1) : il n'est pas joignable depuis le réseau. Si Discord est ouvert, PKLab y affiche « Joue à PKLab » avec un lien vers ce site, sans rien dire de ta partie. Le code complet est public sur <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p>
+<h2>Le volet Amis (facultatif)</h2>
+<p>Amis ne s'active que si tu choisis un pseudo. Il passe alors par le serveur social.pklab.fr, hébergé chez IONOS en Allemagne. Pas de publicité, pas de revente, aucune mesure d'audience.</p>
+<h3>Ce que le serveur garde</h3>
+<ul><li>Ton pseudo, ton code ami, ton avatar et la couleur de ton pseudo.</li><li>Tes amis, tes groupes et tes messages, privés et de groupe.</li><li>L'heure de ta dernière connexion et le jeu en cours, que tes amis voient quand tu es en ligne.</li><li>Ton équipe, seulement si tu coches « Partager mon équipe en direct avec mes amis ».</li><li>Ta progression, seulement si tu choisis de la partager ou de rejoindre le classement.</li><li>En coop : la session, les étapes de l'histoire, les échanges et le Soul Link. Les déplacements et l'image des combats regardés ne font que passer ; seule ta dernière position est gardée.</li></ul>
+<p>Le serveur ne connaît ni ton e-mail ni ton nom. Ta clé de connexion reste sur ton PC : le serveur n'en garde qu'une empreinte. Il ne tient pas de journal des connexions ; ton adresse IP n'est retenue qu'une heure, en mémoire, pour limiter la création de comptes.</p>
+<h3>Combien de temps</h3>
+<ul><li>Messages et signalements : effacés au bout de 180 jours.</li><li>Jeu en cours et équipe : effacés un jour après ta dernière connexion.</li><li>Le reste : jusqu'à la suppression de ton compte.</li></ul>
+<h3>Coop et adresse IP</h3>
+<p>En coop, PKLab essaie de relier directement les PC : ton partenaire peut alors voir ton adresse IP. Pour la trouver, PKLab interroge le serveur STUN de Cloudflare. Si la liaison directe échoue, tout passe par social.pklab.fr. Ne joue en coop qu'avec des amis.</p>
+<h3>Bloquer, signaler, supprimer</h3>
+<ul><li><b>Bloquer</b> retire la personne de tes amis, efface vos messages privés et masque ses messages dans les groupes.</li><li><b>Signaler</b> envoie la raison et les 10 derniers messages de la personne. Seul l'auteur de PKLab les lit.</li><li><b>Supprimer mon compte Amis</b> (Amis, puis « Confidentialité et sécurité ») efface du serveur ton profil, tes amis, tes messages, ta progression et tes sessions coop. Un groupe que tu as créé passe à un autre membre.</li></ul>
+<p class="astuce">Si tu as moins de 15 ans, demande l'accord d'un parent avant d'activer Amis. Pour toute question sur tes données, contacte l'auteur de PKLab sur <a class="lien" href="https://github.com/mrdbmyla" target="_blank" rel="noopener">GitHub</a>, sans y publier tes messages.</p></article>
 
 <article id="updates" hidden><h1>Mises à jour</h1>
 <p>PKLab se met à jour tout seul, directement dans l'application : pas besoin de le retélécharger.</p>

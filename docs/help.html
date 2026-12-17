@@ -131,10 +131,22 @@
 <p class="astuce">Windows may ask whether to allow Azahar on the network. You can say no: PKLab only needs the local connection.</p></article>
 
 <article id="privacy" hidden><h1>Privacy</h1>
-<p>PKLab has no account and no telemetry. Nothing is sent from your PC.</p>
+<p>Without the Friends panel, PKLab has no account and no telemetry: your games, saves and team stay on your PC.</p>
 <h2>What PKLab downloads</h2>
-<ul><li>Updates, from GitHub.</li><li>Public map data, then kept on your PC.</li><li>Fallback Pokémon images.</li><li>The Azahar emulator, for 3DS.</li><li>The interface font, from Google Fonts.</li></ul>
-<p>PKLab's server only listens on your PC (127.0.0.1): it cannot be reached from the network. The full code is public on <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p></article>
+<ul><li>Updates, from GitHub.</li><li>Public maps, then kept on your PC.</li><li>Fallback Pokémon images.</li><li>The Azahar emulator, for 3DS.</li><li>The interface font, from Google Fonts.</li></ul>
+<p>PKLab's server only listens on your PC (127.0.0.1): it can't be reached from the network. If Discord is open, PKLab shows "Playing PKLab" there with a link to this site, without saying anything about your game. The full code is public on <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p>
+<h2>The Friends panel (optional)</h2>
+<p>Friends only turns on if you pick a nickname. It then goes through the social.pklab.fr server, hosted by IONOS in Germany. No ads, no data sales, no analytics.</p>
+<h3>What the server keeps</h3>
+<ul><li>Your nickname, friend code, avatar and nickname color.</li><li>Your friends, groups and messages, private and group.</li><li>When you were last online and the game you're playing, which your friends see while you're online.</li><li>Your team, only if you tick "Share my live party with friends".</li><li>Your progress, only if you choose to share it or join the leaderboard.</li><li>In co-op: the session, story milestones, trades and Soul Link. Movements and the picture of watched battles only pass through; only your last position is kept.</li></ul>
+<p>The server doesn't know your email or your name. Your sign-in key stays on your PC: the server only keeps a fingerprint of it. It keeps no connection log; your IP address is held for one hour, in memory, to limit account creation.</p>
+<h3>How long</h3>
+<ul><li>Messages and reports: deleted after 180 days.</li><li>Current game and team: deleted one day after you were last online.</li><li>Everything else: until you delete your account.</li></ul>
+<h3>Co-op and IP address</h3>
+<p>In co-op, PKLab tries to connect the PCs directly: your partner can then see your IP address. To find it, PKLab asks Cloudflare's STUN server. If the direct link fails, everything goes through social.pklab.fr. Only play co-op with friends.</p>
+<h3>Block, report, delete</h3>
+<ul><li><b>Block</b> removes the person from your friends, deletes your private messages and hides their messages in groups.</li><li><b>Report</b> sends the reason and the person's last 10 messages. Only PKLab's author reads them.</li><li><b>Delete my Friends account</b> (Friends, then "Privacy and safety") erases your profile, friends, messages, progress and co-op sessions from the server. A group you created goes to another member.</li></ul>
+<p class="astuce">If you are under 15, ask a parent before turning on Friends. For any question about your data, contact PKLab's author on <a class="lien" href="https://github.com/mrdbmyla" target="_blank" rel="noopener">GitHub</a>, without posting your messages there.</p></article>
 
 <article id="updates" hidden><h1>Updates</h1>
 <p>PKLab updates itself, right inside the app: no need to download it again.</p>
