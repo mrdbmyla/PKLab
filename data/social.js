@@ -39,6 +39,17 @@
     const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
     const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
     const coopInviteTag = "[PKLab coop] ";
+    const uiIcon = (path, cls = "social-i") => '<img class="' + cls + '" src="/data/ui/' + path + '.png" alt="" draggable="false">';
+    const empty = (text, species) => '<div class="social-empty"><img src="/data/sprites/' + species + '.png" alt="" draggable="false"><p class="social-muted">' +
+        renderText(text) + '</p></div>';
+    const snapHtml = (game, cls = "social-snap") => game ? '<img class="' + cls + '" src="/data/snaps/' + String(game).replace(/[^A-Z0-9]+/gi, "_") +
+        '.png" alt="" draggable="false" onerror="this.remove()">' : "";
+    const roomBalls = ["poke_ball", "great_ball", "ultra_ball", "dive_ball", "dusk_ball", "luxury_ball", "nest_ball", "net_ball", "quick_ball", "heal_ball"];
+    const roomBall = id => roomBalls[[...String(id)].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) >>> 0, 7) % roomBalls.length];
+    const sceneBgs = ["grass", "plain", "longgrass", "sand", "pond", "mountain", "cave", "building"];
+    const trophyIcons = {first_catch: "balls/poke_ball", first_shiny: "items/shiny_charm", ten_trainers: "items/x_attack",
+        nuzlocke_five: "items/heal", challenge: "items/exp_share"};
+    const rankBalls = ["master_ball", "ultra_ball", "great_ball"];
 
     for (const element of dialog.querySelectorAll("[data-social-text]")) {
         element.textContent = tr(element.dataset.socialText);
@@ -145,7 +156,7 @@
         update("socialLiveBattlePlayers", battles.map(({peer, nickname}) =>
             '<button type="button" class="bar-btn social-live-player" data-watch-peer="' + safe(peer) + '">' +
             safe(nickname) + '</button>').join("") ||
-            '<p class="social-muted">' + renderText("Aucun joueur en combat") + '</p>');
+            empty("Aucun joueur en combat", 448));
         const picker = $("socialSpectatorPicker");
         const view = spectating;
         const choices = view && session === view.session ? battles : [];
@@ -336,7 +347,7 @@
                 (mon.shiny ? ' <span class="spectator-mon-shiny">✦</span>' : "") + '</strong>' +
                 '<div class="spectator-mon-meta"><span>' + renderText("Nv.") + ' ' + safe(mon.level) +
                 "</span>" + typeTagList(types) + status + "</div></div>" + hp + "</button>";
-        }).join("") || '<span class="social-muted">' + renderText("Équipe en attente…") + "</span>");
+        }).join("") || empty("Équipe en attente…", 143));
         if (view.ficheSlot != null) renderSpectatorFiche(view);
         const log = $("socialSpectatorMessages");
         const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 38;
@@ -374,7 +385,7 @@
                 '<div class="social-message-meta"><b>' + safe(message.nickname) + '</b>' +
                 (message.private ? '<small>' + renderText("Message privé") + '</small>' : '') + stamp +
                 '</div><div class="spectator-chat-text">' + messageHtml(message.body) + '</div></div></article>';
-        }).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + "</p>");
+        }).join("") || empty("Envoie le premier message.", 441));
         if (atEnd) log.scrollTop = log.scrollHeight;
     }
 
@@ -879,7 +890,7 @@
         update("socialLocalProgress", stats ? '<p><b>' + safe(names(stats.game)) + '</b></p>' +
             '<p>' + stats.areas + ' ' + renderText("zones visitées") + ' · ' +
             Math.floor(stats.play / 60) + ' min · ' + stats.trainers + ' ' + renderText("combats de dresseurs") + '</p>' :
-            '<p class="social-muted">' + renderText("Ouvre une partie suivie pour voir ta progression.") + '</p>');
+            empty("Ouvre une partie suivie pour voir ta progression.", 25));
         $("socialBadgesForm").hidden = !stats || stats.badgeMax === null;
         if (stats && stats.badgeMax !== null) {
             const field = $("socialBadgeCount");
@@ -888,8 +899,8 @@
         }
         update("socialTrophies", data.trophies.length ?
             '<div class="social-trophies">' + data.trophies.filter(key => trophyLabels[key]).map(key =>
-                '<span>🏆 ' + renderText(trophyLabels[key]) + '</span>').join("") + '</div>' :
-            '<p class="social-muted">' + renderText("Aucun trophée pour l’instant.") + '</p>');
+                '<span>' + uiIcon(trophyIcons[key]) + renderText(trophyLabels[key]) + '</span>').join("") + '</div>' :
+            empty("Aucun trophée pour l’instant.", 132));
         const rows = [];
         if (stats) rows.push([data.nickname, stats]);
         for (const friend of data.friends) {
@@ -900,10 +911,10 @@
             headers.map(label => '<th scope="col">' + renderText(label) + '</th>').join("") +
             '</tr></thead><tbody>' + rows.map(([nickname, metrics]) =>
                 '<tr><th scope="row">' + safe(nickname) + '</th>' + statsCells(metrics) + '</tr>').join("") +
-            '</tbody></table>' : '<p class="social-muted">' + renderText("Aucune progression partagée.") + '</p>');
+            '</tbody></table>' : empty("Aucune progression partagée.", 132));
         update("socialRanking", data.ranking?.length ? '<ol class="social-leaders">' +
             data.ranking.map(entry => '<li>' + safe(entry.nickname) + ' · <b>' + entry.score + '</b></li>').join("") +
-            '</ol>' : '<p class="social-muted">' + renderText("Aucun score pour cette catégorie.") + '</p>');
+            '</ol>' : empty("Aucun score pour cette catégorie.", 132));
     }
 
     function renderChallenge(data, selected) {
@@ -911,7 +922,7 @@
         const running = challenge && !challenge.closed;
         const participant = challenge?.entries.some(entry => entry.id === data.me);
         $("socialChallengeForm").hidden = !selected.owner || !!running;
-        update("socialChallenge", !challenge ? '<p class="social-muted">' + renderText("Aucun défi lancé.") + '</p>' :
+        update("socialChallenge", !challenge ? empty("Aucun défi lancé.", 66) :
             '<p><b>' + safe(names(challenge.game)) + '</b> · ' + challenge.goal + ' ' +
             renderText(metricLabels[challenge.metric]) + ' · ' + renderText(running ? "En cours" : "Terminé") + '</p>' +
             (challenge.entries.length ? '<ol class="social-leaders">' + challenge.entries.map(entry =>
@@ -1037,8 +1048,8 @@
                 button("Message", "private", friend.id) + '</div>';
             return '<article class="social-now-card' + (fight ? ' social-fighting' : '') + '">' +
                 '<div class="social-now-head">' + personAvatar(friend, 44) + '<span class="social-now-copy"><b>' + safe(friend.nickname) +
-                '</b><span class="social-presence">' + safe(presenceOf(friend)) + '</span></span></div>' + team + actions + '</article>';
-        }).join("") || '<p class="social-muted">' + renderText("Aucun ami en ligne pour l’instant.") + '</p>');
+                '</b><span class="social-presence">' + safe(presenceOf(friend)) + '</span></span>' + snapHtml(friend.game) + '</div>' + team + actions + '</article>';
+        }).join("") || empty("Aucun ami en ligne pour l’instant.", 143));
         const todo = [];
         const row = (icon, title, sub, yes, no) => '<div class="social-todo"><span class="social-todo-icon">' + icon +
             '</span><span class="social-todo-copy"><b>' + title + '</b><span>' + sub + '</span></span>' + yes + no + '</div>';
@@ -1055,12 +1066,12 @@
             }
         }
         update("socialHomeTodoCount", todo.length ? "· " + todo.length : "");
-        update("socialHomeTodo", todo.join("") || '<p class="social-muted">' + renderText("Rien à traiter.") + '</p>');
+        update("socialHomeTodo", todo.join("") || empty("Rien à traiter.", 287));
         update("socialHomeRooms", data.rooms.map((room, index) =>
             '<button class="social-room-row" type="button" data-social-action="select" data-id="' + safe(room.id) + '">' +
-            '<span class="social-room-mark social-mark-' + (index % 3) + '" aria-hidden="true">' + safe(initials(room.name)) + '</span>' +
+            '<span class="social-room-mark social-mark-' + (index % 3) + '" aria-hidden="true">' + uiIcon("balls/" + roomBall(room.id)) + '</span>' +
             '<span class="social-room-name">' + safe(room.name) + '</span></button>').join("") ||
-            '<p class="social-muted">' + renderText("Aucun groupe pour l’instant.") + '</p>');
+            empty("Aucun groupe pour l’instant.", 39));
         const rows = [];
         if (data.localProgress) rows.push({name: data.nickname, avatar: data.avatar, mine: true, value: data.localProgress.captures || 0});
         for (const friend of data.friends) {
@@ -1070,9 +1081,9 @@
         const top = Math.max(1, ...rows.map(item => item.value));
         update("socialHomeRank", rows.length ? '<ol class="social-rank">' + rows.slice(0, 6).map((item, index) =>
             '<li' + (item.mine ? ' class="social-rank-me"' : '') + '><div class="social-rank-line"><span class="social-rank-pos social-pos-' + index + '">' +
-            (index + 1) + '</span>' + avatarHtml(item.avatar, item.name) + '<span class="social-rank-name">' + safe(item.name) + '</span><b>' +
+            (rankBalls[index] ? '<img src="/data/ui/balls/' + rankBalls[index] + '.png" alt="' + (index + 1) + '" draggable="false">' : index + 1) + '</span>' + avatarHtml(item.avatar, item.name) + '<span class="social-rank-name">' + safe(item.name) + '</span><b>' +
             item.value + '</b></div><div class="social-rank-bar"><i style="width:' + Math.round(item.value * 100 / top) + '%"></i></div></li>').join("") +
-            '</ol>' : '<p class="social-muted">' + renderText("Aucune progression partagée.") + '</p>');
+            '</ol>' : empty("Aucune progression partagée.", 132));
         const accepted = data.friends.filter(friend => friend.state === "friend").length;
         $("socialHomeInvite").hidden = accepted >= 3;
         $("socialHomeCode").textContent = data.me;
@@ -1098,10 +1109,10 @@
         update("socialHomeShinyCount", shinies.length ? String(shinies.length) : "");
         update("socialHomeShinies", shinies.length ? '<div class="social-shiny-strip">' + shinies.slice(0, 12).map(item =>
             '<span class="social-shiny" title="' + safe(monLabel(item.pokemon)) + '">' + monTile(item.pokemon) + '<i>✦</i></span>').join("") + '</div>' :
-            '<p class="social-muted">' + renderText("Tes shinies d’équipe et tes captures shiny récentes apparaîtront ici.") + '</p>');
+            empty("Tes shinies d’équipe et tes captures shiny récentes apparaîtront ici.", 129));
         const trophies = (data.trophies || []).filter(key => trophyLabels[key]);
         update("socialHomeTrophies", '<div class="social-trophy-list">' + Object.keys(trophyLabels).map(key =>
-            '<span class="social-trophy' + (trophies.includes(key) ? ' social-trophy-on' : '') + '"><i>🏆</i>' + renderText(trophyLabels[key]) + '</span>').join("") + '</div>');
+            '<span class="social-trophy' + (trophies.includes(key) ? ' social-trophy-on' : '') + '">' + uiIcon(trophyIcons[key]) + renderText(trophyLabels[key]) + '</span>').join("") + '</div>');
         const unread = data.friends.reduce((sum, friend) => sum + (friend.state === "friend" ? Number(friend.unread) || 0 : 0), 0);
         $("socialNavUnread").hidden = !unread;
         $("socialNavUnread").textContent = unread ? String(unread) : "";
@@ -1150,7 +1161,7 @@
         const state = mine ? renderText("Invitation envoyée") : !session ? renderText("Invitation terminée") :
             pending ? button("Accepter", "coop_join", session.id, true) + button("Refuser", "coop_close", session.id) :
             button(coop.gameOpen ? "Relancer en coop" : "Rejoindre la partie", "coop_launch", session.id, true);
-        return '<div class="social-coop-invite"><span class="social-coop-invite-icon">🎮</span><span class="social-coop-invite-copy"><span class="social-label">' +
+        return '<div class="social-coop-invite"><span class="social-coop-invite-icon">' + (snapHtml(session?.game || "POKEMON W2") || uiIcon("balls/poke_ball")) + '</span><span class="social-coop-invite-copy"><span class="social-label">' +
             renderText("Invitation coop") + '</span><b>' + safe(label) + '</b></span><span class="social-coop-invite-actions">' + state + '</span></div>';
     }
 
@@ -1163,7 +1174,7 @@
         const game = party?.game || preferredCoopGame();
         const rom = localStorage.getItem(coopGames[game].romKey);
         for (const id of [...hostSelection]) if (taken.has(id)) hostSelection.delete(id);
-        update("socialHostRom", '<span class="social-host-game">' + renderText(coopGames[game].label) + '</span><span class="social-muted">' +
+        update("socialHostRom", snapHtml(game, "social-host-snap") + '<span class="social-host-game">' + renderText(coopGames[game].label) + '</span><span class="social-muted">' +
             (rom ? safe(rom.split(/[\\/]/).pop()) : renderText("Aucune ROM choisie")) + '</span>' +
             (party ? "" : '<button class="bar-btn" type="button" data-host-rom>' + renderText(rom ? "Changer" : "Choisir ma ROM") + '</button>'));
         const friends = current.friends.filter(friend => friend.state === "friend")
@@ -1176,7 +1187,7 @@
                 '<input type="checkbox" value="' + safe(friend.id) + '"' + (checked ? ' checked' : '') + (inParty || full ? ' disabled' : '') + '>' +
                 personAvatar(friend, 36) + '<span class="social-person-copy"><b>' + safe(friend.nickname) + '</b><span>' +
                 safe(inParty ? tr("Déjà dans ta partie") : presenceOf(friend)) + '</span></span><span class="social-host-check" aria-hidden="true"></span></label>';
-        }).join("") || '<p class="social-muted">' + renderText("Ajoute d’abord des amis avec leur code.") + '</p>');
+        }).join("") || empty("Ajoute d’abord des amis avec leur code.", 175));
         $("socialHostCount").textContent = hostSelection.size + "/" + Math.max(room, 0);
         const count = hostSelection.size;
         $("socialHostSend").disabled = !count;
@@ -1213,7 +1224,7 @@
     }
 
     function renderFriendList(data) {
-        const label = (text, count) => '<span class="social-label">' + renderText(text) + (count === undefined ? "" : " · " + count) + '</span>';
+        const label = (text, count) => '<span class="social-label">' + uiIcon("balls/" + (text === "Hors ligne" ? "premier_ball" : text === "En ligne" ? "poke_ball" : "timer_ball")) + renderText(text) + (count === undefined ? "" : " · " + count) + '</span>';
         const incoming = data.friends.filter(friend => friend.state === "incoming");
         const outgoing = data.friends.filter(friend => friend.state === "outgoing");
         const online = data.friends.filter(friend => friend.state === "friend" && friend.online);
@@ -1235,12 +1246,12 @@
         }
         html += '<div class="social-list-group">' + label("En ligne", online.length) + online.map(person).join("") + '</div>';
         if (offline.length) html += '<div class="social-list-group social-offline">' + label("Hors ligne", offline.length) + offline.map(person).join("") + '</div>';
-        update("socialFriends", data.friends.length ? html : '<p class="social-muted">' + renderText("Ajoute un ami avec son code.") + '</p>');
+        update("socialFriends", data.friends.length ? html : empty("Ajoute un ami avec son code.", 175));
         update("socialRooms", data.rooms.map((room, index) =>
             '<button class="social-room-row" type="button" aria-pressed="' + (room.id === activeRoom) +
             '" data-social-action="select" data-id="' + safe(room.id) + '"><span class="social-room-mark social-mark-' + (index % 3) +
-            '" aria-hidden="true">' + safe(initials(room.name)) + '</span><span class="social-room-name">' + safe(room.name) + '</span></button>'
-        ).join("") || '<p class="social-muted">' + renderText("Aucun groupe pour l’instant.") + '</p>');
+            '" aria-hidden="true">' + uiIcon("balls/" + roomBall(room.id)) + '</span><span class="social-room-name">' + safe(room.name) + '</span></button>'
+        ).join("") || empty("Aucun groupe pour l’instant.", 39));
     }
 
     function renderFriendCard(peer) {
@@ -1264,7 +1275,9 @@
             '<span><b>' + (progress.badges ?? "—") + '</b>' + renderText("Badges") + '</span>' +
             '<span><b>' + Number(progress.captures) + '</b>' + renderText("Captures") + '</span>' +
             '<span><b>' + Number(progress.shinies) + '</b>' + renderText("Shinies") + '</span></div></div>' : "";
-        update("socialFriendCardBody", '<div class="social-card-head">' + personAvatar(peer, 72) +
+        const scene = sceneBgs[[...peer.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % sceneBgs.length];
+        update("socialFriendCardBody", '<div class="social-card-head"><div class="social-card-scene" style="background-image:url(/data/ui/hist/bg_' + scene + '.png)">' +
+            personAvatar(peer, 72) + snapHtml(progress?.game || peer.game, "social-card-snap") + '</div>' +
             '<b>' + safe(peer.nickname) + '</b>' + pill + '</div>' + watchButton(peer) +
             (pair.length ? '<div class="social-card-pair">' + pair.join("") + '</div>' : "") + team + stats);
         update("socialFriendCardFooter", button("Signaler", "report", peer.id) + button("Bloquer", "block", peer.id) +
@@ -1332,7 +1345,7 @@
                 safe(msg.sender) + '" title="' + safe(tr("Signaler")) + '">⚑</button>' : '') + '</div><div>' +
             (msg.shiny ? monHtml(msg.shiny, true) : String(msg.body ?? "").startsWith(coopInviteTag) ? coopInviteHtml(msg, data) : messageHtml(msg.body)) +
             '</div></div></article>'
-        ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
+        ).join("") || empty("Envoie le premier message.", 441));
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
         const choices = $("socialShinyChoice");
         const value = choices.value;

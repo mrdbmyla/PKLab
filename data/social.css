@@ -1135,3 +1135,94 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 .social-game-live #socialDialog:not(.social-battle-live) .social-host-actions { width: 100%; }
 #socialDialog:not(.social-battle-live) #socialStatus { flex: none; margin: 0; padding: 10px 20px; border-top: 1px solid var(--sx-line); background: var(--sx-panel); font-size: 13px; color: var(--sx-teal); }
 #socialDialog:not(.social-battle-live) #socialStatus[data-error=true] { color: var(--sx-red); }
+#socialDialog img[src^="/data/ui/"] { image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) #socialTitle { display: flex; align-items: center; gap: 10px; }
+#socialDialog:not(.social-battle-live) .social-title-ball { width: 27px; height: 27px; }
+
+#socialDialog:not(.social-battle-live) .social-nav-ico { width: 30px; height: 30px; filter: grayscale(1) brightness(1.15); opacity: .5; transition: opacity .15s, filter .15s, transform .15s; }
+#socialDialog:not(.social-battle-live) .social-nav-btn:is(:hover, :focus-visible) .social-nav-ico { opacity: .85; filter: none; }
+#socialDialog:not(.social-battle-live) .social-nav-btn[aria-pressed=true] .social-nav-ico { opacity: 1; filter: drop-shadow(0 2px 0 #0006); transform: scale(1.1); }
+.social-game-live #socialDialog:not(.social-battle-live) .social-nav-ico { width: 24px; height: 24px; }
+
+#socialDialog:not(.social-battle-live) h3:has(> .social-h-ico) { display: flex; align-items: center; gap: 8px; }
+#socialDialog:not(.social-battle-live) .social-h-ico { flex: none; width: 30px; height: 30px; margin: -7px -2px -7px -6px; }
+#socialDialog:not(.social-battle-live) .social-h-ico[src*="/balls/"] { width: 18px; height: 18px; margin: 0 2px 0 0; }
+#socialDialog:not(.social-battle-live) .social-i { flex: none; width: 18px; height: 18px; vertical-align: -4px; }
+#socialDialog:not(.social-battle-live) .social-i[src*="/items/"] { width: 30px; height: 30px; margin: -6px -4px; vertical-align: -10px; }
+#socialDialog:not(.social-battle-live) .social-list-group > .social-label .social-i { margin-right: 6px; vertical-align: -4px; }
+#socialDialog:not(.social-battle-live) .social-offline > .social-label .social-i { filter: grayscale(1); opacity: .7; }
+
+#socialDialog:not(.social-battle-live) .social-room-mark { background: var(--sx-btn); }
+#socialDialog:not(.social-battle-live) .social-room-mark .social-i { width: 27px; height: 27px; }
+#socialDialog:not(.social-battle-live) .social-rank-pos { display: grid; place-items: center; }
+#socialDialog:not(.social-battle-live) .social-rank-pos img { width: 18px; height: 18px; }
+
+#socialDialog:not(.social-battle-live) .social-trophy .social-i { filter: grayscale(1); }
+#socialDialog:not(.social-battle-live) .social-trophy-on .social-i { filter: none; }
+#socialDialog:not(.social-battle-live) .social-trophies { display: flex; flex-direction: column; gap: 6px; }
+#socialDialog:not(.social-battle-live) .social-trophies > span { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--sx-btn); font-size: 13px; }
+
+#socialDialog:not(.social-battle-live) .social-steps b { width: auto; height: auto; background: none; }
+#socialDialog:not(.social-battle-live) .social-steps b img { width: 27px; height: 27px; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) .social-invite { position: relative; }
+#socialDialog:not(.social-battle-live) .social-invite-mons { position: absolute; right: 360px; top: 6px; display: flex; pointer-events: none; }
+#socialDialog:not(.social-battle-live) .social-invite-mons img { width: 72px; height: 72px; }
+#socialDialog:not(.social-battle-live) .social-invite-mons img + img { margin-left: -22px; transform: scaleX(-1); }
+#socialDialog:not(.social-battle-live) .social-invite h3 { padding-right: 140px; }
+
+#socialSetup .social-setup-mon { display: block; width: 96px; height: 96px; margin: 0 auto -8px; image-rendering: pixelated; }
+
+#socialDialog:not(.social-battle-live) .social-empty { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 8px; border-radius: 14px; border: 1px dashed var(--sx-line); }
+#socialDialog:not(.social-battle-live) .social-empty img { flex: none; width: 64px; height: 64px; margin: -6px -4px; }
+#socialDialog:not(.social-battle-live) .social-empty p { margin: 0; color: var(--sx-dim); line-height: 1.45; }
+#socialDialog:not(.social-battle-live) :is(#socialGroupHint, #socialMessages, .social-host-friends) .social-empty,
+#socialDialog:not(.social-battle-live) #socialGroupHint.social-empty { flex-direction: column; justify-content: center; text-align: center; border: 0; padding: 24px; }
+#socialDialog:not(.social-battle-live) :is(#socialGroupHint, #socialMessages) .social-empty img,
+#socialDialog:not(.social-battle-live) #socialGroupHint.social-empty img { width: 96px; height: 96px; margin: 0; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) #socialMessages > .social-empty { margin: auto; }
+#socialDialog:not(.social-battle-live) .social-home-side .social-empty { border: 0; padding: 0; }
+#socialDialog:not(.social-battle-live) .social-home-side .social-empty img { width: 56px; height: 56px; }
+
+#socialDialog:not(.social-battle-live) .social-host-scene {
+    position: relative; flex: none; display: flex; align-items: flex-end; justify-content: center; width: 184px; height: 96px; overflow: hidden; border-radius: 14px;
+    background: url(/data/ui/hist/bg_grass.png) -262px -42px / 480px 224px no-repeat; image-rendering: pixelated;
+    box-shadow: inset 0 0 0 1px #0003;
+}
+#socialDialog:not(.social-battle-live) .social-host-scene img { width: 80px; height: 80px; margin: 0 -14px -6px; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) .social-host-scene img:nth-child(2) { position: relative; z-index: 1; margin-bottom: -2px; }
+.social-game-live #socialDialog:not(.social-battle-live) .social-host-scene { width: 140px; height: 76px; }
+.social-game-live #socialDialog:not(.social-battle-live) .social-host-scene img { width: 64px; height: 64px; }
+
+#socialHostDialog .social-host-snap { flex: none; width: 64px; height: 48px; border-radius: 8px; object-fit: cover; image-rendering: pixelated; }
+#socialHostDialog .social-host-head h3 { display: flex; align-items: center; gap: 8px; }
+#socialHostDialog .social-host-head .social-h-ico { width: 18px; height: 18px; image-rendering: pixelated; }
+#socialHostDialog .social-host-friends .social-empty { display: flex; flex-direction: column; align-items: center; text-align: center; }
+#socialHostDialog .social-host-friends .social-empty img { width: 96px; height: 96px; image-rendering: pixelated; }
+#socialHostDialog .social-host-friends .social-empty p { margin: 0; color: var(--sx-dim); }
+
+#socialDialog:not(.social-battle-live) .social-coop-invite-icon { width: 64px; height: 48px; overflow: hidden; background: var(--sx-btn); }
+#socialDialog:not(.social-battle-live) .social-coop-invite-icon img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+
+#socialDialog:not(.social-battle-live) .social-now-head .social-snap { flex: none; width: 48px; height: 36px; margin-left: auto; border-radius: 6px; object-fit: cover; image-rendering: pixelated; box-shadow: 0 0 0 1px var(--sx-line); }
+
+#socialDialog:not(.social-battle-live) .social-card-head { width: 100%; }
+#socialDialog:not(.social-battle-live) .social-card-scene {
+    position: relative; width: 100%; height: 128px; border-radius: 14px; overflow: hidden;
+    background-repeat: no-repeat; background-size: 480px 224px; background-position: calc(50% - 114px) -22px; image-rendering: pixelated;
+    box-shadow: inset 0 0 0 1px #0003, inset 0 -24px 24px -20px #0004;
+}
+#socialDialog:not(.social-battle-live) .social-card-scene > .social-av { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: 96px; height: 96px; }
+#socialDialog:not(.social-battle-live) .social-card-scene .social-avatar:has(img) { width: 96px; height: 96px; border: 0; border-radius: 0; background: none; overflow: visible; }
+#socialDialog:not(.social-battle-live) .social-card-scene .social-avatar img { width: 96px; height: 96px; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) .social-card-scene .social-avatar:not(:has(img)) { position: absolute; left: 12px; top: 14px; width: 72px; height: 72px; }
+#socialDialog:not(.social-battle-live) .social-card-scene .social-dot { display: none; }
+#socialDialog:not(.social-battle-live) .social-card-snap { position: absolute; left: 10px; top: 10px; width: 56px; height: 42px; border-radius: 6px; object-fit: cover; image-rendering: pixelated; box-shadow: 0 0 0 2px #fff8, 0 2px 6px #0006; }
+.social-game-live #socialDialog:not(.social-battle-live) .social-card-scene { grid-column: 1 / -1; grid-row: auto; height: 112px; }
+
+#socialDialog:not(.social-battle-live) .social-home,
+#socialDialog:not(.social-battle-live) .social-conversation,
+#socialHostDialog {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%23ffffff' stroke-opacity='.035' stroke-width='5'%3E%3Ccircle cx='50' cy='50' r='46'/%3E%3Cpath d='M4 50h30M66 50h30'/%3E%3Ccircle cx='50' cy='50' r='15'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right -90px bottom -90px; background-size: 440px 440px;
+}
+#socialHostDialog { background-position: right -70px top -70px; background-size: 260px 260px; }
