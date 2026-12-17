@@ -1067,3 +1067,71 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 .social-game-live #socialDialog:not(.social-battle-live) .social-game-team { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .social-game-live #socialDialog:not(.social-battle-live) .social-game-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #socialDialog:not(.social-battle-live) :is(.social-home-now, .social-home-todo) > p { grid-column: 1 / -1; margin: 0; padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--sx-line); color: var(--sx-dim); }
+#socialDialog:not(.social-battle-live) .social-host-card {
+    display: flex; align-items: center; gap: 20px; padding: 22px 24px; border-radius: 18px;
+    border: 1px solid color-mix(in srgb, var(--sx-acc) 45%, var(--sx-line));
+    background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--sx-acc) 22%, var(--sx-card)), var(--sx-card) 62%);
+}
+#socialDialog:not(.social-battle-live) .social-host-card[hidden] { display: none; }
+#socialDialog:not(.social-battle-live) .social-host-icon { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 18px; background: var(--sx-acc); color: var(--sx-acc-tx); }
+#socialDialog:not(.social-battle-live) .social-host-icon svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#socialDialog:not(.social-battle-live) .social-host-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+#socialDialog:not(.social-battle-live) .social-host-copy h3 { margin: 0; font: 700 22px var(--cond); }
+#socialDialog:not(.social-battle-live) .social-host-copy p { margin: 0; color: var(--sx-dim); }
+#socialDialog:not(.social-battle-live) .social-host-party { display: flex; flex-wrap: wrap; gap: 6px; }
+#socialDialog:not(.social-battle-live) .social-host-party:empty { display: none; }
+#socialDialog:not(.social-battle-live) .social-host-chip { padding: 3px 10px; border-radius: 999px; background: var(--sx-btn); color: var(--sx-dim); font-size: 12px; font-weight: 600; }
+#socialDialog:not(.social-battle-live) .social-host-in { background: #163a37; color: var(--sx-teal); }
+#socialDialog:not(.social-battle-live) .social-host-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; flex: none; }
+#socialDialog:not(.social-battle-live) #socialHostExtra { display: flex; gap: 8px; }
+#socialDialog:not(.social-battle-live) #socialHostExtra:empty { display: none; }
+#socialDialog:not(.social-battle-live) #socialHostExtra .bar-btn { flex: 1; height: 34px; font-size: 12px; }
+#socialDialog:not(.social-battle-live) .social-host-btn { height: 52px; padding: 0 28px; border-radius: 14px; font-size: 16px; font-weight: 700; }
+
+#socialHostDialog {
+    width: min(480px, calc(100vw - 32px)); max-height: min(720px, calc(100dvh - 48px)); box-sizing: border-box; padding: 0;
+    border: 1px solid var(--sx-line); border-radius: 18px; background: var(--sx-panel); color: var(--text, #eef2f6); box-shadow: 0 24px 64px #000a;
+}
+#socialHostDialog::backdrop { background: #05080cb3; }
+#socialHostDialog[open] { display: flex; }
+#socialHostForm { display: flex; flex-direction: column; width: 100%; min-height: 0; margin: 0; }
+.social-host-head { display: flex; align-items: center; gap: 10px; padding: 14px 12px 14px 20px; border-bottom: 1px solid var(--sx-line); }
+.social-host-head h3 { flex: 1; margin: 0; font: 700 19px var(--cond); }
+.social-host-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; }
+.social-host-body > p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; }
+.social-host-rom { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--sx-card); border: 1px solid var(--sx-line); }
+.social-host-rom .social-host-game { font-weight: 700; }
+.social-host-rom .social-muted { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#socialHostDialog .social-host-rom .bar-btn { height: 32px; padding: 0 10px; font-size: 12px; }
+#socialHostCount { color: var(--sx-acc); }
+.social-host-friends { display: flex; flex-direction: column; gap: 4px; }
+.social-host-friend { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; cursor: pointer; }
+.social-host-friend:hover { background: var(--sx-btn); }
+.social-host-friend input { position: absolute; opacity: 0; pointer-events: none; }
+.social-host-friend:has(input:focus-visible) { outline: 2px solid var(--sx-acc); outline-offset: 1px; }
+.social-host-friend.social-host-on { background: color-mix(in srgb, var(--sx-acc) 10%, var(--sx-card)); border-color: var(--sx-acc-dim); }
+.social-host-friend:has(input:disabled:not(:checked)) { opacity: .45; cursor: default; }
+.social-host-check { flex: none; width: 22px; height: 22px; box-sizing: border-box; border-radius: 7px; border: 2px solid var(--sx-line); }
+.social-host-on .social-host-check { border-color: var(--sx-acc); background: var(--sx-acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1200' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 16px no-repeat; }
+.social-host-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--sx-line); }
+#socialHostDialog .social-host-foot .bar-btn { height: 42px; }
+#socialHostDialog .bar-btn:disabled { opacity: .5; cursor: default; }
+
+#socialDialog:not(.social-battle-live) .social-coop-invite { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#socialDialog:not(.social-battle-live) .social-coop-invite-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--sx-acc-dim); font-size: 22px; }
+#socialDialog:not(.social-battle-live) .social-coop-invite-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+#socialDialog:not(.social-battle-live) .social-coop-invite-copy .social-label { color: var(--sx-acc); }
+#socialDialog:not(.social-battle-live) .social-coop-invite-actions { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--sx-dim); }
+#socialDialog:not(.social-battle-live) .social-coop-invite-actions .bar-btn { height: 34px; }
+#socialDialog:not(.social-battle-live) .social-message-card:has(.social-coop-invite) { border: 1px solid var(--sx-acc-dim); }
+#socialDialog:not(.social-battle-live) .social-message.social-mine .social-message-card:has(.social-coop-invite) { color: inherit; }
+
+@media (max-width: 900px) {
+    #socialDialog:not(.social-battle-live) .social-host-card { flex-wrap: wrap; }
+    #socialDialog:not(.social-battle-live) .social-host-actions { width: 100%; }
+}
+.social-game-live #socialDialog:not(.social-battle-live) .social-host-card { flex-wrap: wrap; padding: 16px; gap: 14px; }
+.social-game-live #socialDialog:not(.social-battle-live) .social-host-icon { width: 48px; height: 48px; }
+.social-game-live #socialDialog:not(.social-battle-live) .social-host-actions { width: 100%; }
+#socialDialog:not(.social-battle-live) #socialStatus { flex: none; margin: 0; padding: 10px 20px; border-top: 1px solid var(--sx-line); background: var(--sx-panel); font-size: 13px; color: var(--sx-teal); }
+#socialDialog:not(.social-battle-live) #socialStatus[data-error=true] { color: var(--sx-red); }

@@ -38,6 +38,7 @@
     const pikachuEmoji = ":pikachu:";
     const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
     const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
+    const coopInviteTag = "[PKLab coop] ";
 
     for (const element of dialog.querySelectorAll("[data-social-text]")) {
         element.textContent = tr(element.dataset.socialText);
@@ -1050,7 +1051,7 @@
             if (invitation) {
                 todo.push(row(avatarHtml(friend.avatar, friend.nickname), renderText("Invitation coop") + ' · ' + safe(friend.nickname),
                     renderText(coopGames[invitation.game]?.label || "Coop"),
-                    button("Rejoindre la partie", "coop_join", invitation.id, true), button("Refuser", "coop_close", invitation.id)));
+                    button("Accepter", "coop_join", invitation.id, true), button("Refuser", "coop_close", invitation.id)));
             }
         }
         update("socialHomeTodoCount", todo.length ? "· " + todo.length : "");
@@ -1109,6 +1110,106 @@
     function initials(name) {
         const words = String(name).trim().split(/\s+/).filter(Boolean);
         return (words.length > 1 ? Array.from(words[0])[0] + Array.from(words[words.length - 1])[0] : Array.from(words[0] || "#").slice(0, 2).join("")).toLocaleUpperCase();
+    }
+
+    function hostedParty() {
+        return coop.sessions.find(session => session.host === current?.me && Object.hasOwn(coopGames, session.game));
+    }
+
+    function partyPlayers(session) {
+        if (!session) return [];
+        if (session.members) return Object.entries(session.members).filter(([id]) => id !== current.me)
+            .map(([id, member]) => ({id, nickname: member.nickname, joined: !!member.joined}));
+        const friend = current.friends.find(row => row.id === session.guest);
+        return session.guest ? [{id: session.guest, nickname: friend?.nickname || session.guest, joined: !!session.joined}] : [];
+    }
+
+    function renderHostCard() {
+        $("socialHostCard").hidden = !coop.available;
+        if (!coop.available) return;
+        const party = hostedParty();
+        const players = partyPlayers(party);
+        $("socialHostTitle").textContent = tr(party ? "Ta partie coop" : "Héberger une partie");
+        $("socialHostText").textContent = party ? tr(coopGames[party.game].label) + " · " + (players.length + 1) + "/4" :
+            tr("Invite jusqu’à 3 amis dans ta partie Noir 2 / Blanc 2.");
+        update("socialHostParty", players.map(player => '<span class="social-host-chip' + (player.joined ? ' social-host-in' : '') + '">' +
+            safe(player.nickname) + ' · ' + renderText(player.joined ? "a rejoint" : "invité") + '</span>').join(""));
+        $("socialHostOpen").textContent = tr(party ? "Inviter des amis" : "Héberger une partie");
+        $("socialHostOpen").disabled = !!party && players.length >= 3;
+        update("socialHostExtra", party ? (coop.active === party.id ? "" :
+            action(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", party.id)) +
+            action("Fermer la session", "coop_close", party.id) : "");
+    }
+
+    function coopInviteHtml(msg, data) {
+        const mine = msg.sender === data.me;
+        const session = !mine && coop.sessions.find(entry => entry.host === msg.sender &&
+            (entry.members ? Object.hasOwn(entry.members, data.me) : entry.guest === data.me));
+        const pending = session && (session.members ? !session.members[data.me]?.joined : !session.joined);
+        const label = session ? tr(coopGames[session.game]?.label || "Coop") : String(msg.body).slice(coopInviteTag.length);
+        const state = mine ? renderText("Invitation envoyée") : !session ? renderText("Invitation terminée") :
+            pending ? button("Accepter", "coop_join", session.id, true) + button("Refuser", "coop_close", session.id) :
+            button(coop.gameOpen ? "Relancer en coop" : "Rejoindre la partie", "coop_launch", session.id, true);
+        return '<div class="social-coop-invite"><span class="social-coop-invite-icon">🎮</span><span class="social-coop-invite-copy"><span class="social-label">' +
+            renderText("Invitation coop") + '</span><b>' + safe(label) + '</b></span><span class="social-coop-invite-actions">' + state + '</span></div>';
+    }
+
+    let hostSelection = new Set();
+
+    function renderHostDialog() {
+        const party = hostedParty();
+        const taken = new Set(partyPlayers(party).map(player => player.id));
+        const room = 3 - taken.size;
+        const game = party?.game || preferredCoopGame();
+        const rom = localStorage.getItem(coopGames[game].romKey);
+        for (const id of [...hostSelection]) if (taken.has(id)) hostSelection.delete(id);
+        update("socialHostRom", '<span class="social-host-game">' + renderText(coopGames[game].label) + '</span><span class="social-muted">' +
+            (rom ? safe(rom.split(/[\\/]/).pop()) : renderText("Aucune ROM choisie")) + '</span>' +
+            (party ? "" : '<button class="bar-btn" type="button" data-host-rom>' + renderText(rom ? "Changer" : "Choisir ma ROM") + '</button>'));
+        const friends = current.friends.filter(friend => friend.state === "friend")
+            .sort((a, b) => Number(b.online) - Number(a.online) || a.nickname.localeCompare(b.nickname));
+        update("socialHostFriends", friends.map(friend => {
+            const inParty = taken.has(friend.id);
+            const checked = inParty || hostSelection.has(friend.id);
+            const full = !checked && hostSelection.size >= room;
+            return '<label class="social-host-friend' + (checked ? ' social-host-on' : '') + '">' +
+                '<input type="checkbox" value="' + safe(friend.id) + '"' + (checked ? ' checked' : '') + (inParty || full ? ' disabled' : '') + '>' +
+                personAvatar(friend, 36) + '<span class="social-person-copy"><b>' + safe(friend.nickname) + '</b><span>' +
+                safe(inParty ? tr("Déjà dans ta partie") : presenceOf(friend)) + '</span></span><span class="social-host-check" aria-hidden="true"></span></label>';
+        }).join("") || '<p class="social-muted">' + renderText("Ajoute d’abord des amis avec leur code.") + '</p>');
+        $("socialHostCount").textContent = hostSelection.size + "/" + Math.max(room, 0);
+        const count = hostSelection.size;
+        $("socialHostSend").disabled = !count;
+        $("socialHostSend").textContent = count ? tr("Envoyer les invitations") + " (" + count + ")" : tr("Envoyer les invitations");
+    }
+
+    function openHostDialog() {
+        hostSelection = new Set();
+        renderHostDialog();
+        $("socialHostDialog").showModal();
+    }
+
+    async function sendHostInvites() {
+        let party = hostedParty();
+        let game = party?.game || preferredCoopGame();
+        let rom = localStorage.getItem(coopGames[game].romKey);
+        if (!party && !rom) {
+            const choice = await chooseCoopRom();
+            if (!choice) return;
+            ({rom, game} = choice);
+        }
+        const peers = [...hostSelection];
+        if (!party) {
+            const created = await coopApi("create", {rom, peer: peers[0], game});
+            party = created.session;
+        } else {
+            await coopApi("invite", {session: party.id, peer: peers[0]});
+        }
+        for (const peer of peers.slice(1)) await coopApi("invite", {session: party.id, peer});
+        const body = coopInviteTag + tr(coopGames[game].label);
+        for (const peer of peers) await api("send_dm", {peer, body, nonce: crypto.randomUUID()});
+        $("socialHostDialog").close();
+        status(peers.length > 1 ? "Invitations envoyées." : "Invitation envoyée.");
     }
 
     function renderFriendList(data) {
@@ -1191,6 +1292,8 @@
         ).join("") || '<p class="social-muted">' + renderText("Aucun joueur bloqué.") + '</p>');
         if (!$("socialProgressView").hidden) renderProgress(data);
         renderHome(data);
+        renderHostCard();
+        if ($("socialHostDialog").open) renderHostDialog();
         renderFriendList(data);
         const selected = data.rooms.find(room => room.id === activeRoom);
         const peer = data.friends.find(friend => friend.id === activePeer);
@@ -1227,7 +1330,8 @@
             '</b><time>' + fmt.format(msg.at * 1000) + '</time>' +
             (msg.sender && msg.sender !== data.me && !activePeer ? '<button class="social-report" type="button" data-social-action="report_room" data-id="' +
                 safe(msg.sender) + '" title="' + safe(tr("Signaler")) + '">⚑</button>' : '') + '</div><div>' +
-            (msg.shiny ? monHtml(msg.shiny, true) : messageHtml(msg.body)) + '</div></div></article>'
+            (msg.shiny ? monHtml(msg.shiny, true) : String(msg.body ?? "").startsWith(coopInviteTag) ? coopInviteHtml(msg, data) : messageHtml(msg.body)) +
+            '</div></div></article>'
         ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
         const choices = $("socialShinyChoice");
@@ -1473,6 +1577,28 @@
         showView("friends");
     });
     $("socialGroupsTab").addEventListener("click", () => showView("groups"));
+    $("socialHostOpen").addEventListener("click", openHostDialog);
+    $("socialHostClose").addEventListener("click", () => $("socialHostDialog").close());
+    $("socialHostCancel").addEventListener("click", () => $("socialHostDialog").close());
+    $("socialHostFriends").addEventListener("change", event => {
+        const box = event.target.closest("input[type=checkbox]");
+        if (!box) return;
+        if (box.checked) hostSelection.add(box.value);
+        else hostSelection.delete(box.value);
+        renderHostDialog();
+    });
+    $("socialHostRom").addEventListener("click", event => {
+        if (!event.target.closest("[data-host-rom]")) return;
+        run(async () => {
+            await chooseCoopRom();
+            renderHostDialog();
+        }, false);
+    });
+    $("socialHostForm").addEventListener("submit", event => {
+        event.preventDefault();
+        if (!hostSelection.size) return;
+        run(sendHostInvites);
+    });
     $("socialHomeCreate").addEventListener("click", () => {
         showView("groups");
         $("socialRoomName").focus();

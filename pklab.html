@@ -8772,6 +8772,18 @@ document.addEventListener("keydown", e => {
         </nav>
         <div id="socialHomeView" class="social-home">
             <div class="social-home-main">
+                <section id="socialHostCard" class="social-host-card" hidden>
+                    <span class="social-host-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg></span>
+                    <div class="social-host-copy">
+                        <h3 id="socialHostTitle" data-social-text="Héberger une partie"></h3>
+                        <p id="socialHostText" data-social-text="Invite jusqu’à 3 amis dans ta partie Noir 2 / Blanc 2."></p>
+                        <div id="socialHostParty" class="social-host-party"></div>
+                    </div>
+                    <div class="social-host-actions">
+                        <button id="socialHostOpen" class="bar-btn social-primary social-host-btn" type="button" data-social-text="Héberger une partie"></button>
+                        <div id="socialHostExtra"></div>
+                    </div>
+                </section>
                 <section id="socialHomeInvite" class="social-invite" hidden>
                     <div class="social-invite-copy">
                         <h3 data-social-text="Joue avec tes amis"></h3>
@@ -8927,6 +8939,25 @@ document.addEventListener("keydown", e => {
         </div>
         </div>
     </div>
+    <dialog id="socialHostDialog" class="social-host-dialog" aria-labelledby="socialHostDialogTitle">
+        <form id="socialHostForm" method="dialog">
+            <header class="social-host-head">
+                <h3 id="socialHostDialogTitle" data-social-text="Héberger une partie"></h3>
+                <button id="socialHostClose" class="social-icon-btn" type="button" data-social-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </header>
+            <div class="social-host-body">
+                <span class="social-label" data-social-text="Jeu"></span>
+                <div id="socialHostRom" class="social-host-rom"></div>
+                <span class="social-label"><span data-social-text="Inviter des amis"></span> <span id="socialHostCount"></span></span>
+                <div id="socialHostFriends" class="social-host-friends"></div>
+                <p class="social-muted" data-social-text="Chaque ami reçoit l’invitation en message privé et peut l’accepter ou la refuser. Chacun joue sur sa ROM et garde sa sauvegarde."></p>
+            </div>
+            <footer class="social-host-foot">
+                <button id="socialHostCancel" class="bar-btn" type="button" data-social-text="Annuler"></button>
+                <button id="socialHostSend" class="bar-btn social-primary" type="submit" disabled></button>
+            </footer>
+        </form>
+    </dialog>
     <div id="socialStatus" role="status"></div>
 </dialog>
 <script src="/data/social.js"></script>
