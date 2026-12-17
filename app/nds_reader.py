@@ -435,6 +435,30 @@ class NdsReader:
                 self.pm.write_bytes(a, new, len(new))
         return True, None
 
+    def faint_party(self, party, identities):
+        import save_editor as SE
+        size = self.game["slot_size"]
+        count = self.u32(party - 4)
+        if not 1 <= count <= NUM_SLOTS:
+            return set()
+        done = set()
+        for i in range(count):
+            a = self.host(party + i * size)
+            raw = bytes(self.pm.read_bytes(a, size))
+            identity = f"p{struct.unpack_from('<I', raw, 0)[0]}"
+            if identity not in identities:
+                continue
+            head, blk, extra = SE.pk45_unpack(raw)
+            if SE.pk45_pack(head, blk, extra) != raw or len(extra) < 10:
+                continue
+            struct.pack_into("<I", extra, 0, 0)
+            extra[6:8] = b"\0\0"
+            new = SE.pk45_pack(head, blk, extra)
+            if new != raw:
+                self.pm.write_bytes(a, new, len(new))
+            done.add(identity)
+        return done
+
     def trainer_candidates(self):
         if self.gen != 5:
             return []

@@ -688,7 +688,7 @@
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
                 renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + starter +
                 (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty("Aucun lien enregistré", 25)) +
-                '<p class="social-muted social-soul-rule">' + renderText("Retirez tous les Pokémon d’un groupe perdu.") + '</p>';
+                '<p class="social-muted social-soul-rule">' + renderText("Un Pokémon d’un groupe perdu est mis K.O. tout seul dès qu’il est dans ton équipe, hors combat.") + '</p>';
         }
         update("socialHomeSoulBody", content);
         const starterSelect = $("socialSoulStarter");

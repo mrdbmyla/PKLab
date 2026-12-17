@@ -5,8 +5,9 @@ from social_relay import SocialError
 
 
 class SoulLink:
-    def __init__(self, client, tracker, session, rom):
+    def __init__(self, client, tracker, session, rom, faint=None):
         self.client, self.tracker, self.session, self.rom = client, tracker, session, rom
+        self.faint = faint
         self.lock = Lock()
         self.state = {"ready": [], "pairs": []}
         self.sent = {}
@@ -19,8 +20,15 @@ class SoulLink:
 
     def _local(self, starter=None):
         active = self._active()
-        lost = [pair["area"] for pair in self.state["pairs"] if pair["status"] == "lost"]
-        return self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, starter=starter)
+        me = self.client.me
+        lost = [pair["area"] for pair in self.state["pairs"]
+                if pair["status"] == "lost" and me in pair.get("roster", pair["players"])]
+        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, starter=starter)
+        if self.faint is not None and report.get("faint"):
+            done = self.faint(set(report["faint"]))
+            if done:
+                self.tracker.soul_fainted(self.session, done)
+        return report
 
     def _request(self, action, **data):
         result = self.client.coop_request("coop_soul_" + action, session=self.session, **data)

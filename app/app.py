@@ -4424,7 +4424,7 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                 except Exception:
                                     _log_ignored()
                         _COOP_TRADE_LIVE = proc, rom_path, story
-                        soul = SoulLink(client, TRACKER, session, rom_path)
+                        soul = SoulLink(client, TRACKER, session, rom_path, faint=soul_faint)
                         _COOP_SOUL_LINK = proc, soul
                         return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator, battle_toast, soul), story
             except NdsEmulatorNotFound:
@@ -4894,6 +4894,19 @@ def give_cheat_item_3ds(cheat_key):
 
 def _in_battle():
     return bool(STATE and getattr(STATE, "cur_battle", None) and time.time() - STATE.cur_battle_t < 5)
+
+
+def soul_faint(identities):
+    if STATE is None or STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None or _in_battle():
+        return set()
+    try:
+        done = STATE.nds.faint_party(STATE.nds_party_addr, identities)
+    except Exception:
+        _log_ignored()
+        return set()
+    if done:
+        STATE.log(f"[Soul Link] {len(done)} Pokémon d'un groupe perdu mis K.O.")
+    return done
 
 
 def heal_party():

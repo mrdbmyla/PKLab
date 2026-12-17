@@ -421,7 +421,17 @@ class Tracker:
             ]
             starters = [{"id": key, "species": species} for key, species in self.soul_party.items()
                         if key not in occupied] if "starter" not in run else []
-            return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp")}
+            faint = [entry["id"] for entry in run.values() if entry["st"] == "retired" and entry.get("id") and not entry.get("fainted")]
+            return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint}
+
+    def soul_fainted(self, session, identities):
+        with self.lock:
+            run = (self.data or {}).get("soul_runs", {}).get(session, {})
+            for entry in run.values():
+                if entry["st"] == "retired" and entry.get("id") in identities:
+                    entry["fainted"] = True
+                    self.dirty = True
+            self.save(force=True)
 
     def fight(self, foe_pressure=False, my_pressure=False):
         with self.lock:
