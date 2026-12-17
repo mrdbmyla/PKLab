@@ -1312,3 +1312,12 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialHostDialog .social-host-rules { display: flex; flex-direction: column; gap: 6px; }
 #socialHostDialog .social-host-rules[hidden] { display: none; }
 #socialHostDialog .social-host-rules label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+html #topbar #socialPlay { display: inline-flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 14px 0 4px; border-radius: 999px; clip-path: none; border: 1px solid #3a4a5c; background: linear-gradient(180deg, #25303d, #1c232d); color: #e6edf3; font-size: 13px; font-weight: 600; }
+html #topbar #socialPlay:hover { border-color: rgba(61,220,132,.55); }
+#socialPlay .sp-av { display: flex; }
+#socialPlay .sp-av > span { position: relative; width: 28px; height: 28px; margin-left: -8px; border-radius: 50%; overflow: hidden; background: #2a3542; border: 2px solid #1c232d; }
+#socialPlay .sp-av > span:first-child { margin-left: 0; }
+#socialPlay .sp-av img { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; transform: translate(-50%, -56%); image-rendering: pixelated; pointer-events: none; }
+#socialPlay .sp-av > .sp-ball img { width: 24px; height: 24px; transform: translate(-50%, -50%); }
+#socialPlay .sp-on { display: inline-flex; align-items: center; gap: 6px; color: #7ee2a8; font-size: 12px; }
+#socialPlay .sp-on i { width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 8px #3ddc84; }

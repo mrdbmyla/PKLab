@@ -126,10 +126,17 @@
     }
 
     function showFriendsOnline(friends = []) {
-        const online = friends.filter(friend => friend.online).length;
-        const label = tr("Amis") + (online ? " (" + online + ")" : "");
-        $("socialPlay").textContent = label;
-        $("socialLibraryLabel").textContent = label;
+        const list = friends.filter(friend => friend.online);
+        const online = list.length;
+        $("socialLibraryLabel").textContent = tr("Amis") + (online ? " (" + online + ")" : "");
+        const faces = list.slice(0, 3).map(friend => '<span><img src="/data/sprites/' + (Number(friend.avatar) || 25) + '.png" alt="" draggable="false"></span>');
+        const html = '<span class="sp-av">' + (faces.join("") || '<span class="sp-ball"><img src="/data/ui/balls/friend_ball.png" alt="" draggable="false"></span>') +
+            '</span><span class="sp-l">' + safe(tr("Amis")) + '</span>' + (online ? '<span class="sp-on"><i></i>' + online + " " + safe(tr("en ligne")) + '</span>' : "");
+        if ($("socialPlay").dataset.rendered !== html) {
+            $("socialPlay").innerHTML = html;
+            $("socialPlay").dataset.rendered = html;
+        }
+        $("socialPlay").setAttribute("aria-label", tr("Amis") + (online ? " · " + online + " " + tr("en ligne") : ""));
     }
 
     showFriendsOnline();

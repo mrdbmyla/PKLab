@@ -3023,9 +3023,11 @@ html body #columns { padding-bottom: 62px; }
 #redetectBtn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 body:has(#columns.collapsed) #redetectBtn, body:has(#libraryScreen:not([hidden])) #redetectBtn { display: none; }
 @keyframes s4shine { 0% { background-position: -110px 0, 0 0; } 60%, 100% { background-position: 240px 0, 0 0; } }
-html #topbar #shiny4Btn { background: linear-gradient(100deg, transparent 30%, rgba(245,197,66,0.22) 50%, transparent 70%) no-repeat, rgba(245,197,66,0.12); background-size: 100px 100%, auto; animation: s4shine 3.2s ease-in-out infinite; color: #f2cf6b; border: 1px solid rgba(245,197,66,0.55); border-radius: 999px; clip-path: none; padding: 8px 18px; font-size: 13px; font-weight: 800; letter-spacing: 0.01em; }
-html #topbar #shiny4Btn:hover:not(:disabled) { background-color: rgba(245,197,66,0.2); border-color: #f5c542; color: #ffd978; transform: translateY(-1px); }
-html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
+html #topbar #shiny4Btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; box-sizing: border-box; padding: 0 14px 0 5px; background: linear-gradient(180deg, #25303d, #1c232d); color: #c9d3de; border: 1px solid #3a4a5c; border-radius: 999px; clip-path: none; font-size: 13px; font-weight: 600; letter-spacing: 0.01em; }
+html #topbar #shiny4Btn .s4-ico { width: 28px; height: 28px; image-rendering: pixelated; }
+html #topbar #shiny4Btn .s4-x { color: #f2cf6b; font-weight: 800; }
+html #topbar #shiny4Btn:hover:not(:disabled) { border-color: rgba(245,197,66,0.6); color: #e6edf3; }
+html #topbar #shiny4Btn:disabled { opacity: 0.75; }
 .rando-next { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(245,197,66,0.45); background: rgba(245,197,66,0.1); color: var(--text); font-weight: 600; }
 .rando-next img { width: 28px; height: 28px; image-rendering: pixelated; flex: none; }
 .rando-next span { flex: 1; }
@@ -3073,7 +3075,7 @@ html #topbar #shiny4Btn:disabled { animation: none; opacity: 0.75; }
             <button id="shiny4Reset" class="bar-btn" type="button" title="Recharge la sauvegarde rapide dans les 4 fenêtres, avec un petit décalage pour que les résultats soient différents (touche F1)">Reset ×4</button>
             <button id="shiny4Quit" class="bar-btn" type="button" title="Revenir à une seule fenêtre, au point de départ">Quitter ×4</button>
         </div>
-        <button id="shiny4Btn" class="bar-btn" type="button" hidden title="Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)">✨ Chasse Shiny ×4</button>
+        <button id="shiny4Btn" class="bar-btn" type="button" hidden title="Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)"><img class="s4-ico" src="/data/ui/items/shiny_charm.png" alt="" draggable="false"><span class="s4-txt">Chasse</span><b class="s4-x">×4</b></button>
         <div id="hackToggleWrap">
             <label>Mode hack</label>
             <button id="hackToggle" type="button" title="Type Fée + retypages (Blaze Black 2 Redux, etc.)">
@@ -4169,10 +4171,10 @@ shiny4Btn.addEventListener("click", async () => {
     if (shiny4Busy) return;
     shiny4Busy = true;
     shiny4Btn.disabled = true;
-    shiny4Btn.textContent = tr("Ouverture des 4 fenêtres...");
+    shiny4Btn.querySelector(".s4-txt").textContent = tr("Ouverture des 4 fenêtres...");
     const d = await shiny4Post("/api/shiny4-start");
     shiny4Btn.disabled = false;
-    shiny4Btn.textContent = tr("✨ Chasse Shiny ×4");
+    shiny4Btn.querySelector(".s4-txt").textContent = tr("Chasse");
     shiny4Busy = false;
     if (!d.ok) alert(tr(d.error || "Impossible d'ouvrir le mode shiny ×4"));
     shiny4Refresh();

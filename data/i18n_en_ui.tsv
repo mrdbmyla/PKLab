@@ -1605,3 +1605,5 @@ ton {mon} est K.O.	your {mon} fainted
 {count} légendaires dans ton équipe ({mons}) : 1 maximum.	{count} legendaries in your team ({mons}): 1 maximum.
 Type principal {kind} en double dans ton équipe : {mons}.	Primary type {kind} twice in your team: {mons}.
 Règle	Rule
+Chasse	Hunt
+en ligne	online
