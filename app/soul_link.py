@@ -15,7 +15,7 @@ class SoulLink:
         self.field_visible = False
 
     def _active(self):
-        return len(self.state["ready"]) == 2 and self.client.me in self.state["ready"]
+        return bool(self.state.get("started")) and self.client.me in self.state["ready"]
 
     def _local(self, starter=None):
         active = self._active()
@@ -44,10 +44,14 @@ class SoulLink:
             if self.closed:
                 return
             ready = coop.get("soulReady", [])
-            if len(ready) == 2 and self.client.me in ready:
+            if self.client.me in ready:
                 if time.monotonic() >= self.next_sync:
                     self.state = {**self.state, "ready": ready}
-                    self._sync()
+                    if coop.get("soulStarted") or self.state.get("started"):
+                        self._sync()
+                    else:
+                        self._request("state")
+                        self.next_sync = time.monotonic() + 1.5
                     self._local()
             elif self._active():
                 self.state = {"ready": ready, "pairs": []}

@@ -1,7 +1,9 @@
+import json
 import re
 
 
-ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync"})
+ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan"})
+MAX_PLAYERS = 4
 
 
 def install(db):
@@ -17,6 +19,15 @@ def install(db):
             area TEXT NOT NULL, label TEXT NOT NULL, species INTEGER NOT NULL, status TEXT NOT NULL,
             PRIMARY KEY(session, player, area)
         );
+        CREATE TABLE IF NOT EXISTS coop_soul_runs (
+            session TEXT PRIMARY KEY REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            planned INTEGER NOT NULL DEFAULT 0, started INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS coop_soul_zones (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            area TEXT NOT NULL, players TEXT NOT NULL,
+            PRIMARY KEY(session, area)
+        );
     """)
 
 
@@ -25,7 +36,51 @@ def readiness(db, session):
         "SELECT player FROM coop_soul_ready WHERE session = ? ORDER BY player", (session,))]
 
 
+def flags(db, session):
+    row = db.execute("SELECT planned, started FROM coop_soul_runs WHERE session = ?", (session,)).fetchone()
+    return (bool(row["planned"]), bool(row["started"])) if row else (False, False)
+
+
+def plan(db, session):
+    db.execute("""
+        INSERT INTO coop_soul_runs(session, planned) VALUES (?, 1)
+        ON CONFLICT(session) DO UPDATE SET planned = 1
+    """, (session,))
+
+
+def started(db, session, players):
+    if flags(db, session)[1]:
+        return True
+    ready = set(readiness(db, session))
+    if len(ready) >= 2 and set(players) <= ready:
+        db.execute("""
+            INSERT INTO coop_soul_runs(session, started) VALUES (?, 1)
+            ON CONFLICT(session) DO UPDATE SET started = 1
+        """, (session,))
+        return True
+    return False
+
+
+def _rosters(db, session):
+    return {row["area"]: json.loads(row["players"]) for row in db.execute(
+        "SELECT area, players FROM coop_soul_zones WHERE session = ?", (session,))}
+
+
+def _freeze(db, session):
+    rosters = _rosters(db, session)
+    ready = readiness(db, session)
+    areas = {}
+    for row in db.execute("SELECT area, player FROM coop_soul_encounters WHERE session = ?", (session,)):
+        if row["area"] not in rosters:
+            areas.setdefault(row["area"], set()).add(row["player"])
+    for area, known in areas.items():
+        db.execute("INSERT INTO coop_soul_zones(session, area, players) VALUES (?, ?, ?)",
+                   (session, area, json.dumps(sorted(known | set(ready)))))
+
+
 def state(db, session, players):
+    ready = readiness(db, session)
+    rosters = _rosters(db, session)
     pairs = {}
     for row in db.execute("""
         SELECT player, area, label, species, status FROM coop_soul_encounters
@@ -36,15 +91,23 @@ def state(db, session, players):
         pair = pairs.setdefault(row["area"], {"area": row["area"], "label": row["label"], "players": {}})
         pair["players"][row["player"]] = {"species": row["species"], "status": row["status"]}
     for pair in pairs.values():
+        roster = [player for player in rosters.get(pair["area"], ready) if player in players]
+        pair["roster"] = roster
+        pair["players"] = {player: value for player, value in pair["players"].items() if player in roster}
         statuses = [value["status"] for value in pair["players"].values()]
         pair["status"] = ("lost" if any(status in ("miss", "dead") for status in statuses)
-                          else "linked" if statuses == ["alive", "alive"] else "waiting")
-    return {"ready": readiness(db, session), "pairs": list(pairs.values())}
+                          else "linked" if len(roster) >= 2 and all(
+                              pair["players"].get(player, {}).get("status") == "alive" for player in roster)
+                          else "waiting")
+    planned, running = flags(db, session)
+    return {"ready": ready, "planned": planned, "started": running, "pairs": list(pairs.values())}
 
 
-def report(db, session, me, encounters, error):
+def report(db, session, me, players, encounters, error):
     if not isinstance(encounters, list) or len(encounters) > 180:
         raise error("invalid")
+    ready = [player for player in readiness(db, session) if player in players]
+    rosters = _rosters(db, session)
     for entry in encounters:
         if not isinstance(entry, dict):
             raise error("invalid")
@@ -54,6 +117,15 @@ def report(db, session, me, encounters, error):
                 or type(species) is not int or not 1 <= species <= 649
                 or status not in ("alive", "dead", "miss")):
             raise error("invalid")
+        if key not in rosters:
+            known = db.execute("SELECT DISTINCT player FROM coop_soul_encounters WHERE session = ? AND area = ?",
+                               (session, key)).fetchall()
+            roster = sorted(set(ready) | {row["player"] for row in known}) if known else sorted(ready)
+            db.execute("INSERT INTO coop_soul_zones(session, area, players) VALUES (?, ?, ?)",
+                       (session, key, json.dumps(roster)))
+            rosters[key] = roster
+        if me not in rosters[key]:
+            continue
         db.execute("""
             INSERT INTO coop_soul_encounters(session, player, area, label, species, status)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -65,16 +137,18 @@ def report(db, session, me, encounters, error):
 
 
 def request(db, session, me, players, action, data, error):
-    if len(players) != 2 or me not in players:
+    if not 2 <= len(players) <= MAX_PLAYERS or me not in players:
         raise error("coop_soul_duo")
+    _freeze(db, session)
     if action == "coop_soul_join":
         db.execute("INSERT OR IGNORE INTO coop_soul_ready(session, player) VALUES (?, ?)", (session, me))
     elif action == "coop_soul_leave":
-        if len(readiness(db, session)) == 2:
+        if started(db, session, players):
             raise error("coop_soul_started")
         db.execute("DELETE FROM coop_soul_ready WHERE session = ? AND player = ?", (session, me))
     elif action == "coop_soul_sync":
-        if set(readiness(db, session)) != set(players):
+        if me not in readiness(db, session) or not started(db, session, players):
             raise error("coop_soul_waiting")
-        report(db, session, me, data.get("encounters"), error)
+        report(db, session, me, players, data.get("encounters"), error)
+    started(db, session, players)
     return {"soul": state(db, session, players)}

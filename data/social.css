@@ -1289,3 +1289,6 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .soul-chain svg { width: 22px; height: 22px; fill: none; stroke: #f472b6; stroke-width: 2.2; stroke-linecap: round; }
 #socialDialog:not(.social-battle-live) .soul-duo[data-state=lost] .soul-chain svg { stroke: var(--sx-dim); opacity: .5; }
 #socialDialog:not(.social-battle-live) .social-soul-rule { margin: 10px 0 0; font-size: 12px; }
+#socialDialog:not(.social-battle-live) .soul-duo:is(.soul-size-3, .soul-size-4) { grid-column: 1 / -1; }
+#socialDialog:not(.social-battle-live) .soul-duo:is(.soul-size-3, .soul-size-4) .soul-duo-mons { justify-content: space-around; }
+#socialDialog:not(.social-battle-live) .social-soul-ready .social-soul-check + .bar-btn { margin-left: auto; }

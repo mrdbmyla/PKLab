@@ -50,6 +50,7 @@
         localStorage.setItem(soulIntentKey, JSON.stringify([...intents].slice(-20)));
     };
     const autoSoul = new Set();
+    const isSoul = session => !!session && (session.soulPlanned || soulIntents().has(session.id));
     let hostMode = "coop";
     const friendCode = data => /^[0-9]{6}$/.test(data.short || "") ? data.short.slice(0, 3) + " " + data.short.slice(3) : data.me;
     const uiIcon = (path, cls = "social-i") => '<img class="' + cls + '" src="/data/ui/' + path + '.png" alt="" draggable="false">';
@@ -605,18 +606,19 @@
     }
 
     function soulSession() {
-        return coop.sessions.find(session => session.id === coop.active && session.joined &&
-            ["POKEMON W2", "POKEMON B2"].includes(session.game) &&
-            Object.values(session.members || {}).filter(member => member.joined).length === 2 &&
-            Object.keys(session.members || {}).length === 2);
+        return coop.sessions.find(session => {
+            const members = Object.values(session.members || {});
+            return session.id === coop.active && session.joined && ["POKEMON W2", "POKEMON B2"].includes(session.game) &&
+                members.length >= 2 && members.length <= 4 && members.filter(member => member.joined).length >= 2;
+        });
     }
 
     function soulCandidate() {
         const active = soulSession();
         if (active) return active;
-        const intents = soulIntents();
-        return coop.sessions.find(session => intents.has(session.id) && !session.closed &&
-            Object.hasOwn(coopGames, session.game) && Object.keys(session.members || {}).length <= 2) || null;
+        return coop.sessions.find(session => isSoul(session) && !session.closed &&
+            Object.hasOwn(coopGames, session.game) && Object.keys(session.members || {}).length <= 4 &&
+            (session.host === current?.me || session.members?.[current?.me]?.joined)) || null;
     }
 
     function renderSoulLink() {
@@ -625,58 +627,68 @@
         $("socialHomeSoul").hidden = !session;
         if (!session) return;
         const me = current?.me;
-        const [partnerId, partner] = Object.entries(session.members || {}).find(([id]) => id !== me) || [session.host === me ? session.guest : session.host, null];
-        const partnerName = partner?.nickname || current?.friends.find(friend => friend.id === partnerId)?.nickname || "";
-        $("socialHomeSoulSub").textContent = tr(coopGames[session.game]?.label || "Coop") + (partnerName ? " · " + tr("avec") + " " + partnerName : "");
+        const nameOf = id => id === me ? current?.nickname || "" : session.members?.[id]?.nickname ||
+            current?.friends.find(friend => friend.id === id)?.nickname || "";
+        const others = Object.keys(session.members || {}).filter(id => id !== me);
+        $("socialHomeSoulSub").textContent = tr(coopGames[session.game]?.label || "Coop") + " · " + (others.length + 1) + "/4" +
+            (others.length ? " · " + tr("avec") + " " + others.map(nameOf).join(", ") : "");
         const live = soulSession()?.id === session.id;
         const view = soulLink?.session === session.id ? soulLink.state : null;
         const ready = view?.ready || session.soulReady || [];
+        const started = view ? view.started : session.soulStarted;
         const pill = (text, kind) => {
             $("socialHomeSoulPill").className = "social-pill" + (kind ? " social-pill-" + kind : "");
             $("socialHomeSoulPill").innerHTML = "<i></i>" + renderText(text);
         };
+        const checks = () => [me, ...others].map(id => '<span class="social-soul-check' + (ready.includes(id) ? " on" : "") + '">' +
+            safe(nameOf(id)) + '</span>').join("");
         const selected = $("socialSoulStarter")?.value;
         let content;
         if (!live) {
-            const waiting = partner && !partner.joined;
-            pill(waiting ? "Invitation envoyée" : "Partie pas lancée");
-            content = '<div class="social-soul-empty"><img src="/data/sprites/' + (waiting ? 175 : 25) + '.png" alt="" draggable="false"><p class="social-muted">' +
-                (waiting ? safe(partnerName) + " " + renderText("n’a pas encore accepté l’invitation.") :
-                    renderText("Lancez la partie tous les deux : le Soul Link démarre dès que vous êtes connectés.")) + '</p>' +
-                (waiting ? "" : button(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", session.id, true)) + '</div>';
-        } else if (ready.length < 2) {
+            const waiting = others.filter(id => !session.members?.[id]?.joined);
+            pill(waiting.length && waiting.length === others.length ? "Invitation envoyée" : "Partie pas lancée");
+            content = '<div class="social-soul-empty"><img src="/data/sprites/' + (waiting.length ? 175 : 25) + '.png" alt="" draggable="false"><p class="social-muted">' +
+                (waiting.length ? safe(waiting.map(nameOf).join(", ")) + " " + renderText(waiting.length > 1 ? "n’ont pas encore accepté l’invitation." : "n’a pas encore accepté l’invitation.") + " " : "") +
+                renderText("Lancez la partie : le Soul Link démarre quand tous les joueurs connectés l’ont activé.") + '</p>' +
+                button(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", session.id, true) + '</div>';
+        } else if (!started) {
             const joined = ready.includes(me);
-            const partnerReady = ready.includes(partnerId);
-            pill(joined ? "En attente de ton partenaire" : "À activer", "on");
-            content = '<p class="social-muted">' + renderText("Les premières captures d’une même zone sont liées. Un K.O. condamne les deux.") + '</p>' +
-                '<div class="social-soul-ready"><span class="social-soul-check' + (joined ? " on" : "") + '">' + safe(current?.nickname || "") + '</span>' +
-                '<span class="social-soul-check' + (partnerReady ? " on" : "") + '">' + safe(partnerName) + '</span>' +
+            pill(joined ? "En attente des autres joueurs" : "À activer", "on");
+            content = '<p class="social-muted">' + renderText("Les premières captures d’une même zone sont liées. Un K.O. condamne tout le groupe.") + '</p>' +
+                '<div class="social-soul-ready">' + checks() +
                 (joined ? button("Annuler l’activation", "soul_leave", session.id) : button("Activer Soul Link", "soul_join", session.id, true)) + '</div>';
+        } else if (!ready.includes(me)) {
+            pill("En cours", "on");
+            content = '<p class="social-muted">' + renderText("Le Soul Link a déjà commencé. Rejoins-le : tu seras lié aux autres à partir des prochaines zones.") + '</p>' +
+                '<div class="social-soul-ready">' + checks() + button("Rejoindre le Soul Link", "soul_join", session.id, true) + '</div>';
         } else {
             const pairs = view?.pairs || [];
             const count = state => pairs.filter(pair => pair.status === state).length;
-            pill(count("linked") + " " + tr(count("linked") > 1 ? "duos liés" : "duo lié"), "on");
-            const starter = view && !view.starter ? '<div class="social-line social-soul-starter">' +
+            pill(count("linked") + " " + tr(count("linked") > 1 ? "groupes liés" : "groupe lié"), "on");
+            const starterPair = pairs.find(pair => pair.area === "starter");
+            const starter = view && !view.starter && (!starterPair || starterPair.roster?.includes(me)) ? '<div class="social-line social-soul-starter">' +
                 '<select id="socialSoulStarter" aria-label="' + renderText("Choisir le starter") + '"><option value="">' +
                 renderText("Choisir le starter") + "</option>" + (view.starters || []).map(mon =>
                     '<option value="' + safe(mon.id) + '">' + safe(I18N?.names[mon.name] || tr(mon.name)) +
                     "</option>").join("") + "</select>" + button("Lier mon starter", "soul_starter", session.id, true) + "</div>" : "";
             const status = {waiting: "En attente", linked: "Lié", lost: "Perdu"};
-            const order = [me, partnerId];
-            const names = {[me]: current?.nickname || "", [partnerId]: partnerName};
-            const tiles = pairs.map(pair => '<div class="soul-duo" data-state="' + safe(pair.status) + '"><div class="soul-duo-head"><b>' +
-                safe(pair.area === "starter" ? tr("Starters") : tr(pair.label)) + '</b><small>' + renderText(status[pair.status]) + '</small></div>' +
-                '<div class="soul-duo-mons">' + order.map(id => {
-                    const mon = pair.players[id];
-                    const name = mon ? (I18N?.names[mon.name] || tr(mon.name)) : "—";
-                    return '<span class="soul-mon" title="' + safe(names[id] + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
-                        '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(name) + '</small></span>';
-                }).join('<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>') +
-                '</div></div>').join("");
+            const order = [me, ...others];
+            const chain = '<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>';
+            const tiles = pairs.map(pair => {
+                const roster = order.filter(id => (pair.roster || order).includes(id));
+                return '<div class="soul-duo soul-size-' + roster.length + '" data-state="' + safe(pair.status) + '"><div class="soul-duo-head"><b>' +
+                    safe(pair.area === "starter" ? tr("Starters") : tr(pair.label)) + '</b><small>' + renderText(status[pair.status]) + '</small></div>' +
+                    '<div class="soul-duo-mons">' + roster.map(id => {
+                        const mon = pair.players[id];
+                        const name = mon ? (I18N?.names[mon.name] || tr(mon.name)) : "—";
+                        return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
+                            '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
+                    }).join(chain) + '</div></div>';
+            }).join("");
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
                 renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + starter +
                 (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty("Aucun lien enregistré", 25)) +
-                '<p class="social-muted social-soul-rule">' + renderText("Retire les deux Pokémon du run si un duo est perdu.") + '</p>';
+                '<p class="social-muted social-soul-rule">' + renderText("Retirez tous les Pokémon d’un groupe perdu.") + '</p>';
         }
         update("socialHomeSoulBody", content);
         const starterSelect = $("socialSoulStarter");
@@ -701,7 +713,7 @@
             if (soulSession()?.id === session.id) {
                 soulLink = {session: session.id, state: result.soul};
                 renderSoulLink();
-                if (actionName === "soul_state" && soulIntents().has(session.id) && !result.soul.ready.includes(current?.me) &&
+                if (actionName === "soul_state" && (result.soul.planned || isSoul(session)) && !result.soul.ready.includes(current?.me) &&
                     !autoSoul.has(session.id)) {
                     autoSoul.add(session.id);
                     setTimeout(() => run(() => refreshSoulLink("soul_join"), false), 0);
@@ -1109,9 +1121,10 @@
             }
             const invitation = friend.state === "friend" && coopInvitation(friend, data);
             if (invitation) {
-                todo.push(row(avatarHtml(friend.avatar, friend.nickname), renderText("Invitation coop") + ' · ' + safe(friend.nickname),
-                    renderText(coopGames[invitation.game]?.label || "Coop"),
-                    button("Accepter", "coop_join", invitation.id, true), button("Refuser", "coop_close", invitation.id)));
+                const soul = isSoul(invitation);
+                todo.push(row(avatarHtml(friend.avatar, friend.nickname), renderText(soul ? "Invitation Soul Link" : "Invitation coop") + ' · ' + safe(friend.nickname),
+                    (soul ? "Soul Link · " : "") + renderText(coopGames[invitation.game]?.label || "Coop"),
+                    button("Accepter", soul ? "coop_join_soul" : "coop_join", invitation.id, true), button("Refuser", "coop_close", invitation.id)));
             }
         }
         update("socialHomeTodoCount", todo.length ? "· " + todo.length : "");
@@ -1189,14 +1202,14 @@
         if (!coop.available) return;
         const party = hostedParty();
         const players = partyPlayers(party);
-        const soul = party && soulIntents().has(party.id);
+        const soul = isSoul(party);
         $("socialHostTitle").textContent = soul ? tr("Ta partie Soul Link") : tr(party ? "Ta partie coop" : "Héberger une partie");
-        $("socialHostText").textContent = party ? tr(coopGames[party.game].label) + " · " + (players.length + 1) + "/" + (soul ? 2 : 4) :
+        $("socialHostText").textContent = party ? tr(coopGames[party.game].label) + " · " + (players.length + 1) + "/4" :
             tr("Invite jusqu’à 3 amis dans ta partie Noir 2 / Blanc 2.");
         update("socialHostParty", players.map(player => '<span class="social-host-chip' + (player.joined ? ' social-host-in' : '') + '">' +
             safe(player.nickname) + ' · ' + renderText(player.joined ? "a rejoint" : "invité") + '</span>').join(""));
         $("socialHostOpen").textContent = tr(party ? "Inviter des amis" : "Héberger une partie");
-        $("socialHostOpen").disabled = !!party && (soul || players.length >= 3);
+        $("socialHostOpen").disabled = !!party && players.length >= 3;
         update("socialHostExtra", party ? (coop.active === party.id ? "" :
             action(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", party.id)) +
             action("Fermer la session", "coop_close", party.id) : "");
@@ -1209,7 +1222,7 @@
         const session = !mine && latest === msg && coop.sessions.find(entry => entry.host === msg.sender &&
             (entry.members ? Object.hasOwn(entry.members, data.me) : entry.guest === data.me));
         const pending = session && (session.members ? !session.members[data.me]?.joined : !session.joined);
-        const soul = String(msg.body).startsWith(soulTag);
+        const soul = String(msg.body).startsWith(soulTag) || isSoul(session);
         const label = (soul ? "Soul Link · " : "") + (session ? tr(coopGames[session.game]?.label || "Coop") : String(msg.body).slice((soul ? soulTag + "Soul Link · " : coopInviteTag).length));
         const state = mine ? renderText("Invitation envoyée") : !session ? renderText("Invitation terminée") :
             pending ? button("Accepter", soul ? "coop_join_soul" : "coop_join", session.id, true) + button("Refuser", "coop_close", session.id) :
@@ -1225,8 +1238,7 @@
         const taken = new Set(partyPlayers(party).map(player => player.id));
         $("socialHostMode").hidden = !!party;
         for (const radio of document.querySelectorAll('[name="socialHostMode"]')) radio.checked = radio.value === hostMode;
-        const room = party ? 3 - taken.size : hostMode === "soul" ? 1 : 3;
-        if (!party) while (hostSelection.size > room) hostSelection.delete([...hostSelection].pop());
+        const room = 3 - taken.size;
         const game = party?.game || preferredCoopGame();
         const rom = localStorage.getItem(coopGames[game].romKey);
         for (const id of [...hostSelection]) if (taken.has(id)) hostSelection.delete(id);
@@ -1267,11 +1279,14 @@
             ({rom, game} = choice);
         }
         const peers = [...hostSelection];
-        const soul = !party && hostMode === "soul";
+        const soul = party ? isSoul(party) : hostMode === "soul";
         if (!party) {
             const created = await coopApi("create", {rom, peer: peers[0], game});
             party = created.session;
-            if (soul) markSoul(party.id);
+            if (soul) {
+                markSoul(party.id);
+                await api("coop_soul_plan", {session: party.id}).catch(() => {});
+            }
         } else {
             await coopApi("invite", {session: party.id, peer: peers[0]});
         }

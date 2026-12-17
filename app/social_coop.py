@@ -175,7 +175,9 @@ def _view(db, row, me):
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": saved, "confirmed": min(saved.values()),
-        "soulReady": coop_soul_link.readiness(db, row["id"]) if row["game"] in LIVE_GAMES and len(party) == 2 else [],
+        "soulReady": coop_soul_link.readiness(db, row["id"]) if row["game"] in LIVE_GAMES and 2 <= len(party) <= coop_soul_link.MAX_PLAYERS else [],
+        "soulPlanned": coop_soul_link.flags(db, row["id"])[0],
+        "soulStarted": coop_soul_link.flags(db, row["id"])[1],
     }
 
 
@@ -439,8 +441,13 @@ def request(db, me, action, data):
         raise CoopError("coop_session_closed")
     members = _members(db, row)
     saved = _saved_revisions(members)
+    if action == "coop_soul_plan":
+        if me != row["host"] or row["game"] not in LIVE_GAMES:
+            raise CoopError("forbidden")
+        coop_soul_link.plan(db, session)
+        return {"session": _view(db, row, me)}
     if action in coop_soul_link.ACTIONS:
-        if row["game"] not in LIVE_GAMES or len(members) != 2:
+        if row["game"] not in LIVE_GAMES or not 2 <= len(members) <= coop_soul_link.MAX_PLAYERS:
             raise CoopError("coop_soul_duo")
         return coop_soul_link.request(db, session, me, saved, action, data, CoopError)
     if action == "coop_close":
@@ -457,8 +464,6 @@ def request(db, me, action, data):
             raise CoopError("coop_save_pending")
         db.execute("UPDATE coop_sessions SET closed = 1 WHERE id = ?", (session,))
     elif action == "coop_invite":
-        if coop_soul_link.readiness(db, session):
-            raise CoopError("coop_soul_duo")
         _invite(db, row, me, data)
     elif action == "coop_join":
         if me == row["host"]:
