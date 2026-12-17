@@ -994,6 +994,9 @@
         $("socialCoopCap").value = String(cap);
         $("socialCoopCapColor").style.backgroundColor = coopCapColors[cap];
         $("socialShareTeam").checked = data.share;
+        update("socialBlocked", (data.blocked || []).map(item =>
+            '<div class="social-line"><span>' + safe(item.nickname) + '</span>' + action("Débloquer", "unblock", item.id) + '</div>'
+        ).join("") || '<p class="social-muted">' + renderText("Aucun joueur bloqué.") + '</p>');
         if (!$("socialProgressView").hidden) renderProgress(data);
         update("socialFriends", data.friends.map(friend => {
             const accepted = friend.state === "friend";
@@ -1015,7 +1018,9 @@
                 '</div></div><div class="social-line social-friend-actions">' + direct +
                 (friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) : "") +
                 action(accepted ? "Retirer" : friend.state === "incoming" ? "Refuser" : "Annuler",
-                    "remove_friend", friend.id) + '</div></div>';
+                    "remove_friend", friend.id) +
+                (friend.state === "outgoing" ? "" : action("Signaler", "report", friend.id) + action("Bloquer", "block", friend.id)) +
+                '</div></div>';
         }).join("") || '<p class="social-muted">' + renderText("Ajoute un ami avec son code.") + '</p>');
         update("socialRooms", data.rooms.map(room =>
             '<button class="bar-btn" type="button" aria-pressed="' + (room.id === activeRoom) +
@@ -1049,7 +1054,9 @@
         update("socialMessages", data.messages.map(msg =>
             '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) +
             '<div class="social-message-card"><div class="social-message-meta"><b>' + safe(msg.nickname) +
-            '</b><time>' + fmt.format(msg.at * 1000) + '</time></div><div>' +
+            '</b><time>' + fmt.format(msg.at * 1000) + '</time>' +
+            (msg.sender && msg.sender !== data.me && !activePeer ? '<button class="social-report" type="button" data-social-action="report_room" data-id="' +
+                safe(msg.sender) + '" title="' + safe(tr("Signaler")) + '">⚑</button>' : '') + '</div><div>' +
             (msg.shiny ? monHtml(msg.shiny, true) : messageHtml(msg.body)) + '</div></div></article>'
         ).join("") || '<p class="social-muted">' + renderText("Envoie le premier message.") + '</p>');
         if (atEnd || changedRoom) messages.scrollTop = messages.scrollHeight;
@@ -1377,12 +1384,36 @@
         } else if (command === "join_challenge" || command === "close_challenge") {
             const room = activeRoom;
             run(() => api(command, {room, challenge: id}));
+        } else if (command === "block") {
+            if (!confirm(tr("Bloquer ce joueur ? Il sera retiré de tes amis, vos messages privés seront effacés et tu ne verras plus ses messages dans les groupes."))) return;
+            run(() => api("block", {code: id}));
+        } else if (command === "report" || command === "report_room") {
+            const reasons = ["spam", "harassment", "inappropriate", "other"];
+            const labels = ["Spam", "Harcèlement", "Contenu inapproprié", "Autre"].map(label => tr(label));
+            const answer = prompt(tr("Pourquoi signaler ce joueur ?") + "\n" + labels.map((label, i) => (i + 1) + ". " + label).join("\n"), "1");
+            const reason = reasons[Number(answer) - 1];
+            if (!reason) return;
+            const room = command === "report_room" ? activeRoom : null;
+            run(async () => {
+                await api("report", {code: id, reason, room});
+                status("Signalement envoyé. Merci.");
+            });
         } else if (command === "leave_room" || command === "rotate_invite") {
             const room = activeRoom;
             run(() => api(command, {room}));
         } else {
             run(() => api(command, {code: id}));
         }
+    });
+    $("socialDeleteAccount").addEventListener("click", () => {
+        if (!confirm(tr("Supprimer ton compte Amis ? Ton pseudo, tes amis, tes messages et ta progression partagée seront effacés du serveur. Cette action est définitive."))) return;
+        run(async () => {
+            await api("delete_account");
+            ready = false;
+            $("socialContent").hidden = true;
+            $("socialSetup").hidden = false;
+            status("Compte supprimé.");
+        });
     });
     for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialCopyInvite", "socialInviteCode"]]) {
         $(button).addEventListener("click", async () => {

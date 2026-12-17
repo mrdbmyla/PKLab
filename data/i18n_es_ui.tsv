@@ -1446,7 +1446,7 @@ Et maintenant : changer le taux de shiny de cette ROM aléatoire ?	Y ahora: ¿ca
 Taux de shiny →	Probabilidad de shiny →
 ROM aléatoire sélectionnée : choisis le taux de shiny puis crée la ROM.	ROM aleatoria seleccionada: elige la probabilidad de shiny y crea la ROM.
 (le dresseur va envoyer un Pokémon)	(el entrenador va a sacar un Pokémon)
-Herbes sombres (combats doubles)	Hierba oscura (combates dobles)
+Herbes sombres, si la zone en a (combats doubles)	Hierba oscura, si la zona tiene (combates dobles)
 Herbes qui bougent	Hierba que se mueve
 Eau qui ondule	Agua agitada
 Pêche (bulles)	Pesca (burbujas)
@@ -1673,3 +1673,27 @@ Choisir le starter	Elegir el inicial
 Lier mon starter	Vincular mi inicial
 Retire les deux Pokémon du run si un duo est perdu.	Retira ambos Pokémon de la partida al perder la pareja.
 Aucun lien enregistré	Sin vínculos registrados
+Signaler	Denunciar
+Bloquer	Bloquear
+Débloquer	Desbloquear
+Aucun joueur bloqué.	Ningún jugador bloqueado.
+Bloquer ce joueur ? Il sera retiré de tes amis, vos messages privés seront effacés et tu ne verras plus ses messages dans les groupes.	¿Bloquear a este jugador? Se eliminará de tus amigos, se borrarán vuestros mensajes privados y ya no verás sus mensajes en los grupos.
+Pourquoi signaler ce joueur ?	¿Por qué denuncias a este jugador?
+Spam	Spam
+Harcèlement	Acoso
+Contenu inapproprié	Contenido inapropiado
+Autre	Otro
+Signalement envoyé. Merci.	Denuncia enviada. Gracias.
+Supprimer ton compte Amis ? Ton pseudo, tes amis, tes messages et ta progression partagée seront effacés du serveur. Cette action est définitive.	¿Eliminar tu cuenta de Amigos? Tu apodo, tus amigos, tus mensajes y tu progreso compartido se borrarán del servidor. Esta acción es definitiva.
+Compte supprimé.	Cuenta eliminada.
+Confidentialité et sécurité	Privacidad y seguridad
+Le serveur Amis garde ton pseudo, ton code, tes amis, tes messages et ce que tu choisis de partager. Les messages sont effacés au bout de 180 jours, le jeu et l’équipe un jour après ta dernière connexion. Un signalement transmet les derniers messages du joueur signalé.	El servidor de Amigos guarda tu apodo, tu código, tus amigos, tus mensajes y lo que decidas compartir. Los mensajes se borran a los 180 días, el juego y el equipo un día después de tu última conexión. Una denuncia envía los últimos mensajes del jugador denunciado.
+Joueurs bloqués	Jugadores bloqueados
+Supprimer mon compte Amis	Eliminar mi cuenta de Amigos
+Printemps	Primavera
+Été	Verano
+Automne	Otoño
+Hiver	Invierno
+auto	auto
+Saison automatique	Estación automática
+Le jeu garde sa saison dans la sauvegarde : choisis-la si PKLab se trompe.	El juego guarda su estación en la partida: elígela si PKLab se equivoca.

@@ -528,7 +528,8 @@ def get_zone_bundle(game_key, zone, progress=None, scan_dirs=(), month=None):
         progress(f"[Carte N/B] zone {zone} = {display}")
     bundle = {"name": f"G5_ZONE_{zone}", "displayName": display, "image": None, "width": None, "height": None,
               "encounters": _encounters(rom, struct.unpack_from("<H", hdr, 20)[0], month),
-              "cave": hdr[30] & 0x1F == 3, "timeOfDay": SEASON_LABELS[rom["lang"]][_season(month)]}
+              "cave": hdr[30] & 0x1F == 3, "timeOfDay": SEASON_LABELS[rom["lang"]][_season(month)],
+              "season": _season(month)}
     try:
         plan = zone_plan(game_key, zone, scan_dirs, month, progress)
     except Exception as e:

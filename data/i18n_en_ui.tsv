@@ -1237,7 +1237,7 @@ Et maintenant : changer le taux de shiny de cette ROM aléatoire ?	Next: change 
 Taux de shiny →	Shiny odds →
 ROM aléatoire sélectionnée : choisis le taux de shiny puis crée la ROM.	Random ROM selected: pick the shiny odds, then create the ROM.
 (le dresseur va envoyer un Pokémon)	(the trainer is about to send out a Pokémon)
-Herbes sombres (combats doubles)	Dark grass (double battles)
+Herbes sombres, si la zone en a (combats doubles)	Dark grass, if the area has any (double battles)
 Herbes qui bougent	Rustling grass
 Eau qui ondule	Rippling water
 Pêche (bulles)	Fishing (ripples)
@@ -1464,3 +1464,27 @@ Choisir le starter	Choose a starter
 Lier mon starter	Link my starter
 Retire les deux Pokémon du run si un duo est perdu.	Retire both Pokémon from the run when a pair is lost.
 Aucun lien enregistré	No links recorded
+Signaler	Report
+Bloquer	Block
+Débloquer	Unblock
+Aucun joueur bloqué.	No blocked players.
+Bloquer ce joueur ? Il sera retiré de tes amis, vos messages privés seront effacés et tu ne verras plus ses messages dans les groupes.	Block this player? They will be removed from your friends, your private messages will be deleted and you will no longer see their messages in groups.
+Pourquoi signaler ce joueur ?	Why are you reporting this player?
+Spam	Spam
+Harcèlement	Harassment
+Contenu inapproprié	Inappropriate content
+Autre	Other
+Signalement envoyé. Merci.	Report sent. Thank you.
+Supprimer ton compte Amis ? Ton pseudo, tes amis, tes messages et ta progression partagée seront effacés du serveur. Cette action est définitive.	Delete your Friends account? Your nickname, friends, messages and shared progress will be erased from the server. This cannot be undone.
+Compte supprimé.	Account deleted.
+Confidentialité et sécurité	Privacy and safety
+Le serveur Amis garde ton pseudo, ton code, tes amis, tes messages et ce que tu choisis de partager. Les messages sont effacés au bout de 180 jours, le jeu et l’équipe un jour après ta dernière connexion. Un signalement transmet les derniers messages du joueur signalé.	The Friends server keeps your nickname, code, friends, messages and whatever you choose to share. Messages are deleted after 180 days, your game and team one day after you were last online. A report sends the reported player's latest messages.
+Joueurs bloqués	Blocked players
+Supprimer mon compte Amis	Delete my Friends account
+Printemps	Spring
+Été	Summer
+Automne	Autumn
+Hiver	Winter
+auto	auto
+Saison automatique	Automatic season
+Le jeu garde sa saison dans la sauvegarde : choisis-la si PKLab se trompe.	The game keeps its season in the save: pick it if PKLab is wrong.

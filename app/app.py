@@ -5167,6 +5167,9 @@ class State:
         self._write_output(self.nds_game_key, entries, player_entries, battle_type, soul_zone=zone)
         self.game_clock = self.nds.game_clock()
         month = self.game_clock[0] if self.game_clock and self.nds.gen == 5 else None
+        chosen = _season5_choice(self.nds_game_key) if self.nds.gen == 5 else None
+        if chosen is not None:
+            month = chosen + 1
         if loc is not None:
             loc = {"x": loc["x"], "y": loc["y"], "mapGroup": month or 0, "mapNum": loc["zone"]}
         self._update_minimap(self.nds_game_key, loc,
@@ -5431,6 +5434,35 @@ def _game_clock():
 
 def _game_hour():
     return _game_clock()[1]
+
+
+SEASON5_PATH = os.path.join(BASE_DIR, "saison5.json")
+
+
+def _season5_choices():
+    try:
+        with open(SEASON5_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _season5_choice(game_key):
+    value = _season5_choices().get(game_key)
+    return value if type(value) is int and 0 <= value <= 3 else None
+
+
+def _set_season5(game_key, season):
+    data = _season5_choices()
+    if season is None:
+        data.pop(game_key, None)
+    else:
+        data[game_key] = season
+    tmp = SEASON5_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, SEASON5_PATH)
 
 
 def _game_month():
@@ -5840,6 +5872,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if "dotX" in bundle:
                     bundle["playerX"] = bundle.pop("dotX")
                     bundle["playerY"] = bundle.pop("dotY")
+                if "season" in bundle and STATE.nds_game_key in gen5_maps.GAMES:
+                    bundle["seasonChosen"] = _season5_choice(STATE.nds_game_key) is not None
                 if "gen4Game" in bundle:
                     hour = _game_hour()
                     bundle["encounters"] = gen4_maps.build_encounters(bundle.pop("gen4Game"), bundle.pop("gen4Raw"), hour)
@@ -5910,6 +5944,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             viewer.close()
 
     def _post(self):
+        if self.path == "/api/season5":
+            data = self._read_json_body()
+            season = data.get("season") if isinstance(data, dict) else None
+            key = STATE.nds_game_key if STATE else None
+            if key not in gen5_maps.GAMES or not (season is None or (type(season) is int and 0 <= season <= 3)):
+                self._send_json({"ok": False})
+                return
+            _set_season5(key, season)
+            STATE.minimap_map_key = None
+            self._send_json({"ok": True})
+            return
         if self.path == "/api/coop/battle-video":
             if (self.headers.get_content_type() != "application/json"
                     or not 0 < int(self.headers.get("Content-Length", 0)) <= 8192):

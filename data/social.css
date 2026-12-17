@@ -480,3 +480,7 @@
     #socialDialog[open], #socialDialog[open].social-drawer-closing,
     #socialDialog::backdrop, #socialDialog.social-drawer-closing::backdrop { animation: none; }
 }
+.social-report { margin-left: auto; border: 0; background: none; color: inherit; opacity: .45; cursor: pointer; font-size: 12px; padding: 0 2px; }
+.social-report:hover, .social-report:focus-visible { opacity: 1; }
+.social-privacy summary { cursor: pointer; font-weight: 600; }
+.social-privacy { display: grid; gap: 8px; }

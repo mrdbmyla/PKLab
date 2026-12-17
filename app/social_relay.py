@@ -19,6 +19,12 @@ class SocialError(ValueError):
     pass
 
 
+SIGNUP_LIMIT = 5
+SIGNUP_WINDOW = 3600
+RETENTION = 180 * 86400
+REPORT_REASONS = ("spam", "harassment", "inappropriate", "other")
+
+
 def text(value, limit):
     value = value.strip() if isinstance(value, str) else ""
     if not value or len(value) > limit or any(ord(char) < 32 or ord(char) == 127 or 0xD800 <= ord(char) <= 0xDFFF for char in value):
@@ -47,6 +53,9 @@ class SocialStore:
         self.path = path
         self.coop_packets = social_coop.TransportPackets()
         self.battle_streams = BattleStreams()
+        self.signups = {}
+        self.signup_lock = threading.Lock()
+        self.purged = 0.0
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS profiles (
@@ -73,7 +82,19 @@ class SocialStore:
                     nonce TEXT NOT NULL, UNIQUE(room, sender, nonce)
                 );
                 CREATE INDEX IF NOT EXISTS messages_room ON messages(room, id DESC);
+                CREATE TABLE IF NOT EXISTS blocks (
+                    blocker TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                    blocked TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                    PRIMARY KEY(blocker, blocked)
+                );
+                CREATE TABLE IF NOT EXISTS reports (
+                    id INTEGER PRIMARY KEY, reporter TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+                    target TEXT NOT NULL, nickname TEXT, at INTEGER NOT NULL, reason TEXT NOT NULL,
+                    room TEXT, excerpt TEXT
+                );
+                CREATE INDEX IF NOT EXISTS reports_reporter ON reports(reporter, at);
             """)
+            db.execute("PRAGMA journal_mode = WAL")
             social_progress.install(db)
             social_messages.install(db)
             social_coop.install(db)
@@ -82,6 +103,7 @@ class SocialStore:
         db = sqlite3.connect(self.path, timeout=5)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
+        db.execute("PRAGMA synchronous = NORMAL")
         return db
 
     @staticmethod
@@ -125,7 +147,28 @@ class SocialStore:
             self.coop_packets.subscribe(session, me, peer, stream)
             return me, peer
 
-    def request(self, token, action, data):
+    def signup_allowed(self, address):
+        now = time.monotonic()
+        with self.signup_lock:
+            for key in [key for key, stamps in self.signups.items() if stamps[-1] < now - SIGNUP_WINDOW]:
+                del self.signups[key]
+            stamps = [stamp for stamp in self.signups.get(address, ()) if stamp >= now - SIGNUP_WINDOW]
+            if len(stamps) >= SIGNUP_LIMIT:
+                return False
+            self.signups[address] = stamps + [now]
+            return True
+
+    def purge(self, db, now):
+        if now - self.purged < 3600:
+            return
+        self.purged = now
+        db.execute("DELETE FROM messages WHERE at < ?", (now - RETENTION,))
+        db.execute("DELETE FROM direct_messages WHERE at < ?", (now - RETENTION,))
+        db.execute("DELETE FROM reports WHERE at < ?", (now - RETENTION,))
+        db.execute("UPDATE profiles SET game = NULL, team = NULL WHERE seen < ? AND (game IS NOT NULL OR team IS NOT NULL)",
+                   (now - 86400,))
+
+    def request(self, token, action, data, address=None):
         credential = self._credential(token)
         if action in ("coop_transport", "coop_spectate"):
             with closing(self.connect()) as db:
@@ -144,6 +187,8 @@ class SocialStore:
             profile = db.execute("SELECT id FROM profiles WHERE credential = ?", (credential,)).fetchone()
             if action == "register":
                 if profile is None:
+                    if address is not None and not self.signup_allowed(address):
+                        raise SocialError("slow_down")
                     db.execute("INSERT INTO profiles(id, credential, nickname) VALUES (?, ?, ?)",
                                (secrets.token_hex(8).upper(), credential, text(data.get("nickname"), 24)))
                 return {}
@@ -151,7 +196,27 @@ class SocialStore:
                 raise SocialError("identity")
             me = profile["id"]
             if action == "sync":
+                self.purge(db, time.time())
                 return self.sync(db, me, data)
+            if action == "delete_account":
+                self.delete_account(db, me)
+                db.commit()
+                self.coop_packets.disconnect(friends={me})
+                return {}
+            if action in ("block", "unblock"):
+                other = code(data.get("code"))
+                if other == me or db.execute("SELECT 1 FROM profiles WHERE id = ?", (other,)).fetchone() is None:
+                    raise SocialError("unknown_friend")
+                if action == "unblock":
+                    db.execute("DELETE FROM blocks WHERE blocker = ? AND blocked = ?", (me, other))
+                    return {}
+                db.execute("INSERT OR IGNORE INTO blocks VALUES (?, ?)", (me, other))
+                self.friend(db, me, "remove_friend", other)
+                db.commit()
+                self.coop_packets.disconnect(friends={me, other})
+                return {}
+            if action == "report":
+                return self.report(db, me, data)
             if isinstance(action, str) and action in social_coop.ACTIONS:
                 try:
                     result = social_coop.request(db, me, action, data)
@@ -234,6 +299,10 @@ class SocialStore:
         if action == "remove_friend":
             db.execute("DELETE FROM friends WHERE (sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?)",
                        (me, other, other, me))
+            social_messages.forget(db, me, other)
+        elif db.execute("SELECT 1 FROM blocks WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?)",
+                        (me, other, other, me)).fetchone():
+            raise SocialError("unknown_friend")
         elif action == "accept_friend":
             db.execute("UPDATE friends SET accepted = 1 WHERE sender = ? AND recipient = ?", (other, me))
         else:
@@ -245,6 +314,45 @@ class SocialStore:
             if count >= 100:
                 raise SocialError("limit")
             db.execute("INSERT OR IGNORE INTO friends VALUES (?, ?, 0)", (me, other))
+
+    def delete_account(self, db, me):
+        db.execute("DELETE FROM friends WHERE sender = ? OR recipient = ?", (me, me))
+        db.execute("DELETE FROM messages WHERE sender = ?", (me,))
+        for room in db.execute("SELECT id FROM rooms WHERE owner = ?", (me,)).fetchall():
+            successor = db.execute("SELECT profile FROM members WHERE room = ? AND profile <> ? ORDER BY rowid LIMIT 1",
+                                   (room["id"], me)).fetchone()
+            if successor:
+                db.execute("UPDATE rooms SET owner = ?, invite = ? WHERE id = ?",
+                           (successor["profile"], secrets.token_hex(8).upper(), room["id"]))
+            else:
+                db.execute("DELETE FROM rooms WHERE id = ?", (room["id"],))
+        db.execute("DELETE FROM members WHERE profile = ?", (me,))
+        db.execute("DELETE FROM reports WHERE target = ?", (me,))
+        db.execute("DELETE FROM profiles WHERE id = ?", (me,))
+
+    def report(self, db, me, data):
+        target = code(data.get("code"))
+        reason = data.get("reason")
+        if reason not in REPORT_REASONS or target == me:
+            raise SocialError("invalid")
+        found = db.execute("SELECT nickname FROM profiles WHERE id = ?", (target,)).fetchone()
+        if found is None:
+            raise SocialError("unknown_friend")
+        now = int(time.time())
+        if db.execute("SELECT count(*) FROM reports WHERE reporter = ? AND at >= ?",
+                      (me, now - 86400)).fetchone()[0] >= 20:
+            raise SocialError("slow_down")
+        room, excerpt = None, []
+        if data.get("room"):
+            room = self.member_room(db, me, code(data.get("room")))["id"]
+            excerpt = [row["body"] for row in db.execute(
+                "SELECT body FROM messages WHERE room = ? AND sender = ? AND body IS NOT NULL ORDER BY id DESC LIMIT 10",
+                (room, target))]
+        elif social_messages.is_friend(db, me, target) or social_messages.has_thread(db, me, target):
+            excerpt = social_messages.recent_from(db, me, target, 10)
+        db.execute("INSERT INTO reports(reporter, target, nickname, at, reason, room, excerpt) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                   (me, target, found["nickname"], now, reason, room, json.dumps(excerpt[::-1], ensure_ascii=False)))
+        return {}
 
     def join(self, db, me, action, data):
         count = db.execute("SELECT count(*) FROM members WHERE profile = ?", (me,)).fetchone()[0]
@@ -354,20 +462,25 @@ class SocialStore:
         if peer is None and any(room["id"] == selected for room in rooms):
             challenge = social_progress.active(db, selected)
             messages = [dict(row) for row in db.execute("""
-                SELECT m.id, m.at, m.body, m.shiny, p.nickname, a.species AS avatar FROM messages m
+                SELECT m.id, m.at, m.body, m.shiny, m.sender, p.nickname, a.species AS avatar FROM messages m
                 JOIN profiles p ON p.id = m.sender LEFT JOIN profile_avatars a ON a.profile = p.id
-                WHERE m.room = ? ORDER BY m.id DESC LIMIT 100
-            """, (selected,))][::-1]
+                WHERE m.room = ? AND m.sender NOT IN (SELECT blocked FROM blocks WHERE blocker = ?)
+                ORDER BY m.id DESC LIMIT 100
+            """, (selected, me))][::-1]
             for message in messages:
                 if message["shiny"]:
                     message["shiny"] = json.loads(message["shiny"])
         trophies = [row["trophy"] for row in db.execute(
             "SELECT trophy FROM challenge_trophies WHERE profile = ?", (me,))]
         leaders = social_progress.ranking(db, data.get("rankGame"), data.get("rankMetric"))
+        blocked = [dict(row) for row in db.execute("""
+            SELECT p.id, p.nickname FROM blocks b JOIN profiles p ON p.id = b.blocked
+            WHERE b.blocker = ? ORDER BY p.nickname COLLATE NOCASE
+        """, (me,))]
         appearance = db.execute("SELECT color FROM coop_name_colors WHERE player = ?", (me,)).fetchone()
         return {"me": me, "nameColor": appearance["color"] if appearance else None, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
                 "avatar": social_messages.avatar(db, me), "avatarChoices": social_messages.AVATARS,
-                "challenge": challenge, "trophies": trophies, "ranking": leaders}
+                "challenge": challenge, "trophies": trophies, "ranking": leaders, "blocked": blocked}
 
 
 class RelayHandler(BaseHTTPRequestHandler):
@@ -394,7 +507,9 @@ class RelayHandler(BaseHTTPRequestHandler):
             scheme, _, token = self.headers.get("Authorization", "").partition(" ")
             if scheme != "Bearer":
                 raise SocialError("identity")
-            result = self.server.store.request(token, data.get("action"), data)
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",")[0].strip()
+            address = forwarded or self.client_address[0]
+            result = self.server.store.request(token, data.get("action"), data, address)
             out = {"ok": True, **result}
         except SocialError as error:
             status = 401 if str(error) == "identity" else 400

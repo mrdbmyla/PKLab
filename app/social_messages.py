@@ -91,3 +91,24 @@ def unread(db, me):
         WHERE d.id > coalesce(r.last_id, 0) GROUP BY d.peer
     """, (me, me, me, me, me))
     return {row["peer"]: row["unread"] for row in rows}
+
+
+def forget(db, me, other):
+    first, second = sorted((me, other))
+    db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ?", (first, second))
+    db.execute("DELETE FROM direct_reads WHERE (profile = ? AND peer = ?) OR (profile = ? AND peer = ?)",
+               (me, other, other, me))
+
+
+def has_thread(db, me, other):
+    first, second = sorted((me, other))
+    return db.execute("SELECT 1 FROM direct_messages WHERE peer_a = ? AND peer_b = ? LIMIT 1",
+                      (first, second)).fetchone() is not None
+
+
+def recent_from(db, me, other, limit):
+    first, second = sorted((me, other))
+    return [row["body"] for row in db.execute("""
+        SELECT body FROM direct_messages WHERE peer_a = ? AND peer_b = ? AND sender = ?
+        ORDER BY id DESC LIMIT ?
+    """, (first, second, other, limit))]

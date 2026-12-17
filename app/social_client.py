@@ -325,6 +325,11 @@ class SocialClient:
                 return {"coopCap": cap}
             if action == "status":
                 return {"ok": True, "ready": True, "share": cfg["share"]}
+            if action == "delete_account":
+                self.send(cfg, "delete_account")
+                self.path.unlink(missing_ok=True)
+                self.me, self.friend_names, self.chat_inbox = None, {}, (0.0, {})
+                return {"ok": True, "ready": False}
             game, team = self.party(snapshot)
             if action in ("sync", "share_team", "progress_settings", "set_badges"):
                 run, stats = self.progress(cfg, game, journal)
@@ -379,6 +384,7 @@ class SocialClient:
                                  pokemon=choice["pokemon"])
             fields = {
                 "add_friend": ("code",), "accept_friend": ("code",), "remove_friend": ("code",),
+                "block": ("code",), "unblock": ("code",), "report": ("code", "reason", "room"),
                 "create_room": ("name",), "join_room": ("code",), "leave_room": ("room",),
                 "rotate_invite": ("room",), "send": ("room", "body", "nonce"),
                 "send_dm": ("peer", "body", "nonce"), "set_avatar": ("species",), "coop_name_color": ("color",),

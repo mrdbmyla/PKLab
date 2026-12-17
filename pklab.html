@@ -962,6 +962,7 @@ if (I18N) {
     .map-modal-close:hover { color: var(--text); }
     .map-modal-title { font-weight: 700; font-size: 16px; color: var(--accent); margin-bottom: 2px; }
     .map-modal-subtitle { font-size: 11.5px; color: var(--text-dim); margin-bottom: 12px; }
+    .map-season-pick { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--border, #444); border-radius: 6px; padding: 1px 4px; }
     .map-modal-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
     .map-modal-wrap {
         position: relative;
@@ -7164,7 +7165,7 @@ const ENCOUNTER_SECTION_LABELS = {
     yellowFlowers: "Fleurs jaunes", purpleFlowers: "Fleurs violettes", redFlowers: "Fleurs rouges",
     longGrass: "Hautes herbes", horde: "Hordes", dexnav: "PokéNav (cachés)",
     flowers: "Fleurs", cave: "Grotte", cave2: "Grotte (autre)", sand: "Sable", fishing: "Pêche", other: "Autres",
-    darkGrass: "Herbes sombres (combats doubles)", rustling: "Herbes qui bougent", waterSpots: "Eau qui ondule", fishSpots: "Pêche (bulles)",
+    darkGrass: "Herbes sombres, si la zone en a (combats doubles)", rustling: "Herbes qui bougent", waterSpots: "Eau qui ondule", fishSpots: "Pêche (bulles)",
 };
 const collapsedEncCats = new Set();
 
@@ -7228,8 +7229,35 @@ async function openMapModal() {
         if (!lastMinimapData) return;
     }
     document.getElementById("mapModalTitle").textContent = lastMinimapData.displayName || lastMinimapData.name;
-    document.getElementById("mapModalSubtitle").textContent = "Pokémon rencontrables dans cette zone"
-        + (lastMinimapData.timeOfDay ? ` (${lastMinimapData.timeOfDay})` : "");
+    const mapSubtitle = document.getElementById("mapModalSubtitle");
+    if (Number.isInteger(lastMinimapData.season)) {
+        mapSubtitle.textContent = tr("Pokémon rencontrables dans cette zone") + " · ";
+        const pick = document.createElement("select");
+        pick.className = "map-season-pick";
+        pick.title = tr("Le jeu garde sa saison dans la sauvegarde : choisis-la si PKLab se trompe.");
+        const auto = lastMinimapData.seasonChosen ? "" : ` (${tr("auto")})`;
+        ["Printemps", "Été", "Automne", "Hiver"].forEach((label, index) => {
+            pick.add(new Option(tr(label) + (index === lastMinimapData.season ? auto : ""), String(index)));
+        });
+        pick.add(new Option(tr("Saison automatique"), "auto"));
+        pick.value = String(lastMinimapData.season);
+        pick.addEventListener("change", async () => {
+            await fetch("/api/season5", {method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({season: pick.value === "auto" ? null : Number(pick.value)})});
+            const wanted = pick.value === "auto" ? null : Number(pick.value);
+            for (let i = 0; i < 10; i++) {
+                await new Promise(resolve => setTimeout(resolve, 600));
+                lastMinimapData = null;
+                await refreshMinimap();
+                if (lastMinimapData && (wanted === null ? !lastMinimapData.seasonChosen : lastMinimapData.season === wanted)) break;
+            }
+            if (lastMinimapData) openMapModal();
+        });
+        mapSubtitle.appendChild(pick);
+    } else {
+        mapSubtitle.textContent = "Pokémon rencontrables dans cette zone"
+            + (lastMinimapData.timeOfDay ? ` (${lastMinimapData.timeOfDay})` : "");
+    }
     const noImage = !lastMinimapData.image;
     document.getElementById("mapModalWrap").classList.toggle("no-image", noImage);
     if (!noImage) {
@@ -8684,6 +8712,13 @@ document.addEventListener("keydown", e => {
             <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
             <label><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
         </div>
+        <details class="social-box social-privacy">
+            <summary data-social-text="Confidentialité et sécurité"></summary>
+            <p class="social-muted" data-social-text="Le serveur Amis garde ton pseudo, ton code, tes amis, tes messages et ce que tu choisis de partager. Les messages sont effacés au bout de 180 jours, le jeu et l’équipe un jour après ta dernière connexion. Un signalement transmet les derniers messages du joueur signalé."></p>
+            <h3 data-social-text="Joueurs bloqués"></h3>
+            <div id="socialBlocked"></div>
+            <button id="socialDeleteAccount" class="bar-btn" type="button" data-social-text="Supprimer mon compte Amis"></button>
+        </details>
         <div id="socialAvatarOptions" class="social-avatar-options" hidden aria-labelledby="socialAvatarLabel">
             <h3 id="socialAvatarLabel" data-social-text="Choisir un avatar Pokémon"></h3>
             <div id="socialAvatarGrid" class="social-avatar-grid"></div>
