@@ -8786,6 +8786,14 @@ document.addEventListener("keydown", e => {
                         <div id="socialHostExtra"></div>
                     </div>
                 </section>
+                <section id="socialHomeSoul" class="social-soul-card" hidden aria-labelledby="socialHomeSoulTitle">
+                    <div class="social-soul-head">
+                        <img class="social-soul-ico" src="/data/ui/balls/love_ball.png" alt="" draggable="false">
+                        <div class="social-soul-copy"><h3 id="socialHomeSoulTitle">Soul Link</h3><span id="socialHomeSoulSub" class="social-muted"></span></div>
+                        <span id="socialHomeSoulPill" class="social-pill"></span>
+                    </div>
+                    <div id="socialHomeSoulBody"></div>
+                </section>
                 <section id="socialHomeInvite" class="social-invite" hidden>
                     <div class="social-invite-copy">
                         <h3 data-social-text="Joue avec tes amis"></h3>
@@ -8949,6 +8957,11 @@ document.addEventListener("keydown", e => {
                 <button id="socialHostClose" class="social-icon-btn" type="button" data-social-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </header>
             <div class="social-host-body">
+                <div id="socialHostMode" class="social-host-mode" role="radiogroup" aria-labelledby="socialHostModeLabel">
+                    <span id="socialHostModeLabel" class="social-label" data-social-text="Mode"></span>
+                    <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="coop" checked><img src="/data/ui/balls/friend_ball.png" alt="" draggable="false"><span><b data-social-text="Coop"></b><small data-social-text="Jusqu’à 4 joueurs"></small></span></label>
+                    <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="soul"><img src="/data/ui/balls/love_ball.png" alt="" draggable="false"><span><b>Soul Link</b><small data-social-text="À deux : les captures d’une même zone sont liées"></small></span></label>
+                </div>
                 <span class="social-label" data-social-text="Jeu"></span>
                 <div id="socialHostRom" class="social-host-rom"></div>
                 <span class="social-label"><span data-social-text="Inviter des amis"></span> <span id="socialHostCount"></span></span>
