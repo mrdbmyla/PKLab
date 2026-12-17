@@ -1229,3 +1229,4 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog .social-ico-mon { object-fit: cover; object-position: top; image-rendering: pixelated; }
 #socialDialog:not(.social-battle-live) .social-nav-ico.social-ico-mon { width: 32px; height: 32px; }
 #socialDialog:not(.social-battle-live) .social-h-ico.social-ico-mon { width: 32px; height: 32px; margin: -8px -2px -8px -6px; }
+#socialDialog:not(.social-battle-live) #socialHomeCode { font-size: 24px; letter-spacing: .14em; }

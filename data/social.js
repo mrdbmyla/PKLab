@@ -39,6 +39,7 @@
     const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
     const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
     const coopInviteTag = "[PKLab coop] ";
+    const friendCode = data => /^[0-9]{6}$/.test(data.short || "") ? data.short.slice(0, 3) + " " + data.short.slice(3) : data.me;
     const uiIcon = (path, cls = "social-i") => '<img class="' + cls + '" src="/data/ui/' + path + '.png" alt="" draggable="false">';
     const empty = (text, species) => '<div class="social-empty"><img src="/data/sprites/' + species + '.png" alt="" draggable="false"><p class="social-muted">' +
         renderText(text) + '</p></div>';
@@ -79,6 +80,7 @@
         unavailable: "Le service Amis est indisponible.",
         identity: "Le service Amis ne reconnaît plus ce profil.",
         unknown_friend: "Code ami introuvable.",
+        code_attempts: "Trop d’essais de code ami. Réessaie dans une heure.",
         unknown_room: "Groupe inaccessible ou invitation invalide.",
         forbidden: "Cette action est réservée au propriétaire.",
         limit: "La limite de membres, de groupes ou d’amis est atteinte.",
@@ -1086,7 +1088,7 @@
             '</ol>' : empty("Aucune progression partagée.", 132));
         const accepted = data.friends.filter(friend => friend.state === "friend").length;
         $("socialHomeInvite").hidden = accepted >= 3;
-        $("socialHomeCode").textContent = data.me;
+        $("socialHomeCode").textContent = friendCode(data);
         const stats = data.localProgress;
         const myTeam = data.myTeam || [];
         if (stats || myTeam.length) {
@@ -1288,7 +1290,7 @@
         const data = current;
         $("socialSetup").hidden = true;
         $("socialContent").hidden = false;
-        $("socialOwnCode").textContent = data.me;
+        $("socialOwnCode").textContent = friendCode(data);
         $("socialNickDisplay").textContent = data.nickname;
         avatarOptions(data);
         $("socialCoopCapField").hidden = !coop.available;

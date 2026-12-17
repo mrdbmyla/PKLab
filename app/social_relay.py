@@ -21,6 +21,8 @@ class SocialError(ValueError):
 
 SIGNUP_LIMIT = 5
 SIGNUP_WINDOW = 3600
+LOOKUP_LIMIT = 30
+LOOKUP_WINDOW = 3600
 RETENTION = 180 * 86400
 REPORT_REASONS = ("spam", "harassment", "inappropriate", "other")
 
@@ -39,6 +41,11 @@ def code(value):
     return value
 
 
+def short_code(value):
+    value = re.sub(r"[\s.-]", "", value) if isinstance(value, str) else ""
+    return value if re.fullmatch(r"[0-9]{6}", value) else None
+
+
 def pokemon(value):
     if not isinstance(value, dict):
         raise SocialError("invalid")
@@ -55,6 +62,7 @@ class SocialStore:
         self.battle_streams = BattleStreams()
         self.signups = {}
         self.signup_lock = threading.Lock()
+        self.lookups = {}
         self.purged = 0.0
         with closing(self.connect()) as db, db:
             db.executescript("""
@@ -93,6 +101,9 @@ class SocialStore:
                     room TEXT, excerpt TEXT
                 );
                 CREATE INDEX IF NOT EXISTS reports_reporter ON reports(reporter, at);
+                CREATE TABLE IF NOT EXISTS short_codes (
+                    profile TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE, code TEXT UNIQUE NOT NULL
+                );
             """)
             db.execute("PRAGMA journal_mode = WAL")
             social_progress.install(db)
@@ -157,6 +168,38 @@ class SocialStore:
                 return False
             self.signups[address] = stamps + [now]
             return True
+
+    def lookup_allowed(self, me):
+        now = time.monotonic()
+        with self.signup_lock:
+            for key in [key for key, stamps in self.lookups.items() if stamps[-1] < now - LOOKUP_WINDOW]:
+                del self.lookups[key]
+            stamps = [stamp for stamp in self.lookups.get(me, ()) if stamp >= now - LOOKUP_WINDOW]
+            if len(stamps) >= LOOKUP_LIMIT:
+                return False
+            self.lookups[me] = stamps + [now]
+            return True
+
+    @staticmethod
+    def short_of(db, me):
+        row = db.execute("SELECT code FROM short_codes WHERE profile = ?", (me,)).fetchone()
+        if row:
+            return row["code"]
+        while True:
+            value = f"{secrets.randbelow(1000000):06d}"
+            if db.execute("INSERT OR IGNORE INTO short_codes(profile, code) VALUES (?, ?)", (me, value)).rowcount:
+                return value
+
+    def resolve(self, db, me, value):
+        short = short_code(value)
+        if short is None:
+            return code(value)
+        if not self.lookup_allowed(me):
+            raise SocialError("code_attempts")
+        row = db.execute("SELECT profile FROM short_codes WHERE code = ?", (short,)).fetchone()
+        if row is None:
+            raise SocialError("unknown_friend")
+        return row["profile"]
 
     def purge(self, db, now):
         if now - self.purged < 3600:
@@ -230,7 +273,7 @@ class SocialStore:
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
             if action in ("add_friend", "accept_friend", "remove_friend"):
-                other = code(data.get("code"))
+                other = self.resolve(db, me, data.get("code")) if action == "add_friend" else code(data.get("code"))
                 self.friend(db, me, action, other)
                 if action == "remove_friend":
                     links = tuple(row["id"] for row in db.execute("""
@@ -478,7 +521,7 @@ class SocialStore:
             WHERE b.blocker = ? ORDER BY p.nickname COLLATE NOCASE
         """, (me,))]
         appearance = db.execute("SELECT color FROM coop_name_colors WHERE player = ?", (me,)).fetchone()
-        return {"me": me, "nameColor": appearance["color"] if appearance else None, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
+        return {"me": me, "short": self.short_of(db, me), "nameColor": appearance["color"] if appearance else None, "friends": friends, "rooms": rooms, "messages": messages, "peer": peer, "unread": unread,
                 "avatar": social_messages.avatar(db, me), "avatarChoices": social_messages.AVATARS,
                 "challenge": challenge, "trophies": trophies, "ranking": leaders, "blocked": blocked}
 
