@@ -15,7 +15,7 @@
     let tradePanel = null;
     let spectating = null;
     let battleDirectory = {session: null, battles: []};
-    let coopCard = {invite: "", trade: ""};
+    let coopCard = {invite: ""};
     let battleDirectoryBusy = false;
     let soulLink = null;
     let soulPending = null;
@@ -611,7 +611,7 @@
     }
 
     function renderCoop(peer) {
-        coopCard = {invite: "", trade: ""};
+        coopCard = {invite: ""};
         $("socialCoop").hidden = !coop.available || peer?.state !== "friend";
         if ($("socialCoop").hidden) return;
         const sessions = coop.sessions.filter(session =>
@@ -640,13 +640,12 @@
             const saved = session.revision > 0 && session.confirmed === session.revision;
             const host = session.host === current.me;
             const statusText = active ? "Coop en cours" : host ? "Coop prête" : "Le PC de ton ami héberge la partie";
-            const spectator = active && session.members?.[peer.id]?.joined ? action("Regarder son combat", "coop_spectate_watch", session.id) : "";
+            const spectator = active && session.members?.[peer.id]?.joined ? action("Regarder son gameplay", "coop_spectate_watch", session.id) : "";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par tous les joueurs" : "En attente des sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
                 (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : "Rejoindre la partie", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
-                (session.members?.[peer.id]?.joined && !coopCard.trade ? (coopCard.trade = action("Échanger", "coop_trade", session.id), "") : "") +
                 spectator + progress + '</div>';
         }).join("");
         const existing = activeParty || sessions.find(session => session.game === preferred);
@@ -1177,7 +1176,7 @@
     function watchButton(friend) {
         if (!fighting(friend)) return "";
         return '<button class="bar-btn social-primary social-tall" type="button" data-social-action="watch" data-id="' +
-            safe(friend.id) + '">' + renderText("Regarder son combat") + '</button>';
+            safe(friend.id) + '">' + renderText("Regarder son gameplay") + '</button>';
     }
 
     function button(label, command, id, primary = false) {
@@ -1440,7 +1439,7 @@
         const fight = fighting(peer);
         const pill = '<span class="social-pill' + (fight ? ' social-pill-fight' : peer.online ? ' social-pill-on' : '') + '"><i></i>' +
             safe(presenceOf(peer)) + '</span>';
-        const pair = [coopCard.invite, coopCard.trade].filter(Boolean);
+        const pair = [coopCard.invite, watchButton(peer)].filter(Boolean);
         const team = peer.team?.length ? '<div class="social-card-section"><span class="social-label">' + renderText("Équipe") +
             '</span><div class="social-card-team">' + peer.team.map(mon => {
                 const name = current.names?.[mon.id];
@@ -1456,7 +1455,7 @@
         const scene = sceneBgs[[...peer.id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % sceneBgs.length];
         update("socialFriendCardBody", '<div class="social-card-head"><div class="social-card-scene" style="background-image:url(/data/ui/hist/bg_' + scene + '.png)">' +
             personAvatar(peer, 72) + snapHtml(progress?.game || peer.game, "social-card-snap") + '</div>' +
-            '<b>' + safe(peer.nickname) + '</b>' + pill + '</div>' + watchButton(peer) +
+            '<b>' + safe(peer.nickname) + '</b>' + pill + '</div>' +
             (pair.length ? '<div class="social-card-pair">' + pair.join("") + '</div>' : "") + team + stats);
         update("socialFriendCardFooter", button("Signaler", "report", peer.id) + button("Bloquer", "block", peer.id) +
             button("Retirer", "remove_friend", peer.id));
