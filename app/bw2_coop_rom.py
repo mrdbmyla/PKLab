@@ -9,14 +9,15 @@ from nds_rebuild import _fat, arm9_read, blz_decompress, file_id, narc_unpack
 
 
 ROM_LAYOUTS = {
-    b"POKEMON W2\0\0IRDF": (576704, 333088, "51729bb1560f851fe8aa0ed54b1feee66fb89990c1d3235554627010e9e929f1"),
-    b"POKEMON B2\0\0IREF": (576660, 333100, "ca9e7a5a3783aef786b9624e6cdd9363d2845bb60a394422ca37bbbb7109ce02"),
+    b'POKEMON W2\x00\x00IRDF': (576704, 333088, "d7e4fe5d680752963e89201757fee2d8c0c8cf4e65230ce926bdcf0d1c6f7c51", 101916),
+    b'POKEMON B2\x00\x00IREF': (576660, 333100, "135d90bad5c20cc866e282c89e1007a4d2599d2f91cce4d4cd91c68d7405eb14", 101872),
 }
 RANDOMIZER_DATA = (
     "a/0/0/2", "a/0/0/3", "a/0/1/6", "a/0/1/8", "a/0/1/9", "a/0/2/1",
     "a/0/5/6", "a/0/9/1", "a/0/9/2", "a/1/2/7", "a/1/6/3", "a/2/0/2", "a/2/8/2",
 )
 GYM_SCRIPTS = (978, 979)
+SHINY_WINDOW = 0x24
 GAME_CODES = {"POKEMON W2": b"IRD", "POKEMON B2": b"IRE"}
 LOCALIZED_CODES = b"DEFIJKOS"
 MAP_DIGESTS = {
@@ -68,7 +69,7 @@ def _arm9_code(rom):
     return arm9, module, arm9_entry, arm9_load
 
 
-def _layout_digest(rom, tm_offset, tutor_offset):
+def _layout_digest(rom, tm_offset, tutor_offset, shiny_offset=None):
     digest = hashlib.sha256()
 
     def add(data):
@@ -80,6 +81,8 @@ def _layout_digest(rom, tm_offset, tutor_offset):
     struct.pack_into("<I", arm9, module + 0x14, 0)
     arm9[tm_offset:tm_offset + 184] = bytes(184)
     arm9[tm_offset + 196:tm_offset + 202] = bytes(6)
+    if shiny_offset is not None:
+        arm9[shiny_offset - SHINY_WINDOW:shiny_offset + 4] = bytes(SHINY_WINDOW + 4)
     add(struct.pack("<II", arm9_entry, arm9_load))
     add(arm9)
 
@@ -212,7 +215,7 @@ def _verified_layout(path, fingerprint):
                     or code[-1] not in LOCALIZED_CODES or rom[0x1E] != 0):
                 return None
             layout = ROM_LAYOUTS.get(header)
-            if layout is not None and _layout_digest(rom, *layout[:2]) != layout[2]:
+            if layout is not None and _layout_digest(rom, layout[0], layout[1], layout[3]) != layout[2]:
                 return None
             revision = _locate_layout(rom, game, code, verify_maps=layout is None)
             if _file_version(os.fstat(source.fileno())) != fingerprint:
