@@ -635,3 +635,81 @@
 .social-game-live .social-card-team { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .social-game-live .social-columns.social-has-card > .social-conversation { order: -2; }
 .social-game-live .social-columns.social-has-card > .social-friend-card { order: -1; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) {
+    width: 100vw;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: none;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live)[open] { display: flex; flex-direction: column; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-banner {
+    position: static; flex: none; min-height: 64px; height: 64px; box-sizing: border-box; padding: 0 16px 0 20px;
+    border: 0; border-bottom: 1px solid var(--card-border); border-radius: 0; background: var(--panel-deep, #151b23);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-banner::before,
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-scene-sprites { display: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-banner h2 { font: 700 22px var(--cond); text-shadow: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-banner .social-profile { background: var(--plate); border-color: var(--card-border); border-radius: 12px; padding: 4px 6px 4px 4px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialSetup { margin: 40px auto; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialContent { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialContent[hidden] { display: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) :is(#socialSettings, #socialAvatarOptions) {
+    flex: none; max-height: 45vh; overflow: auto; margin: 0; padding: 14px 20px; border-bottom: 1px solid var(--card-border); border-radius: 0; background: var(--panel-deep, #151b23);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-body {
+    flex: 1; min-height: 0; margin: 0; gap: 0; grid-template-columns: 72px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-nav {
+    position: static; align-content: start; justify-items: center; gap: 6px; padding: 14px 0;
+    border-right: 1px solid var(--card-border); background: var(--panel-deep, #151b23);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-nav-btn { width: 48px; height: 48px; min-height: 0; padding: 0; place-items: center; border-radius: 12px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-nav-btn > span:not(.social-badge) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-nav-btn[aria-pressed=true] { border-color: transparent; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-nav-btn .social-badge { top: 2px; right: 2px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) :is(.social-home, .social-progress-grid) { min-height: 0; overflow: auto; padding: 24px; align-content: start; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-columns {
+    min-height: 0; height: 100%; gap: 0; align-items: stretch; grid-template-rows: minmax(0, 1fr); grid-template-columns: 300px minmax(0, 1fr);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-columns.social-has-card { grid-template-columns: 300px minmax(0, 1fr) 290px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-directory {
+    align-content: start; gap: 18px; padding: 16px 12px; overflow: auto; border-right: 1px solid var(--card-border);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-directory > .social-box { padding: 0; border: 0; border-radius: 0; background: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-directory h3 {
+    margin: 0; font: 600 11px var(--ui-font, inherit); letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-conversation {
+    display: flex; flex-direction: column; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialGroupHint { flex: 1; margin: 0; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat[hidden] { display: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat > .social-head {
+    flex: none; min-height: 60px; box-sizing: border-box; padding: 0 20px; border: 0; border-bottom: 1px solid var(--card-border); border-radius: 0; background: none;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialRoomTitle { font: 600 17px var(--cond); }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat > :is(#socialInviteLine, .social-challenge) { flex: none; padding: 10px 20px 0; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialMessages {
+    flex: 1; min-height: 0; height: auto; padding: 20px; border: 0; border-radius: 0; background: none;
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat > #socialMessageForm { flex: none; padding: 14px 20px; border-top: 1px solid var(--card-border); }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat > #socialShinyForm { flex: none; padding: 0 20px 14px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialChat .social-compose :is(input, select, .bar-btn) { min-height: 42px; box-sizing: border-box; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialEmojiPicker { margin: 8px 20px 0; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-friend-card {
+    min-height: 0; overflow: auto; padding: 20px 18px; gap: 16px; border-left: 1px solid var(--card-border); background: var(--panel-deep, #151b23);
+}
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialFriendCardBody { padding: 0; border: 0; border-radius: 0; background: none; gap: 16px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) #socialFriendCardBody .bar-btn.social-primary { min-height: 44px; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-friend-card > .social-box { padding: 14px 0 0; border: 0; border-top: 1px solid var(--card-border); border-radius: 0; background: none; }
+body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-mon { background: var(--plate); }
+@media (max-width: 1100px) {
+    body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-columns { grid-template-columns: 240px minmax(0, 1fr); }
+    body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-columns.social-has-card { grid-template-columns: 240px minmax(0, 1fr) 250px; }
+}
