@@ -449,13 +449,12 @@ class NdsReader:
             if identity not in identities:
                 continue
             head, blk, extra = SE.pk45_unpack(raw)
-            if SE.pk45_pack(head, blk, extra) != raw or len(extra) < 10:
+            if SE.pk45_pack(head, blk, extra) != raw or len(extra) < 10 or extra[6:8] == b"\0\0":
                 continue
             struct.pack_into("<I", extra, 0, 0)
             extra[6:8] = b"\0\0"
             new = SE.pk45_pack(head, blk, extra)
-            if new != raw:
-                self.pm.write_bytes(a, new, len(new))
+            self.pm.write_bytes(a, new, len(new))
             done.add(identity)
         return done
 

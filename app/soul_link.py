@@ -25,9 +25,7 @@ class SoulLink:
                 if pair["status"] == "lost" and me in pair.get("roster", pair["players"])]
         report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, starter=starter)
         if self.faint is not None and report.get("faint"):
-            done = self.faint(set(report["faint"]))
-            if done:
-                self.tracker.soul_fainted(self.session, done)
+            self.faint(set(report["faint"]))
         return report
 
     def _request(self, action, **data):
