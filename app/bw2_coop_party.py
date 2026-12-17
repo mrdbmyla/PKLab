@@ -56,6 +56,14 @@ class CoopPartyMovement:
                      if (member := self.members.get(peer)) and member.get("joined")
                      and member.get("nickname") and link.is_battling())
 
+    def live_players(self):
+        if not self.host and not self.connected():
+            return ()
+        return tuple({"peer": peer, "nickname": member["nickname"], "battle": bool(link.is_battling())}
+                     for peer, (_, link) in self.links.items()
+                     if (member := self.members.get(peer)) and member.get("joined")
+                     and member.get("nickname") and link.connected())
+
     def last_pose(self, local):
         if not self.host and not self.connected():
             return {}

@@ -4038,7 +4038,7 @@ def white2_coop_menu(data):
         if (spectator is None or spectator.closed or spectator.process is not CURRENT_EMULATOR_PROC
                 or _COOP_HUNT is not None):
             return {"session": None, "battles": []}
-        return {"session": spectator.session, "battles": spectator.live_battles}
+        return {"session": spectator.session, "battles": spectator.live_battles, "players": spectator.live_players}
     if action == "spectate_chat":
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC
@@ -4166,7 +4166,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
             cap = getattr(getattr(story, "client", None), "coop_cap", 0)
             if now >= next_render or now >= next_packet:
                 marker = spectator.battle() if spectator else None
-                in_battle = marker is not None
+                in_battle = spectator is not None and spectator.fighting() is not None
                 local = story.field.reader.read_coop_pose() if not in_battle else None
                 if soul is not None:
                     soul.field_visible = local is not None
@@ -4190,6 +4190,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                 if group is not None:
                     if spectator is not None:
                         spectator.live_battles = direct.live_battles()
+                        spectator.live_players = direct.live_players()
                     party_peers = {person: pose for person, pose in peer.items()
                                    if person != direct.client.me and direct.members.get(person, {}).get("joined")}
                     group.receive(direct.members, peer, now, CURRENT_SPEED, direct.client.me)
@@ -4416,6 +4417,15 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                     return state.battle_marker
                                 return None
 
+                            field_marker = object()
+
+                            def view_marker():
+                                state = STATE
+                                if (state and CURRENT_EMULATOR_PROC is proc and proc.poll() is None
+                                        and _COOP_HUNT is None and not shiny4.active()):
+                                    return field_marker
+                                return None
+
                             capture_battle = BattleWindowCapture(exe, lambda: CURRENT_CANVAS_HWND, proc.pid)
 
                             def battle_team():
@@ -4424,7 +4434,8 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                 return battle_team_snapshot(json.loads(snapshot) if snapshot else None)
 
                             spectator = _COOP_SPECTATOR = BattleSpectator(proc, session, direct, client,
-                                                                          battle_marker, capture_battle, battle_team)
+                                                                          view_marker, capture_battle, battle_team,
+                                                                          fighting=battle_marker)
                             if IS_WIN:
                                 try:
                                     battle_toast = BattleChatToast(exe)

@@ -150,9 +150,10 @@ def battle_jpeg(image, lossless=False):
 
 
 class BattleSpectator:
-    def __init__(self, process, session, direct, client, battle, capture, team=tuple):
+    def __init__(self, process, session, direct, client, battle, capture, team=tuple, fighting=None):
         self.process, self.session, self.direct, self.client = process, session, direct, client
         self.battle, self.capture, self.team = battle, capture, team
+        self.fighting = fighting or battle
         self.publishers = {}
         self.room_marker = None
         self.room_id = None
@@ -160,6 +161,7 @@ class BattleSpectator:
         self.viewer_order = 0
         self.viewer_lock = threading.Lock()
         self.live_battles = ()
+        self.live_players = ()
         self.pending_notices = {}
         self.closed = False
         self.frames = threading.Condition()

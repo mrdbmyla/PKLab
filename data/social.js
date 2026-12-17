@@ -14,7 +14,7 @@
     let coop = {sessions: []};
     let tradePanel = null;
     let spectating = null;
-    let battleDirectory = {session: null, battles: []};
+    let battleDirectory = {session: null, battles: [], players: []};
     let coopCard = {invite: ""};
     let battleDirectoryBusy = false;
     let soulLink = null;
@@ -223,15 +223,15 @@
     const spectatorContext = spectatorCanvas.getContext("2d", {alpha: false});
 
     function renderBattleDirectory() {
-        const {session, battles} = battleDirectory;
+        const {session, players} = battleDirectory;
         $("socialLiveBattles").hidden = !session;
-        update("socialLiveBattlePlayers", battles.map(({peer, nickname}) =>
+        update("socialLiveBattlePlayers", players.map(({peer, nickname, battle}) =>
             '<button type="button" class="bar-btn social-live-player" data-watch-peer="' + safe(peer) + '">' +
-            safe(nickname) + '</button>').join("") ||
-            empty("Aucun joueur en combat", 448));
+            safe(nickname) + (battle ? ' · ' + safe(tr("En combat")) : '') + '</button>').join("") ||
+            empty("Aucun joueur à regarder", 448));
         const picker = $("socialSpectatorPicker");
         const view = spectating;
-        const choices = view && session === view.session ? battles : [];
+        const choices = view && session === view.session ? players : [];
         picker.hidden = !view || !choices.some(({peer}) => peer !== view.peer);
         const currentChoice = view && !choices.some(({peer}) => peer === view.peer) ?
             [{peer: view.peer, nickname: view.nickname}, ...choices] : choices;
@@ -246,7 +246,7 @@
         try {
             const result = await coopApi("spectate_list");
             if (dialog.open) {
-                battleDirectory = {session: result.session, battles: result.battles || []};
+                battleDirectory = {session: result.session, battles: result.battles || [], players: result.players || result.battles || []};
                 renderBattleDirectory();
             }
         } catch (_) {
@@ -256,7 +256,7 @@
     }
 
     function chooseBattle(peer) {
-        const choice = battleDirectory.battles.find(entry => entry.peer === peer);
+        const choice = battleDirectory.players.find(entry => entry.peer === peer) || battleDirectory.battles.find(entry => entry.peer === peer);
         if (choice && battleDirectory.session) startSpectator(battleDirectory.session, peer, choice.nickname);
     }
 
@@ -345,10 +345,10 @@
                 await reader.cancel().catch(() => {});
             }
             if (spectating === view && view.ended) {
-                $("socialSpectatorStatus").textContent = tr("Le partage du combat est terminé.");
+                $("socialSpectatorStatus").textContent = tr("Le partage du jeu est terminé.");
                 setTimeout(() => {
                     if (spectating !== view) return;
-                    if (battleDirectory.session === view.session && battleDirectory.battles.some(row => row.peer !== view.peer)) {
+                    if (battleDirectory.session === view.session && battleDirectory.players.some(row => row.peer !== view.peer)) {
                         closeSpectator();
                         $("socialLiveBattlePlayers").querySelector("button")?.focus();
                     } else {
@@ -376,7 +376,7 @@
         const switching = !!spectating;
         closeSpectator(switching);
         const friend = current?.friends.find(row => row.id === peer);
-        nickname ||= friend?.nickname || tr("Combat en direct");
+        nickname ||= friend?.nickname || tr("En direct");
         watchOrder = Math.max(Date.now() * 1000, watchOrder + 1);
         const view = {session, peer, nickname, order: watchOrder, controller: new AbortController(), chatTimer: null};
         $("socialSpectatorMessage").value = "";
@@ -1173,8 +1173,12 @@
             (session.members ? session.members[data.me]?.joined === false : !session.joined && session.guest === data.me));
     }
 
+    function watchable(friend) {
+        return battleDirectory.players.some(entry => entry.peer === friend.id) || fighting(friend);
+    }
+
     function watchButton(friend) {
-        if (!fighting(friend)) return "";
+        if (!watchable(friend)) return "";
         return '<button class="bar-btn social-primary social-tall" type="button" data-social-action="watch" data-id="' +
             safe(friend.id) + '">' + renderText("Regarder son gameplay") + '</button>';
     }
@@ -1205,7 +1209,7 @@
                 (session.members && Object.hasOwn(session.members, friend.id)));
             const actions = fight ? watchButton(friend) :
                 '<div class="social-now-actions">' + (invite ? button("Inviter en coop", "coop_create", friend.id) : "") +
-                button("Message", "private", friend.id) + '</div>';
+                button("Message", "private", friend.id) + '</div>' + watchButton(friend);
             return '<article class="social-now-card' + (fight ? ' social-fighting' : '') + '">' +
                 '<div class="social-now-head">' + personAvatar(friend, 44) + '<span class="social-now-copy"><b>' + safe(friend.nickname) +
                 '</b><span class="social-presence">' + safe(presenceOf(friend)) + '</span></span>' + snapHtml(friend.game) + '</div>' + team + actions + '</article>';
