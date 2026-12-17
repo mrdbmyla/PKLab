@@ -2,7 +2,8 @@ import json
 import re
 
 
-ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan", "coop_soul_fix"})
+ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan", "coop_soul_fix", "coop_soul_rules"})
+RULES = ("types", "dupes", "legend")
 MAX_PLAYERS = 4
 
 
@@ -28,6 +29,10 @@ def install(db):
             area TEXT NOT NULL, players TEXT NOT NULL,
             PRIMARY KEY(session, area)
         );
+        CREATE TABLE IF NOT EXISTS coop_soul_rules (
+            session TEXT PRIMARY KEY REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            rules TEXT NOT NULL
+        );
     """)
 
 
@@ -46,6 +51,22 @@ def plan(db, session):
         INSERT INTO coop_soul_runs(session, planned) VALUES (?, 1)
         ON CONFLICT(session) DO UPDATE SET planned = 1
     """, (session,))
+
+
+def rules(db, session):
+    row = db.execute("SELECT rules FROM coop_soul_rules WHERE session = ?", (session,)).fetchone()
+    saved = json.loads(row["rules"]) if row else {}
+    return {key: saved.get(key) is True for key in RULES}
+
+
+def set_rules(db, session, value, error):
+    if not isinstance(value, dict) or not set(value) <= set(RULES) or not all(type(flag) is bool for flag in value.values()):
+        raise error("invalid")
+    merged = {**rules(db, session), **value}
+    db.execute("""
+        INSERT INTO coop_soul_rules(session, rules) VALUES (?, ?)
+        ON CONFLICT(session) DO UPDATE SET rules = excluded.rules
+    """, (session, json.dumps(merged)))
 
 
 def started(db, session, players):
@@ -100,7 +121,7 @@ def state(db, session, players):
                               pair["players"].get(player, {}).get("status") == "alive" for player in roster)
                           else "waiting")
     planned, running = flags(db, session)
-    return {"ready": ready, "planned": planned, "started": running, "pairs": list(pairs.values())}
+    return {"ready": ready, "planned": planned, "started": running, "rules": rules(db, session), "pairs": list(pairs.values())}
 
 
 def report(db, session, me, players, encounters, error):

@@ -1296,3 +1296,19 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .soul-duo .soul-fix:hover { border-color: rgba(255,203,5,.6); }
 .social-game-live #socialDialog .social-home-side,
 .social-game-live #socialDialog .social-home-section:has(#socialHomeGame) { display: none; }
+#socialDialog:not(.social-battle-live) .social-soul-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+#socialDialog:not(.social-battle-live) .social-soul-rules .social-label { margin-right: 4px; }
+#socialDialog:not(.social-battle-live) .social-soul-rule { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.22); color: var(--sx-dim); font: inherit; font-size: 11.5px; }
+#socialDialog:not(.social-battle-live) button.social-soul-rule { cursor: pointer; }
+#socialDialog:not(.social-battle-live) .social-soul-rule[aria-pressed="true"] { border-color: rgba(255,203,5,.7); background: rgba(255,203,5,.14); color: #ffe27a; }
+#socialDialog:not(.social-battle-live) .social-soul-warn { margin: 8px 0; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,120,90,.45); background: rgba(255,90,60,.12); color: #ffb39e; font-size: 12.5px; }
+#socialDialog:not(.social-battle-live) .social-soul-grave { margin-top: 12px; }
+#socialDialog:not(.social-battle-live) .social-soul-grave > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; color: var(--sx-dim); list-style: none; }
+#socialDialog:not(.social-battle-live) .social-soul-grave > summary::-webkit-details-marker { display: none; }
+#socialDialog:not(.social-battle-live) .social-soul-grave > summary img { width: 22px; height: 22px; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) .social-soul-grave .soul-duos { margin-top: 10px; }
+#socialDialog:not(.social-battle-live) .soul-cause { margin: 6px 0 0; font-size: 11.5px; color: #ffb39e; text-align: center; }
+#socialDialog:not(.social-battle-live) .social-soul-report { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#socialHostDialog .social-host-rules { display: flex; flex-direction: column; gap: 6px; }
+#socialHostDialog .social-host-rules[hidden] { display: none; }
+#socialHostDialog .social-host-rules label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }

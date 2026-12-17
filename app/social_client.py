@@ -391,7 +391,7 @@ class SocialClient:
                 "send_dm": ("peer", "body", "nonce"), "set_avatar": ("species",), "coop_name_color": ("color",),
                 "create_challenge": ("room", "game", "metric", "goal"),
                 "join_challenge": ("room", "challenge"), "close_challenge": ("room", "challenge"),
-                "coop_soul_plan": ("session",),
+                "coop_soul_plan": ("session",), "coop_soul_rules": ("session", "rules"),
             }
             if action not in fields:
                 raise SocialError("invalid")

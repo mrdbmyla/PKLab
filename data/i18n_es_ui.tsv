@@ -1785,3 +1785,32 @@ Effacer ma ligne	Borrar mi entrada
 Corriger	Corregir
 Le groupe sera perdu et les Pokémon liés seront mis K.O. Continuer ?	El grupo se perderá y los Pokémon vinculados quedarán K.O. ¿Continuar?
 Effacer ta capture pour cette zone ? La prochaine rencontre dans la zone sera reprise.	¿Borrar tu captura de esta zona? Contará el próximo encuentro en la zona.
+Règles	Reglas
+Aucune règle en plus	Sin reglas extra
+1 légendaire max par équipe	1 legendario máx. por equipo
+Types principaux uniques	Tipos principales únicos
+Pas de doublon d’espèce	Sin especies repetidas
+Règles Soul Link (optionnelles)	Reglas Soul Link (opcionales)
+Un seul légendaire par équipe et par joueur	Un solo legendario por equipo y por jugador
+Pas deux Pokémon du même type principal dans une équipe	Sin dos Pokémon del mismo tipo principal en un equipo
+Pas de doublon : une espèce déjà capturée ne compte pas pour la zone	Sin repetidos: una especie ya capturada no cuenta para la zona
+Cimetière	Cementerio
+capture ratée	captura fallida
+Aucun groupe en vie	Ningún grupo vivo
+Copier le bilan	Copiar resumen
+Envoyer le bilan aux joueurs	Enviar resumen a los jugadores
+Bilan copié.	Resumen copiado.
+Bilan envoyé.	Resumen enviado.
+En vie	Vivos
+Demande d’ami	Solicitud de amistad
+Nouveau message	Mensaje nuevo
+Tu as perdu {mon}	Has perdido a {mon}
+{who} a perdu {mon}	{who} ha perdido a {mon}
+Tu as raté ta capture	Has fallado tu captura
+{who} a raté sa capture	{who} ha fallado su captura
+Un joueur	Un jugador
+Groupe perdu	Grupo perdido
+ton {mon} est K.O.	tu {mon} queda K.O.
+{count} légendaires dans ton équipe ({mons}) : 1 maximum.	{count} legendarios en tu equipo ({mons}): 1 como máximo.
+Type principal {kind} en double dans ton équipe : {mons}.	Tipo principal {kind} repetido en tu equipo: {mons}.
+Règle	Regla

@@ -8962,6 +8962,12 @@ document.addEventListener("keydown", e => {
                     <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="coop" checked><img src="/data/ui/balls/friend_ball.png" alt="" draggable="false"><span><b data-social-text="Coop"></b><small data-social-text="Jusqu’à 4 joueurs"></small></span></label>
                     <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="soul"><img src="/data/ui/balls/love_ball.png" alt="" draggable="false"><span><b>Soul Link</b><small data-social-text="2 à 4 joueurs : les captures d’une même zone sont liées"></small></span></label>
                 </div>
+                <div id="socialHostRules" class="social-host-rules" hidden>
+                    <span class="social-label" data-social-text="Règles Soul Link (optionnelles)"></span>
+                    <label><input type="checkbox" name="socialHostRule" value="legend"><span data-social-text="Un seul légendaire par équipe et par joueur"></span></label>
+                    <label><input type="checkbox" name="socialHostRule" value="types"><span data-social-text="Pas deux Pokémon du même type principal dans une équipe"></span></label>
+                    <label><input type="checkbox" name="socialHostRule" value="dupes"><span data-social-text="Pas de doublon : une espèce déjà capturée ne compte pas pour la zone"></span></label>
+                </div>
                 <span class="social-label" data-social-text="Jeu"></span>
                 <div id="socialHostRom" class="social-host-rom"></div>
                 <span class="social-label"><span data-social-text="Inviter des amis"></span> <span id="socialHostCount"></span></span>

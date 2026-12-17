@@ -37,6 +37,7 @@ from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
+import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
 from social_relay import SocialError
@@ -4253,6 +4254,12 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                                   group=visible and spectator.room_chat_available())
                     except Exception as error:
                         report("battle message", error)
+                if soul is not None and soul.toast is not None:
+                    try:
+                        visible = not in_battle and EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None
+                        soul.toast.show_pending(now, OWN_HWND, CURRENT_CANVAS_HWND, soul.notices if visible else None)
+                    except Exception as error:
+                        report("soul message", error)
                 if nameplate is not None:
                     try:
                         field = story.field
@@ -4425,6 +4432,12 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                                     _log_ignored()
                         _COOP_TRADE_LIVE = proc, rom_path, story
                         soul = SoulLink(client, TRACKER, session, rom_path, faint=soul_faint)
+                        if IS_WIN:
+                            try:
+                                soul.toast = BattleChatToast(exe)
+                                soul.toast.duration = 9
+                            except Exception:
+                                _log_ignored()
                         _COOP_SOUL_LINK = proc, soul
                         return _sync_bw2_coop(proc, story, direct, nameplate, group, dialogue, spectator, battle_toast, soul), story
             except NdsEmulatorNotFound:
@@ -4455,6 +4468,8 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
             except Exception:
                 _log_ignored()
         if soul is not None:
+            if soul.toast is not None:
+                soul.toast.close()
             soul.close()
             if _COOP_SOUL_LINK == (proc, soul):
                 _COOP_SOUL_LINK = None
@@ -6200,6 +6215,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/attention":
             self._send_json({"ok": flash_main_window()})
+            return
+        if self.path == "/api/notify":
+            data = self._read_json_body()
+            shown = win_notify.show(OWN_HWND, data.get("title"), data.get("body")) if IS_WIN else False
+            if IS_WIN:
+                _shiny4_flash()
+            self._send_json({"ok": shown})
             return
         if self.path == "/api/shiny-pick":
             self._send_json(shiny_pick_rom())

@@ -51,6 +51,54 @@
     };
     const autoSoul = new Set();
     const isSoul = session => !!session && (session.soulPlanned || soulIntents().has(session.id));
+    const soulRuleKeys = ["legend", "types", "dupes"];
+    const soulRuleLabels = {legend: "1 légendaire max par équipe", types: "Types principaux uniques", dupes: "Pas de doublon d’espèce"};
+    const notified = {ready: false, unread: {}, incoming: new Set()};
+
+    function soulCause(pair, nameOf) {
+        return Object.entries(pair.players).filter(([, mon]) => mon.status === "dead" || mon.status === "miss").map(([id, mon]) =>
+            safe(nameOf(id)) + " · " + (mon.status === "dead" ? safe(I18N?.names[mon.name] || tr(mon.name || "")) + " " + renderText("K.O.") :
+                renderText("capture ratée"))).join(", ");
+    }
+
+    function soulReport(session) {
+        const view = soulLink?.session === session.id ? soulLink.state : null;
+        if (!view) return "";
+        const me = current?.me;
+        const nameOf = id => id === me ? current?.nickname || "" : session.members?.[id]?.nickname || "";
+        const monName = mon => mon ? I18N?.names[mon.name] || tr(mon.name || "") : "?";
+        const pairs = view.pairs || [];
+        const count = state => pairs.filter(pair => pair.status === state).length;
+        const label = pair => pair.area === "starter" ? tr("Starters") : tr(pair.label);
+        const players = pair => (pair.roster || Object.keys(pair.players)).map(id => monName(pair.players[id])).join(" / ");
+        const lines = ["Soul Link · " + tr(coopGames[session.game]?.label || "Coop") + " · " + Object.keys(session.members || {}).map(nameOf).join(", "),
+            tr("Liés") + " " + count("linked") + " · " + tr("En attente") + " " + count("waiting") + " · " + tr("Perdus") + " " + count("lost")];
+        const alive = pairs.filter(pair => pair.status === "linked");
+        if (alive.length) lines.push(tr("En vie") + " : " + alive.map(pair => label(pair) + " (" + players(pair) + ")").join(", "));
+        const lost = pairs.filter(pair => pair.status === "lost");
+        if (lost.length) lines.push(tr("Cimetière") + " : " + lost.map(pair => label(pair) + " (" + players(pair) + ")").join(", "));
+        const text = lines.join("\n");
+        return text.length > 500 ? text.slice(0, 497) + "…" : text;
+    }
+
+    function notifyNews(data) {
+        const incoming = new Set(data.friends.filter(friend => friend.state === "incoming").map(friend => friend.id));
+        const unread = Object.fromEntries(data.friends.map(friend => [friend.id, Number(friend.unread) || 0]));
+        const news = [];
+        if (notified.ready) {
+            for (const friend of data.friends) {
+                if (incoming.has(friend.id) && !notified.incoming.has(friend.id)) news.push([tr("Demande d’ami"), friend.nickname]);
+                else if (unread[friend.id] > (notified.unread[friend.id] || 0)) news.push([tr("Nouveau message"), friend.nickname]);
+            }
+        }
+        notified.ready = true;
+        notified.incoming = incoming;
+        notified.unread = unread;
+        if (!news.length || (document.hasFocus() && !document.hidden)) return;
+        const body = news.length === 1 ? news[0][0] + " · " + news[0][1] : news.map(([kind, name]) => name + " (" + kind + ")").join(", ");
+        fetch("/api/notify", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({title: "PKLab · " + tr("Amis"), body})}).catch(() => {});
+    }
     let hostMode = "coop";
     const friendCode = data => /^[0-9]{6}$/.test(data.short || "") ? data.short.slice(0, 3) + " " + data.short.slice(3) : data.me;
     const uiIcon = (path, cls = "social-i") => '<img class="' + cls + '" src="/data/ui/' + path + '.png" alt="" draggable="false">';
@@ -645,6 +693,15 @@
         const checks = () => [me, ...others].map(id => '<span class="social-soul-check' + (ready.includes(id) ? " on" : "") + '">' +
             safe(nameOf(id)) + '</span>').join("");
         const selected = $("socialSoulStarter")?.value;
+        const graveOpen = !!document.querySelector("#socialHomeSoulBody .social-soul-grave")?.open;
+        const rules = view?.rules || session.soulRules || {};
+        const host = session.host === me;
+        const rulesLine = '<div class="social-soul-rules"><span class="social-label">' + renderText("Règles") + '</span>' + (host ?
+            soulRuleKeys.map(key => '<button class="social-soul-rule" type="button" data-social-action="soul_rule" data-id="' + key +
+                '" aria-pressed="' + !!rules[key] + '">' + renderText(soulRuleLabels[key]) + '</button>').join("") :
+            soulRuleKeys.filter(key => rules[key]).map(key => '<span class="social-soul-rule" aria-pressed="true">' + renderText(soulRuleLabels[key]) +
+                '</span>').join("") || '<span class="social-muted">' + renderText("Aucune règle en plus") + '</span>') + '</div>';
+        const warnings = (view?.warnings || []).map(text => '<p class="social-soul-warn">' + safe(text) + '</p>').join("");
         let content;
         if (!live) {
             const waiting = others.filter(id => !session.members?.[id]?.joined);
@@ -687,7 +744,7 @@
                 return options.length ? '<select class="soul-fix" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '" aria-label="' +
                     renderText("Corriger") + '"><option value="">' + renderText("Corriger") + '</option>' + options.join("") + '</select>' : "";
             };
-            const tiles = pairs.map(pair => {
+            const tile = pair => {
                 const roster = order.filter(id => (pair.roster || order).includes(id));
                 return '<div class="soul-duo soul-size-' + roster.length + '" data-state="' + safe(pair.status) + '"><div class="soul-duo-head"><b>' +
                     safe(pair.area === "starter" ? tr("Starters") : tr(pair.label)) + '</b><small>' + renderText(status[pair.status]) + '</small></div>' +
@@ -696,13 +753,21 @@
                         const name = mon ? (I18N?.names[mon.name] || tr(mon.name)) : "—";
                         return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
                             '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
-                    }).join(chain) + '</div>' + (roster.includes(me) ? fixer(pair) : "") + '</div>';
-            }).join("");
+                    }).join(chain) + '</div>' + (pair.status === "lost" ? '<p class="soul-cause">' + soulCause(pair, nameOf) + '</p>' : "") +
+                    (roster.includes(me) ? fixer(pair) : "") + '</div>';
+            };
+            const tiles = pairs.filter(pair => pair.status !== "lost").map(tile).join("");
+            const graves = pairs.filter(pair => pair.status === "lost");
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
-                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + starter +
-                (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty("Aucun lien enregistré", 25)) +
-                '<p class="social-muted social-soul-rule">' + renderText("Un Pokémon d’un groupe perdu est mis K.O. tout seul dès qu’il est dans ton équipe, hors combat.") + '</p>';
+                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + warnings + starter +
+                (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty(graves.length ? "Aucun groupe en vie" : "Aucun lien enregistré", 25)) +
+                (graves.length ? '<details class="social-soul-grave"' + (graveOpen ? " open" : "") + '><summary>' + uiIcon("balls/dusk_ball") + renderText("Cimetière") +
+                    ' <span class="social-count">' + graves.length + '</span></summary><div class="soul-duos">' + graves.map(tile).join("") + '</div></details>' : "") +
+                '<p class="social-muted social-soul-rule">' + renderText("Un Pokémon d’un groupe perdu est mis K.O. tout seul dès qu’il est dans ton équipe, hors combat.") + '</p>' +
+                '<div class="social-soul-report">' + button("Copier le bilan", "soul_report_copy", session.id) + (others.length ?
+                    button("Envoyer le bilan aux joueurs", "soul_report_send", session.id) : "") + '</div>';
         }
+        content = rulesLine + content;
         update("socialHomeSoulBody", content);
         const starterSelect = $("socialSoulStarter");
         if (selected && starterSelect && [...starterSelect.options].some(option => option.value === selected)) {
@@ -1265,6 +1330,7 @@
         const party = hostedParty();
         const taken = new Set(partyPlayers(party).map(player => player.id));
         $("socialHostMode").hidden = !!party;
+        $("socialHostRules").hidden = !!party || hostMode !== "soul";
         for (const radio of document.querySelectorAll('[name="socialHostMode"]')) radio.checked = radio.value === hostMode;
         const room = 3 - taken.size;
         const game = party?.game || preferredCoopGame();
@@ -1293,6 +1359,7 @@
     function openHostDialog() {
         hostSelection = new Set();
         hostMode = "coop";
+        for (const box of document.querySelectorAll('[name="socialHostRule"]')) box.checked = false;
         renderHostDialog();
         $("socialHostDialog").showModal();
     }
@@ -1314,6 +1381,8 @@
             if (soul) {
                 markSoul(party.id);
                 await api("coop_soul_plan", {session: party.id}).catch(() => {});
+                const rules = Object.fromEntries([...document.querySelectorAll('[name="socialHostRule"]')].map(box => [box.value, box.checked]));
+                if (Object.values(rules).some(Boolean)) await api("coop_soul_rules", {session: party.id, rules}).catch(() => {});
             }
         } else {
             await coopApi("invite", {session: party.id, peer: peers[0]});
@@ -1486,6 +1555,7 @@
             coop = nextCoop;
         }
         current = data;
+        notifyNews(data);
         if (dialog.open && tradePanel?.peer === activePeer && tradePanel) {
             await refreshTrade();
             if (revision !== conversationRevision) return;
@@ -1822,6 +1892,30 @@
             if (room === activeRoom && peer === activePeer) return;
             selectConversation(room, peer);
             run(sync, false);
+        } else if (command === "soul_rule") {
+            const session = soulCandidate();
+            if (!session || session.host !== current?.me || !soulRuleKeys.includes(id)) return;
+            const rules = soulLink?.session === session.id && soulLink.state.rules || session.soulRules || {};
+            run(async () => {
+                const result = await api("coop_soul_rules", {session: session.id, rules: {[id]: !rules[id]}});
+                session.soulRules = result.session?.soulRules || {...rules, [id]: !rules[id]};
+                if (soulLink?.session === session.id) soulLink.state = {...soulLink.state, rules: session.soulRules};
+                renderSoulLink();
+            }, false);
+        } else if (command === "soul_report_copy" || command === "soul_report_send") {
+            const session = soulCandidate();
+            const text = session ? soulReport(session) : "";
+            if (!text) return;
+            run(async () => {
+                if (command === "soul_report_copy") {
+                    await navigator.clipboard.writeText(text);
+                    status("Bilan copié.");
+                    return;
+                }
+                const peers = Object.keys(session.members || {}).filter(peer => peer !== current?.me);
+                for (const peer of peers) await api("send_dm", {peer, body: text, nonce: crypto.randomUUID()});
+                status("Bilan envoyé.");
+            }, false);
         } else if (command.startsWith("soul_")) {
             const starter = command === "soul_starter" ? $("socialSoulStarter")?.value : undefined;
             if (command === "soul_starter" && !starter) return;

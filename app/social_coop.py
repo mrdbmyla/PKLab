@@ -178,6 +178,7 @@ def _view(db, row, me):
         "soulReady": coop_soul_link.readiness(db, row["id"]) if row["game"] in LIVE_GAMES and 2 <= len(party) <= coop_soul_link.MAX_PLAYERS else [],
         "soulPlanned": coop_soul_link.flags(db, row["id"])[0],
         "soulStarted": coop_soul_link.flags(db, row["id"])[1],
+        "soulRules": coop_soul_link.rules(db, row["id"]),
     }
 
 
@@ -441,6 +442,11 @@ def request(db, me, action, data):
         raise CoopError("coop_session_closed")
     members = _members(db, row)
     saved = _saved_revisions(members)
+    if action == "coop_soul_rules":
+        if me != row["host"] or row["game"] not in LIVE_GAMES:
+            raise CoopError("forbidden")
+        coop_soul_link.set_rules(db, session, data.get("rules"), CoopError)
+        return {"session": _view(db, row, me)}
     if action == "coop_soul_plan":
         if me != row["host"] or row["game"] not in LIVE_GAMES:
             raise CoopError("forbidden")

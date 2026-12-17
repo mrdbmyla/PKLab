@@ -484,6 +484,7 @@ BATTLE_GROUP_LABEL = "Tchat du combat"
 
 
 class BattleChatToast(PartnerNameplate):
+    duration = 4
     row_height = 62
     gap = 5
     group_height = 32
@@ -509,7 +510,7 @@ class BattleChatToast(PartnerNameplate):
                     break
                 peer = message["peer"]
                 self.messages.pop(peer, None)
-                self.messages[peer] = now + 4, message
+                self.messages[peer] = now + self.duration, message
         if self.messages or self.group_button:
             latest = [message for _, message in reversed(self.messages.values())]
             self.show_message(owner, canvas, latest[:3], reply)

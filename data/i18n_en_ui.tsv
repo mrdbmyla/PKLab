@@ -1576,3 +1576,32 @@ Effacer ma ligne	Clear my entry
 Corriger	Correct
 Le groupe sera perdu et les Pokémon liés seront mis K.O. Continuer ?	The group will be lost and the linked Pokémon will faint. Continue?
 Effacer ta capture pour cette zone ? La prochaine rencontre dans la zone sera reprise.	Clear your catch for this area? The next encounter in the area will count.
+Règles	Rules
+Aucune règle en plus	No extra rules
+1 légendaire max par équipe	1 legendary max per team
+Types principaux uniques	Unique primary types
+Pas de doublon d’espèce	No duplicate species
+Règles Soul Link (optionnelles)	Soul Link rules (optional)
+Un seul légendaire par équipe et par joueur	Only one legendary per team, for each player
+Pas deux Pokémon du même type principal dans une équipe	No two Pokémon with the same primary type in a team
+Pas de doublon : une espèce déjà capturée ne compte pas pour la zone	No duplicates: a species already caught does not count for the area
+Cimetière	Graveyard
+capture ratée	failed catch
+Aucun groupe en vie	No group alive
+Copier le bilan	Copy summary
+Envoyer le bilan aux joueurs	Send summary to players
+Bilan copié.	Summary copied.
+Bilan envoyé.	Summary sent.
+En vie	Alive
+Demande d’ami	Friend request
+Nouveau message	New message
+Tu as perdu {mon}	You lost {mon}
+{who} a perdu {mon}	{who} lost {mon}
+Tu as raté ta capture	You missed your catch
+{who} a raté sa capture	{who} missed their catch
+Un joueur	A player
+Groupe perdu	Group lost
+ton {mon} est K.O.	your {mon} fainted
+{count} légendaires dans ton équipe ({mons}) : 1 maximum.	{count} legendaries in your team ({mons}): 1 maximum.
+Type principal {kind} en double dans ton équipe : {mons}.	Primary type {kind} twice in your team: {mons}.
+Règle	Rule

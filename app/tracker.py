@@ -54,6 +54,7 @@ class Tracker:
         self.game = None
         self.soul_session = None
         self.soul_party = {}
+        self.soul_rules = {}
         self.soul_zone = self.soul_label = self.soul_field_since = None
 
     def path(self, rom_path):
@@ -104,6 +105,7 @@ class Tracker:
         self.ko_pending = {}
         self.soul_session = None
         self.soul_party = {}
+        self.soul_rules = {}
         self.soul_zone = self.soul_label = self.soul_field_since = None
 
     def _event(self, kind, **kw):
@@ -221,7 +223,8 @@ class Tracker:
                 area_key = f"z{self.soul_zone}"
                 b["soul_session"] = self.soul_session
                 b["soul_area"] = area_key
-                if area_key not in run:
+                caught = {row["sp"] for row in run.values() if row["st"] != "pending"}
+                if area_key not in run and not (self.soul_rules.get("dupes") and b["species"] in caught):
                     first = entries[0][1]
                     run[area_key] = {"sp": b["species"], "label": self.soul_label or f"Zone {self.soul_zone}",
                                      "st": "pending", "t": int(now),
