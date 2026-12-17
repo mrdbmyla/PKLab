@@ -1291,6 +1291,7 @@
         $("socialSetup").hidden = true;
         $("socialContent").hidden = false;
         $("socialOwnCode").textContent = friendCode(data);
+        $("socialCopyCode").hidden = false;
         $("socialNickDisplay").textContent = data.nickname;
         avatarOptions(data);
         $("socialCoopCapField").hidden = !coop.available;
@@ -1760,7 +1761,7 @@
             status("Compte supprimé.");
         });
     });
-    for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialHomeCopy", "socialHomeCode"], ["socialCopyInvite", "socialInviteCode"]]) {
+    for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialCopyCode", "socialOwnCode"], ["socialHomeCopy", "socialHomeCode"], ["socialCopyInvite", "socialInviteCode"]]) {
         $(button).addEventListener("click", async () => {
             try {
                 await navigator.clipboard.writeText($(code).textContent);
