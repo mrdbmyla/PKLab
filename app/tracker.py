@@ -388,7 +388,7 @@ class Tracker:
     def _soul_run(self):
         return self.data.setdefault("soul_runs", {}).setdefault(self.soul_session, {})
 
-    def soul_status(self, rom, session, *, active, lost=(), starter=None):
+    def soul_status(self, rom, session, *, active, lost=(), kept=(), starter=None):
         with self.lock:
             if self.rom != rom or self.data is None:
                 if starter is not None:
@@ -407,6 +407,11 @@ class Tracker:
                     raise ValueError("coop_soul_starter")
                 run["starter"] = {"sp": self.soul_party[starter], "label": "Starter", "st": "alive", "id": starter}
                 self.dirty = True
+            for area in kept:
+                if area in run and run[area]["st"] == "retired":
+                    run[area]["st"] = "alive"
+                    self.dirty = True
+                    changed = True
             for area in lost:
                 if area in run and run[area]["st"] == "alive":
                     run[area]["st"] = "retired"
@@ -422,7 +427,34 @@ class Tracker:
             starters = [{"id": key, "species": species} for key, species in self.soul_party.items()
                         if key not in occupied] if "starter" not in run else []
             faint = [entry["id"] for entry in run.values() if entry["st"] == "retired" and entry.get("id")]
-            return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint}
+            return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint,
+                    "party": [{"id": key, "species": species, "used": key in occupied} for key, species in self.soul_party.items()]}
+
+    def soul_edit(self, rom, session, area, kind, identity=None, label=None):
+        with self.lock:
+            if self.rom != rom or self.data is None or self.soul_session != session:
+                raise ValueError("coop_soul_fix")
+            run = self._soul_run()
+            entry = run.get(area)
+            if kind == "clear" and entry is not None:
+                del run[area]
+            elif kind == "mon" and identity in self.soul_party and not any(
+                    key != area and row.get("id") == identity for key, row in run.items()):
+                name = entry["label"] if entry else "Starter" if area == "starter" else label
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("coop_soul_fix")
+                run[area] = {"sp": self.soul_party[identity], "label": name[:120], "st": "alive", "id": identity}
+            elif kind in ("dead", "alive") and entry is not None and entry.get("id"):
+                entry["st"] = kind
+            elif kind == "miss" and entry is not None:
+                entry["st"] = "miss"
+            else:
+                raise ValueError("coop_soul_fix")
+            self.dirty = True
+            self.save(force=True)
+            row = run.get(area)
+            return None if row is None else {"area": area, "label": row["label"][:120], "species": row["sp"],
+                                             "status": "alive" if row["st"] == "retired" else row["st"]}
 
     def fight(self, foe_pressure=False, my_pressure=False):
         with self.lock:

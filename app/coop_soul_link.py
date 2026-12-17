@@ -2,7 +2,7 @@ import json
 import re
 
 
-ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan"})
+ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan", "coop_soul_fix"})
 MAX_PLAYERS = 4
 
 
@@ -136,6 +136,22 @@ def report(db, session, me, players, encounters, error):
         """, (session, me, key, label, species, status))
 
 
+def fix(db, session, me, players, data, error):
+    key = data.get("area")
+    if not isinstance(key, str) or re.fullmatch(r"starter|z[0-9]{1,3}", key) is None:
+        raise error("invalid")
+    roster = _rosters(db, session).get(key)
+    if roster is not None and me not in roster:
+        raise error("coop_soul_area")
+    if data.get("clear") is True:
+        db.execute("DELETE FROM coop_soul_encounters WHERE session = ? AND player = ? AND area = ?", (session, me, key))
+        return
+    entry = {field: data.get(field) for field in ("area", "label", "species", "status")}
+    report(db, session, me, players, [entry], error)
+    db.execute("UPDATE coop_soul_encounters SET label = ?, species = ?, status = ? WHERE session = ? AND player = ? AND area = ?",
+               (entry["label"], entry["species"], entry["status"], session, me, key))
+
+
 def request(db, session, me, players, action, data, error):
     if not 2 <= len(players) <= MAX_PLAYERS or me not in players:
         raise error("coop_soul_duo")
@@ -146,9 +162,12 @@ def request(db, session, me, players, action, data, error):
         if started(db, session, players):
             raise error("coop_soul_started")
         db.execute("DELETE FROM coop_soul_ready WHERE session = ? AND player = ?", (session, me))
-    elif action == "coop_soul_sync":
+    elif action in ("coop_soul_sync", "coop_soul_fix"):
         if me not in readiness(db, session) or not started(db, session, players):
             raise error("coop_soul_waiting")
-        report(db, session, me, players, data.get("encounters"), error)
+        if action == "coop_soul_fix":
+            fix(db, session, me, players, data, error)
+        else:
+            report(db, session, me, players, data.get("encounters"), error)
     started(db, session, players)
     return {"soul": state(db, session, players)}

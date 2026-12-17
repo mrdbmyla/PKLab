@@ -1,3 +1,4 @@
+import re
 from threading import Lock
 import time
 
@@ -22,9 +23,10 @@ class SoulLink:
     def _local(self, starter=None):
         active = self._active()
         me = self.client.me
-        lost = [pair["area"] for pair in self.state["pairs"]
-                if pair["status"] == "lost" and me in pair.get("roster", pair["players"])]
-        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, starter=starter)
+        mine = [pair for pair in self.state["pairs"] if me in pair.get("roster", pair["players"])]
+        lost = [pair["area"] for pair in mine if pair["status"] == "lost"]
+        kept = [pair["area"] for pair in mine if pair["status"] != "lost"]
+        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept, starter=starter)
         if self.faint is not None and report.get("faint"):
             self.faint(set(report["faint"]))
         return report
@@ -69,7 +71,24 @@ class SoulLink:
                 self.state = {"ready": ready, "pairs": []}
                 self._local()
 
-    def menu(self, action, starter=None):
+    def _fix(self, data):
+        area = data.get("area") if isinstance(data, dict) else None
+        if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|z[0-9]{1,3}", area) is None:
+            raise SocialError("coop_soul_fix")
+        label = data.get("label")
+        try:
+            entry = self.tracker.soul_edit(self.rom, self.session, area, data.get("kind"), data.get("identity"),
+                                           label if isinstance(label, str) else None)
+        except ValueError as error:
+            raise SocialError(str(error)) from error
+        payload = {"area": area, "clear": True} if entry is None else entry
+        self.state = self.client.coop_request("coop_soul_fix", session=self.session, fix=payload)["soul"]
+        if entry is None:
+            self.sent.pop(area, None)
+        else:
+            self.sent[area] = entry
+
+    def menu(self, action, starter=None, data=None):
         with self.lock:
             if self.closed:
                 raise SocialError("coop_soul_duo")
@@ -84,6 +103,8 @@ class SoulLink:
                     self._sync(starter)
                 except ValueError as error:
                     raise SocialError(str(error)) from error
+            elif action == "fix":
+                self._fix(data)
             local = self._local()
             pairs = []
             for pair in self.state["pairs"]:
@@ -92,7 +113,9 @@ class SoulLink:
                 pairs.append({**pair, "players": players})
             return {"soul": {**self.state, "pairs": pairs, "starter": local["starter"],
                              "starters": [{**mon, "name": self.tracker._name(mon["species"])}
-                                          for mon in local["starters"]]}}
+                                          for mon in local["starters"]],
+                             "party": [{**mon, "name": self.tracker._name(mon["species"])}
+                                       for mon in local.get("party", [])]}}
 
     def close(self):
         with self.lock:

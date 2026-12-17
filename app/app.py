@@ -4029,9 +4029,9 @@ def white2_coop_menu(data):
         soul = _COOP_SOUL_LINK
         kind = action.removeprefix("soul_")
         if (soul is None or soul[0] is not CURRENT_EMULATOR_PROC or
-                soul[1].session != data.get("session") or kind not in ("state", "join", "leave", "starter")):
+                soul[1].session != data.get("session") or kind not in ("state", "join", "leave", "starter", "fix")):
             raise SocialError("coop_soul_duo")
-        return soul[1].menu(kind, data.get("starter"))
+        return soul[1].menu(kind, data.get("starter"), data)
     if action == "spectate_list":
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.closed or spectator.process is not CURRENT_EMULATOR_PROC

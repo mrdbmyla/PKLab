@@ -1566,3 +1566,13 @@ groupe lié	linked group
 groupes liés	linked groups
 Retirez tous les Pokémon d’un groupe perdu.	Retire every Pokémon of a lost group.
 Un Pokémon d’un groupe perdu est mis K.O. tout seul dès qu’il est dans ton équipe, hors combat.	A Pokémon from a lost group faints on its own as soon as it is in your party, outside battle.
+Correction impossible : le Pokémon doit être dans ton équipe et pas déjà lié ailleurs.	Cannot correct: the Pokémon must be in your party and not already linked elsewhere.
+Tu ne fais pas partie de ce groupe.	You are not part of this group.
+Lier	Link
+Marquer K.O.	Mark fainted
+Remettre en vie	Mark alive again
+Capture ratée	Failed catch
+Effacer ma ligne	Clear my entry
+Corriger	Correct
+Le groupe sera perdu et les Pokémon liés seront mis K.O. Continuer ?	The group will be lost and the linked Pokémon will faint. Continue?
+Effacer ta capture pour cette zone ? La prochaine rencontre dans la zone sera reprise.	Clear your catch for this area? The next encounter in the area will count.

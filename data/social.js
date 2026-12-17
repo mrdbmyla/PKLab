@@ -117,6 +117,8 @@
         coop_soul_waiting: "Les deux joueurs doivent activer le Soul Link.",
         coop_soul_started: "Cette partie Soul Link a déjà commencé.",
         coop_soul_starter: "Choisis un Pokémon disponible dans ton équipe.",
+        coop_soul_fix: "Correction impossible : le Pokémon doit être dans ton équipe et pas déjà lié ailleurs.",
+        coop_soul_area: "Tu ne fais pas partie de ce groupe.",
         coop_trade_changed: "L’offre a changé. Vérifie les deux propositions avant de confirmer.",
         coop_trade_same_kind: "Proposez chacun un Pokémon ou chacun un lot d’objets.",
         coop_trade_bad_save: "Cette sauvegarde est illisible ou incompatible.",
@@ -674,6 +676,17 @@
             const status = {waiting: "En attente", linked: "Lié", lost: "Perdu"};
             const order = [me, ...others];
             const chain = '<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>';
+            const fixer = pair => {
+                const mine = pair.players[me];
+                const options = (view?.party || []).filter(mon => !mon.used).map(mon =>
+                    '<option value="mon:' + safe(mon.id) + '">' + renderText("Lier") + " " + safe(I18N?.names[mon.name] || tr(mon.name)) + '</option>');
+                if (mine?.status === "alive") options.push('<option value="dead">' + renderText("Marquer K.O.") + '</option>');
+                if (mine && mine.status !== "alive") options.push('<option value="alive">' + renderText("Remettre en vie") + '</option>');
+                if (mine && mine.status !== "miss") options.push('<option value="miss">' + renderText("Capture ratée") + '</option>');
+                if (mine) options.push('<option value="clear">' + renderText("Effacer ma ligne") + '</option>');
+                return options.length ? '<select class="soul-fix" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '" aria-label="' +
+                    renderText("Corriger") + '"><option value="">' + renderText("Corriger") + '</option>' + options.join("") + '</select>' : "";
+            };
             const tiles = pairs.map(pair => {
                 const roster = order.filter(id => (pair.roster || order).includes(id));
                 return '<div class="soul-duo soul-size-' + roster.length + '" data-state="' + safe(pair.status) + '"><div class="soul-duo-head"><b>' +
@@ -683,7 +696,7 @@
                         const name = mon ? (I18N?.names[mon.name] || tr(mon.name)) : "—";
                         return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
                             '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
-                    }).join(chain) + '</div></div>';
+                    }).join(chain) + '</div>' + (roster.includes(me) ? fixer(pair) : "") + '</div>';
             }).join("");
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
                 renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + starter +
@@ -697,16 +710,16 @@
         }
     }
 
-    async function refreshSoulLink(actionName = "soul_state", starter) {
+    async function refreshSoulLink(actionName = "soul_state", starter, extra = {}) {
         const session = soulSession();
         if (!session) return;
         if (soulPending) {
             if (actionName === "soul_state") return;
             await soulPending.catch(() => {});
-            if (soulSession()?.id === session.id) return refreshSoulLink(actionName, starter);
+            if (soulSession()?.id === session.id) return refreshSoulLink(actionName, starter, extra);
             return;
         }
-        const request = coopApi(actionName, {session: session.id, starter});
+        const request = coopApi(actionName, {...extra, session: session.id, starter});
         soulPending = request;
         try {
             const result = await request;
@@ -723,6 +736,21 @@
             if (soulPending === request) soulPending = null;
         }
     }
+
+    $("socialHomeSoulBody").addEventListener("change", event => {
+        const select = event.target.closest?.(".soul-fix");
+        if (!select?.value) return;
+        const [kind, identity] = select.value.split(":");
+        if (["dead", "miss"].includes(kind) && !confirm(tr("Le groupe sera perdu et les Pokémon liés seront mis K.O. Continuer ?"))) {
+            select.value = "";
+            return;
+        }
+        if (kind === "clear" && !confirm(tr("Effacer ta capture pour cette zone ? La prochaine rencontre dans la zone sera reprise."))) {
+            select.value = "";
+            return;
+        }
+        run(() => refreshSoulLink("soul_fix", undefined, {area: select.dataset.area, label: select.dataset.label, kind, identity}));
+    });
 
     setInterval(() => {
         if (dialog.open && !document.hidden && soulSession()) refreshSoulLink().catch(() => {});
