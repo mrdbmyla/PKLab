@@ -14,6 +14,11 @@ CAP_COLORS = (
     (196, 146, 247),
 )
 BADGE_ACCENT = (247, 185, 87)
+DS_EDGE = (41, 49, 49)
+DS_TRIM = (106, 139, 189)
+DS_PAPER = (251, 251, 251)
+DS_INK = (89, 81, 81)
+DS_NAME = (56, 104, 200)
 TRANSPARENT_KEY = (255, 0, 255)
 TRADE_ICON_SIZE = (25, 21)
 TRADE_ICON_MOTION = ((0, 0), (-1, 1), (-2, 1), (-1, 0), (0, 0), (1, -1), (1, -2), (0, -1))
@@ -117,7 +122,7 @@ def project_partner(read, field, actor, *, battle=False):
     return None
 
 
-def upper_screen(width, height, settings):
+def _screens(width, height, settings):
     layout = settings.get("ScreenLayout", 0)
     sizing = settings.get("ScreenSizing", 0)
     if (layout not in (0, 1, 2) or sizing not in (0, 4) or settings.get("ScreenRotation", 0)
@@ -136,12 +141,22 @@ def upper_screen(width, height, settings):
         scale = math.floor(scale)
     left = (width - canvas_w * scale) / 2
     top = (height - canvas_h * scale) / 2
-    if swapped:
-        if horizontal:
-            left += (256 + gap) * scale
-        else:
-            top += (192 + gap) * scale
-    return left, top, 256 * scale, 192 * scale
+    step_x, step_y = ((256 + gap) * scale, 0) if horizontal else (0, (192 + gap) * scale)
+    first = (left, top, 256 * scale, 192 * scale)
+    second = (left + step_x, top + step_y, 256 * scale, 192 * scale)
+    if single:
+        return first, None
+    return (second, first) if swapped else (first, second)
+
+
+def upper_screen(width, height, settings):
+    screens = _screens(width, height, settings)
+    return screens[0] if screens else None
+
+
+def lower_screen(width, height, settings):
+    screens = _screens(width, height, settings)
+    return screens[1] if screens else None
 
 
 class PartnerNameplate:
@@ -210,9 +225,10 @@ class PartnerNameplate:
     def _font(self):
         if self.font is None:
             desc = self.win.LOGFONT()
-            desc.lfFaceName = "Segoe UI"
+            desc.lfFaceName = "Tahoma"
             desc.lfHeight = -13
-            desc.lfWeight = 600
+            desc.lfWeight = 700
+            desc.lfQuality = self.constants.NONANTIALIASED_QUALITY
             self.font = self.win.CreateFontIndirect(desc)
         return self.font
 
@@ -264,15 +280,15 @@ class PartnerNameplate:
             if self.label and self.plain_name:
                 self._paint_plain_name(dc, name_y, width, badge_height)
             elif self.label and badge_height:
-                self._fill(dc, (0, name_y + 2, width, badge_height), (7, 11, 18), 13)
-                self._fill(dc, (0, name_y, width, badge_height - 2), (64, 77, 98), 13)
-                self._fill(dc, (1, name_y + 1, width - 1, badge_height - 3), (22, 29, 42), 11)
+                self._fill(dc, (0, name_y, width, badge_height - 2), DS_EDGE, 7)
+                self._fill(dc, (1, name_y + 1, width - 1, badge_height - 3), DS_TRIM, 6)
+                self._fill(dc, (2, name_y + 2, width - 2, badge_height - 4), DS_PAPER, 5)
                 if not battle:
-                    self._fill(dc, (7, 8, 12, 13), accent, 5)
+                    self._fill(dc, (8, name_y + 8, 12, name_y + 12), accent)
                 font = win.SelectObject(dc, self._font())
                 try:
                     win.SetBkMode(dc, flags.TRANSPARENT)
-                    win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+                    win.SetTextColor(dc, self.api.RGB(*DS_NAME))
                     win.DrawText(dc, self.label, -1, (8 if battle else 17, name_y, width - 8, badge_height - 2),
                                  (flags.DT_CENTER if battle else flags.DT_LEFT) | flags.DT_VCENTER | flags.DT_SINGLELINE |
                                  flags.DT_NOPREFIX | flags.DT_END_ELLIPSIS)
@@ -500,6 +516,13 @@ class BattleChatToast(PartnerNameplate):
         else:
             self.hide()
 
+    def _ds_box(self, dc, rect):
+        x0, y0, x1, y1 = rect
+        self._fill(dc, rect, DS_EDGE, 8)
+        self._fill(dc, (x0 + 1, y0 + 1, x1 - 1, y1 - 1), DS_TRIM, 7)
+        self._fill(dc, (x0 + 3, y0 + 3, x1 - 3, y1 - 3), (222, 213, 222), 5)
+        self._fill(dc, (x0 + 4, y0 + 4, x1 - 4, y1 - 4), DS_PAPER, 4)
+
     def _row_at(self, y):
         if self.group_button:
             if self.on_talk is not None and 0 <= y < self.group_height:
@@ -570,21 +593,19 @@ class BattleChatToast(PartnerNameplate):
                 text_flags = flags.DT_SINGLELINE | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX
                 header = 0
                 if self.draw_group:
-                    self._fill(dc, (0, 0, width, self.group_height), (82, 98, 124), 13)
-                    self._fill(dc, (1, 1, width - 1, self.group_height - 1), (17, 26, 40), 12)
-                    win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
+                    self._ds_box(dc, (0, 0, width, self.group_height))
+                    win.SetTextColor(dc, self.api.RGB(*DS_NAME))
                     win.DrawText(dc, BATTLE_GROUP_LABEL, -1, (12, 7, width - 12, 25), text_flags)
                     header = self.group_height + self.gap
                 for index, (_, name, body) in enumerate(self.label):
                     top = header + index * (self.row_height + self.gap)
                     bottom = top + self.row_height
-                    self._fill(dc, (0, top, width, bottom), (82, 98, 124), 13)
-                    self._fill(dc, (1, top + 1, width - 1, bottom - 1), (17, 26, 40), 12)
-                    win.SetTextColor(dc, self.api.RGB(*BADGE_ACCENT))
+                    self._ds_box(dc, (0, top, width, bottom))
+                    win.SetTextColor(dc, self.api.RGB(*DS_NAME))
                     win.DrawText(dc, name, -1, (12, top + 7, width - 32, top + 25), text_flags)
                     if self.on_talk is not None:
                         win.DrawText(dc, "↩", -1, (width - 27, top + 7, width - 9, top + 25), text_flags)
-                    win.SetTextColor(dc, self.api.RGB(247, 250, 255))
+                    win.SetTextColor(dc, self.api.RGB(*DS_INK))
                     win.DrawText(dc, body, -1, (12, top + 27, width - 12, bottom - 5),
                                  flags.DT_WORDBREAK | flags.DT_END_ELLIPSIS | flags.DT_NOPREFIX)
             finally:

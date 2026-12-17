@@ -6,7 +6,7 @@ import time
 import tomllib
 from textwrap import wrap
 
-from bw2_coop_nameplate import BATTLE_GROUP, BATTLE_GROUP_LABEL, PartnerNameplate, TRANSPARENT_KEY, upper_screen
+from bw2_coop_nameplate import BATTLE_GROUP, BATTLE_GROUP_LABEL, PartnerNameplate, TRANSPARENT_KEY, lower_screen, upper_screen
 
 
 def nearby_partners(local, peers, friends, *, facing=True):
@@ -436,6 +436,7 @@ class TradeWindow(PartnerNameplate):
         self.choose, self.scroll, self.type_character = choose, scroll, type_character
         self.content = self.dib = None
         self.hits = ()
+        self.text_box = self.block = None
         self.size = (1, 1)
         self.writing = False
         self.return_focus = None
@@ -443,8 +444,6 @@ class TradeWindow(PartnerNameplate):
         super().__init__(emulator, {0x0102: self._character})
 
     def _action_at(self, x, y):
-        width, height = self.size
-        x, y = x * 256 // width, y * 192 // height
         return next((action for x0, y0, x1, y1, action in self.hits if x0 <= x < x1 and y0 <= y < y1), None)
 
     def _hit_test(self, hwnd, message, wparam, position):
@@ -452,7 +451,11 @@ class TradeWindow(PartnerNameplate):
             return -1
         x, y = ctypes.c_int16(position & 0xFFFF).value, ctypes.c_int16((position >> 16) & 0xFFFF).value
         left, top, _, _ = self.bounds
-        in_text = self.writing and 0 <= x - left < self.size[0] and 0 <= y - top < self.size[1] * 54 // 192
+        box = self.text_box
+        in_text = self.writing and box is not None and box[0] <= x - left < box[2] and box[1] <= y - top < box[3]
+        block = self.block
+        if block is not None and block[0] <= x - left < block[2] and block[1] <= y - top < block[3]:
+            return 1
         return 1 if in_text or self._action_at(x - left, y - top) is not None else -1
 
     def _talk(self, hwnd, message, wparam, position):
@@ -522,26 +525,53 @@ class TradeWindow(PartnerNameplate):
             self.hide()
             return
         from PIL import Image, ImageWin
-        from coop_dialogue_ds import DS_SIZE, draw_dialogue, project_head
+        from coop_dialogue_ds import DS_SIZE, draw_dialogue, draw_lower, draw_upper, project_head
 
         viewport, menu = self._game_viewport(canvas)
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
-        left, top, screen_w, screen_h = upper_screen(width, height - menu, self._read_settings()) or (
-            0, 0, width, height - menu)
-        if screen_w < 120 or screen_h < 90:
+        settings = self._read_settings()
+        upper = upper_screen(width, height - menu, settings)
+        lower = lower_screen(width, height - menu, settings) if upper else None
+        if upper is None:
+            upper = (0, 0, width, height - menu)
+        if upper[2] < 120 or upper[3] < 90:
             self.hide()
             return
-        factor = min(screen_w / DS_SIZE[0], screen_h / DS_SIZE[1])
+        factor = min(upper[2] / DS_SIZE[0], upper[3] / DS_SIZE[1])
         size = tuple(round(axis * factor) for axis in DS_SIZE)
-        bounds = (round(origin_x + left + (screen_w - size[0]) / 2),
-                  round(origin_y + top + menu + (screen_h - size[1]) / 2), *size)
-        frame = content, project_head(head), size
+        spots = [(round(x + (w - size[0]) / 2), round(y + (h - size[1]) / 2)) for x, y, w, h in
+                 ((upper,) if lower is None else (upper, lower))]
+        left, top = min(x for x, _ in spots), min(y for _, y in spots)
+        spots = [(x - left, y - top) for x, y in spots]
+        full = (max(x for x, _ in spots) + size[0], max(y for _, y in spots) + size[1])
+        bounds = (origin_x + left, origin_y + menu + top, *full)
+        frame = content, project_head(head), size, tuple(spots)
         changed = frame != self.content
         if changed:
-            image, self.hits = draw_dialogue(*frame[:2])
-            self.dib = ImageWin.Dib(image.resize(size, Image.Resampling.NEAREST))
-            self.content, self.size = frame, size
+            scale_x, scale_y = size[0] / DS_SIZE[0], size[1] / DS_SIZE[1]
+
+            def place(box, spot):
+                return (round(spot[0] + box[0] * scale_x), round(spot[1] + box[1] * scale_y),
+                        round(spot[0] + box[2] * scale_x), round(spot[1] + box[3] * scale_y))
+
+            canvas_image = Image.new("RGB", full, TRANSPARENT_KEY)
+            if len(spots) == 2:
+                top_image, text_box = draw_upper(content, frame[1])
+                bottom_image, hits = draw_lower(content)
+                canvas_image.paste(top_image.resize(size, Image.Resampling.NEAREST), spots[0])
+                canvas_image.paste(bottom_image.resize(size, Image.Resampling.NEAREST), spots[1])
+                self.text_box = place(text_box, spots[0])
+                self.hits = tuple((*place(box[:4], spots[1]), box[4]) for box in hits)
+                self.block = (*spots[1], spots[1][0] + size[0], spots[1][1] + size[1])
+            else:
+                self.block = None
+                image, hits = draw_dialogue(content, frame[1])
+                canvas_image.paste(image.resize(size, Image.Resampling.NEAREST), spots[0])
+                self.text_box = place((0, 0, 256, 54), spots[0])
+                self.hits = tuple((*place(box[:4], spots[0]), box[4]) for box in hits)
+            self.dib = ImageWin.Dib(canvas_image)
+            self.content, self.size = frame, full
         self._open()
         if not self.visible:
             style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
