@@ -196,12 +196,23 @@ class BattleSpectator:
                 self.room_channels.clear()
                 self.room_outbox.clear()
                 self.frames.notify_all()
-        for peer, (link, _) in tuple(self.direct.links.items()):
-            if link not in self.publishers:
+        for peer, (link, channel) in tuple(self.direct.links.items()):
+            if link not in self.publishers and self._watched(channel):
                 worker = threading.Thread(target=self._publish, args=(peer, link, marker, self.room_id),
                                           name="pklab-battle-share", daemon=True)
                 self.publishers[link] = worker
                 worker.start()
+
+    @staticmethod
+    def _watched(channel):
+        watched = getattr(channel, "is_watched", None)
+        return watched is None or watched()
+
+    def watched_peer(self):
+        viewer = self.viewer
+        if viewer is None or viewer.closed:
+            return None
+        return next((peer for peer, (link, _) in tuple(self.direct.links.items()) if link == viewer.link), None)
 
     def close(self):
         self.closed = True
@@ -262,7 +273,8 @@ class BattleSpectator:
 
     def _active(self, peer, link, marker):
         row = self.direct.links.get(peer)
-        return not self.closed and row is not None and row[0] == link and self.battle() is marker
+        return (not self.closed and row is not None and row[0] == link and self.battle() is marker
+                and self._watched(row[1]))
 
     def _capture_frames(self, marker):
         deadline = 0.0

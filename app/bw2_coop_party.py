@@ -39,11 +39,11 @@ class CoopPartyMovement:
         host = self.links.get(self.host_id)
         return bool(host and host[1].connected())
 
-    def exchange(self, sequence, pose, *, battle=False):
+    def exchange(self, sequence, pose, *, battle=False, watching=None):
         peers = {}
         for peer, (_, link) in self.links.items():
             try:
-                peers[peer] = link.exchange(sequence, pose, battle=battle)
+                peers[peer] = link.exchange(sequence, pose, battle=battle, watching=peer == watching)
             except OSError:
                 peers[peer] = link.last_pose(pose)
         return peers if self.host or self.connected() else {}

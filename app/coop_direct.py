@@ -20,6 +20,8 @@ PACKET = struct.Struct("!QiiiiB")
 PACKET_SIZE = 12 + PACKET.size + 16
 GAIT_SEQUENCE_FLAG = 1 << 63
 CAP_SEQUENCE_FLAG = 1 << 62
+WATCH_SEQUENCE_FLAG = 1 << 61
+WATCH_HOLD = 3.0
 BATTLE_CAP = 6
 POSE_FIELDS = ("zone", "x", "height", "z", "facing")
 POSITION_LIMIT = 0x2000 << 16
@@ -117,10 +119,11 @@ def _pose(values):
     return dict(zip(POSE_FIELDS, values))
 
 
-def _automatic_packet_values(sequence, pose, battle=False):
+def _automatic_packet_values(sequence, pose, battle=False, watching=False):
     gait = pose.get("gait", 3) if pose else 3
     cap = BATTLE_CAP if battle or pose and pose.get("battle") else pose.get("cap", 7) if pose else 7
-    return GAIT_SEQUENCE_FLAG | CAP_SEQUENCE_FLAG | (sequence << 5) | (cap << 2) | gait, *_values(pose)
+    watch = WATCH_SEQUENCE_FLAG if watching else 0
+    return GAIT_SEQUENCE_FLAG | CAP_SEQUENCE_FLAG | watch | (sequence << 5) | (cap << 2) | gait, *_values(pose)
 
 
 def _automatic_received_pose(number, values):
@@ -372,6 +375,7 @@ class AutomaticMovement:
         self.last_sequence = 0
         self.peer = None
         self.peer_battle = False
+        self.peer_watch_seen = 0.0
         self.peer_direct = False
         if udp:
             try:
@@ -414,6 +418,8 @@ class AutomaticMovement:
             return
         try:
             number, *values = PACKET.unpack(self.cipher.decrypt(packet[:12], packet[12:], self.incoming))
+            watching = bool(number & WATCH_SEQUENCE_FLAG)
+            number &= ~WATCH_SEQUENCE_FLAG
             flags = GAIT_SEQUENCE_FLAG | CAP_SEQUENCE_FLAG
             battle = number & flags == flags and (number >> 2) & 7 == BATTLE_CAP
             number, peer = _automatic_received_pose(number, tuple(values))
@@ -427,6 +433,8 @@ class AutomaticMovement:
             self.last_sequence = number
             self.peer = peer
             self.peer_battle = battle
+            if watching:
+                self.peer_watch_seen = now
             self.received = now
 
     def _send_udp(self, packet, address):
@@ -498,10 +506,10 @@ class AutomaticMovement:
                                               packet=None if direct else packet.hex())
             self.next_relay = now + (0.25 if direct else 0.06)
 
-    def exchange(self, sequence, pose, *, battle=False):
+    def exchange(self, sequence, pose, *, battle=False, watching=False):
         now = time.monotonic()
         nonce = secrets.token_bytes(12)
-        values = _automatic_packet_values(sequence, pose, battle)
+        values = _automatic_packet_values(sequence, pose, battle, watching)
         packet = nonce + self.cipher.encrypt(nonce, PACKET.pack(*values), self.outgoing)
         if self.socket is not None:
             self._udp(packet, now)
@@ -518,6 +526,9 @@ class AutomaticMovement:
 
     def is_battling(self):
         return self.peer_battle and self.connected()
+
+    def is_watched(self):
+        return self.connected() and time.monotonic() - self.peer_watch_seen <= WATCH_HOLD
 
     def _direct(self, now):
         return self.received_udp > 0 and now - self.received_udp <= 0.6

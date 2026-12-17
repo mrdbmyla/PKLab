@@ -4178,7 +4178,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                 local_pose = samples.packet(now, battle=in_battle)
                 try:
                     if group is not None:
-                        peer = direct.exchange(sequence, local_pose, battle=in_battle)
+                        peer = direct.exchange(sequence, local_pose, battle=in_battle,
+                                               watching=spectator.watched_peer() if spectator is not None else None)
                     else:
                         peer = direct.exchange(sequence, local_pose)
                 except OSError as error:
