@@ -73,7 +73,7 @@ def started(db, session, players):
     if flags(db, session)[1]:
         return True
     ready = set(readiness(db, session))
-    if len(ready) >= 2 and set(players) <= ready:
+    if len(ready & set(players)) >= 2:
         db.execute("""
             INSERT INTO coop_soul_runs(session, started) VALUES (?, 1)
             ON CONFLICT(session) DO UPDATE SET started = 1

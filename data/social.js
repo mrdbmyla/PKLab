@@ -639,12 +639,13 @@
             const active = coop.active === session.id;
             const saved = session.revision > 0 && session.confirmed === session.revision;
             const host = session.host === current.me;
-            const statusText = active ? "Coop en cours" : host ? "Coop prête" : "Le PC de ton ami héberge la partie";
+            const hostAway = !host && !current.friends.some(friend => friend.id === session.host && friend.online);
+            const statusText = active ? "Coop en cours" : host ? "Coop prête" : hostAway ? "L’hôte est absent : lance la partie sans lui" : "Le PC de ton ami héberge la partie";
             const spectator = active && session.members?.[peer.id]?.joined ? action("Regarder son gameplay", "coop_spectate_watch", session.id) : "";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par tous les joueurs" : "En attente des sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
-                (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : "Rejoindre la partie", "coop_launch", session.id) : "") +
+                (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : hostAway ? "Lancer la partie" : "Rejoindre la partie", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 spectator + progress + '</div>';
         }).join("");
@@ -714,7 +715,7 @@
             pill(waiting.length && waiting.length === others.length ? "Invitation envoyée" : "Partie pas lancée");
             content = '<div class="social-soul-empty"><img src="/data/sprites/' + (waiting.length ? 175 : 25) + '.png" alt="" draggable="false"><p class="social-muted">' +
                 (waiting.length ? safe(waiting.map(nameOf).join(", ")) + " " + renderText(waiting.length > 1 ? "n’ont pas encore accepté l’invitation." : "n’a pas encore accepté l’invitation.") + " " : "") +
-                renderText("Lancez la partie : le Soul Link démarre quand tous les joueurs connectés l’ont activé.") + '</p>' +
+                renderText("Lancez la partie : le Soul Link démarre dès que 2 joueurs l’ont activé, les autres rejoignent en cours de route.") + '</p>' +
                 button(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", session.id, true) + '</div>';
         } else if (!started) {
             const joined = ready.includes(me);

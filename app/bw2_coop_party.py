@@ -11,7 +11,7 @@ class CoopPartyMovement:
     def __init__(self, client, state):
         self.client = client
         self.host_id = state["host"]
-        self.host = client.me == self.host_id
+        self.original_host = client.me == self.host_id
         self.links = {}
         self.members = {}
         try:
@@ -33,11 +33,15 @@ class CoopPartyMovement:
                 relay, stream = self.client.coop_transport(link_id, websocket=True)
                 self.links[peer] = (link_id, AutomaticMovement(link_id, entry["offer"], relay, stream=stream))
 
-    def connected(self):
-        if self.host:
-            return any(link.connected() for _, link in self.links.values())
+    @property
+    def host(self):
+        if self.original_host:
+            return True
         host = self.links.get(self.host_id)
-        return bool(host and host[1].connected())
+        return not (host and host[1].connected())
+
+    def connected(self):
+        return any(link.connected() for _, link in self.links.values())
 
     def exchange(self, sequence, pose, *, battle=False, watching=None):
         peers = {}
@@ -75,7 +79,9 @@ class CoopPartyMovement:
 
     def wait_for_host(self):
         host = self.links.get(self.host_id)
-        return bool(host and host[1].wait_for_host())
+        if host:
+            host[1].wait_for_host(timeout=3.0)
+        return True
 
     def close(self):
         for _, link in self.links.values():
