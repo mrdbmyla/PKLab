@@ -8678,21 +8678,17 @@ document.addEventListener("keydown", e => {
             <img src="/data/sprites/25.png" alt="" draggable="false">
             <img src="/data/sprites/133.png" alt="" draggable="false">
         </span>
-    <div class="social-profile">
-        <button id="socialAvatarToggle" class="social-me-avatar" type="button" aria-expanded="false" aria-controls="socialAvatarOptions" data-social-label="Choisir un avatar Pokémon">
-            <span id="socialOwnAvatar"></span>
-        </button>
-        <div class="social-me">
-            <b id="socialNickDisplay"></b>
-            <span class="social-code-line">
-                <span class="social-muted" data-social-text="Mon code ami"></span>
+        <div class="social-profile">
+            <button id="socialAvatarToggle" class="social-me-avatar" type="button" aria-expanded="false" aria-controls="socialAvatarOptions" data-social-label="Choisir un avatar Pokémon">
+                <span id="socialOwnAvatar"></span>
+            </button>
+            <button id="socialCopyOwn" class="social-me" type="button" data-social-label="Copier mon code ami">
+                <b id="socialNickDisplay"></b>
                 <code id="socialOwnCode"></code>
-                <button id="socialCopyOwn" class="social-link-btn" type="button" data-social-text="Copier"></button>
-            </span>
+            </button>
         </div>
-        <button id="socialSettingsToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialSettings" data-social-text="Réglages"></button>
-    </div>
-        <button id="socialClose" class="bar-btn" type="button" data-social-text="Fermer"></button>
+        <button id="socialSettingsToggle" class="social-icon-btn" type="button" aria-expanded="false" aria-controls="socialSettings" data-social-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+        <button id="socialClose" class="social-icon-btn" type="button" data-social-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </header>
     <form id="socialSetup" class="social-stack" hidden>
         <p data-social-text="Choisis un pseudo pour retrouver tes amis."></p>
@@ -8769,24 +8765,29 @@ document.addEventListener("keydown", e => {
         </section>
         <div class="social-body">
         <nav id="socialNav" class="social-nav" aria-label="Amis">
-            <button id="socialHomeTab" class="social-nav-btn" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10"/></svg><span data-social-text="Accueil"></span></button>
-            <button id="socialMainTab" class="social-nav-btn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-social-text="Discussions"></span><span id="socialNavUnread" class="social-badge" hidden></span></button>
-            <button id="socialProgressTab" class="social-nav-btn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg><span data-social-text="Progression"></span></button>
+            <button id="socialHomeTab" class="social-nav-btn" type="button" aria-pressed="true" data-social-label="Accueil"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10"/></svg><span data-social-text="Accueil"></span></button>
+            <button id="socialMainTab" class="social-nav-btn" type="button" aria-pressed="false" data-social-label="Amis"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M22 21a7 7 0 0 0-4-6.3"/></svg><span data-social-text="Amis"></span><span id="socialNavUnread" class="social-badge" hidden></span></button>
+            <button id="socialGroupsTab" class="social-nav-btn" type="button" aria-pressed="false" data-social-label="Groupes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-social-text="Groupes"></span></button>
+            <button id="socialProgressTab" class="social-nav-btn" type="button" aria-pressed="false" data-social-label="Progrès"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg><span data-social-text="Progrès"></span></button>
         </nav>
         <div id="socialHomeView" class="social-home">
-            <section class="social-home-main">
-                <h3 data-social-text="En ce moment"></h3>
-                <div id="socialHomeNow" class="social-home-now"></div>
-                <h3 data-social-text="À traiter"></h3>
-                <div id="socialHomeTodo" class="social-stack"></div>
-            </section>
-            <aside class="social-home-side">
-                <section class="social-box social-stack">
-                    <h3 data-social-text="Groupes"></h3>
-                    <div id="socialHomeRooms" class="social-stack"></div>
+            <div class="social-home-main">
+                <section class="social-home-section">
+                    <h3 data-social-text="En ce moment"></h3>
+                    <div id="socialHomeNow" class="social-home-now"></div>
                 </section>
-                <section class="social-box social-stack">
-                    <h3 data-social-text="Captures entre amis"></h3>
+                <section class="social-home-section">
+                    <h3><span data-social-text="À traiter"></span> <span id="socialHomeTodoCount" class="social-count"></span></h3>
+                    <div id="socialHomeTodo" class="social-home-todo"></div>
+                </section>
+            </div>
+            <aside class="social-home-side">
+                <section class="social-home-card">
+                    <div class="social-home-card-head"><h3 data-social-text="Groupes"></h3><button id="socialHomeCreate" class="bar-btn" type="button" data-social-text="Créer"></button></div>
+                    <div id="socialHomeRooms" class="social-home-rooms"></div>
+                </section>
+                <section class="social-home-card">
+                    <div class="social-home-card-head"><h3 data-social-text="Classement"></h3><span class="social-muted" data-social-text="Captures"></span></div>
                     <div id="socialHomeRank"></div>
                 </section>
             </aside>
@@ -8831,24 +8832,23 @@ document.addEventListener("keydown", e => {
                     <h3 data-social-text="Combats en direct"></h3>
                     <div id="socialLiveBattlePlayers" class="social-stack"></div>
                 </section>
-                <section class="social-box social-stack">
-                    <h3 data-social-text="Amis"></h3>
+                <section class="social-pane" data-pane="friends">
                     <form id="socialFriendForm" class="social-line">
-                        <input id="socialFriendCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code ami">
-                        <button class="bar-btn" type="submit" data-social-text="Ajouter"></button>
+                        <input id="socialFriendCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code ami de ton ami">
+                        <button class="bar-btn social-primary" type="submit" data-social-text="Ajouter"></button>
                     </form>
                     <div id="socialFriends"></div>
                 </section>
-                <section class="social-box social-stack">
-                    <h3 data-social-text="Groupes privés"></h3>
+                <section class="social-pane" data-pane="groups">
                     <form id="socialCreateForm" class="social-line">
                         <input id="socialRoomName" required maxlength="40" autocomplete="off" data-social-placeholder="Nom du groupe">
-                        <button class="bar-btn" type="submit" data-social-text="Créer"></button>
+                        <button class="bar-btn social-primary" type="submit" data-social-text="Créer"></button>
                     </form>
                     <form id="socialJoinForm" class="social-line">
                         <input id="socialJoinCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code d’invitation">
                         <button class="bar-btn" type="submit" data-social-text="Rejoindre"></button>
                     </form>
+                    <span class="social-label" data-social-text="Groupes"></span>
                     <div id="socialRooms" class="social-rooms"></div>
                 </section>
             </div>
@@ -8877,9 +8877,10 @@ document.addEventListener("keydown", e => {
                     </details>
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
+                        <button id="socialEmojiToggle" class="social-icon-btn social-emoji-btn" type="button" aria-expanded="false" aria-controls="socialEmojiPicker" data-social-label="Ajouter un emoji"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></button>
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
-                        <button id="socialEmojiToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialEmojiPicker" data-social-label="Ajouter un emoji"><img class="social-pokemon-emoji" src="/data/sprites/25.png" alt=""></button>
-                        <button class="bar-btn" type="submit" data-social-text="Envoyer"></button>
+                        <button id="socialShinyToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialShinyForm" data-social-text="Partager un shiny" hidden></button>
+                        <button class="bar-btn social-primary" type="submit" data-social-text="Envoyer"></button>
                     </form>
                     <div id="socialEmojiPicker" class="social-emoji-picker" hidden></div>
                     <form id="socialShinyForm" class="social-compose">
@@ -8892,6 +8893,7 @@ document.addEventListener("keydown", e => {
                 <div id="socialFriendCardBody"></div>
                 <div id="socialCoop" class="social-box social-stack" hidden></div>
                 <div id="socialTrade" class="social-box" hidden></div>
+                <div id="socialFriendCardFooter" class="social-card-footer"></div>
             </aside>
         </div>
         </div>
