@@ -176,7 +176,8 @@ def get_map_bundle(rom_path, group, num, tod, names):
     if (group, num) in d["water"]:
         enc["water"] = _rows(d["water"][(group, num)]["slots"], WATER_RATES, names)
     return {"name": f"{group}:{num}", "displayName": lm or f"Zone {group}-{num}", "image": None, "width": None,
-            "height": None, "encounters": enc or None, "timeOfDay": TOD_LABELS[tod]}
+            "height": None, "encounters": enc or None, "timeOfDay": TOD_LABELS[tod],
+            "soulArea": head["landmark"] if head else None}
 
 
 def zone_names(rom):

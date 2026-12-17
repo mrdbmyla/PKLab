@@ -309,7 +309,11 @@ GEN4_FAMILY = {"POKEMON D": "DP", "POKEMON P": "DP", "POKEMON PL": "PT", "POKEMO
 
 
 def open_save(path, game_key=None):
-    raw = open(path, "rb").read()
+    with open(path, "rb") as file:
+        return open_save_bytes(file.read(), game_key)
+
+
+def open_save_bytes(raw, game_key=None):
     if len(raw) in G6.FAMILIES:
         return G6.open_save(raw, game_key)
     if len(raw) in G7.FAMILIES:
@@ -1502,6 +1506,18 @@ def place_mon(sv, where, raw, table=None):
         full = pk45_pack(head, blk, bytearray(PARTY_SIZE[sv.gen] - 136))
     write_mon(sv, where, full)
     edit_mon(sv, where, {"recalc": True}, table)
+
+
+def save_bytes(sv, old):
+    if sv.gen in (2, 6, 7):
+        return bytes(sv.finish())
+    if isinstance(sv, Gen5Save):
+        d = GEN5_BLOCKS[sv.family]["backup"]
+        sv.raw[d:2 * d] = sv.raw[0:d]
+    raw = bytes(sv.raw)
+    if len(old) == 0x20010:
+        raw += bytes(old[0x20000:])
+    return raw
 
 
 def write_save(sv, path):

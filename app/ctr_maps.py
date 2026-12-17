@@ -138,7 +138,8 @@ def get_zone_bundle(game_key, zone):
     else:
         enc = _encounters(cfg, rom["zones"][zone]) if cfg["layout"] and zone < len(rom["zones"]) else None
     bundle = {"name": f"CTR_{game_key}_{zone}", "displayName": place or f"Zone {zone}", "image": None,
-              "width": None, "height": None, "encounters": enc, "cave": _is_cave(rom, cfg, zone, place)}
+              "width": None, "height": None, "encounters": enc, "cave": _is_cave(rom, cfg, zone, place),
+              "soulArea": name_idx}
     tm = rom.get("townmap")
     dot = _townmap_dot(rom, zone, name_idx) if tm else None
     if dot:

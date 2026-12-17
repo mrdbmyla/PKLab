@@ -135,7 +135,7 @@ def report(db, session, me, players, encounters, error):
         key, label, species, status = (entry.get(field) for field in ("area", "label", "species", "status"))
         if (not isinstance(key, str) or re.fullmatch(r"starter|z[0-9]{1,3}", key) is None
                 or not isinstance(label, str) or not 1 <= len(label) <= 120
-                or type(species) is not int or not 1 <= species <= 649
+                or type(species) is not int or not 1 <= species <= 809
                 or status not in ("alive", "dead", "miss")):
             raise error("invalid")
         if key not in rosters:

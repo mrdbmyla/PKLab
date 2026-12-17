@@ -59,6 +59,10 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def coop_game_digest(game):
+    return hashlib.sha256(f"pklab-coop-game:{game}".encode()).hexdigest()
+
+
 class SocialClient:
     def __init__(self):
         self.lock = threading.Lock()
@@ -231,12 +235,12 @@ class SocialClient:
                         raise SocialError("coop_incompatible_rom")
                     digest = BW2_REVISIONS[game].digest
                 else:
-                    with open(rom_path, "rb") as source:
-                        before = os.fstat(source.fileno())
-                        digest = hashlib.file_digest(source, "sha256").hexdigest()
-                        after = os.fstat(source.fileno())
-                    if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-                        raise SocialError("coop_rom_changed")
+                    if not os.path.isfile(rom_path):
+                        raise SocialError("coop_rom_required")
+                    import rom_finder
+                    if (rom_finder.identify(str(rom_path)) or (None, None))[1] != game:
+                        raise SocialError("coop_incompatible_rom")
+                    digest = coop_game_digest(game)
             except OSError as error:
                 raise SocialError("coop_rom_required") from error
             if expected_rom is not None and digest != expected_rom:

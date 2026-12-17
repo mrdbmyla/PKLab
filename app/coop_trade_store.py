@@ -28,15 +28,18 @@ def install(db):
     db.execute("CREATE INDEX IF NOT EXISTS coop_trades_pair ON coop_trades(session, first, second, ordinal)")
 
 
+MON_SIZES = frozenset({73, 80, 136, 232})
+
+
 def _offer(value, error):
     if not isinstance(value, dict):
         raise error("invalid")
     if value.get("kind") == "pokemon":
         raw = value.get("raw")
-        if not isinstance(raw, str) or len(raw) != 184:
+        if not isinstance(raw, str) or len(raw) > 312:
             raise error("invalid")
         try:
-            if len(base64.b64decode(raw, validate=True)) != 136:
+            if len(base64.b64decode(raw, validate=True)) not in MON_SIZES:
                 raise error("invalid")
         except binascii.Error as exc:
             raise error("invalid") from exc

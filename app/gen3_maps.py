@@ -549,7 +549,17 @@ def get_map_bundle(game_key, map_group, map_num, progress=None, scan_dirs=()):
         "height": height,
         "encounters": encounters,
         "underwater": map_json.get("map_type") == "MAP_TYPE_UNDERWATER",
+        "soulArea": soul_area(repo, map_json),
     }
+
+
+def soul_area(repo, map_json):
+    try:
+        ids = [section["id"] for section in _load_sections(repo)]
+    except Exception:
+        return None
+    section = map_json.get("region_map_section")
+    return ids.index(section) if section in ids else None
 
 
 def display_name(internal_name):

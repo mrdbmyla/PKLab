@@ -32,11 +32,13 @@ from coop_spectator import BattleSpectator, BattleWindowCapture, capture_battle_
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
-from social_client import SocialClient
+from social_client import SocialClient, coop_game_digest
 from bw2_coop_actor import BW2_REVISIONS
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
+import coop_any
+from coop_trade_any import AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
@@ -1009,6 +1011,13 @@ _TRADE_FILES = TradeFiles(Path(BASE_DIR) / "coop-trades")
 _COOP_TALK = deque(maxlen=1)
 _COOP_WATCH = deque(maxlen=1)
 _COOP_TRADE_LIVE = None
+_ANY_TRADES = AnyTrades(_TRADE_FILES)
+_GENERIC_COOP = None
+
+
+def _soul_area(bundle):
+    area = bundle.get("soulArea")
+    return area + 1 if isinstance(area, int) and 0 <= area < 999 else None
 
 
 def _save_identity(path):
@@ -3952,8 +3961,8 @@ def _solo_watch_loop():
         try:
             proc = CURRENT_EMULATOR_PROC
             want = (proc is not None and proc.poll() is None and _COOP_SPECTATOR is None
-                    and _WHITE2_COOP_PROCESS is None and _COOP_HUNT is None and not shiny4.active()
-                    and bool(_solo_watchers()))
+                    and _WHITE2_COOP_PROCESS is None and _GENERIC_COOP is None and _COOP_HUNT is None
+                    and not shiny4.active() and bool(_solo_watchers()))
             watch = _SOLO_WATCH
             if watch is not None and (not want or watch.process is not proc or watch.closed):
                 watch.close()
@@ -4089,6 +4098,69 @@ def _coop_trade_resume(record):
     return state
 
 
+def _coop_identity(rom):
+    if not isinstance(rom, str) or not os.path.isfile(rom):
+        raise SocialError("coop_rom_required")
+    hit = rom_finder.identify(rom)
+    if hit is None or coop_any.gen_of(hit[1]) is None:
+        raise SocialError("coop_incompatible_rom")
+    return hit[1], hit[0]
+
+
+def _coop_session_game(session):
+    return SOCIAL.coop_request("coop_state", session=session)["session"].get("game")
+
+
+def _coop_trade_generic(action, data, trade, record, game):
+    session, peer = data.get("session"), data.get("peer")
+    trade_id = trade["id"]
+    if action in ("offer", "inventory") or action == "prepare" and record is None:
+        rom = data.get("rom")
+        if not isinstance(rom, str) or not _path_in_test_library(rom):
+            raise SocialError("coop_rom_required")
+        found, engine = _coop_identity(rom)
+        if found != game:
+            raise SocialError("coop_incompatible_rom")
+        save = _battery_save_path(engine, rom)
+        if not save or not os.path.isfile(save):
+            raise SocialError("coop_trade_bad_save")
+        if _coop_trade_busy(save):
+            raise SocialError("coop_trade_game_open")
+        if action == "inventory":
+            return any_trade_inventory(any_trade_save(Path(save).read_bytes(), game))
+        if action == "offer":
+            selection = data.get("selection")
+            if not isinstance(selection, dict):
+                raise SocialError("invalid")
+            if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
+                raise SocialError("coop_trade_changed")
+            offer = _ANY_TRADES.select(trade_id, session, peer, rom, save, game, selection)
+            trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
+        else:
+            if trade["phase"] != "open" or not trade["offers"] or trade["me"] in trade["offers"]:
+                raise SocialError("coop_trade_changed")
+            _ANY_TRADES.select(trade_id, session, peer, rom, save, game, None)
+            record = _TRADE_FILES.get(trade_id)
+    if action == "prepare":
+        if data.get("revision", trade["revision"]) != trade["revision"]:
+            raise SocialError("coop_trade_changed")
+        if _coop_trade_busy(record["save"]):
+            raise SocialError("coop_trade_game_open")
+        if trade["phase"] != "open" or not trade["offers"]:
+            raise SocialError("coop_trade_changed")
+        _ANY_TRADES.prepare(record, trade, trade["me"])
+    elif action == "cancel":
+        trade = SOCIAL.coop_trade("cancel", session, peer, trade=trade_id, revision=trade["revision"])
+        if record is not None:
+            _TRADE_FILES.finish(record)
+            record = None
+    if record and record.get("prepared"):
+        trade = _coop_trade_resume(record)
+    gen = coop_any.gen_of(game)
+    return {"trade": {**trade, "offers": {player: any_trade_describe(gen, offer)
+                                         for player, offer in trade["offers"].items()}}}
+
+
 def _coop_trade_menu(data):
     action = data["action"].removeprefix("trade_")
     session, peer = data.get("session"), data.get("peer")
@@ -4102,6 +4174,9 @@ def _coop_trade_menu(data):
             return {"trade": None}
         trade_id = trade["id"]
         record = _TRADE_FILES.get(trade_id)
+        game = record["game"] if record and record.get("generic") else _coop_session_game(session)
+        if game not in BW2_REVISIONS:
+            return _coop_trade_generic(action, data, trade, record, game)
         if action in ("offer", "inventory") or action == "prepare" and record is None:
             live = _coop_trade_live(session=session)
             rom = live[0] if live is not None else data.get("rom")
@@ -4216,21 +4291,23 @@ def white2_coop_menu(data):
         rows = SOCIAL.coop_request("coop_list")["sessions"]
         proc = CURRENT_EMULATOR_PROC
         game_open = proc is not None and proc.poll() is None
-        active = _WHITE2_COOP_PROCESS
+        active = _WHITE2_COOP_PROCESS or _GENERIC_COOP
         return {
             "available": True, "gameOpen": game_open,
             "active": (_COOP_HUNT.session if game_open and _COOP_HUNT is not None
                        else active[1] if game_open and active and active[0] is proc else None),
-            "sessions": [row for row in rows if row["game"] in BW2_REVISIONS
-                         and row["rom"] == BW2_REVISIONS[row["game"]].digest],
+            "sessions": [row for row in rows if row["rom"] == _coop_expected_rom(row["game"])],
         }
+    if action == "partners":
+        return {"partners": _generic_coop_partners() or []}
     if action in ("create", "join"):
         game = data.get("game", "POKEMON W2")
-        if not isinstance(game, str) or game not in BW2_REVISIONS:
+        expected = _coop_expected_rom(game)
+        if expected is None:
             raise SocialError("coop_incompatible_rom")
         return SOCIAL.coop_request(
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
-            rom_path=data.get("rom"), game=game, expected_rom=BW2_REVISIONS[game].digest,
+            rom_path=data.get("rom"), game=game, expected_rom=expected,
         )
     if action == "invite":
         return SOCIAL.coop_request("coop_invite", session=data.get("session"), peer=data.get("peer"))
@@ -4240,11 +4317,22 @@ def white2_coop_menu(data):
         rom = data.get("rom")
         if not isinstance(rom, str):
             raise SocialError("coop_rom_required")
+        game, engine = _coop_identity(rom)
+        if game not in BW2_REVISIONS:
+            return {"game": game, "engine": engine}
         try:
-            return {"game": BW2Story(SOCIAL, None, rom).game}
+            return {"game": BW2Story(SOCIAL, None, rom).game, "engine": engine}
         except OSError as error:
             raise SocialError("coop_rom_required") from error
     raise SocialError("invalid")
+
+
+def _coop_expected_rom(game):
+    if not isinstance(game, str):
+        return None
+    if game in BW2_REVISIONS:
+        return BW2_REVISIONS[game].digest
+    return coop_game_digest(game) if coop_any.gen_of(game) else None
 
 
 def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None,
@@ -4449,6 +4537,84 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
             else:
                 _log_ignored()
     return handoff
+
+
+def _generic_coop_partners():
+    active = _GENERIC_COOP
+    if active is None or active[0] is not CURRENT_EMULATOR_PROC:
+        return None
+    return active[2].snapshot()
+
+
+def _run_generic_coop(proc, exe, rom_path, session, direct, game):
+    global _GENERIC_COOP, _COOP_SPECTATOR, _COOP_SOUL_LINK
+    spectator = soul = None
+    field_marker = object()
+    try:
+        def battle_marker():
+            state = STATE
+            if (state and CURRENT_EMULATOR_PROC is proc and proc.poll() is None
+                    and getattr(state, "cur_battle_proc", None) is proc
+                    and getattr(state, "cur_battle", None) in ("wild", "trainer")
+                    and time.time() - state.cur_battle_t < 1.0):
+                return state.battle_marker
+            return None
+
+        def view_marker():
+            return field_marker if CURRENT_EMULATOR_PROC is proc and proc.poll() is None else None
+
+        def battle_team():
+            state = STATE
+            snapshot = state.last_output_json if state and battle_marker() else None
+            return battle_team_snapshot(json.loads(snapshot) if snapshot else None)
+
+        def read_place():
+            state = STATE
+            if (state is None or getattr(state, "minimap_game_key", None) != game
+                    or not state.minimap_pos or state.minimap_map_key is None):
+                return None
+            pos = state.minimap_pos
+            return coop_any.map_code(game, state.minimap_map_key), pos.get("x"), pos.get("y")
+
+        if IS_WIN:
+            spectator = _COOP_SPECTATOR = BattleSpectator(
+                proc, session, direct, SOCIAL, view_marker,
+                lambda: capture_battle_window(CURRENT_CANVAS_HWND, proc.pid), battle_team, fighting=battle_marker)
+        soul = SoulLink(SOCIAL, TRACKER, session, rom_path)
+        _COOP_SOUL_LINK = proc, soul
+        runtime = coop_any.GenericCoop(SOCIAL, session, {"members": direct.members}, direct, read_place,
+                                       battle_marker, spectator, soul)
+        _GENERIC_COOP = proc, session, runtime
+        failures = 0
+        while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+            try:
+                soul.field_visible = battle_marker() is None and read_place() is not None
+                runtime.step(time.monotonic())
+                failures = 0
+            except RuntimeError:
+                break
+            except (OSError, SocialError, ValueError, KeyError) as error:
+                failures += 1
+                if STATE is not None and failures == 1:
+                    STATE.log(f"[Coop] {error}")
+                if str(error) in ("coop_session_inactive", "unknown_coop_session", "coop_session_closed"):
+                    break
+                time.sleep(min(5.0, 0.5 * failures))
+            time.sleep(0.08)
+    except Exception:
+        _log_ignored()
+    finally:
+        if spectator is not None:
+            spectator.close()
+            if _COOP_SPECTATOR is spectator:
+                _COOP_SPECTATOR = None
+        if soul is not None:
+            soul.close()
+            if _COOP_SOUL_LINK == (proc, soul):
+                _COOP_SOUL_LINK = None
+        direct.close()
+        if _GENERIC_COOP is not None and _GENERIC_COOP[0] is proc:
+            _GENERIC_COOP = None
 
 
 def _run_white2_coop(proc, exe, rom_path, session, direct):
@@ -4665,29 +4831,49 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             return False, "coop_trade_pending"
     coop_host = None
     coop_party = None
+    coop_generic = None
     if coop_session is not None:
         if shiny4.active():
             return False, "Termine la chasse ×4 avant de lancer une autre partie coop"
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
-        if not IS_WIN or engine_key != "melonds":
-            return False, "La coop exige Noir 2 ou Blanc 2 sur Windows"
+        if not IS_WIN:
+            return False, "La coop exige Windows"
         try:
-            story = BW2Story(SOCIAL, coop_session, rom_path)
-            state = story._state()
-            if not state.get("automatic_transport") or not isinstance(state.get("live_wins"), list):
-                return False, "coop_transport_unsupported"
-            coop_host = state["host"] == SOCIAL.me
-            if "members" in state and "links" in state:
-                if not state["members"].get(SOCIAL.me, {}).get("joined"):
-                    return False, "coop_session_inactive"
-                coop_party = state
-            else:
-                if not coop_host and state["guest"] != SOCIAL.me:
-                    return False, "coop_session_inactive"
-                relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
-        except (OSError, SocialError) as error:
+            coop_game, coop_engine = _coop_identity(rom_path)
+        except SocialError as error:
             return False, str(error)
+        if coop_engine != engine_key:
+            return False, "coop_incompatible_rom"
+        if coop_game not in BW2_REVISIONS:
+            try:
+                state = SOCIAL.coop_request("coop_state", session=coop_session)["session"]
+            except (OSError, SocialError) as error:
+                return False, str(error)
+            if state.get("game") != coop_game or state.get("closed") or "links" not in state:
+                return False, "coop_incompatible_rom"
+            if not (state.get("members") or {}).get(SOCIAL.me, {}).get("joined"):
+                return False, "coop_session_inactive"
+            coop_host = state["host"] == SOCIAL.me
+            coop_party = state
+            coop_generic = coop_game
+        else:
+            try:
+                story = BW2Story(SOCIAL, coop_session, rom_path)
+                state = story._state()
+                if not state.get("automatic_transport") or not isinstance(state.get("live_wins"), list):
+                    return False, "coop_transport_unsupported"
+                coop_host = state["host"] == SOCIAL.me
+                if "members" in state and "links" in state:
+                    if not state["members"].get(SOCIAL.me, {}).get("joined"):
+                        return False, "coop_session_inactive"
+                    coop_party = state
+                else:
+                    if not coop_host and state["guest"] != SOCIAL.me:
+                        return False, "coop_session_inactive"
+                    relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
+            except (OSError, SocialError) as error:
+                return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
         compatible = run_trade_rom_tool({"path": rom_path}, legacy=True)
         if not compatible["ok"]:
@@ -4788,6 +4974,14 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             threading.Thread(target=embed_emulator_window, args=(engine_key, proc.pid), daemon=True).start()
         if state and hunt is None and engine_key in ("melonds", "azahar"):
             threading.Thread(target=_load_state1_when_ready, args=(proc,), daemon=True).start()
+        if direct is not None and coop_generic is not None:
+            try:
+                threading.Thread(target=_run_generic_coop, args=(proc, exe, rom_path, coop_session, direct, coop_generic),
+                                 daemon=True).start()
+            except RuntimeError:
+                stop_emulator()
+                return False, "coop_direct_unreachable"
+            direct = None
         if direct is not None:
             _WHITE2_COOP_PROCESS = (proc, coop_session)
             try:
@@ -5562,8 +5756,10 @@ class State:
             field_visible = bool(soul and soul[0] is CURRENT_EMULATOR_PROC and soul[1].field_visible)
             TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
                            getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None,
-                           visible=visible, soul_zone=soul_zone, soul_field=field_visible,
-                           soul_label=b.get("displayName") if b.get("name") == f"G5_ZONE_{soul_zone}" else None)
+                           visible=visible, soul_zone=soul_zone if soul_zone is not None else _soul_area(b),
+                           soul_field=field_visible,
+                           soul_label=(b.get("displayName") if b.get("name") == f"G5_ZONE_{soul_zone}" else None)
+                           if soul_zone is not None else b.get("displayName"))
         except Exception as e:
             self.log(f"[Journal] {e!r}")
 
@@ -6057,6 +6253,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 bundle["playerX"] = STATE.minimap_pos["x"]
                 bundle["playerY"] = STATE.minimap_pos["y"]
                 hack_mode = STATE.hack_mode
+                partners = _generic_coop_partners()
+                if partners is not None:
+                    ox, oy = bundle.get("originX", 0), bundle.get("originY", 0)
+                    bundle["partners"] = [{**p, "x": None, "y": None} if "dotX" in bundle or p["x"] is None
+                                          else {**p, "x": p["x"] - ox, "y": p["y"] - oy} for p in partners]
                 if "originX" in bundle:
                     bundle["playerX"] -= bundle.pop("originX")
                     bundle["playerY"] -= bundle.pop("originY")
@@ -6065,6 +6266,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     bundle["playerY"] = bundle.pop("dotY")
                 if "season" in bundle and STATE.nds_game_key in gen5_maps.GAMES:
                     bundle["seasonChosen"] = _season5_choice(STATE.nds_game_key) is not None
+                bundle.pop("soulArea", None)
                 if "gen4Game" in bundle:
                     hour = _game_hour()
                     bundle["encounters"] = gen4_maps.build_encounters(bundle.pop("gen4Game"), bundle.pop("gen4Raw"), hour)

@@ -146,7 +146,7 @@ def _invite(db, row, me, data):
     if me != row["host"]:
         raise CoopError("forbidden")
     peer = _match(data.get("peer"), r"[0-9A-F]{16}", "invalid_code")
-    if row["game"] not in LIVE_GAMES or not is_friend(db, me, peer):
+    if not valid_game(row["game"]) or not is_friend(db, me, peer):
         raise CoopError("private_friend_required")
     if peer == row["guest"] and row["joined"] >= 0:
         return
@@ -186,7 +186,7 @@ def _view(db, row, me):
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": saved, "confirmed": min(saved.values()),
-        "soulReady": coop_soul_link.readiness(db, row["id"]) if row["game"] in LIVE_GAMES and 2 <= len(party) <= coop_soul_link.MAX_PLAYERS else [],
+        "soulReady": coop_soul_link.readiness(db, row["id"]) if valid_game(row["game"]) and 2 <= len(party) <= coop_soul_link.MAX_PLAYERS else [],
         "soulPlanned": coop_soul_link.flags(db, row["id"])[0],
         "soulStarted": coop_soul_link.flags(db, row["id"])[1],
         "soulRules": coop_soul_link.rules(db, row["id"]),
@@ -351,7 +351,7 @@ class TransportPackets:
         session = _match(session, r"[a-f0-9]{32}", "unknown_coop_session")
         link = db.execute("SELECT * FROM coop_links WHERE id = ?", (session,)).fetchone()
         row = _find(db, link["session"] if link else session, me)
-        if row["closed"] or row["game"] not in LIVE_GAMES:
+        if row["closed"] or not valid_game(row["game"]):
             raise CoopError("coop_session_inactive")
         for entry in _links(db, row, _members(db, row), me):
             if entry["id"] == session:
@@ -444,7 +444,7 @@ def request(db, me, action, data):
         if peer == me:
             raise CoopError("coop_trade_unavailable")
         active = _saved_revisions(_members(db, row)) if row is not None else {}
-        allowed = (row is not None and not row["closed"] and row["game"] in LIVE_GAMES
+        allowed = (row is not None and not row["closed"] and valid_game(row["game"])
                    and me in active and peer in active and is_friend(db, me, peer))
         return coop_trade_store.request(db, session, me, peer, action, data, CoopError, can_trade=allowed)
     row = _find(db, session, me)
@@ -455,17 +455,17 @@ def request(db, me, action, data):
     members = _members(db, row)
     saved = _saved_revisions(members)
     if action == "coop_soul_rules":
-        if not _steers(db, row, members, me) or row["game"] not in LIVE_GAMES:
+        if not _steers(db, row, members, me) or not valid_game(row["game"]):
             raise CoopError("forbidden")
         coop_soul_link.set_rules(db, session, data.get("rules"), CoopError)
         return {"session": _view(db, row, me)}
     if action == "coop_soul_plan":
-        if me != row["host"] or row["game"] not in LIVE_GAMES:
+        if me != row["host"] or not valid_game(row["game"]):
             raise CoopError("forbidden")
         coop_soul_link.plan(db, session)
         return {"session": _view(db, row, me)}
     if action in coop_soul_link.ACTIONS:
-        if row["game"] not in LIVE_GAMES or not 2 <= len(members) <= coop_soul_link.MAX_PLAYERS:
+        if not valid_game(row["game"]) or not 2 <= len(members) <= coop_soul_link.MAX_PLAYERS:
             raise CoopError("coop_soul_duo")
         return coop_soul_link.request(db, session, me, saved, action, data, CoopError)
     if action == "coop_close":

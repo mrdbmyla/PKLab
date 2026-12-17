@@ -21,10 +21,12 @@
     let soulPending = null;
     let watchOrder = 0;
     let talkBusy = false;
-    const coopGames = {
-        "POKEMON W2": {romKey: "pklabWhite2CoopRom", label: "Coop Blanc 2"},
-        "POKEMON B2": {romKey: "pklabBlack2CoopRom", label: "Coop Noir 2"},
-    };
+    const coopEngines = {2: "mgba", 3: "mgba", 4: "melonds", 5: "melonds", 6: "azahar", 7: "azahar"};
+    const coopGames = Object.fromEntries(GEN_ORDER.map(game => [game, {
+        romKey: game === "POKEMON W2" ? "pklabWhite2CoopRom" : game === "POKEMON B2" ? "pklabBlack2CoopRom" : "pklabCoopRom:" + game,
+        label: game === "POKEMON W2" ? "Coop Blanc 2" : game === "POKEMON B2" ? "Coop Noir 2" : "Coop · " + gameLabel(game),
+        engine: coopEngines[genOf(game)] || "melonds",
+    }]));
     const coopGameKey = "pklabBW2CoopGame";
     const coopCapColors = ["transparent", "#f26266", "#69a9fc", "#43d2aa", "#f7b957", "#c492f7"];
     const preferredCoopGame = () => {
@@ -159,10 +161,14 @@
         challenge_active: "Un défi est déjà en cours.",
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
-        coop_incompatible_rom: "Choisis une ROM compatible de la même édition de Noir 2 ou Blanc 2.",
+        coop_incompatible_rom: "Choisis une ROM compatible de la même édition que la partie.",
         coop_transport_unsupported: "Le service Amis doit être mis à jour pour cette version de la coop.",
         coop_direct_unreachable: "Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.",
-        coop_rom_required: "Choisis le fichier de ta ROM de Noir 2 ou Blanc 2.",
+        coop_rom_required: "Choisis le fichier de ta ROM.",
+        coop_trade_game_open: "Quitte d’abord ce jeu : PKLab modifie ta sauvegarde quand le jeu est fermé.",
+        coop_trade_pokemon_only: "Pour ce jeu, les échanges se font uniquement avec des Pokémon.",
+        coop_trade_no_space: "Plus de place dans ton équipe ni dans ton PC.",
+        coop_trade_last_pokemon: "Garde au moins un Pokémon dans ton équipe.",
         coop_rom_changed: "Le fichier ROM a changé. Sélectionne-le à nouveau.",
         coop_guest_pending: "Ton ami doit d’abord accepter l’invitation.",
         coop_save_pending: "Tous les joueurs doivent sauvegarder leur progression.",
@@ -663,14 +669,14 @@
             invite = action("Inviter dans ma partie", "coop_invite", activeParty.id + ":" + peer.id);
         }
         coopCard.invite = invite;
-        update("socialCoop", '<span class="social-label">' + renderText("Coop Noir 2 / Blanc 2") + '</span>' + rows + settings +
+        update("socialCoop", '<span class="social-label">' + renderText("Coop entre amis") + '</span>' + rows + settings +
             '<p class="social-muted">' + renderText("Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
     }
 
     function soulSession() {
         return coop.sessions.find(session => {
             const members = Object.values(session.members || {});
-            return session.id === coop.active && session.joined && ["POKEMON W2", "POKEMON B2"].includes(session.game) &&
+            return session.id === coop.active && session.joined && Object.hasOwn(coopGames, session.game) &&
                 members.length >= 2 && members.length <= 4 && members.filter(member => member.joined).length >= 2;
         });
     }
@@ -986,7 +992,7 @@
         }
         const latest = await coopApi("list");
         if (latest.gameOpen && !confirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."))) return;
-        const result = await launchGame("melonds", rom, tr(coopGames[game].label), false, game,
+        const result = await launchGame(coopGames[game].engine, rom, tr(coopGames[game].label), false, game,
             {coopSession: id, coopReplace: latest.gameOpen});
         if (!result.ok) {
             status(errors[result.error] || result.error || errors.unavailable, true);
@@ -1315,7 +1321,7 @@
         const soul = isSoul(party);
         $("socialHostTitle").textContent = soul ? tr("Ta partie Soul Link") : tr(party ? "Ta partie coop" : "Héberger une partie");
         $("socialHostText").textContent = party ? tr(coopGames[party.game].label) + " · " + (players.length + 1) + "/4" :
-            tr("Invite jusqu’à 3 amis dans ta partie Noir 2 / Blanc 2.");
+            tr("Invite jusqu’à 3 amis dans ta partie.");
         update("socialHostParty", players.map(player => '<span class="social-host-chip' + (player.joined ? ' social-host-in' : '') + '">' +
             safe(player.nickname) + ' · ' + renderText(player.joined ? "a rejoint" : "invité") + '</span>').join(""));
         $("socialHostOpen").textContent = tr(party ? "Inviter des amis" : "Héberger une partie");

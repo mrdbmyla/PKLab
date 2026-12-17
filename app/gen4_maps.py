@@ -639,6 +639,13 @@ def _decode_messages(repo, data):
     return out
 
 
+def soul_area(game_key, zone_id):
+    try:
+        return _zone_location(game_key, zone_id)[0]
+    except Exception:
+        return None
+
+
 def _zone_location(game_key, zone_id):
     g = GAMES[game_key]
     repo = g["repo"]
@@ -896,6 +903,7 @@ def get_zone_bundle(game_key, zone_id, progress=None, scan_dirs=()):
         "gen4Game": game_key,
         "cave": is_cave(game_key, zone_id),
         "gen4Raw": _raw_encounters(game_key, zone_id, header, scan_dirs),
+        "soulArea": soul_area(game_key, zone_id),
     }
     try:
         plan = zone_plan(game_key, zone_id, scan_dirs, progress)

@@ -1409,6 +1409,13 @@ if (I18N) {
         line-height: 0;
     }
     .minimap-img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+    .minimap-partner-dot {
+        position: absolute; width: 9px; height: 9px; margin-left: -4.5px; margin-top: -4.5px;
+        border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0, 0, 0, 0.8); pointer-events: none;
+    }
+    .minimap-wrap.no-image .minimap-partner-dot { display: none; }
+    .minimap-partners { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; font-size: 12px; }
+    .minimap-partners span { padding: 2px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); border-left: 3px solid #69a9fc; }
     .minimap-dot {
         position: absolute;
         width: 10px; height: 10px;
@@ -3648,6 +3655,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <div class="minimap-noimage-text">Voir les Pokémon de la zone</div>
                 </div>
                 <div id="minimapHint" class="minimap-hint">Clique sur la carte pour l'ouvrir en grand et voir les Pokémon de la zone</div>
+                <div id="minimapPartners" class="minimap-partners" hidden></div>
             </div>
         </div>
     </div>
@@ -7146,6 +7154,33 @@ function sizeModalImage(data) {
     img.style.height = (data.height * 16 * MAP_MODAL_ZOOM) + "px";
 }
 
+function renderMinimapPartners(data, noImage) {
+    const list = document.getElementById("minimapPartners");
+    const partners = Array.isArray(data.partners) ? data.partners : [];
+    minimapWrap.querySelectorAll(".minimap-partner-dot").forEach(el => el.remove());
+    list.hidden = !partners.length;
+    const word = { fr: ["en combat", "ici", "ailleurs"], en: ["in battle", "here", "elsewhere"], es: ["en combate", "aquí", "en otra zona"] }[PKLAB_LANG] || ["en combat", "ici", "ailleurs"];
+    list.replaceChildren(...partners.map(p => {
+        const chip = document.createElement("span");
+        chip.setAttribute("translate", "no");
+        chip.textContent = p.nickname + " · " + (p.battle ? word[0] : p.here ? word[1] : word[2]);
+        if (p.color) chip.style.borderLeftColor = p.color;
+        return chip;
+    }));
+    if (noImage || !data.width || !data.height) return;
+    for (const p of partners) {
+        if (!p.here || typeof p.x !== "number" || typeof p.y !== "number") continue;
+        if (p.x < 0 || p.y < 0 || p.x >= data.width || p.y >= data.height) continue;
+        const dot = document.createElement("div");
+        dot.className = "minimap-partner-dot";
+        dot.title = p.nickname;
+        dot.style.background = "#69a9fc";
+        if (p.color) dot.style.background = p.color;
+        positionDot(dot, {playerX: p.x, playerY: p.y, width: data.width, height: data.height});
+        minimapWrap.appendChild(dot);
+    }
+}
+
 async function refreshMinimap() {
     try {
         const res = await fetch("/api/minimap", { cache: "no-store" });
@@ -7173,6 +7208,7 @@ async function refreshMinimap() {
 
             if (!mapModal.hidden) openMapModal();
         }
+        renderMinimapPartners(data, noImage);
         if (noImage) return;
         positionDot(minimapDot, data);
         if (!mapModal.hidden) {
@@ -8802,7 +8838,7 @@ document.addEventListener("keydown", e => {
                     <span class="social-host-scene" aria-hidden="true"><img src="/data/sprites/495.png" alt="" draggable="false"><img src="/data/sprites/498.png" alt="" draggable="false"><img src="/data/sprites/501.png" alt="" draggable="false"></span>
                     <div class="social-host-copy">
                         <h3 id="socialHostTitle" data-social-text="Héberger une partie"></h3>
-                        <p id="socialHostText" data-social-text="Invite jusqu’à 3 amis dans ta partie Noir 2 / Blanc 2."></p>
+                        <p id="socialHostText" data-social-text="Invite jusqu’à 3 amis dans ta partie."></p>
                         <div id="socialHostParty" class="social-host-party"></div>
                     </div>
                     <div class="social-host-actions">
