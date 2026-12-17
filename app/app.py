@@ -39,6 +39,7 @@ from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, 
 from soul_link import SoulLink
 import coop_any
 from coop_overlay_any import GenericOverlay
+from coop_mgba import MgbaPartners
 from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
@@ -4587,8 +4588,14 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             gen = coop_any.gen_of(game)
             engine = "mgba" if gen in (2, 3) else "melonds" if gen in (4, 5) else "azahar"
             try:
+                drawer = None
+                if engine == "mgba":
+                    try:
+                        drawer = MgbaPartners(BASE_DIR, gen, rom_path)
+                    except Exception:
+                        _log_ignored()
                 overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,
-                                         lambda peer: _COOP_WATCH.append((session, peer)))
+                                         lambda peer: _COOP_WATCH.append((session, peer)), drawer)
                 soul.toast = BattleChatToast(exe)
                 soul.toast.duration = 9
             except Exception:
@@ -4609,7 +4616,8 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         overlay.update(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, runtime.snapshot(),
                                        place[1:] if place else None,
                                        EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None,
-                                       battle_marker() is not None, spectator, soul)
+                                       battle_marker() is not None, spectator, soul,
+                                       getattr(STATE, "minimap_map_key", None))
                     except Exception:
                         _log_ignored()
                         overlay.close()

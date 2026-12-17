@@ -335,4 +335,320 @@ callbacks:add("frame", function()
     end
 end)
 
+local COOP_STEP = 16
+local COOP_ORIGIN_X, COOP_ORIGIN_Y, COOP_HEAD = 64, 60, 0
+local COOP_FROM_VRAM = true
+local COOP_SCROLL = true
+
+local function coopLocal()
+    cfg = currentConfig()
+    wram = emu.memory and emu.memory.wram
+    if not cfg or not wram or inBattle() then return nil end
+    if r8(cfg.partyCount) == 0 then return nil end
+    return r8(cfg.mapGroup + 3), r8(cfg.mapGroup + 2), r8(cfg.mapGroup), r8(cfg.mapGroup + 1)
+end
+local COOP_PATH = "C:/pkmn/mgba_coop_partners.txt"
+local COOP_HIDDEN = -256
+local coop = {stamp = nil, map = nil, sheet = nil, frames = nil, framesKey = nil, partners = {}, frame = 0, me = nil, retired = {}}
+
+local function coopFlip(source)
+    local w, h = source.width, source.height
+    local out = image.new(w, h)
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            out:setPixel(w - 1 - x, y, source:getPixel(x, y))
+        end
+    end
+    return out
+end
+
+local function coopCrop(source, left, top, w, h)
+    local out = image.new(w, h)
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            out:setPixel(x, y, source:getPixel(left + x, top + y))
+        end
+    end
+    return out
+end
+
+local function coopFramesFromSheet(path)
+    local sheet = image.load(path)
+    if not sheet then return nil end
+    local f = {}
+    for i = 0, 8 do f[i] = coopCrop(sheet, 16 * i, 0, 16, 32) end
+    local l1, l2, l3 = f[2], f[7], f[8]
+    return {down = {f[0], f[3], f[4]}, up = {f[1], f[5], f[6]}, left = {l1, l2, l3},
+            right = {coopFlip(l1), coopFlip(l2), coopFlip(l3)}}
+end
+
+local function coopGbTile(tile)
+    local vram = emu.memory.vram
+    local m = {}
+    for r = 0, 7 do
+        local lo, hi = vram:read8(tile * 16 + 2 * r), vram:read8(tile * 16 + 2 * r + 1)
+        for c = 0, 7 do
+            m[r * 8 + c] = ((lo >> (7 - c)) & 1) | (((hi >> (7 - c)) & 1) << 1)
+        end
+    end
+    return m
+end
+
+local function coopFramesFromVram()
+    local oam = emu.memory.oam
+    if not oam or not emu.memory.vram then return nil end
+    local shot = emu:screenshotToImage()
+    local votes = {{}, {}, {}}
+    local seen = false
+    for i = 0, 39 do
+        local y, x = oam:read8(4 * i) - 16, oam:read8(4 * i + 1) - 8
+        local t, a = oam:read8(4 * i + 2), oam:read8(4 * i + 3)
+        if t < 12 and (a & 0x88) == 0 and x >= 56 and x <= 80 and y >= 52 and y <= 76 then
+            seen = true
+            local tile = coopGbTile(t)
+            for r = 0, 7 do
+                for c = 0, 7 do
+                    local rr = (a & 0x40) ~= 0 and 7 - r or r
+                    local cc = (a & 0x20) ~= 0 and 7 - c or c
+                    local index = tile[rr * 8 + cc]
+                    if index > 0 then
+                        local color = shot:getPixel(x + c, y + r)
+                        votes[index][color] = (votes[index][color] or 0) + 1
+                    end
+                end
+            end
+        end
+    end
+    if not seen then return nil end
+    local fallback = {0xFF888888, 0xFF444444, 0xFF101010}
+    local palette = {}
+    for index = 1, 3 do
+        local best, count = fallback[index], 0
+        for color, n in pairs(votes[index]) do
+            if n > count then best, count = color, n end
+        end
+        palette[index] = best | 0xFF000000
+    end
+    local function frame(base)
+        local out = image.new(16, 16)
+        local order = {{0, 0}, {8, 0}, {0, 8}, {8, 8}}
+        for k = 0, 3 do
+            local tile = coopGbTile(base + k)
+            local ox, oy = order[k + 1][1], order[k + 1][2]
+            for r = 0, 7 do
+                for c = 0, 7 do
+                    local index = tile[r * 8 + c]
+                    if index > 0 then out:setPixel(ox + c, oy + r, palette[index]) end
+                end
+            end
+        end
+        return out
+    end
+    local down, up, side = frame(0), frame(4), frame(8)
+    local downFlip, upFlip, sideFlip = coopFlip(down), coopFlip(up), coopFlip(side)
+    return {down = {down, down, downFlip}, up = {up, up, upFlip}, right = {side, side, side},
+            left = {sideFlip, sideFlip, sideFlip}}
+end
+
+local function coopRead()
+    local f = io.open(COOP_PATH, "r")
+    if not f then
+        coop.stamp, coop.map = nil, nil
+        for _, p in pairs(coop.partners) do p.gone = true end
+        return
+    end
+    local text = f:read("a")
+    f:close()
+    if text == coop.stamp then return end
+    coop.stamp = text
+    local present = {}
+    coop.map = nil
+    for line in text:gmatch("[^\n]+") do
+        local fields = {}
+        for field in (line .. "\t"):gmatch("([^\t]*)\t") do table.insert(fields, field) end
+        if fields[1] == "M" then
+            coop.map = {tonumber(fields[2]), tonumber(fields[3])}
+        elseif fields[1] == "S" and fields[2] ~= coop.sheet then
+            coop.sheet = fields[2]
+            coop.frames = nil
+        elseif fields[1] == "P" then
+            local peer = fields[2]
+            local p = coop.partners[peer]
+            local tx, ty = tonumber(fields[3]), tonumber(fields[4])
+            if not p then
+                p = {px = tx, py = ty, facing = "down", travel = 0, layers = {}, shown = nil}
+                coop.partners[peer] = p
+            end
+            p.tx, p.ty, p.gone, p.battle = tx, ty, false, fields[5] == "1"
+            if fields[6] and fields[6] ~= "" and fields[6] ~= p.namePath then
+                p.namePath = fields[6]
+                local img = image.load(fields[6])
+                if img then
+                    if p.nameLayer then
+                        p.nameLayer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                        table.insert(coop.retired, {p.nameLayer, p.nameImage})
+                    end
+                    local layer = canvas:newLayer(img.width, img.height)
+                    local target = layer.image
+                    target:drawImage(img, 0, 0)
+                    layer:update()
+                    layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                    p.nameLayer, p.nameImage, p.nameSource = layer, target, img
+                    p.nameW, p.nameH = img.width, img.height
+                    p.nameVisible = false
+                end
+            end
+            present[peer] = true
+        end
+    end
+    for peer, p in pairs(coop.partners) do
+        if not present[peer] then p.gone = true end
+    end
+end
+
+local function coopHide(p)
+    if p.shown then
+        p.shown:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+        p.shown = nil
+    end
+    if p.nameLayer and p.nameVisible then
+        p.nameLayer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+        p.nameVisible = false
+    end
+end
+
+local function coopHideAll()
+    for _, p in pairs(coop.partners) do coopHide(p) end
+end
+
+local function coopStep()
+    coop.frame = coop.frame + 1
+    if not canvas or not image then return end
+    if coop.frame % 4 == 1 then coopRead() end
+    local x, y, group, num = coopLocal()
+    local any = false
+    for _, p in pairs(coop.partners) do if not p.gone and not p.battle then any = true end end
+    if not any or x == nil or not coop.map or coop.map[1] ~= group or coop.map[2] ~= num then
+        coop.me = nil
+        coopHideAll()
+        return
+    end
+    local me = coop.me
+    if not me or me.group ~= group or me.num ~= num or math.abs(me.x - x) + math.abs(me.y - y) > 1 then
+        me = {x = x, y = y, fx = x, fy = y, start = coop.frame, dur = COOP_STEP, last = coop.frame, group = group, num = num,
+              ax = 0, ay = 0, still = 0}
+        if COOP_SCROLL then me.scx, me.scy = emu:read8(0xFF43), emu:read8(0xFF42) end
+        if COOP_FROM_VRAM and not coop.sheet then coop.frames = nil end
+        coop.me = me
+    end
+    local camX, camY
+    if COOP_SCROLL then
+        local scx, scy = emu:read8(0xFF43), emu:read8(0xFF42)
+        local sdx = ((scx - me.scx + 128) % 256) - 128
+        local sdy = ((scy - me.scy + 128) % 256) - 128
+        me.scx, me.scy = scx, scy
+        if math.abs(sdx) <= 4 and math.abs(sdy) <= 4 and (sdx ~= 0 or sdy ~= 0) then
+            me.ax, me.ay, me.still = me.ax + sdx, me.ay + sdy, 0
+        else
+            me.still = me.still + 1
+        end
+        if me.x ~= x or me.y ~= y then
+            me.ax, me.ay = me.ax - (x - me.x) * 16, me.ay - (y - me.y) * 16
+            me.x, me.y = x, y
+        end
+        if me.still > 24 then me.ax, me.ay = 0, 0 end
+        me.ax = math.max(-16, math.min(16, me.ax))
+        me.ay = math.max(-16, math.min(16, me.ay))
+        camX, camY = me.x + me.ax / 16, me.y + me.ay / 16
+    else
+        if me.x ~= x or me.y ~= y then
+            local gap = coop.frame - me.last
+            local t0 = math.min(1, (coop.frame - me.start) / me.dur)
+            me.dur = (gap >= 3 and gap <= COOP_STEP) and gap or COOP_STEP
+            me.fx, me.fy = me.fx + (me.x - me.fx) * t0, me.fy + (me.y - me.fy) * t0
+            me.x, me.y, me.start, me.last = x, y, coop.frame, coop.frame
+        end
+        local t = math.min(1, (coop.frame - me.start) / me.dur)
+        camX, camY = me.fx + (me.x - me.fx) * t, me.fy + (me.y - me.fy) * t
+    end
+    if not coop.frames then
+        if coop.frame < (coop.retry or 0) then
+            coopHideAll()
+            return
+        end
+        coop.retry = coop.frame + 30
+        if coop.sheet then
+            coop.frames = coopFramesFromSheet(coop.sheet)
+        elseif COOP_FROM_VRAM then
+            coop.frames = coopFramesFromVram()
+        end
+        if not coop.frames then
+            coopHideAll()
+            return
+        end
+    end
+    for peer, p in pairs(coop.partners) do
+        if p.gone or p.battle then
+            coopHide(p)
+        else
+            local dx, dy = p.tx - p.px, p.ty - p.py
+            local distance = math.abs(dx) + math.abs(dy)
+            local moving = distance > 0.001
+            if distance > 4 then
+                p.px, p.py, moving = p.tx, p.ty, false
+            elseif moving then
+                local speed = distance > 1.5 and 2 / COOP_STEP or 1 / COOP_STEP
+                if math.abs(dx) > 0.001 then
+                    local s = math.min(speed, math.abs(dx))
+                    p.px = p.px + (dx > 0 and s or -s)
+                    p.facing = dx > 0 and "right" or "left"
+                    p.travel = p.travel + s
+                else
+                    local s = math.min(speed, math.abs(dy))
+                    p.py = p.py + (dy > 0 and s or -s)
+                    p.facing = dy > 0 and "down" or "up"
+                    p.travel = p.travel + s
+                end
+            end
+            local index = 1
+            if moving then
+                local phase = math.floor(p.travel * 2) % 4
+                index = phase == 0 and 2 or (phase == 2 and 3 or 1)
+            end
+            local key = p.facing .. index
+            local layer = p.layers[key]
+            if not layer then
+                local img = coop.frames[p.facing][index]
+                layer = canvas:newLayer(img.width, img.height)
+                local target = layer.image
+                target:drawImage(img, 0, 0)
+                layer:update()
+                layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                p.layers[key] = layer
+                p.images = p.images or {}
+                p.images[key] = target
+            end
+            local sx = math.floor(COOP_ORIGIN_X + (p.px - camX) * 16 + 0.5)
+            local sy = math.floor(COOP_ORIGIN_Y + (p.py - camY) * 16 + 0.5)
+            if p.shown and p.shown ~= layer then p.shown:setPosition(COOP_HIDDEN, COOP_HIDDEN) end
+            layer:setPosition(sx, sy)
+            p.shown, p.shownKey, p.shownImg = layer, key, coop.frames[p.facing][index]
+            p.sx, p.sy = sx, sy
+            if p.nameLayer then
+                p.nx, p.ny = sx + 8 - p.nameW // 2, sy + COOP_HEAD - p.nameH - 1
+                p.nameLayer:setPosition(p.nx, p.ny)
+                p.nameVisible = true
+            end
+        end
+    end
+end
+
+callbacks:add("frame", function()
+    local ok, err = pcall(coopStep)
+    if not ok and not coop.error then
+        coop.error = true
+        console:log("Coop: " .. tostring(err))
+    end
+end)
+
 console:log("Gen2 bridge loaded.")

@@ -81,8 +81,9 @@ class GameNameplate(PartnerNameplate):
 
 
 class GenericOverlay:
-    def __init__(self, exe, engine, gen, talk, watch):
+    def __init__(self, exe, engine, gen, talk, watch, drawer=None):
         self.exe, self.engine, self.gen = exe, engine, gen
+        self.drawer = drawer
         self.talk, self.watch = talk, watch
         self.labels = {}
         self.toast = BattleChatToast(exe)
@@ -111,6 +112,8 @@ class GenericOverlay:
                     continue
                 peer = partner["peer"]
                 fighting = bool(partner.get("battle"))
+                if self.drawer is not None and not fighting:
+                    continue
                 if fighting:
                     action = partial(self.watch, peer)
                 elif abs(dx) + abs(dy) <= TALK_DISTANCE:
@@ -131,8 +134,13 @@ class GenericOverlay:
             if peer not in shown:
                 label.hide()
 
-    def update(self, now, owner, canvas, partners, local, visible, in_battle, spectator=None, soul=None):
+    def update(self, now, owner, canvas, partners, local, visible, in_battle, spectator=None, soul=None, map_key=None):
         self.partners(now, owner, canvas, partners, local, visible and not in_battle)
+        if self.drawer is not None:
+            try:
+                self.drawer.write(partners, map_key, local is not None and not in_battle)
+            except OSError:
+                pass
         notices = spectator.notices if spectator is not None and visible and in_battle else None
         self.toast.show_pending(now, owner, canvas, notices, self.talk if notices is not None else None)
         if soul is not None and soul.toast is not None:
@@ -143,6 +151,8 @@ class GenericOverlay:
         if self.closed:
             return
         self.closed = True
+        if self.drawer is not None:
+            self.drawer.close()
         for peer in tuple(self.labels):
             self._drop(peer)
         self.toast.close()
