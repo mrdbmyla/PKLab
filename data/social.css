@@ -1294,3 +1294,5 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .social-soul-ready .social-soul-check + .bar-btn { margin-left: auto; }
 #socialDialog:not(.social-battle-live) .soul-duo .soul-fix { display: block; margin: 8px auto 0; width: 100%; max-width: 220px; height: 26px; padding: 0 6px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.28); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
 #socialDialog:not(.social-battle-live) .soul-duo .soul-fix:hover { border-color: rgba(255,203,5,.6); }
+.social-game-live #socialDialog .social-home-side,
+.social-game-live #socialDialog .social-home-section:has(#socialHomeGame) { display: none; }

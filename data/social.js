@@ -1475,7 +1475,7 @@
         }
         if (viewChat && activePeer && data.peer !== activePeer) selectConversation(null, null);
         if (viewChat && !activePeer && !data.rooms.some(room => room.id === activeRoom)) {
-            activeRoom = data.rooms[0]?.id || null;
+            activeRoom = $("socialMainView").dataset.list === "groups" ? data.rooms[0]?.id || null : null;
             const currentRevision = conversationRevision;
             if (activeRoom) data = await api("sync", {...request, room: activeRoom, peer: null});
             if (currentRevision !== conversationRevision) return;
@@ -1690,9 +1690,13 @@
             run(sync, false);
             return;
         }
+        if (activeRoom) selectConversation(null, null);
         showView("friends");
     });
-    $("socialGroupsTab").addEventListener("click", () => showView("groups"));
+    $("socialGroupsTab").addEventListener("click", () => {
+        if (activePeer) selectConversation(null, null);
+        showView("groups");
+    });
     $("socialHostOpen").addEventListener("click", openHostDialog);
     $("socialHostClose").addEventListener("click", () => $("socialHostDialog").close());
     $("socialHostCancel").addEventListener("click", () => $("socialHostDialog").close());
