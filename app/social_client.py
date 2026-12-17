@@ -372,7 +372,7 @@ class SocialClient:
                 self.me = result.get("me")
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
                         "shareProgress": friends, "community": community, "localProgress": stats,
-                        "coopCap": self.coop_cap,
+                        "coopCap": self.coop_cap, "myGame": game, "myTeam": team,
                         "trophies": sorted(earned.union(result.get("trophies", []))),
                         "shinies": [{"key": key, **choice} for key, choice in choices.items()]}
             if action == "share_shiny":

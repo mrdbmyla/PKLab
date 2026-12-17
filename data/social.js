@@ -1072,6 +1072,35 @@
             (index + 1) + '</span>' + avatarHtml(item.avatar, item.name) + '<span class="social-rank-name">' + safe(item.name) + '</span><b>' +
             item.value + '</b></div><div class="social-rank-bar"><i style="width:' + Math.round(item.value * 100 / top) + '%"></i></div></li>').join("") +
             '</ol>' : '<p class="social-muted">' + renderText("Aucune progression partagée.") + '</p>');
+        const accepted = data.friends.filter(friend => friend.state === "friend").length;
+        $("socialHomeInvite").hidden = accepted >= 3;
+        $("socialHomeCode").textContent = data.me;
+        const stats = data.localProgress;
+        const myTeam = data.myTeam || [];
+        if (stats || myTeam.length) {
+            const game = stats?.game || data.myGame;
+            const cell = (value, text) => '<span><b>' + value + '</b>' + renderText(text) + '</span>';
+            update("socialHomeGame", '<article class="social-game-card"><div class="social-game-head"><b>' + safe(game ? names(game) : "") + '</b>' +
+                (stats ? '<span class="social-muted">' + Math.floor((stats.play || 0) / 60) + ' min · ' + (stats.areas || 0) + ' ' +
+                renderText("zones visitées") + '</span>' : '') + '</div>' +
+                (myTeam.length ? '<div class="social-game-team">' + myTeam.map(mon => '<div class="social-card-mon">' + monTile(mon) +
+                    '<small>' + tr("Nv.") + ' ' + Number(mon.level) + '</small></div>').join("") + '</div>' : '') +
+                (stats ? '<div class="social-card-stats social-game-stats">' +
+                    cell((stats.badges ?? "—") + (stats.badgeMax ? '<small>/' + Number(stats.badgeMax) + '</small>' : ''), "Badges") +
+                    cell(Number(stats.captures) || 0, "Captures") + cell(Number(stats.shinies) || 0, "Shinies") +
+                    cell(Number(stats.trainers) || 0, "Dresseurs battus") + '</div>' : '') + '</article>');
+        } else {
+            update("socialHomeGame", '<div class="social-game-empty"><img src="/data/sprites/25.png" alt=""><span>' +
+                renderText("Lance un jeu depuis la bibliothèque : ton équipe, tes badges et tes captures apparaîtront ici.") + '</span></div>');
+        }
+        const shinies = data.shinies || [];
+        update("socialHomeShinyCount", shinies.length ? String(shinies.length) : "");
+        update("socialHomeShinies", shinies.length ? '<div class="social-shiny-strip">' + shinies.slice(0, 12).map(item =>
+            '<span class="social-shiny" title="' + safe(monLabel(item.pokemon)) + '">' + monTile(item.pokemon) + '<i>✦</i></span>').join("") + '</div>' :
+            '<p class="social-muted">' + renderText("Tes shinies d’équipe et tes captures shiny récentes apparaîtront ici.") + '</p>');
+        const trophies = (data.trophies || []).filter(key => trophyLabels[key]);
+        update("socialHomeTrophies", '<div class="social-trophy-list">' + Object.keys(trophyLabels).map(key =>
+            '<span class="social-trophy' + (trophies.includes(key) ? ' social-trophy-on' : '') + '"><i>🏆</i>' + renderText(trophyLabels[key]) + '</span>').join("") + '</div>');
         const unread = data.friends.reduce((sum, friend) => sum + (friend.state === "friend" ? Number(friend.unread) || 0 : 0), 0);
         $("socialNavUnread").hidden = !unread;
         $("socialNavUnread").textContent = unread ? String(unread) : "";
@@ -1506,6 +1535,7 @@
         });
     }
     bindForm("socialFriendForm", "socialFriendCode", "add_friend", "code");
+    bindForm("socialHomeAddForm", "socialHomeAddCode", "add_friend", "code");
     bindForm("socialCreateForm", "socialRoomName", "create_room", "name");
     bindForm("socialJoinForm", "socialJoinCode", "join_room", "code");
     bindForm("socialMessageForm", "socialMessage", "send", "body");
@@ -1589,7 +1619,7 @@
             status("Compte supprimé.");
         });
     });
-    for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialCopyInvite", "socialInviteCode"]]) {
+    for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialHomeCopy", "socialHomeCode"], ["socialCopyInvite", "socialInviteCode"]]) {
         $(button).addEventListener("click", async () => {
             try {
                 await navigator.clipboard.writeText($(code).textContent);

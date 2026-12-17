@@ -8772,6 +8772,25 @@ document.addEventListener("keydown", e => {
         </nav>
         <div id="socialHomeView" class="social-home">
             <div class="social-home-main">
+                <section id="socialHomeInvite" class="social-invite" hidden>
+                    <div class="social-invite-copy">
+                        <h3 data-social-text="Joue avec tes amis"></h3>
+                        <p data-social-text="Donne ton code à un ami et ajoute le sien : vous pourrez discuter, échanger et jouer en coop."></p>
+                        <ol class="social-steps">
+                            <li><b>1</b><span data-social-text="Partage ton code"></span></li>
+                            <li><b>2</b><span data-social-text="Ajoute le code de ton ami"></span></li>
+                            <li><b>3</b><span data-social-text="Discutez et jouez ensemble"></span></li>
+                        </ol>
+                    </div>
+                    <div class="social-invite-side">
+                        <span class="social-label" data-social-text="Ton code ami"></span>
+                        <div class="social-invite-code"><code id="socialHomeCode"></code><button id="socialHomeCopy" class="bar-btn" type="button" data-social-text="Copier"></button></div>
+                        <form id="socialHomeAddForm" class="social-line">
+                            <input id="socialHomeAddCode" required maxlength="19" autocomplete="off" data-social-placeholder="Code ami de ton ami">
+                            <button class="bar-btn social-primary" type="submit" data-social-text="Ajouter"></button>
+                        </form>
+                    </div>
+                </section>
                 <section class="social-home-section">
                     <h3 data-social-text="En ce moment"></h3>
                     <div id="socialHomeNow" class="social-home-now"></div>
@@ -8779,6 +8798,10 @@ document.addEventListener("keydown", e => {
                 <section class="social-home-section">
                     <h3><span data-social-text="À traiter"></span> <span id="socialHomeTodoCount" class="social-count"></span></h3>
                     <div id="socialHomeTodo" class="social-home-todo"></div>
+                </section>
+                <section class="social-home-section">
+                    <h3 data-social-text="Ma partie"></h3>
+                    <div id="socialHomeGame"></div>
                 </section>
             </div>
             <aside class="social-home-side">
@@ -8789,6 +8812,12 @@ document.addEventListener("keydown", e => {
                 <section class="social-home-card">
                     <div class="social-home-card-head"><h3 data-social-text="Classement"></h3><span class="social-muted" data-social-text="Captures"></span></div>
                     <div id="socialHomeRank"></div>
+                </section>
+                <section class="social-home-card">
+                    <div class="social-home-card-head"><h3 data-social-text="Mes shinies"></h3><span id="socialHomeShinyCount" class="social-muted"></span></div>
+                    <div id="socialHomeShinies"></div>
+                    <div class="social-home-card-head social-home-sub"><h3 data-social-text="Trophées"></h3></div>
+                    <div id="socialHomeTrophies"></div>
                 </section>
             </aside>
         </div>
