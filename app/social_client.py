@@ -66,6 +66,7 @@ class SocialClient:
         self.me = None
         self.friend_names = {}
         self.chat_inbox = 0.0, {}
+        self.watchers = 0.0, ()
         self.coop_cap = 0
         self.opener = build_opener(NoRedirect())
 
@@ -259,6 +260,13 @@ class SocialClient:
                 raise SocialError("identity")
         return battle_connection(cfg["relay"], cfg["token"], link, role)
 
+    def watch_friend(self, peer):
+        with self.lock:
+            cfg = self.migrate_pilot(self.load())
+            if not cfg.get("registered"):
+                raise SocialError("identity")
+        return self.send(cfg, "watch", peer=peer)["link"]
+
     def coop_battle_chat(self, link, **data):
         with self.lock:
             cfg = self.migrate_pilot(self.load())
@@ -371,6 +379,10 @@ class SocialClient:
                     if friend.get("state") == "friend" and friend.get("unread", 0) > 0
                 })
                 self.me = result.get("me")
+                watchers = result.get("watchers")
+                self.watchers = time.monotonic(), tuple(
+                    peer for peer in watchers if isinstance(peer, str) and peer in self.friend_names
+                ) if isinstance(watchers, list) else ()
                 return {**result, "ready": True, "share": cfg["share"], "nickname": cfg["nickname"],
                         "shareProgress": friends, "community": community, "localProgress": stats,
                         "coopCap": self.coop_cap, "myGame": game, "myTeam": team,

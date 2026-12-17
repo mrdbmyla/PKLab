@@ -34,6 +34,11 @@ def text(value, limit):
     return value
 
 
+def watch_link(first, second):
+    first, second = sorted((first, second))
+    return hashlib.sha256(f"pklab-watch:{first}:{second}".encode()).hexdigest()[:32]
+
+
 def code(value):
     value = text(value, 16).upper().replace("-", "")
     if not re.fullmatch(r"[0-9A-F]{16}", value):
@@ -60,6 +65,8 @@ class SocialStore:
         self.path = path
         self.coop_packets = social_coop.TransportPackets()
         self.battle_streams = BattleStreams()
+        self.watch_requests = {}
+        self.watch_lock = threading.Lock()
         self.signups = {}
         self.signup_lock = threading.Lock()
         self.lookups = {}
@@ -130,7 +137,27 @@ class SocialStore:
             if profile is None:
                 raise SocialError("identity")
             me = profile["id"]
-            return me, self.coop_packets.pair(db, me, session)
+            return me, self.link_peer(db, me, session)
+
+    def link_peer(self, db, me, link):
+        try:
+            return self.coop_packets.pair(db, me, link)
+        except social_coop.CoopError:
+            if isinstance(link, str) and re.fullmatch(r"[a-f0-9]{32}", link):
+                for row in db.execute("""SELECT CASE WHEN sender = ? THEN recipient ELSE sender END AS peer
+                                         FROM friends WHERE accepted = 1 AND (sender = ? OR recipient = ?)""",
+                                      (me, me, me)):
+                    if watch_link(me, row["peer"]) == link:
+                        return row["peer"]
+            raise
+
+    def watchers(self, db, me):
+        now = time.monotonic()
+        with self.watch_lock:
+            for key in [key for key, until in self.watch_requests.items() if until < now]:
+                del self.watch_requests[key]
+            viewers = [viewer for viewer, target in self.watch_requests if target == me]
+        return [viewer for viewer in viewers if social_messages.is_friend(db, me, viewer)]
 
     def battle_chat_author(self, player):
         with closing(self.connect()) as db:
@@ -240,7 +267,16 @@ class SocialStore:
             me = profile["id"]
             if action == "sync":
                 self.purge(db, time.time())
-                return self.sync(db, me, data)
+                return {**self.sync(db, me, data), "watchers": self.watchers(db, me)}
+            if action == "watch":
+                peer = code(data.get("peer"))
+                if not social_messages.is_friend(db, me, peer):
+                    raise SocialError("spectate_unavailable")
+                with self.watch_lock:
+                    if len(self.watch_requests) >= 4096 and (me, peer) not in self.watch_requests:
+                        raise SocialError("slow_down")
+                    self.watch_requests[(me, peer)] = time.monotonic() + 12
+                return {"link": watch_link(me, peer)}
             if action == "delete_account":
                 self.delete_account(db, me)
                 db.commit()
@@ -302,7 +338,7 @@ class SocialStore:
                 social_messages.set_avatar(db, me, species)
             elif action == "battle_chat":
                 try:
-                    peer = self.coop_packets.pair(db, me, data.get("session"))
+                    peer = self.link_peer(db, me, data.get("session"))
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
                 if "body" in data and not social_messages.send(db, me, peer, text(data["body"], 500),

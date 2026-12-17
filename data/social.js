@@ -257,7 +257,12 @@
 
     function chooseBattle(peer) {
         const choice = battleDirectory.players.find(entry => entry.peer === peer) || battleDirectory.battles.find(entry => entry.peer === peer);
-        if (choice && battleDirectory.session) startSpectator(battleDirectory.session, peer, choice.nickname);
+        if (choice && battleDirectory.session) {
+            startSpectator(battleDirectory.session, peer, choice.nickname);
+            return;
+        }
+        const friend = current?.friends.find(row => row.id === peer && row.state === "friend" && row.online && row.game);
+        if (friend) startSpectator(null, peer, friend.nickname);
     }
 
     function closeSpectator(switching = false) {
@@ -1175,7 +1180,8 @@
     }
 
     function watchable(friend) {
-        return battleDirectory.players.some(entry => entry.peer === friend.id) || fighting(friend);
+        return battleDirectory.players.some(entry => entry.peer === friend.id) || fighting(friend) ||
+            (friend.state === "friend" && friend.online && !!friend.game);
     }
 
     function watchButton(friend) {

@@ -27,8 +27,8 @@ except Exception:
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
-from coop_battle_stream import battle_team_snapshot
-from coop_spectator import BattleSpectator, BattleWindowCapture
+from coop_battle_stream import BattleViewer, battle_team_snapshot
+from coop_spectator import BattleSpectator, BattleWindowCapture, capture_battle_window
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
@@ -40,7 +40,7 @@ from soul_link import SoulLink
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
-from social_relay import SocialError
+from social_relay import SocialError, watch_link
 import paths
 import osdep
 from osdep import IS_WIN
@@ -3907,6 +3907,90 @@ _WHITE2_COOP_PROCESS = None
 _COOP_HUNT = None
 _COOP_SPECTATOR = None
 _COOP_SOUL_LINK = None
+_SOLO_WATCH = None
+_SOLO_VIEWER = None
+_SOLO_VIEWER_LOCK = threading.Lock()
+
+
+def _solo_watchers():
+    stamp, viewers = SOCIAL.watchers
+    return viewers if time.monotonic() - stamp <= 12 else ()
+
+
+class _FriendWatchChannel:
+    def __init__(self, peer):
+        self.peer = peer
+
+    def is_watched(self):
+        return self.peer in _solo_watchers()
+
+
+class _FriendWatchLinks:
+    members = {}
+
+    @property
+    def links(self):
+        me = SOCIAL.me
+        if not me:
+            return {}
+        return {peer: (watch_link(me, peer), _FriendWatchChannel(peer)) for peer in _solo_watchers()}
+
+
+def _new_solo_watch(proc):
+    marker = object()
+    pid = proc.pid
+    watch = BattleSpectator(proc, None, _FriendWatchLinks(), SOCIAL, lambda: marker,
+                            lambda: capture_battle_window(CURRENT_CANVAS_HWND, pid), list)
+    return watch, marker
+
+
+def _solo_watch_loop():
+    global _SOLO_WATCH
+    marker = None
+    while True:
+        time.sleep(0.5)
+        try:
+            proc = CURRENT_EMULATOR_PROC
+            want = (proc is not None and proc.poll() is None and _COOP_SPECTATOR is None
+                    and _WHITE2_COOP_PROCESS is None and _COOP_HUNT is None and not shiny4.active()
+                    and bool(_solo_watchers()))
+            watch = _SOLO_WATCH
+            if watch is not None and (not want or watch.process is not proc or watch.closed):
+                watch.close()
+                _SOLO_WATCH = watch = None
+            if want and watch is None:
+                watch, marker = _new_solo_watch(proc)
+                _SOLO_WATCH = watch
+            if watch is not None:
+                watch.sync(time.monotonic(), marker)
+        except Exception:
+            _log_ignored()
+
+
+def _open_solo_viewer(peer):
+    global _SOLO_VIEWER
+    if not isinstance(peer, str) or peer not in SOCIAL.friend_names:
+        raise SocialError("spectate_unavailable")
+    link = SOCIAL.watch_friend(peer)
+    viewer = BattleViewer(SOCIAL.coop_battle_connection, link)
+    with _SOLO_VIEWER_LOCK:
+        if _SOLO_VIEWER is not None:
+            _SOLO_VIEWER.close()
+        _SOLO_VIEWER = viewer
+
+    def keep_asking():
+        while not viewer.closed:
+            time.sleep(4)
+            if viewer.closed:
+                return
+            try:
+                SOCIAL.watch_friend(peer)
+            except (SocialError, OSError):
+                pass
+
+    threading.Thread(target=keep_asking, name="pklab-watch-request", daemon=True).start()
+    return viewer
+
 
 
 class _CoopHunt:
@@ -4096,6 +4180,13 @@ def white2_coop_menu(data):
                 or _COOP_HUNT is not None):
             return {"session": None, "battles": []}
         return {"session": spectator.session, "battles": spectator.live_battles, "players": spectator.live_players}
+    if action == "spectate_chat" and data.get("session") is None:
+        peer = data.get("peer")
+        if not SOCIAL.me or not isinstance(peer, str) or peer not in SOCIAL.friend_names:
+            raise SocialError("spectate_unavailable")
+        extra = {"body": data["body"], "nonce": secrets.token_hex(8)} if "body" in data else {}
+        result = SOCIAL.coop_battle_chat(watch_link(SOCIAL.me, peer), **extra)
+        return {**result, "groupMessages": [], "group": None, "team": [], "names": {}}
     if action == "spectate_chat":
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC
@@ -6013,6 +6104,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._guarded(self._post)
 
     def _battle_feed(self, data):
+        if data.get("session") is None:
+            try:
+                viewer = _open_solo_viewer(data.get("peer"))
+            except (SocialError, OSError):
+                self.send_error(404)
+                return
+            self._stream_viewer(viewer, lambda: False)
+            return
         spectator = _COOP_SPECTATOR
         if (spectator is None or spectator.process is not CURRENT_EMULATOR_PROC or _COOP_HUNT is not None
                 or data.get("session") != spectator.session):
@@ -6023,6 +6122,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except SocialError:
             self.send_error(404)
             return
+        self._stream_viewer(viewer, lambda: spectator.closed)
+
+    def _stream_viewer(self, viewer, stopped):
         try:
             self.close_connection = True
             self.connection.settimeout(1.0)
@@ -6032,7 +6134,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
             sequence = -1
-            while not spectator.closed:
+            while not stopped():
                 sequence, frame, ended = viewer.pull(sequence)
                 if ended:
                     self.wfile.write(b"\xff\xff\xff\xff")
@@ -6471,6 +6573,8 @@ def main():
     threading.Thread(target=_speed_watchdog_loop, daemon=True).start()
     threading.Thread(target=_exp_all_loop, daemon=True).start()
     threading.Thread(target=_pad_hotplug_loop, daemon=True).start()
+    if IS_WIN:
+        threading.Thread(target=_solo_watch_loop, daemon=True).start()
     ROM_INDEX.start()
 
     atexit.register(stop_emulator)
