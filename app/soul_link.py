@@ -14,6 +14,7 @@ class SoulLink:
         self.next_sync = 0.0
         self.closed = False
         self.field_visible = False
+        self.auto_joined = False
 
     def _active(self):
         return bool(self.state.get("started")) and self.client.me in self.state["ready"]
@@ -50,6 +51,11 @@ class SoulLink:
             if self.closed:
                 return
             ready = coop.get("soulReady", [])
+            if coop.get("soulPlanned") and self.client.me not in ready and not self.auto_joined:
+                self.auto_joined = True
+                self._request("join")
+                ready = self.state.get("ready", ready)
+                coop = {**coop, "soulStarted": self.state.get("started")}
             if self.client.me in ready:
                 if time.monotonic() >= self.next_sync:
                     self.state = {**self.state, "ready": ready}
