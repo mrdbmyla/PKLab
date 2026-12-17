@@ -1,0 +1,148 @@
+import configparser
+from functools import partial
+import math
+import os
+from pathlib import Path
+import time
+
+from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame
+
+
+TILE = 16
+SCREENS = {2: (160, 144, 72, 60), 3: (240, 160, 120, 64)}
+NDS_HEADS = {4: (128, 84, 16, 13), 5: (128, 80, 16, 13)}
+TALK_DISTANCE = 2
+
+
+def mgba_config(exe):
+    exe = Path(exe)
+    if exe.with_name("portable.ini").exists():
+        return exe.with_name("config.ini")
+    return Path(os.environ.get("APPDATA") or "") / "mGBA" / "config.ini"
+
+
+def mgba_layout(path):
+    parser = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        parser.read(path, encoding="utf-8")
+    except (OSError, UnicodeError, configparser.Error):
+        return True, False
+    section = parser["ports.qt"] if parser.has_section("ports.qt") else {}
+    return section.get("lockAspectRatio", "1").strip() != "0", section.get("lockIntegerScaling", "0").strip() == "1"
+
+
+def fit_screen(width, height, native_w, native_h, lock, integer):
+    if not lock:
+        return 0, 0, width, height
+    scale = min(width / native_w, height / native_h)
+    if integer and scale >= 1:
+        scale = math.floor(scale)
+    shown_w, shown_h = native_w * scale, native_h * scale
+    return (width - shown_w) / 2, (height - shown_h) / 2, shown_w, shown_h
+
+
+def project(engine, gen, dx, dy):
+    if engine == "mgba" and gen in SCREENS:
+        width, height, head_x, head_y = SCREENS[gen]
+        x, y = head_x + dx * TILE, head_y + dy * TILE
+    elif engine == "melonds" and gen in NDS_HEADS:
+        head_x, head_y, step_x, step_y = NDS_HEADS[gen]
+        width, height = 256, 192
+        x, y = head_x + dx * step_x, head_y + dy * step_y
+    else:
+        return None
+    if 0 < x < width and 0 < y < height:
+        return x / width, y / height
+    return None
+
+
+class GameNameplate(PartnerNameplate):
+    def __init__(self, emulator, engine, gen):
+        super().__init__(emulator)
+        self.engine, self.gen = engine, gen
+        self.mgba_path = mgba_config(emulator)
+        self.mgba_time = 0.0
+        self.mgba = True, False
+
+    def _mgba_layout(self):
+        now = time.monotonic()
+        if now >= self.mgba_time:
+            self.mgba_time = now + 1.0
+            self.mgba = mgba_layout(self.mgba_path)
+        return self.mgba
+
+    def _top_screen(self, width, height):
+        if self.engine == "melonds":
+            return super()._top_screen(width, height)
+        if self.engine == "mgba" and self.gen in SCREENS:
+            native_w, native_h = SCREENS[self.gen][:2]
+            return fit_screen(width, height, native_w, native_h, *self._mgba_layout())
+        return None
+
+
+class GenericOverlay:
+    def __init__(self, exe, engine, gen, talk, watch):
+        self.exe, self.engine, self.gen = exe, engine, gen
+        self.talk, self.watch = talk, watch
+        self.labels = {}
+        self.toast = BattleChatToast(exe)
+        self.closed = False
+
+    def _label(self, peer):
+        label = self.labels.get(peer)
+        if label is None:
+            label = self.labels[peer] = GameNameplate(self.exe, self.engine, self.gen)
+        return label
+
+    def _drop(self, peer):
+        label = self.labels.pop(peer, None)
+        if label is not None:
+            label.close()
+
+    def partners(self, now, owner, canvas, partners, local, visible):
+        shown = set()
+        if visible and local is not None:
+            for partner in partners:
+                if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
+                    continue
+                dx, dy = partner["x"] - local[0], partner["y"] - local[1]
+                head = project(self.engine, self.gen, dx, dy)
+                if head is None:
+                    continue
+                peer = partner["peer"]
+                fighting = bool(partner.get("battle"))
+                if fighting:
+                    action = partial(self.watch, peer)
+                elif abs(dx) + abs(dy) <= TALK_DISTANCE:
+                    action = partial(self.talk, peer)
+                else:
+                    action = None
+                label = self._label(peer)
+                try:
+                    label.show(owner, canvas, head, partner.get("nickname") or "", 0, 0, action,
+                               battle_frame=battle_icon_frame(now) if fighting else None,
+                               plain_name=True, name_color=partner.get("color"))
+                except label.win.error:
+                    self._drop(peer)
+                    continue
+                if label.visible:
+                    shown.add(peer)
+        for peer, label in tuple(self.labels.items()):
+            if peer not in shown:
+                label.hide()
+
+    def update(self, now, owner, canvas, partners, local, visible, in_battle, spectator=None, soul=None):
+        self.partners(now, owner, canvas, partners, local, visible and not in_battle)
+        notices = spectator.notices if spectator is not None and visible and in_battle else None
+        self.toast.show_pending(now, owner, canvas, notices, self.talk if notices is not None else None)
+        if soul is not None and soul.toast is not None:
+            soul.toast.show_pending(now, owner, canvas, soul.notices if visible and not in_battle else None)
+        self.toast.win.PumpWaitingMessages()
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        for peer in tuple(self.labels):
+            self._drop(peer)
+        self.toast.close()

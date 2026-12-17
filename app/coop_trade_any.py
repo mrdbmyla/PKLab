@@ -1,8 +1,11 @@
 import base64
+from functools import lru_cache
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
+import struct
 
 from coop_trade_files import _atomic
 from pokedata import SPECIES
@@ -11,7 +14,13 @@ from social_relay import SocialError
 
 
 MON_SIZES = {2: 73, 3: 80, 4: 136, 5: 136, 6: 232, 7: 232}
-BOXES = 32
+TRADE_POCKETS = frozenset({"items", "med", "berries", "balls", "battle"})
+EVERSTONE = {2: 112, 3: 195}
+PAIRED_TRADE = {588: 616, 616: 588}
+MONEY_CAP = {2: 999_999, 3: 999_999, 4: 999_999}
+VERSION_GROUP = {2: 4, 3: 6, 4: 9, 5: 14}
+GAME_FAMILY = {"POKEMON X": "XY", "POKEMON Y": "XY", "POKEMON OR": "ORAS", "POKEMON AS": "ORAS",
+               "POKEMON S": "SM", "POKEMON M": "SM", "POKEMON US": "USUM", "POKEMON UM": "USUM"}
 
 
 def _digest(data):
@@ -53,10 +62,50 @@ def _name(mon):
     return mon.get("nickname") or (SPECIES.get(species) or (f"#{species}",))[0]
 
 
+def _version_group(gen, family):
+    if gen == 6:
+        return 15 if family == "XY" else 16
+    if gen == 7:
+        return 17 if family == "SM" else 18
+    return VERSION_GROUP[gen]
+
+
+@lru_cache(maxsize=8)
+def _item_names(group):
+    with (Path(saves._data_dir()) / "fiche" / f"vg_{group}.json").open(encoding="utf-8") as file:
+        return json.load(file)["items"]
+
+
+def item_name(gen, family, item):
+    try:
+        return _item_names(_version_group(gen, family)).get(str(item), f"#{item}")
+    except (OSError, ValueError, KeyError):
+        return f"#{item}"
+
+
+def _money(save):
+    return int(save.trainer().get("money") or 0)
+
+
+def _money_cap(save):
+    return MONEY_CAP.get(save.gen, 9_999_999)
+
+
+def _item_cap(save):
+    return 99 if save.gen in (2, 3) else 999
+
+
+def _trade_pockets(save):
+    return [pocket for pocket in saves.bag(save) if pocket["key"] in TRADE_POCKETS]
+
+
 def inventory(save):
+    family = saves.save_family(save)
+    items = [{"item": item, "count": count, "name": item_name(save.gen, family, item)}
+             for pocket in _trade_pockets(save) for item, count in pocket["items"] if item and count > 0]
     return {"pokemon": [{"slot": slot, "species": mon["species"], "name": _name(mon), "shiny": bool(mon.get("shiny"))}
                         for slot, mon in _members(save) if not mon.get("egg")],
-            "items": [], "money": 0}
+            "items": items, "money": _money(save)}
 
 
 def _export(save, where):
@@ -70,8 +119,24 @@ def _export(save, where):
 
 
 def selected(save, selection):
-    if not isinstance(selection, dict) or selection.get("kind") != "pokemon":
-        raise SocialError("coop_trade_pokemon_only")
+    if not isinstance(selection, dict):
+        raise SocialError("invalid")
+    kind = selection.get("kind")
+    if kind == "money":
+        count = selection.get("count")
+        if type(count) is not int or not 1 <= count <= min(_money(save), 9_999_999):
+            raise SocialError("coop_trade_bad_money")
+        return {"kind": "money", "count": count}
+    if kind == "item":
+        item, count = selection.get("item"), selection.get("count")
+        if type(item) is not int or type(count) is not int or not 1 <= item <= 1000 or not 1 <= count <= 99:
+            raise SocialError("invalid")
+        held = [qty for pocket in _trade_pockets(save) for value, qty in pocket["items"] if value == item]
+        if len(held) != 1 or held[0] < count:
+            raise SocialError("coop_trade_bad_item")
+        return {"kind": "item", "item": item, "count": count}
+    if kind != "pokemon":
+        raise SocialError("invalid")
     where = _where(selection.get("slot"))
     member = dict(_members(save)).get(selection["slot"])
     if member is None or member.get("egg"):
@@ -97,47 +162,162 @@ def _decoded(save, offer):
     return raw
 
 
-def exchange(save, selection, incoming):
-    outgoing = selection if selection and selection.get("kind") == "pokemon" else None
-    received = incoming if incoming and incoming.get("kind") == "pokemon" else None
-    if incoming and received is None or selection and outgoing is None:
-        raise SocialError("coop_trade_pokemon_only")
-    source = _where(outgoing["slot"]) if outgoing else None
+@lru_cache(maxsize=8)
+def _rom_tables(rom, stamp, gen, family, pocket_family):
     try:
-        if received is None:
-            if source is None:
-                raise SocialError("coop_trade_empty")
-            if source[0] == "party":
-                others = [mon for index, mon in enumerate(save.party()) if index != source[1] and mon]
-                if not any(not mon.get("bad") and not mon.get("egg") for mon in others):
-                    raise SocialError("coop_trade_last_pokemon")
-            saves.remove_mon(save, source)
-            return None
-        where = source or _receive_slot(save)
-        saves.import_mon(save, where, _decoded(save, received))
-        return "-".join(map(str, where))
+        pockets = saves.item_pockets(rom) if rom else None
+    except Exception:
+        pockets = None
+    try:
+        rules = saves.trade_evolution_rules(rom, stamp, gen, family) if rom else None
+    except Exception:
+        rules = None
+    if rules is None:
+        rules = saves.trade_evolution_rules(None, None, gen, family)
+    try:
+        table = saves.species_table(rom) if rom else None
+    except Exception:
+        table = None
+    return pockets or saves.item_pockets_default(pocket_family), rules, table or saves.base_table(gen)
+
+
+def tables(save, rom):
+    stamp = None
+    if rom:
+        try:
+            stamp = os.stat(rom).st_mtime_ns
+        except OSError:
+            rom = None
+    return _rom_tables(rom, stamp, save.gen, save.family, saves.save_family(save))
+
+
+def _decode(gen, raw):
+    if gen == 2:
+        import save_gen2
+        data, _, _, egg = save_gen2.from_file(raw)
+        return {"species": data[0], "item": data[1], "egg": egg, "nickname": None, "shiny": False}
+    if gen in (3, 4, 5):
+        stored = saves._box_raw_from_file(type("Save", (), {"gen": gen})(), raw)
+        return saves.decode_pk3(stored) if gen == 3 else saves.decode_pk45(stored, gen)
+    import save_gen6
+    return save_gen6.decode(save_gen6.encrypt(save_gen6.from_file(raw, 999, gen)))
+
+
+def _evolution(gen, received, sent, rules):
+    if not received or received.get("bad") or received.get("egg"):
+        return None
+    source, held = received["species"], received.get("item") or 0
+    everstone = EVERSTONE.get(gen, 229)
+    if held == everstone:
+        return None
+    for target, item in rules.get(source, ()):
+        if item and item != held:
+            continue
+        if source in PAIRED_TRADE:
+            if (sent is None or sent.get("egg") or PAIRED_TRADE[source] != sent["species"]
+                    or (sent.get("item") or 0) == everstone):
+                continue
+        return target, item
+    return None
+
+
+def _items(save, offers, pockets):
+    cap = _item_cap(save)
+    bag = {pocket["key"]: pocket for pocket in _trade_pockets(save)}
+    changes = {}
+    for offer, sign in offers:
+        item = offer["item"]
+        pocket = next((row for row in bag.values() if any(value == item for value, _ in row["items"])), None)
+        if pocket is None:
+            code = pockets.get(item)
+            pocket = next((row for row in bag.values() if code is not None and row["code"] == code), None)
+        if pocket is None or sign < 0 and not any(value == item for value, _ in pocket["items"]):
+            raise SocialError("coop_trade_bad_item")
+        entries = changes.setdefault(pocket["key"], dict(pocket["items"]))
+        entries[item] = entries.get(item, 0) + sign * offer["count"]
+        if not 0 <= entries[item] <= cap:
+            raise SocialError("coop_trade_bad_item")
+        if not entries[item]:
+            del entries[item]
+        if len(entries) > pocket["size"]:
+            raise SocialError("coop_trade_bad_item")
+    saves.set_bag(save, {key: list(items.items()) for key, items in changes.items()})
+
+
+def _pokemon(save, outgoing, received, rules, table):
+    source = _where(outgoing["slot"]) if outgoing else None
+    sent = None
+    if source is not None:
+        try:
+            sent = _decode(save.gen, _export(save, source))
+        except Exception:
+            sent = None
+    if received is None:
+        if source[0] == "party":
+            others = [mon for index, mon in enumerate(save.party()) if index != source[1] and mon]
+            if not any(not mon.get("bad") and not mon.get("egg") for mon in others):
+                raise SocialError("coop_trade_last_pokemon")
+        saves.remove_mon(save, source)
+        return None
+    raw = _decoded(save, received)
+    try:
+        incoming = _decode(save.gen, raw)
+    except Exception as error:
+        raise SocialError("coop_trade_bad_pokemon") from error
+    if not incoming or incoming.get("bad"):
+        raise SocialError("coop_trade_bad_pokemon")
+    where = source or _receive_slot(save)
+    saves.import_mon(save, where, raw)
+    rule = _evolution(save.gen, incoming, sent, rules)
+    if rule is None:
+        return None
+    species = incoming["species"]
+    try:
+        saves.trade_evolve(save, where, species, rule[0], {}, {species: (rule,)}, table)
+    except (ValueError, KeyError, IndexError):
+        return None
+    evolved = dict(_members(save)).get(":".join(["p" if where[0] == "party" else "b", *map(str, where[1:])]))
+    name = _name(evolved) if evolved else _name({"species": rule[0]})
+    return {"from": species, "to": rule[0], "name": name}
+
+
+def exchange(save, selection, incoming, rom=None):
+    outgoing = selection or {}
+    received = incoming or {}
+    if not outgoing and not received:
+        raise SocialError("coop_trade_empty")
+    pockets, rules, table = tables(save, rom)
+    send_kind, receive_kind = outgoing.get("kind"), received.get("kind")
+    result = None
+    try:
+        if "money" in (send_kind, receive_kind):
+            balance = _money(save)
+            balance -= outgoing["count"] if send_kind == "money" else 0
+            balance += received["count"] if receive_kind == "money" else 0
+            if not 0 <= balance <= _money_cap(save):
+                raise SocialError("coop_trade_bad_money")
+            saves.set_money(save, balance)
+        if "item" in (send_kind, receive_kind):
+            _items(save, [(offer, sign) for offer, sign in ((outgoing, -1), (received, 1)) if offer.get("kind") == "item"],
+                   pockets)
+        if "pokemon" in (send_kind, receive_kind):
+            result = _pokemon(save, outgoing if send_kind == "pokemon" else None,
+                              received if receive_kind == "pokemon" else None, rules, table)
     except SocialError:
         raise
-    except (ValueError, KeyError, IndexError) as error:
+    except (ValueError, KeyError, IndexError, struct.error) as error:
         raise SocialError("coop_trade_bad_pokemon") from error
+    return result
 
 
-def describe(gen, offer):
-    if offer.get("kind") != "pokemon":
-        return {"kind": offer.get("kind"), "name": "?"}
-    raw = base64.b64decode(offer["raw"], validate=True)
-    mon = None
+def describe(gen, offer, family=None):
+    if offer.get("kind") == "money":
+        return {"kind": "money", "count": offer["count"], "name": f"{offer['count']:,}".replace(",", " ") + " ₽"}
+    if offer.get("kind") == "item":
+        return {"kind": "item", "item": offer["item"], "count": offer["count"],
+                "name": item_name(gen, family or {6: "XY", 7: "USUM"}.get(gen), offer["item"])}
     try:
-        if gen == 2:
-            import save_gen2
-            data, _, _, _ = save_gen2.from_file(raw)
-            mon = {"species": data[0], "nickname": None, "shiny": False}
-        elif gen in (3, 4, 5):
-            stored = saves._box_raw_from_file(type("Save", (), {"gen": gen})(), raw)
-            mon = saves.decode_pk3(stored) if gen == 3 else saves.decode_pk45(stored, gen)
-        else:
-            import save_gen6
-            mon = save_gen6.decode(save_gen6.encrypt(save_gen6.from_file(raw, 999, gen)))
+        mon = _decode(gen, base64.b64decode(offer["raw"], validate=True))
     except Exception:
         mon = None
     if not mon or mon.get("bad"):
@@ -175,12 +355,12 @@ class AnyTrades:
         incoming = state["offers"].get(record["peer"])
         if not (outgoing or incoming):
             raise SocialError("coop_trade_empty")
-        exchange(save, selection, incoming)
+        result = exchange(save, selection, incoming, record.get("rom"))
         updated = saves.save_bytes(save, current)
         open_save(updated, record["game"])
         staged = self.files._file(record["trade"]).with_suffix(".new")
         _atomic(staged, updated)
         record.update(before=_digest(current), after=_digest(updated), prepared=True, revision=state["revision"],
-                      evolution=None)
+                      evolution=result)
         self.files._write(record)
 

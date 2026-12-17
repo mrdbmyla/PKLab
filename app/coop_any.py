@@ -55,6 +55,7 @@ class GenericCoop:
         self.sequence = time.time_ns() // 1000
         self.next_state = 0.0
         self.code = None
+        self.place = None
 
     def _state(self, now):
         if now < self.next_state:
@@ -77,6 +78,7 @@ class GenericCoop:
             code = place[0]
             pose = encode_pose(code, place[1], place[2])
         self.code = code
+        self.place = place
         self.sequence += 1
         watching = self.spectator.watched_peer() if self.spectator is not None else None
         peers = self.direct.exchange(self.sequence, pose, battle=bool(self.battling()), watching=watching)

@@ -185,6 +185,7 @@
         coop_trade_bad_save: "Cette sauvegarde est illisible ou incompatible.",
         coop_trade_bad_pokemon: "Ce Pokémon est indisponible ou illisible.",
         coop_trade_bad_item: "Vérifie la quantité et la place dans le sac.",
+        coop_trade_bad_money: "Montant impossible : vérifie ton argent et la limite de l’autre joueur.",
         coop_trade_busy: "Reviens sur la carte pour poursuivre l’échange.",
         coop_trade_live_field: "Reviens sur la carte, hors combat et hors sauvegarde, puis réessaie.",
         coop_trade_live_save: "Sauvegarde dans le jeu pour sécuriser ton offre, puis confirme à nouveau.",

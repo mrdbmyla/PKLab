@@ -38,7 +38,8 @@ from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
 import coop_any
-from coop_trade_any import AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
+from coop_overlay_any import GenericOverlay
+from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
 from bw2_coop_story import BW2Story
@@ -4157,7 +4158,7 @@ def _coop_trade_generic(action, data, trade, record, game):
     if record and record.get("prepared"):
         trade = _coop_trade_resume(record)
     gen = coop_any.gen_of(game)
-    return {"trade": {**trade, "offers": {player: any_trade_describe(gen, offer)
+    return {"trade": {**trade, "offers": {player: any_trade_describe(gen, offer, GAME_FAMILY.get(game))
                                          for player, offer in trade["offers"].items()}}}
 
 
@@ -4548,7 +4549,7 @@ def _generic_coop_partners():
 
 def _run_generic_coop(proc, exe, rom_path, session, direct, game):
     global _GENERIC_COOP, _COOP_SPECTATOR, _COOP_SOUL_LINK
-    spectator = soul = None
+    spectator = soul = overlay = None
     field_marker = object()
     try:
         def battle_marker():
@@ -4582,6 +4583,17 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 lambda: capture_battle_window(CURRENT_CANVAS_HWND, proc.pid), battle_team, fighting=battle_marker)
         soul = SoulLink(SOCIAL, TRACKER, session, rom_path)
         _COOP_SOUL_LINK = proc, soul
+        if IS_WIN:
+            gen = coop_any.gen_of(game)
+            engine = "mgba" if gen in (2, 3) else "melonds" if gen in (4, 5) else "azahar"
+            try:
+                overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,
+                                         lambda peer: _COOP_WATCH.append((session, peer)))
+                soul.toast = BattleChatToast(exe)
+                soul.toast.duration = 9
+            except Exception:
+                _log_ignored()
+                overlay = None
         runtime = coop_any.GenericCoop(SOCIAL, session, {"members": direct.members}, direct, read_place,
                                        battle_marker, spectator, soul)
         _GENERIC_COOP = proc, session, runtime
@@ -4591,6 +4603,17 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 soul.field_visible = battle_marker() is None and read_place() is not None
                 runtime.step(time.monotonic())
                 failures = 0
+                if overlay is not None:
+                    try:
+                        place = runtime.place
+                        overlay.update(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, runtime.snapshot(),
+                                       place[1:] if place else None,
+                                       EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None,
+                                       battle_marker() is not None, spectator, soul)
+                    except Exception:
+                        _log_ignored()
+                        overlay.close()
+                        overlay = None
             except RuntimeError:
                 break
             except (OSError, SocialError, ValueError, KeyError) as error:
@@ -4604,6 +4627,11 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
     except Exception:
         _log_ignored()
     finally:
+        if overlay is not None:
+            overlay.close()
+        if soul is not None and soul.toast is not None:
+            soul.toast.close()
+            soul.toast = None
         if spectator is not None:
             spectator.close()
             if _COOP_SPECTATOR is spectator:

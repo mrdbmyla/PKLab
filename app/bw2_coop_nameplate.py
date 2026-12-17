@@ -320,6 +320,9 @@ class PartnerNameplate:
             pass
         return self.settings
 
+    def _top_screen(self, width, height):
+        return upper_screen(width, height, self._read_settings())
+
     def _open(self):
         win = self.win
         flags = self.constants
@@ -379,7 +382,7 @@ class PartnerNameplate:
         viewport, menu = self._game_viewport(canvas)
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
-        screen = upper_screen(width, height - menu, self._read_settings())
+        screen = self._top_screen(width, height - menu)
         if screen is None:
             self.hide()
             return

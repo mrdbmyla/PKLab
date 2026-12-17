@@ -50,7 +50,7 @@ def _offer(value, error):
             return {"kind": "money", "count": count}
     if value.get("kind") == "item":
         item, count = value.get("item"), value.get("count")
-        if type(item) is int and type(count) is int and 1 <= item <= 638 and 1 <= count <= 99:
+        if type(item) is int and type(count) is int and 1 <= item <= 1000 and 1 <= count <= 99:
             return {"kind": "item", "item": item, "count": count}
     raise error("invalid")
 
