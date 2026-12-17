@@ -980,6 +980,97 @@
         togglePanel("socialEmojiToggle", "socialEmojiPicker", false);
     }
 
+    function presenceOf(friend) {
+        if (friend.state === "incoming") return tr("Demande reçue");
+        if (friend.state === "outgoing") return tr("Demande envoyée");
+        if (battleDirectory.battles.some(entry => entry.peer === friend.id)) return tr("En combat");
+        return friend.online ? (friend.game ? names(friend.game) : tr("En ligne")) : tr("Hors ligne");
+    }
+
+    function coopInvitation(friend, data) {
+        return coop.sessions.find(session => session.host === friend.id &&
+            (session.members ? session.members[data.me]?.joined === false : !session.joined && session.guest === data.me));
+    }
+
+    function watchButton(friend, primary = false) {
+        if (!battleDirectory.battles.some(entry => entry.peer === friend.id)) return "";
+        return '<button class="bar-btn' + (primary ? ' social-primary' : '') + '" type="button" data-social-action="watch" data-id="' +
+            safe(friend.id) + '">' + renderText("Regarder son combat") + '</button>';
+    }
+
+    function renderHome(data) {
+        const online = data.friends.filter(friend => friend.state === "friend" && friend.online);
+        update("socialHomeNow", online.map(friend => {
+            const fighting = battleDirectory.battles.some(entry => entry.peer === friend.id);
+            const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
+            return '<article class="social-now-card' + (fighting ? ' social-fighting' : '') + '">' +
+                '<div class="social-friend">' + avatarHtml(friend.avatar, friend.nickname) +
+                '<div class="social-friend-copy"><b>' + safe(friend.nickname) + '</b><span class="social-presence">' +
+                safe(presenceOf(friend)) + '</span></div></div>' +
+                (team ? '<div class="social-party">' + team + '</div>' : '') +
+                '<div class="social-now-actions">' + watchButton(friend, true) +
+                '<button class="bar-btn' + (fighting ? '' : ' social-primary') + '" type="button" data-social-action="private" data-id="' +
+                safe(friend.id) + '">' + renderText("Message") +
+                (friend.unread ? ' <span class="social-badge">' + Number(friend.unread) + '</span>' : '') + '</button></div></article>';
+        }).join("") || '<p class="social-muted">' + renderText("Aucun ami en ligne pour l’instant.") + '</p>');
+        const todo = [];
+        for (const friend of data.friends) {
+            if (friend.state === "incoming") {
+                todo.push('<div class="social-todo">' + avatarHtml(friend.avatar, friend.nickname) +
+                    '<div class="social-friend-copy"><b>' + safe(friend.nickname) + '</b><span class="social-muted">' +
+                    renderText("Veut devenir ton ami") + '</span></div>' +
+                    action("Accepter", "accept_friend", friend.id) + action("Refuser", "remove_friend", friend.id) + '</div>');
+            }
+            const invitation = friend.state === "friend" && coopInvitation(friend, data);
+            if (invitation) {
+                todo.push('<div class="social-todo">' + avatarHtml(friend.avatar, friend.nickname) +
+                    '<div class="social-friend-copy"><b>' + renderText("Invitation coop") + ' · ' + safe(friend.nickname) +
+                    '</b><span class="social-muted">' + renderText(coopGames[invitation.game]?.label || "Coop") + '</span></div>' +
+                    action("Accepter la coop", "coop_join", invitation.id) + action("Refuser", "coop_close", invitation.id) + '</div>');
+            }
+        }
+        update("socialHomeTodo", todo.join("") || '<p class="social-muted">' + renderText("Rien à traiter.") + '</p>');
+        update("socialHomeRooms", data.rooms.map(room =>
+            '<button class="bar-btn social-room-link" type="button" data-social-action="select" data-id="' + safe(room.id) + '">' +
+            '<span class="social-room-mark" aria-hidden="true">' + safe(Array.from(room.name)[0]?.toLocaleUpperCase() || "#") + '</span>' +
+            '<span>' + safe(room.name) + '</span></button>').join("") ||
+            '<p class="social-muted">' + renderText("Crée un groupe depuis Discussions.") + '</p>');
+        const rows = [];
+        if (data.localProgress) rows.push({name: data.nickname, mine: true, value: data.localProgress.captures || 0});
+        for (const friend of data.friends) {
+            if (friend.progress) rows.push({name: friend.nickname, mine: false, value: friend.progress.captures || 0});
+        }
+        rows.sort((a, b) => b.value - a.value);
+        const top = Math.max(1, ...rows.map(row => row.value));
+        update("socialHomeRank", rows.length ? '<ol class="social-rank">' + rows.slice(0, 6).map(row =>
+            '<li' + (row.mine ? ' class="social-rank-me"' : '') + '><span>' + safe(row.name) + '</span><b>' + row.value + '</b>' +
+            '<i style="width:' + Math.round(row.value * 100 / top) + '%"></i></li>').join("") + '</ol>' :
+            '<p class="social-muted">' + renderText("Aucune progression partagée.") + '</p>');
+        const unread = data.friends.reduce((sum, friend) => sum + (friend.state === "friend" ? Number(friend.unread) || 0 : 0), 0);
+        $("socialNavUnread").hidden = !unread;
+        $("socialNavUnread").textContent = unread ? String(unread) : "";
+    }
+
+    function renderFriendCard(peer) {
+        const card = $("socialFriendCard");
+        card.hidden = !peer;
+        $("socialMainView").classList.toggle("social-has-card", !!peer);
+        if (!peer) return;
+        const progress = peer.progress;
+        const team = peer.team?.length ? '<h4>' + renderText("Équipe") + '</h4><div class="social-card-team">' +
+            peer.team.map(mon => '<span class="social-card-mon">' + monHtml(mon) + '<small>' + tr("Nv.") + ' ' + Number(mon.level) +
+                '</small></span>').join("") + '</div>' : "";
+        const stats = progress ? '<h4>' + safe(names(progress.game)) + '</h4><div class="social-card-stats">' +
+            '<span><b>' + (progress.badges ?? "—") + '</b>' + renderText("Badges") + '</span>' +
+            '<span><b>' + Number(progress.captures) + '</b>' + renderText("Captures") + '</span>' +
+            '<span><b>' + Number(progress.shinies) + '</b>' + renderText("Shinies") + '</span></div>' : "";
+        update("socialFriendCardBody", '<div class="social-card-head">' + avatarHtml(peer.avatar, peer.nickname) +
+            '<b>' + safe(peer.nickname) + '</b><span class="social-presence' + (peer.online ? ' social-online' : '') + '">' +
+            safe(presenceOf(peer)) + '</span></div>' + watchButton(peer, true) + team + stats +
+            '<div class="social-card-footer">' + (peer.state === "friend" ? action("Retirer", "remove_friend", peer.id) : "") +
+            action("Signaler", "report", peer.id) + action("Bloquer", "block", peer.id) + '</div>');
+    }
+
     function render() {
         const data = current;
         $("socialSetup").hidden = true;
@@ -1000,11 +1091,10 @@
             '<div class="social-line"><span>' + safe(item.nickname) + '</span>' + action("Débloquer", "unblock", item.id) + '</div>'
         ).join("") || '<p class="social-muted">' + renderText("Aucun joueur bloqué.") + '</p>');
         if (!$("socialProgressView").hidden) renderProgress(data);
+        renderHome(data);
         update("socialFriends", data.friends.map(friend => {
             const accepted = friend.state === "friend";
-            const presence = friend.state === "incoming" ? tr("Demande reçue") :
-                friend.state === "outgoing" ? tr("Demande envoyée") :
-                friend.online ? (friend.game ? names(friend.game) : tr("En ligne")) : tr("Hors ligne");
+            const presence = presenceOf(friend);
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
             const invitation = coop.sessions.some(session => session.host === friend.id &&
                 (session.members ? session.members[data.me]?.joined === false : !session.joined && session.guest === data.me));
@@ -1034,6 +1124,7 @@
         const hasConversation = !!(peer || selected);
         $("socialChat").hidden = !hasConversation;
         $("socialGroupHint").hidden = hasConversation;
+        renderFriendCard(peer?.state === "friend" ? peer : null);
         renderCoop(peer);
         renderSoulLink();
         if (!hasConversation) return;
@@ -1076,7 +1167,8 @@
         const revision = conversationRevision;
         const compare = dialog.open && !$("socialProgressView").hidden;
         const viewChat = dialog.open && !compare && !document.hidden;
-        const request = {room: viewChat ? activeRoom : null, peer: viewChat ? activePeer : null, compare,
+        const shared = compare || (dialog.open && (!$("socialHomeView").hidden || !!activePeer));
+        const request = {room: viewChat ? activeRoom : null, peer: viewChat ? activePeer : null, compare: shared,
             rankGame: compare ? $("socialRankGame").value : null, rankMetric: $("socialRankMetric").value};
         let data = await api("sync", request);
         if (revision !== conversationRevision) return;
@@ -1276,11 +1368,14 @@
             await api("share_team", {share, room: activeRoom});
         });
     });
-    function showProgress(show) {
+    function showView(view) {
         conversationRevision++;
-        $("socialMainView").hidden = show;
+        const show = view === "progress";
+        $("socialHomeView").hidden = view !== "home";
+        $("socialMainView").hidden = view !== "main";
         $("socialProgressView").hidden = !show;
-        $("socialMainTab").setAttribute("aria-pressed", String(!show));
+        $("socialHomeTab").setAttribute("aria-pressed", String(view === "home"));
+        $("socialMainTab").setAttribute("aria-pressed", String(view === "main"));
         $("socialProgressTab").setAttribute("aria-pressed", String(show));
         if (show && !rankingGame) {
             rankingGame = current?.localProgress?.game || $("socialRankGame").value;
@@ -1289,8 +1384,9 @@
         run(sync, false);
     }
 
-    $("socialMainTab").addEventListener("click", () => showProgress(false));
-    $("socialProgressTab").addEventListener("click", () => showProgress(true));
+    $("socialHomeTab").addEventListener("click", () => showView("home"));
+    $("socialMainTab").addEventListener("click", () => showView("main"));
+    $("socialProgressTab").addEventListener("click", () => showView("progress"));
     $("socialShareProgress").addEventListener("change", saveProgressSettings);
     $("socialCommunity").addEventListener("change", saveProgressSettings);
 
@@ -1367,9 +1463,12 @@
         if (!btn) return;
         const command = btn.dataset.socialAction;
         const id = btn.dataset.id;
-        if (command === "select" || command === "private") {
+        if (command === "watch") {
+            chooseBattle(id);
+        } else if (command === "select" || command === "private") {
             const room = command === "select" ? id : null;
             const peer = command === "private" ? id : null;
+            if ($("socialMainView").hidden) showView("main");
             if (room === activeRoom && peer === activePeer) return;
             selectConversation(room, peer);
             run(sync, false);

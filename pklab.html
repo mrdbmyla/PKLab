@@ -8678,6 +8678,20 @@ document.addEventListener("keydown", e => {
             <img src="/data/sprites/25.png" alt="" draggable="false">
             <img src="/data/sprites/133.png" alt="" draggable="false">
         </span>
+    <div class="social-profile">
+        <button id="socialAvatarToggle" class="social-me-avatar" type="button" aria-expanded="false" aria-controls="socialAvatarOptions" data-social-label="Choisir un avatar Pokémon">
+            <span id="socialOwnAvatar"></span>
+        </button>
+        <div class="social-me">
+            <b id="socialNickDisplay"></b>
+            <span class="social-code-line">
+                <span class="social-muted" data-social-text="Mon code ami"></span>
+                <code id="socialOwnCode"></code>
+                <button id="socialCopyOwn" class="social-link-btn" type="button" data-social-text="Copier"></button>
+            </span>
+        </div>
+        <button id="socialSettingsToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialSettings" data-social-text="Réglages"></button>
+    </div>
         <button id="socialClose" class="bar-btn" type="button" data-social-text="Fermer"></button>
     </header>
     <form id="socialSetup" class="social-stack" hidden>
@@ -8686,20 +8700,6 @@ document.addEventListener("keydown", e => {
         <button class="bar-btn" type="submit" data-social-text="Activer le mode social"></button>
     </form>
     <div id="socialContent" hidden>
-        <div class="social-profile">
-            <button id="socialAvatarToggle" class="social-me-avatar" type="button" aria-expanded="false" aria-controls="socialAvatarOptions" data-social-label="Choisir un avatar Pokémon">
-                <span id="socialOwnAvatar"></span>
-            </button>
-            <div class="social-me">
-                <b id="socialNickDisplay"></b>
-                <span class="social-code-line">
-                    <span class="social-muted" data-social-text="Mon code ami"></span>
-                    <code id="socialOwnCode"></code>
-                    <button id="socialCopyOwn" class="social-link-btn" type="button" data-social-text="Copier"></button>
-                </span>
-            </div>
-            <button id="socialSettingsToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialSettings" data-social-text="Réglages"></button>
-        </div>
         <div id="socialSettings" class="social-settings" hidden>
             <section class="social-settings-group">
                 <h3 data-social-text="Partage"></h3>
@@ -8732,40 +8732,6 @@ document.addEventListener("keydown", e => {
         <div id="socialAvatarOptions" class="social-avatar-options" hidden aria-labelledby="socialAvatarLabel">
             <h3 id="socialAvatarLabel" data-social-text="Choisir un avatar Pokémon"></h3>
             <div id="socialAvatarGrid" class="social-avatar-grid"></div>
-        </div>
-        <div class="social-rooms social-tabs" aria-label="PKLab">
-            <button id="socialMainTab" class="bar-btn" type="button" aria-pressed="true" data-social-text="Amis et groupes"></button>
-            <button id="socialProgressTab" class="bar-btn" type="button" aria-pressed="false" data-social-text="Progression"></button>
-        </div>
-        <div id="socialProgressView" class="social-progress-grid" hidden>
-            <section class="social-box social-stack">
-                <h3 data-social-text="Ma progression"></h3>
-                <label><input id="socialShareProgress" type="checkbox"> <span data-social-text="Partager ma progression avec mes amis"></span></label>
-                <label><input id="socialCommunity" type="checkbox"> <span data-social-text="Participer au classement communautaire"></span></label>
-                <div id="socialLocalProgress"></div>
-                <form id="socialBadgesForm" class="social-line" hidden>
-                    <label for="socialBadgeCount" data-social-text="Badges saisis manuellement"></label>
-                    <input id="socialBadgeCount" type="number" min="0" max="8" required>
-                    <button class="bar-btn" type="submit" data-social-text="Enregistrer"></button>
-                </form>
-            </section>
-            <section class="social-box social-stack">
-                <h3 data-social-text="Trophées PKLab"></h3>
-                <div id="socialTrophies"></div>
-            </section>
-            <section class="social-box social-stack">
-                <h3 data-social-text="Comparer avec mes amis"></h3>
-                <div id="socialProgressCompare" class="social-table-wrap"></div>
-            </section>
-            <section class="social-box social-stack">
-                <h3 data-social-text="Classement communautaire"></h3>
-                <div class="social-line">
-                    <select id="socialRankGame" data-social-placeholder="Jeu"></select>
-                    <select id="socialRankMetric" data-social-placeholder="Statistique"></select>
-                </div>
-                <div id="socialRanking"></div>
-                <p class="social-muted" data-social-text="Scores issus des journaux des joueurs, non vérifiés."></p>
-            </section>
         </div>
         <section id="socialSpectator" hidden aria-labelledby="socialSpectatorTitle">
             <div id="socialSpectatorHeader">
@@ -8801,7 +8767,61 @@ document.addEventListener("keydown", e => {
                 <div id="socialSpectatorChatStatus" class="social-muted" role="status"></div>
             </aside>
         </section>
-        <div id="socialMainView" class="social-columns">
+        <div class="social-body">
+        <nav id="socialNav" class="social-nav" aria-label="Amis">
+            <button id="socialHomeTab" class="social-nav-btn" type="button" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v10h13V10"/></svg><span data-social-text="Accueil"></span></button>
+            <button id="socialMainTab" class="social-nav-btn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-social-text="Discussions"></span><span id="socialNavUnread" class="social-badge" hidden></span></button>
+            <button id="socialProgressTab" class="social-nav-btn" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v2a3 3 0 0 1-3 3M7 6H4v2a3 3 0 0 0 3 3"/></svg><span data-social-text="Progression"></span></button>
+        </nav>
+        <div id="socialHomeView" class="social-home">
+            <section class="social-home-main">
+                <h3 data-social-text="En ce moment"></h3>
+                <div id="socialHomeNow" class="social-home-now"></div>
+                <h3 data-social-text="À traiter"></h3>
+                <div id="socialHomeTodo" class="social-stack"></div>
+            </section>
+            <aside class="social-home-side">
+                <section class="social-box social-stack">
+                    <h3 data-social-text="Groupes"></h3>
+                    <div id="socialHomeRooms" class="social-stack"></div>
+                </section>
+                <section class="social-box social-stack">
+                    <h3 data-social-text="Captures entre amis"></h3>
+                    <div id="socialHomeRank"></div>
+                </section>
+            </aside>
+        </div>
+        <div id="socialProgressView" class="social-progress-grid" hidden>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Ma progression"></h3>
+                <label><input id="socialShareProgress" type="checkbox"> <span data-social-text="Partager ma progression avec mes amis"></span></label>
+                <label><input id="socialCommunity" type="checkbox"> <span data-social-text="Participer au classement communautaire"></span></label>
+                <div id="socialLocalProgress"></div>
+                <form id="socialBadgesForm" class="social-line" hidden>
+                    <label for="socialBadgeCount" data-social-text="Badges saisis manuellement"></label>
+                    <input id="socialBadgeCount" type="number" min="0" max="8" required>
+                    <button class="bar-btn" type="submit" data-social-text="Enregistrer"></button>
+                </form>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Trophées PKLab"></h3>
+                <div id="socialTrophies"></div>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Comparer avec mes amis"></h3>
+                <div id="socialProgressCompare" class="social-table-wrap"></div>
+            </section>
+            <section class="social-box social-stack">
+                <h3 data-social-text="Classement communautaire"></h3>
+                <div class="social-line">
+                    <select id="socialRankGame" data-social-placeholder="Jeu"></select>
+                    <select id="socialRankMetric" data-social-placeholder="Statistique"></select>
+                </div>
+                <div id="socialRanking"></div>
+                <p class="social-muted" data-social-text="Scores issus des journaux des joueurs, non vérifiés."></p>
+            </section>
+        </div>
+        <div id="socialMainView" class="social-columns" hidden>
             <div class="social-directory">
                 <section id="socialSoulLink" class="social-box social-stack" hidden>
                     <h3>Soul Link</h3>
@@ -8855,8 +8875,6 @@ document.addEventListener("keydown", e => {
                             <button class="bar-btn" type="submit" data-social-text="Lancer"></button>
                         </form>
                     </details>
-                    <div id="socialTrade" class="social-box" hidden></div>
-        <div id="socialCoop" class="social-box social-stack" hidden></div>
                     <div id="socialMessages" role="log" aria-live="polite"></div>
                     <form id="socialMessageForm" class="social-compose">
                         <input id="socialMessage" maxlength="500" required autocomplete="off" data-social-placeholder="Ton message">
@@ -8870,6 +8888,12 @@ document.addEventListener("keydown", e => {
                     </form>
                 </div>
             </section>
+            <aside id="socialFriendCard" class="social-friend-card" hidden>
+                <div id="socialFriendCardBody"></div>
+                <div id="socialCoop" class="social-box social-stack" hidden></div>
+                <div id="socialTrade" class="social-box" hidden></div>
+            </aside>
+        </div>
         </div>
     </div>
     <div id="socialStatus" role="status"></div>
