@@ -925,7 +925,7 @@
 
     function avatarOptions(data) {
         const choices = data.avatarChoices || [];
-        $("socialAvatarToggle").hidden = !choices.length;
+        $("socialAvatarToggle").disabled = !choices.length;
         update("socialOwnAvatar", avatarHtml(data.avatar, data.nickname));
         const none = tr("Sans avatar");
         const option = (id, label) => '<button class="bar-btn" type="button" data-social-action="avatar" data-id="' +
@@ -952,6 +952,8 @@
         togglePanel("socialEmojiToggle", "socialEmojiPicker", picker.hidden);
         if (!picker.hidden) picker.scrollIntoView({block: "nearest"});
     });
+    $("socialSettingsToggle").addEventListener("click", () =>
+        togglePanel("socialSettingsToggle", "socialSettings", $("socialSettings").hidden));
     $("socialAvatarToggle").addEventListener("click", () =>
         togglePanel("socialAvatarToggle", "socialAvatarOptions", $("socialAvatarOptions").hidden));
     $("socialEmojiPicker").addEventListener("click", event => {
@@ -1006,21 +1008,22 @@
             const team = friend.team?.map(mon => monHtml(mon)).join("") || "";
             const invitation = coop.sessions.some(session => session.host === friend.id &&
                 (session.members ? session.members[data.me]?.joined === false : !session.joined && session.guest === data.me));
-            const unread = friend.unread ? ' (' + Number(friend.unread) + ')' : "";
-            const direct = accepted ? '<button class="bar-btn" type="button" data-social-action="private" data-id="' +
+            const direct = accepted ? '<button class="bar-btn social-primary" type="button" data-social-action="private" data-id="' +
                 safe(friend.id) + '" aria-pressed="' + (friend.id === activePeer) + '">' +
-                renderText("Message") + unread + '</button>' : "";
-            return '<div class="social-row"><div class="social-friend">' + avatarHtml(friend.avatar, friend.nickname) +
-                '<div class="social-friend-copy"><b>' + safe(friend.nickname) + '</b><span class="' +
-                (friend.online ? "social-online" : "social-muted") + '">' + safe(presence) +
-                '</span>' + (invitation ? '<span class="social-muted">' + renderText("Invitation coop") + '</span>' : "") +
+                renderText("Message") + (friend.unread ? ' <span class="social-badge">' + Number(friend.unread) + '</span>' : '') + '</button>' : "";
+            const main = friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) + action("Refuser", "remove_friend", friend.id) :
+                friend.state === "outgoing" ? action("Annuler", "remove_friend", friend.id) : direct;
+            const more = friend.state === "outgoing" ? "" :
+                '<details class="social-more"><summary class="bar-btn" aria-label="' + safe(tr("Plus d’actions")) + '" title="' +
+                safe(tr("Plus d’actions")) + '">⋯</summary><div class="social-more-menu">' +
+                (accepted ? action("Retirer", "remove_friend", friend.id) : "") +
+                action("Signaler", "report", friend.id) + action("Bloquer", "block", friend.id) + '</div></details>';
+            return '<div class="social-row" data-state="' + safe(friend.state) + '"><div class="social-friend">' + avatarHtml(friend.avatar, friend.nickname) +
+                '<div class="social-friend-copy"><b title="' + safe(friend.nickname) + '">' + safe(friend.nickname) + '</b><span class="' +
+                (friend.online ? "social-online" : "social-muted") + '" title="' + safe(presence) + '">' + safe(presence) +
+                '</span>' + (invitation ? '<span class="social-tag">' + renderText("Invitation coop") + '</span>' : "") +
                 (team ? '<div class="social-party">' + team + '</div>' : '') +
-                '</div></div><div class="social-line social-friend-actions">' + direct +
-                (friend.state === "incoming" ? action("Accepter", "accept_friend", friend.id) : "") +
-                action(accepted ? "Retirer" : friend.state === "incoming" ? "Refuser" : "Annuler",
-                    "remove_friend", friend.id) +
-                (friend.state === "outgoing" ? "" : action("Signaler", "report", friend.id) + action("Bloquer", "block", friend.id)) +
-                '</div></div>';
+                '</div></div><div class="social-friend-actions">' + main + more + '</div></div>';
         }).join("") || '<p class="social-muted">' + renderText("Ajoute un ami avec son code.") + '</p>');
         update("socialRooms", data.rooms.map(room =>
             '<button class="bar-btn" type="button" aria-pressed="' + (room.id === activeRoom) +
@@ -1052,7 +1055,7 @@
         messages.dataset.thread = thread;
         const fmt = new Intl.DateTimeFormat(PKLAB_LANG, {hour: "2-digit", minute: "2-digit"});
         update("socialMessages", data.messages.map(msg =>
-            '<article class="social-message">' + avatarHtml(msg.avatar, msg.nickname) +
+            '<article class="social-message' + (msg.sender && msg.sender === data.me ? ' social-mine' : '') + '">' + avatarHtml(msg.avatar, msg.nickname) +
             '<div class="social-message-card"><div class="social-message-meta"><b>' + safe(msg.nickname) +
             '</b><time>' + fmt.format(msg.at * 1000) + '</time>' +
             (msg.sender && msg.sender !== data.me && !activePeer ? '<button class="social-report" type="button" data-social-action="report_room" data-id="' +
@@ -1357,6 +1360,9 @@
         $("socialShinyButton").disabled = !event.target.value;
     });
     dialog.addEventListener("click", event => {
+        for (const menu of dialog.querySelectorAll(".social-more[open]")) {
+            if (!menu.contains(event.target) || event.target.closest(".social-more-menu [data-social-action]")) menu.open = false;
+        }
         const btn = event.target.closest("[data-social-action]");
         if (!btn) return;
         const command = btn.dataset.socialAction;

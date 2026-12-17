@@ -8687,38 +8687,48 @@ document.addEventListener("keydown", e => {
     </form>
     <div id="socialContent" hidden>
         <div class="social-profile">
-            <button id="socialAvatarToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialAvatarOptions">
-                <span id="socialOwnAvatar"></span><span data-social-text="Avatar"></span>
+            <button id="socialAvatarToggle" class="social-me-avatar" type="button" aria-expanded="false" aria-controls="socialAvatarOptions" data-social-label="Choisir un avatar Pokémon">
+                <span id="socialOwnAvatar"></span>
             </button>
-            <b id="socialNickDisplay"></b>
-            <label id="socialCoopCapField" class="social-coop-cap" hidden>
-                <span data-social-text="Casquette coop"></span>
-                <span id="socialCoopCapColor" class="social-coop-cap-color" aria-hidden="true"></span>
-                <select id="socialCoopCap">
-                    <option value="0" data-social-text="D’origine"></option>
-                    <option value="1" data-social-text="Rouge"></option>
-                    <option value="2" data-social-text="Bleu"></option>
-                    <option value="3" data-social-text="Menthe"></option>
-                    <option value="4" data-social-text="Or"></option>
-                    <option value="5" data-social-text="Violet"></option>
-                </select>
-            </label>
-            <label id="socialCoopNameColorField" class="social-coop-cap" hidden>
-                <span data-social-text="Couleur du pseudo"></span>
-                <input id="socialCoopNameColor" type="color" value="#f6f5f0">
-            </label>
-            <span data-social-text="Mon code ami"></span>
-            <code id="socialOwnCode"></code>
-            <button id="socialCopyOwn" class="bar-btn" type="button" data-social-text="Copier"></button>
-            <label><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
+            <div class="social-me">
+                <b id="socialNickDisplay"></b>
+                <span class="social-code-line">
+                    <span class="social-muted" data-social-text="Mon code ami"></span>
+                    <code id="socialOwnCode"></code>
+                    <button id="socialCopyOwn" class="social-link-btn" type="button" data-social-text="Copier"></button>
+                </span>
+            </div>
+            <button id="socialSettingsToggle" class="bar-btn" type="button" aria-expanded="false" aria-controls="socialSettings" data-social-text="Réglages"></button>
         </div>
-        <details class="social-box social-privacy">
-            <summary data-social-text="Confidentialité et sécurité"></summary>
-            <p class="social-muted" data-social-text="Le serveur Amis garde ton pseudo, ton code, tes amis, tes messages et ce que tu choisis de partager. Les messages sont effacés au bout de 180 jours, le jeu et l’équipe un jour après ta dernière connexion. Un signalement transmet les derniers messages du joueur signalé."></p>
-            <h3 data-social-text="Joueurs bloqués"></h3>
-            <div id="socialBlocked"></div>
-            <button id="socialDeleteAccount" class="bar-btn" type="button" data-social-text="Supprimer mon compte Amis"></button>
-        </details>
+        <div id="socialSettings" class="social-settings" hidden>
+            <section class="social-settings-group">
+                <h3 data-social-text="Partage"></h3>
+                <label class="social-check"><input id="socialShareTeam" type="checkbox"> <span data-social-text="Partager mon équipe en direct avec mes amis"></span></label>
+                <label id="socialCoopCapField" class="social-coop-cap" hidden>
+                    <span data-social-text="Casquette coop"></span>
+                    <span id="socialCoopCapColor" class="social-coop-cap-color" aria-hidden="true"></span>
+                    <select id="socialCoopCap">
+                        <option value="0" data-social-text="D’origine"></option>
+                        <option value="1" data-social-text="Rouge"></option>
+                        <option value="2" data-social-text="Bleu"></option>
+                        <option value="3" data-social-text="Menthe"></option>
+                        <option value="4" data-social-text="Or"></option>
+                        <option value="5" data-social-text="Violet"></option>
+                    </select>
+                </label>
+                <label id="socialCoopNameColorField" class="social-coop-cap" hidden>
+                    <span data-social-text="Couleur du pseudo"></span>
+                    <input id="socialCoopNameColor" type="color" value="#f6f5f0">
+                </label>
+            </section>
+            <section class="social-settings-group social-privacy">
+                <h3 data-social-text="Confidentialité et sécurité"></h3>
+                <p class="social-muted" data-social-text="Le serveur Amis garde ton pseudo, ton code, tes amis, tes messages et ce que tu choisis de partager. Les messages sont effacés au bout de 180 jours, le jeu et l’équipe un jour après ta dernière connexion. Un signalement transmet les derniers messages du joueur signalé."></p>
+                <h4 data-social-text="Joueurs bloqués"></h4>
+                <div id="socialBlocked"></div>
+                <button id="socialDeleteAccount" class="bar-btn social-danger" type="button" data-social-text="Supprimer mon compte Amis"></button>
+            </section>
+        </div>
         <div id="socialAvatarOptions" class="social-avatar-options" hidden aria-labelledby="socialAvatarLabel">
             <h3 id="socialAvatarLabel" data-social-text="Choisir un avatar Pokémon"></h3>
             <div id="socialAvatarGrid" class="social-avatar-grid"></div>
