@@ -13,7 +13,8 @@ RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/continu
 TOOL_SHA="e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
 RUNTIME_SHA="617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46"
 DEBS="libnss3 libnspr4 libxcb-cursor0 libxkbfile1"
-PIP="numpy==2.5.5 pywebview==6.2.1 bottle==0.13.4 proxy_tools==0.1.0 qtpy==2.4.3 PyQt6==6.12.1 PyQt6-Qt6==6.12.0 PyQt6-sip==13.13.1 PyQt6-WebEngine==6.140.1 PyQt6-WebEngine-Qt6==6.140.0"
+APP_PIP="cryptography==50.0.0 websockets==17.0.1 pillow==13.0.0"
+PIP="$APP_PIP numpy==2.5.5 pywebview==6.2.1 bottle==0.13.4 proxy_tools==0.1.0 qtpy==2.4.3 PyQt6==6.12.1 PyQt6-Qt6==6.12.0 PyQt6-sip==13.13.1 PyQt6-WebEngine==6.140.1 PyQt6-WebEngine-Qt6==6.140.0"
 KEEP_PYQT="QtCore QtGui QtWidgets QtNetwork QtWebChannel QtWebEngineCore QtWebEngineWidgets QtPrintSupport QtOpenGL QtOpenGLWidgets QtDBus QtPositioning QtQml QtQuick QtQuickWidgets"
 LOCALES="en-US fr es de it"
 
@@ -44,6 +45,8 @@ echo "$RUNTIME_SHA  $TOOL_CACHE/runtime-x86_64" | sha256sum -c -
 
 if [ -n "$RUNTIME_APPDIR" ]; then
   cp -a "$RUNTIME_APPDIR/usr/py" "$APPDIR/usr/"
+  "$APPDIR/usr/py/bin/python3" -c "import cryptography, websockets, PIL" 2>/dev/null ||
+    "$APPDIR/usr/py/bin/python3" -m pip install --no-cache-dir --no-warn-script-location --root-user-action=ignore -q $APP_PIP
 else
   tar -xzf "$DL/python.tar.gz" -C "$APPDIR/usr"
   mv "$APPDIR/usr/python" "$APPDIR/usr/py"
