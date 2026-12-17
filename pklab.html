@@ -3067,6 +3067,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <div id="status"><span class="dot"></span><span id="statusText">En attente de données...</span></div>
         </div>
         <div id="embeddedMenuBar"></div>
+        <button id="ndsStateSave" class="bar-btn" type="button" hidden>Créer un état rapide</button>
+        <button id="ndsStateLoad" class="bar-btn" type="button" hidden>Charger l’état rapide</button>
         <div id="topbarSpacer"></div>
         <button id="socialPlay" class="bar-btn" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">Amis</button>
         <div id="shiny4Bar" hidden>
@@ -4096,6 +4098,25 @@ document.getElementById("mons").addEventListener("click", onColumnClick);
 document.getElementById("player-mons").addEventListener("click", onColumnClick);
 
 const shiny4Btn = document.getElementById("shiny4Btn");
+const ndsStateButtons = [document.getElementById("ndsStateSave"), document.getElementById("ndsStateLoad")];
+ndsStateButtons.forEach((button, index) => {
+    button.addEventListener("click", async () => {
+        ndsStateButtons.forEach(item => { item.disabled = true; });
+        try {
+            const response = await fetch("/api/nds-quick-state", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({action: index ? "load" : "save"}),
+            });
+            const result = await response.json();
+            if (!result.ok) alert(tr(result.error || "État rapide indisponible"));
+        } catch {
+            alert(tr("État rapide indisponible"));
+        } finally {
+            ndsStateButtons.forEach(item => { item.disabled = false; });
+        }
+    });
+});
 const shiny4Bar = document.getElementById("shiny4Bar");
 const shiny4Slots = document.getElementById("shiny4Slots");
 let shiny4Busy = false;
@@ -4114,6 +4135,7 @@ async function shiny4Refresh() {
     let d;
     try { d = await (await fetch("/api/shiny4-status")).json(); } catch (e) { return; }
     shiny4Btn.hidden = !d.available || d.active;
+    ndsStateButtons.forEach(button => { button.hidden = !d.quickState; });
     shiny4Bar.hidden = !d.active;
     document.getElementById("shiny4Online").hidden = !d.active || !d.online;
     if (!d.active) return;

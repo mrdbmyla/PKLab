@@ -60,6 +60,7 @@ import randomizer_gen7
 import save_editor
 import shiny_patch
 import shiny4
+import melonds_states
 import updater
 import i18n
 import rom_finder
@@ -721,11 +722,6 @@ def run_trade_rom_tool(data, legacy=False):
                     fiche["legacyTradeSource"] = legacy_key
                     with open(staged_side, "x", encoding="utf-8") as f:
                         json.dump(fiche, f, ensure_ascii=False, separators=(",", ":"))
-                    old_state = state1_path("melonds", path)
-                    if old_state and os.path.isfile(old_state):
-                        staged_state = os.path.join(temp, os.path.basename(state_copy))
-                        shutil.copy2(old_state, staged_state)
-                        stages.append((staged_state, state_copy))
                     count = 0
                 else:
                     count = randomizer.make_trade_rom(path, staged, rom["game"], fiche, AZAHAR_DIR, used)
@@ -1696,6 +1692,10 @@ def get_embedded_menu():
 
 
 def send_embedded_menu_command(item_id):
+    if CURRENT_ENGINE_KEY == "melonds":
+        for label, load in (("Load State", True), ("Save State", False)):
+            if item_id == _find_save_state_slot1_id(_user32(), CURRENT_EMBEDDED_HMENU, label):
+                return send_save_state_hotkey(load=load)
     if not CURRENT_CANVAS_HWND or not item_id:
         return False
     user32 = _user32()
@@ -1774,7 +1774,41 @@ def _linux_save_state_hotkey(load):
     return False
 
 
+MELONDS_STATE_ERROR = "État rapide incompatible ou non vérifié. Charge ta sauvegarde normale ou crée un nouvel état dans PKLab."
+
+
 def send_save_state_hotkey(load=False, settle=None):
+    if CURRENT_ENGINE_KEY != "melonds":
+        return _send_emulator_state_hotkey(load, settle)
+    with _SAVE_LAUNCH_LOCK:
+        rom = CURRENT_ROM_PATH
+        state = state1_path("melonds", rom)
+        if state is None or shiny4.active() or shiny4.kept():
+            return False
+        if load:
+            resume = _state1_for_resume("melonds", rom)
+            if resume is None:
+                return False
+            if resume != state:
+                before = _shiny4_mtime(state)
+                if not _send_emulator_state_hotkey() or not _wait_new_file(state, before):
+                    return False
+                if not melonds_states.migrate(resume, state, rom):
+                    Path(state).unlink(missing_ok=True)
+                    return False
+            return _send_emulator_state_hotkey(load, settle)
+        before = _shiny4_mtime(state)
+        if not _send_emulator_state_hotkey(load, settle) or not _wait_new_file(state, before):
+            return False
+        try:
+            melonds_states.seal(state)
+        except (OSError, ValueError):
+            _log_ignored()
+            return False
+        return True
+
+
+def _send_emulator_state_hotkey(load=False, settle=None):
     if not IS_WIN:
         return _linux_save_state_hotkey(load)
     if not CURRENT_CANVAS_HWND or CURRENT_EMULATOR_PROC is None or CURRENT_EMULATOR_PROC.poll() is not None:
@@ -1842,7 +1876,7 @@ def send_save_state_hotkey(load=False, settle=None):
     return True
 
 
-STATE1_EXT = {"melonds": ".ml1", "mgba": ".ss1"}
+STATE1_EXT = {"mgba": ".ss1"}
 
 
 def _azahar_quicksaves():
@@ -1854,6 +1888,12 @@ def _azahar_quicksaves():
 
 
 def state1_path(engine_key, rom_path):
+    if engine_key == "melonds":
+        try:
+            state = melonds_states.slot(BASE_DIR, rom_path) if rom_path else None
+            return str(state) if state else None
+        except OSError:
+            return None
     if engine_key == "azahar":
         tid = _ctr_title_id(rom_path) if rom_path else None
         return os.path.join(AZAHAR_DIR, "user", "states", f"{tid:016X}.00.cst") if tid else None
@@ -1863,10 +1903,15 @@ def state1_path(engine_key, rom_path):
 
 def _state1_for_resume(engine_key, rom_path):
     state = state1_path(engine_key, rom_path)
-    if not state:
-        return None
     with _SAVE_LAUNCH_LOCK:
         try:
+            if engine_key == "melonds" and not melonds_states.matches(state):
+                if state and os.path.exists(state):
+                    return None
+                old = melonds_states.legacy(rom_path)
+                state = str(old) if old else None
+            if not state:
+                return None
             stamp = os.stat(state).st_mtime_ns
             save_path = _battery_save_path(engine_key, rom_path)
             edited = _save_edit_times().get(_save_identity(save_path), 0) if save_path else 0
@@ -1972,7 +2017,9 @@ def _load_state1_when_ready(proc):
     else:
         return
     engine_key, rom = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
-    st = state1_path(engine_key, rom)
+    st = _state1_for_resume(engine_key, rom)
+    if not st:
+        return
     end = time.time() + (60 if engine_key == "azahar" else 25)
     ready = False
     while time.time() < end and CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
@@ -2003,7 +2050,10 @@ def _load_state1_when_ready(proc):
                 return
             if not _state1_for_resume(engine_key, rom):
                 return
-            _send_load_state1(None if attempt == 1 else 1.0)
+            if not _send_load_state1(None if attempt == 1 else 1.0) and engine_key == "melonds":
+                if STATE:
+                    STATE.log(f"[State 1] {MELONDS_STATE_ERROR}")
+                return
         sent = time.time()
         if probe is None:
             if attempt < (1 if engine_key == "azahar" else 3):
@@ -2050,17 +2100,17 @@ def _send_load_state1(settle=None):
         azahar_reader.PAUSE["until"] = time.time() + 25.0
         time.sleep(0.3)
     if not IS_WIN:
-        send_save_state_hotkey(load=True)
-        return
+        return send_save_state_hotkey(load=True)
     if not CURRENT_CANVAS_HWND:
         return
     user32 = _user32()
     hidden = not user32.IsWindowVisible(CURRENT_CANVAS_HWND)
     if hidden:
         user32.ShowWindow(CURRENT_CANVAS_HWND, SW_SHOW)
-    send_save_state_hotkey(load=True, settle=settle)
+    loaded = send_save_state_hotkey(load=True, settle=settle)
     if hidden and not EMBED_DESIRED_VISIBLE:
         user32.ShowWindow(CURRENT_CANVAS_HWND, SW_HIDE)
+    return loaded
 
 
 def _window_rect(user32, hwnd):
@@ -3323,8 +3373,10 @@ def _shiny4_sync_once(k):
                 k["backed"].add(dst)
             shutil.copyfile(src, dst + ".part")
             os.replace(dst + ".part", dst)
+            if dst.endswith(".ml1"):
+                melonds_states.seal(dst)
             k["seen"][src] = m
-        except OSError:
+        except (OSError, ValueError):
             pass
 
 
@@ -3730,6 +3782,8 @@ def _shiny4_quit_load(proc, hunt=None):
             h = CURRENT_CANVAS_HWND
             if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None or not h:
                 return
+            if not _state1_for_resume("melonds", CURRENT_ROM_PATH):
+                return
             shiny4._fake_activate(h)
             time.sleep(0.05)
             shiny4._post_key([h], shiny4.VK_F1, False)
@@ -3748,6 +3802,7 @@ def shiny4_status():
     d["speed"] = CURRENT_SPEED
     d["online"] = _COOP_HUNT is not None
     proc = CURRENT_EMULATOR_PROC
+    d["quickState"] = CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None and not d["active"] and not shiny4.kept()
     d["available"] = d["active"] or (IS_WIN and CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None)
     return d
 
@@ -3779,7 +3834,7 @@ def _toml_force(lines, section, key, value):
         lines[pos] = f"{key} = {value}\n"
 
 
-def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True):
+def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None):
     toml_path = os.path.join(melonds_dir, "melonDS.toml")
     top = {"TargetFPS": f"{MELONDS_FPS[0]:.1f}", "LimitFPS": "true", "FastForwardFPS": f"{MELONDS_FPS[1]:.1f}",
            "SlowmoFPS": f"{MELONDS_FPS[2]:.1f}"}
@@ -3820,6 +3875,8 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True):
         lines[end:end] = [f"{k} = {v}\n" for k, v in MELONDS_KEYBOARD_DEFAULTS.items() if k not in found]
         _toml_force(lines, "[JIT]", "Enable", "true" if jit else "false")
         _toml_force(lines, "[Screen]", "UseGL", "true")
+        if state_dir is not None:
+            _toml_force(lines, "[Instance0]", "SavestatePath", json.dumps(state_dir.as_posix(), ensure_ascii=False))
         os.makedirs(melonds_dir, exist_ok=True)
         with open(toml_path, "w", encoding="utf-8") as f:
             f.writelines(lines)
@@ -4522,8 +4579,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             return False, "Termine la chasse ×4 avant de lancer une autre partie coop"
         if not isinstance(coop_session, str) or not re.fullmatch(r"[a-f0-9]{32}", coop_session):
             return False, "Session coopérative invalide"
-        if not IS_WIN or engine_key != "melonds" or load_state:
-            return False, "La coop exige le lancement normal de Noir 2 ou Blanc 2 sur Windows"
+        if not IS_WIN or engine_key != "melonds":
+            return False, "La coop exige Noir 2 ou Blanc 2 sur Windows"
         try:
             story = BW2Story(SOCIAL, coop_session, rom_path)
             state = story._state()
@@ -4548,9 +4605,11 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
     state = None
     if load_state:
         old_state = state1_path(engine_key, rom_path)
-        if not (old_state and os.path.isfile(old_state)):
-            return False, "Aucune sauvegarde dans le state 1 pour ce jeu"
         state = _state1_for_resume(engine_key, rom_path)
+        if engine_key == "melonds" and not state:
+            return False, MELONDS_STATE_ERROR
+        if engine_key != "melonds" and not (old_state and os.path.isfile(old_state)):
+            return False, "Aucune sauvegarde dans le state 1 pour ce jeu"
     if not IS_WIN:
         local = AZAHAR_DIR if engine_key == "azahar" else os.path.join(BASE_DIR, engine_key)
         _install_bundled_linux_emulator(engine_key, local)
@@ -4580,8 +4639,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         CURRENT_ENGINE_KEY = engine_key
         CURRENT_ROM_PATH = rom_path
         if engine_key == "melonds":
-            if coop_session is None:
-                _ensure_melonds_keyboard_defaults(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR)
             for key in gen4_maps.REPO_BY_GAME:
                 gen4_maps.set_rom_path(key, rom_path)
             for key in gen5_maps.GAMES:
@@ -4608,8 +4665,11 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             args += ["-t", state]
         _kill_stale_emulator()
         _stop_emulator(keep_coop_hunt=hunt is not None)
-        if (direct is not None or hunt is not None) and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=False):
-            return False, "Impossible de préparer melonDS pour la coop"
+        if engine_key == "melonds":
+            state_dir = melonds_states.slot(BASE_DIR, rom_path, create=True).parent
+            config = os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR
+            if not _ensure_melonds_keyboard_defaults(config, jit=direct is None and hunt is None, state_dir=state_dir):
+                return False, "Impossible de préparer les états rapides de melonDS"
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
             _prepare_mgba_config()
@@ -6304,6 +6364,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = self._read_json_body()
             set_sidebar_collapsed(bool(data.get("collapsed", False)))
             self._send_json({"ok": True})
+            return
+        if self.path == "/api/nds-quick-state":
+            data = self._read_json_body() or {}
+            action = data.get("action")
+            with _SAVE_LAUNCH_LOCK:
+                if CURRENT_ENGINE_KEY != "melonds" or action not in ("save", "load"):
+                    self._send_json({"ok": False})
+                    return
+                ok = send_save_state_hotkey(load=action == "load")
+                error = MELONDS_STATE_ERROR if action == "load" else "Impossible de créer l’état rapide dans PKLab."
+                self._send_json({"ok": ok, "error": None if ok else error})
             return
         if self.path == "/api/embedded-menu-command":
             data = self._read_json_body()
