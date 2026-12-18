@@ -21,16 +21,16 @@ def enabled(base):
     try:
         stamp = os.stat(path).st_mtime_ns
     except OSError:
-        return False
+        return True
     with _settings_lock:
         cached = _settings.get(path)
         if cached is not None and cached[0] == stamp:
             return cached[1]
     try:
         with open(path, encoding="utf-8") as file:
-            value = json.load(file).get("enabled") is True
+            value = json.load(file).get("enabled") is not False
     except (OSError, ValueError, AttributeError):
-        value = False
+        value = True
     with _settings_lock:
         _settings[path] = stamp, value
     return value

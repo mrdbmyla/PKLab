@@ -427,6 +427,63 @@ def place_scaled(gen, walker_x, walker_y, camera_x, camera_y):
     return foot_x - offset_x * size, foot_y - offset_y * size, size
 
 
+class Tint:
+    SHIFT = 3
+
+    def __init__(self, frames):
+        stack = []
+        for variant in (frames[0], frames[3 if len(frames) > 3 else 0]):
+            for images in variant.values():
+                stack.append(numpy.asarray(images[0].convert("RGBA"), dtype=numpy.float32))
+        stack = numpy.array(stack)
+        self.templates = stack[..., :3]
+        self.masks = ((stack[..., 3] == 255) & (stack[..., :3].sum(-1) >= 90)).astype(numpy.float32)
+        self.gain = None
+        self.error = None
+        self.check_at = 0.0
+        self.cache = {}
+
+    def measure(self, now, screen, origin):
+        if now < self.check_at or screen is None or not len(self.templates):
+            return
+        self.check_at = now + (1.5 if self.gain is None else 3.0)
+        size = self.templates.shape[1]
+        shift = self.SHIFT
+        x, y = int(round(origin[0])), int(round(origin[1]))
+        if x - shift < 0 or y - shift < 0 or x + size + shift > screen.shape[1] or y + size + shift > screen.shape[0]:
+            return
+        area = screen[y - shift:y + size + shift, x - shift:x + size + shift, :3].astype(numpy.float32)
+        span = 2 * shift + 1
+        patches = numpy.array([area[dy:dy + size, dx:dx + size] for dy in range(span) for dx in range(span)])
+        mask = self.masks[:, None, :, :, None]
+        templates = self.templates[:, None]
+        cross = (mask * templates * patches[None]).sum((2, 3))
+        power = (mask * templates * templates).sum((2, 3))
+        gain = numpy.clip(cross / numpy.maximum(power, 1.0), 0.3, 1.2)
+        fitted = gain[:, :, None, None, :] * templates
+        error = (mask * (patches[None] - fitted) ** 2).sum((2, 3, 4)) / numpy.maximum(mask.sum((2, 3, 4)), 1.0)
+        best = numpy.unravel_index(numpy.argmin(error), error.shape)
+        self.error = float(numpy.sqrt(error[best]))
+        if self.error > 40:
+            return
+        gain = numpy.round(gain[best] / 0.02) * 0.02
+        if gain.min() < 0.45 or gain.max() > 1.1 or gain.max() > 1.8 * gain.min():
+            return
+        if self.gain is None or numpy.abs(gain - self.gain).max() >= 0.03:
+            self.gain = gain
+            self.cache = {}
+
+    def apply(self, image):
+        if self.gain is None or numpy.abs(self.gain - 1).max() < 0.03:
+            return image
+        found = self.cache.get(id(image))
+        if found is None or found[0] is not image:
+            pixels = numpy.asarray(image.convert("RGBA")).astype(float)
+            pixels[..., :3] = numpy.clip(pixels[..., :3] * self.gain, 0, 255)
+            found = self.cache[id(image)] = image, Image.fromarray(pixels.astype(numpy.uint8), "RGBA")
+        return found[1]
+
+
 class DsWalk:
     def __init__(self, emulator, gen, sheet_path, rom_path=None):
         self.emulator, self.gen = emulator, gen
@@ -437,6 +494,7 @@ class DsWalk:
         self.view = None
         self.camera = Camera()
         self.fine = FineTracker()
+        self.tint = Tint(self.frames)
         self.walkers = {}
         self.windows = {}
         self.heads = {}
@@ -474,6 +532,12 @@ class DsWalk:
             if fine is not None:
                 camera_x, camera_y = fine
         shown = set()
+        if self.view is not None and any(partner.get("here") for partner in partners) and now >= self.tint.check_at:
+            sx, sy, size = place_scaled(self.gen, camera_x, camera_y, camera_x, camera_y)
+            try:
+                self.tint.measure(now, grab_screen(*self.view), (sx, sy))
+            except Exception:
+                self.tint.check_at = now + 5.0
         ground = None
         if reader is not None and any(partner.get("here") for partner in partners):
             view = self.view
@@ -502,6 +566,7 @@ class DsWalk:
             else:
                 image = self.frames[variant_of(partner)][walker.facing][walker.frame(moving)]
                 draw_x, draw_y = sx, sy
+            image = self.tint.apply(image)
             if ground is not None:
                 foot_x, foot_y = sx + VIEW[self.gen][5] * size, sy + VIEW[self.gen][6] * size
                 image = self.depth.mask(image, draw_x, draw_y, size, foot_x, foot_y, ground)
