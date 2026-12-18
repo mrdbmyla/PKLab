@@ -382,15 +382,22 @@ local function coopFramesFromSheet(path)
             right = {coopFlip(l1), coopFlip(l2), coopFlip(l3)}}
 end
 
-local function coopGbTile(tile)
+local function coopGbTile(tile, bank)
     local vram = emu.memory.vram
+    local base = tile * 16
+    local previous = nil
+    if bank == 1 then
+        previous = emu:read8(0xFF4F) & 1
+        emu:write8(0xFF4F, 1)
+    end
     local m = {}
     for r = 0, 7 do
-        local lo, hi = vram:read8(tile * 16 + 2 * r), vram:read8(tile * 16 + 2 * r + 1)
+        local lo, hi = vram:read8(base + 2 * r), vram:read8(base + 2 * r + 1)
         for c = 0, 7 do
             m[r * 8 + c] = ((lo >> (7 - c)) & 1) | (((hi >> (7 - c)) & 1) << 1)
         end
     end
+    if previous ~= nil then emu:write8(0xFF4F, previous) end
     return m
 end
 
@@ -400,12 +407,14 @@ local function coopFramesFromVram()
     local shot = emu:screenshotToImage()
     local votes = {{}, {}, {}}
     local seen = false
+    local bank = 0
     for i = 0, 39 do
         local y, x = oam:read8(4 * i) - 16, oam:read8(4 * i + 1) - 8
         local t, a = oam:read8(4 * i + 2), oam:read8(4 * i + 3)
-        if t < 12 and (a & 0x88) == 0 and x >= 56 and x <= 80 and y >= 52 and y <= 76 then
+        if t < 12 and (a & 0x80) == 0 and x >= 56 and x <= 80 and y >= 52 and y <= 76 then
             seen = true
-            local tile = coopGbTile(t)
+            bank = (a & 0x08) ~= 0 and 1 or 0
+            local tile = coopGbTile(t, bank)
             for r = 0, 7 do
                 for c = 0, 7 do
                     local rr = (a & 0x40) ~= 0 and 7 - r or r
@@ -433,7 +442,7 @@ local function coopFramesFromVram()
         local out = image.new(16, 16)
         local order = {{0, 0}, {8, 0}, {0, 8}, {8, 8}}
         for k = 0, 3 do
-            local tile = coopGbTile(base + k)
+            local tile = coopGbTile(base + k, bank)
             local ox, oy = order[k + 1][1], order[k + 1][2]
             for r = 0, 7 do
                 for c = 0, 7 do
