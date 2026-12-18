@@ -1837,6 +1837,15 @@
         showView("groups");
     });
     $("socialHostOpen").addEventListener("click", openHostDialog);
+    const collideBox = $("socialCoopCollide");
+    if (collideBox) {
+        coopApi("collision").then(result => { collideBox.checked = !!result.collision; }).catch(() => {});
+        collideBox.addEventListener("change", () => {
+            const wanted = collideBox.checked;
+            coopApi("collision", {enabled: wanted}).then(result => { collideBox.checked = !!result.collision; })
+                .catch(() => { collideBox.checked = !wanted; });
+        });
+    }
     $("socialHostClose").addEventListener("click", () => $("socialHostDialog").close());
     $("socialHostCancel").addEventListener("click", () => $("socialHostDialog").close());
     $("socialHostMode").addEventListener("change", event => {

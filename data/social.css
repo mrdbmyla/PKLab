@@ -1311,6 +1311,8 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .social-soul-report { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 #socialHostDialog .social-host-rules { display: flex; flex-direction: column; gap: 6px; }
 #socialHostDialog .social-host-rules[hidden] { display: none; }
+.social-collide { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; cursor: pointer; opacity: .85; }
+.social-collide input { margin: 0; cursor: pointer; }
 #socialHostDialog .social-host-rules label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 html #topbar #socialPlay { display: inline-flex; align-items: center; gap: 8px; height: 36px; box-sizing: border-box; padding: 0 14px 0 4px; border-radius: 999px; clip-path: none; border: 1px solid #3a4a5c; background: linear-gradient(180deg, #25303d, #1c232d); color: #e6edf3; font-size: 13px; font-weight: 600; }
 html #topbar #socialPlay:hover { border-color: rgba(61,220,132,.55); }

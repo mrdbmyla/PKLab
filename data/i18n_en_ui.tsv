@@ -1624,3 +1624,5 @@ Pour ce jeu, les échanges se font uniquement avec des Pokémon.	In this game, t
 Plus de place dans ton équipe ni dans ton PC.	No room left in your party or PC.
 Garde au moins un Pokémon dans ton équipe.	Keep at least one Pokémon in your party.
 Montant impossible : vérifie ton argent et la limite de l’autre joueur.	Invalid amount: check your money and the other player's limit.
+Collisions entre joueurs	Player collisions
+On ne traverse plus les autres joueurs (GB, GBA, DS).	You can no longer walk through other players (GB, GBA, DS).

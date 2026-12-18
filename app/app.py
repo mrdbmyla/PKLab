@@ -34,6 +34,7 @@ from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
 from social_client import SocialClient, coop_game_digest
 from bw2_coop_actor import BW2_REVISIONS
+import coop_collision
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
@@ -2514,6 +2515,7 @@ _MELONDS_HOTKEY_NAMES = (
 ).split()
 _MELONDS_HOTKEY_NAMES = ["HK_" + name for name in _MELONDS_HOTKEY_NAMES]
 _MELONDS_INPUT_LOCKS = {}
+_COOP_DS_KEYS = None
 
 
 def _melonds_input_mappings(exe):
@@ -2569,6 +2571,17 @@ def _trade_input_reader(proc, exe):
 
 
 def _block_melonds_inputs(proc, address=None):
+    keys = _COOP_DS_KEYS
+    if keys is not None and keys[0] is proc:
+        keys[1].release(pause=True)
+    try:
+        return _lock_melonds_inputs(proc, address)
+    finally:
+        if keys is not None and keys[0] is proc and proc not in _MELONDS_INPUT_LOCKS:
+            keys[1].resume()
+
+
+def _lock_melonds_inputs(proc, address=None):
     if proc in _MELONDS_INPUT_LOCKS:
         return True
     import pymem
@@ -2620,6 +2633,32 @@ def _restore_melonds_inputs(only_proc=None):
             continue
         pm.close_process()
         del _MELONDS_INPUT_LOCKS[proc]
+        keys = _COOP_DS_KEYS
+        if keys is not None and keys[0] is proc:
+            keys[1].resume()
+
+
+def _coop_melon_keys(proc):
+    import pymem
+    if proc.poll() is not None or not isinstance(proc.args, (list, tuple)):
+        return None
+    pm = None
+    try:
+        mappings = _melonds_input_mappings(proc.args[0])
+        if mappings is None:
+            return None
+        pm = pymem.Pymem()
+        pm.open_process_from_id(proc.pid)
+        address = _find_melonds_input_mappings(pm, mappings)
+        if address is None or pm.read_bytes(address, len(mappings)) != mappings:
+            pm.close_process()
+            return None
+        return coop_collision.MelonKeys(pm, address, len(mappings))
+    except Exception:
+        _log_ignored()
+        if pm is not None and pm.process_handle:
+            pm.close_process()
+        return None
 
 
 def _find_speed_target(pm, engine_key):
@@ -4260,6 +4299,10 @@ def _coop_trade_menu(data):
 
 def white2_coop_menu(data):
     action = data.get("action")
+    if action == "collision":
+        if "enabled" in data:
+            coop_collision.set_enabled(BASE_DIR, data["enabled"] is True)
+        return {"collision": coop_collision.enabled(BASE_DIR)}
     if not IS_WIN:
         return {"available": False, "sessions": []}
     if action == "talk":
@@ -4581,8 +4624,9 @@ def _generic_coop_partners():
 
 
 def _run_generic_coop(proc, exe, rom_path, session, direct, game):
-    global _GENERIC_COOP, _COOP_SPECTATOR, _COOP_SOUL_LINK
+    global _GENERIC_COOP, _COOP_SPECTATOR, _COOP_SOUL_LINK, _COOP_DS_KEYS
     spectator = soul = overlay = None
+    ds_keys = {"keys": None, "retry": 0.0}
     field_marker = object()
     try:
         def battle_marker():
@@ -4611,6 +4655,33 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             return (state.nds, (loc["x"], loc["y"], loc["zone"])) if loc else None
 
         coop_gen = coop_any.gen_of(game)
+
+        def ds_collide(partners):
+            global _COOP_DS_KEYS
+            if not IS_WIN or coop_gen not in (4, 5):
+                return
+            bits = frozenset()
+            if (coop_collision.enabled(BASE_DIR) and battle_marker() is None and proc not in _MELONDS_INPUT_LOCKS
+                    and _SOCIAL_GAME_LAYOUT is None):
+                found = ds_place()
+                if found is not None:
+                    bits = coop_collision.blocked(found[1][:2], partners)
+            keys = ds_keys["keys"]
+            if keys is None:
+                now = time.monotonic()
+                if not bits or now < ds_keys["retry"]:
+                    return
+                ds_keys["retry"] = now + 30
+                keys = _coop_melon_keys(proc)
+                if keys is None:
+                    return
+                ds_keys["keys"] = keys
+                _COOP_DS_KEYS = proc, keys
+            try:
+                keys.apply(bits)
+            except Exception:
+                _log_ignored()
+
         ctr_state = {"field": None, "reader": None, "place": None, "at": 0.0}
 
         def ctr_locate():
@@ -4705,6 +4776,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 soul.field_visible = battle_marker() is None and read_place() is not None
                 runtime.step(time.monotonic())
                 failures = 0
+                ds_collide(runtime.snapshot())
                 if overlay is not None:
                     try:
                         place = runtime.place
@@ -4724,6 +4796,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         time.sleep(0.016)
                         try:
                             overlay.frame(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, partners, None, shown)
+                            ds_collide(partners)
                             overlay.toast.win.PumpWaitingMessages()
                         except Exception:
                             _log_ignored()
@@ -4742,6 +4815,10 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
     except Exception:
         _log_ignored()
     finally:
+        if ds_keys["keys"] is not None:
+            ds_keys["keys"].close()
+            if _COOP_DS_KEYS is not None and _COOP_DS_KEYS[1] is ds_keys["keys"]:
+                _COOP_DS_KEYS = None
         if overlay is not None:
             overlay.close()
         if soul is not None and soul.toast is not None:

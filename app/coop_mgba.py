@@ -1,6 +1,8 @@
 import hashlib
 import os
 
+import coop_collision
+
 from PIL import Image, ImageDraw, ImageFont
 
 from coop_sprites import gen2_sprite_table, gen3_look_sheet, gen3_sheet_path
@@ -58,6 +60,7 @@ def name_image(name, color, folder):
 
 class MgbaPartners:
     def __init__(self, base_dir, gen, rom_path):
+        self.base_dir = base_dir
         self.path = os.path.join(base_dir, "mgba_coop_partners.txt")
         self.folder = os.path.join(base_dir, "map_cache")
         self.sheet = None
@@ -99,6 +102,8 @@ class MgbaPartners:
                 lines.append(f"S\t{self.sheet.replace(os.sep, '/')}")
             if self.table is not None:
                 lines.append(f"T\t{int(self.table)}")
+            if coop_collision.enabled(self.base_dir):
+                lines.append("C\t1")
             for partner in partners:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                     continue

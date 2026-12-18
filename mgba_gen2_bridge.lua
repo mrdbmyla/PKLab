@@ -633,7 +633,7 @@ end
 local function coopRead()
     local f = io.open(COOP_PATH, "r")
     if not f then
-        coop.stamp, coop.map = nil, nil
+        coop.stamp, coop.map, coop.collide = nil, nil, false
         for _, p in pairs(coop.partners) do p.gone = true end
         return
     end
@@ -643,6 +643,7 @@ local function coopRead()
     coop.stamp = text
     local present = {}
     coop.map = nil
+    coop.collide = false
     for line in text:gmatch("[^\n]+") do
         local fields = {}
         for field in (line .. "\t"):gmatch("([^\t]*)\t") do table.insert(fields, field) end
@@ -651,6 +652,8 @@ local function coopRead()
         elseif fields[1] == "S" and fields[2] ~= coop.sheet then
             coop.sheet = fields[2]
             coop.frames = nil
+        elseif fields[1] == "C" then
+            coop.collide = fields[2] == "1"
         elseif fields[1] == "T" then
             coop.table = tonumber(fields[2])
         elseif fields[1] == "P" then
@@ -880,6 +883,34 @@ local function coopStep()
         end
     end
 end
+
+local COOP_DIRS = {{16, 1, 0, 4}, {32, -1, 0, 3}, {64, 0, -1, 2}, {128, 0, 1, 1}}
+
+local function coopBlocked(keys)
+    local me = coop.me
+    if not coop.collide or not me then return 0 end
+    local face = COOP_LOOK and COOP_LOOK[2] or 0
+    local blocked = 0
+    for _, d in ipairs(COOP_DIRS) do
+        if keys & d[1] ~= 0 and (face == 0 or face == d[4]) then
+            local tx, ty = me.x + d[2], me.y + d[3]
+            for _, p in pairs(coop.partners) do
+                if not p.gone and not p.battle and p.tx and ((p.tx == tx and p.ty == ty)
+                        or (math.floor(p.px + 0.5) == tx and math.floor(p.py + 0.5) == ty)) then
+                    blocked = blocked | d[1]
+                end
+            end
+        end
+    end
+    return blocked
+end
+
+callbacks:add("keysRead", function()
+    local ok, keys = pcall(emu.getKeys, emu)
+    if not ok or keys == 0 then return end
+    local okBlock, blocked = pcall(coopBlocked, keys)
+    if okBlock and blocked ~= 0 then emu:setKeys(keys & ~blocked) end
+end)
 
 callbacks:add("frame", function()
     local ok, err = pcall(coopStep)
