@@ -518,6 +518,11 @@ class TradeWindow(PartnerNameplate):
             self.win.EndPaint(hwnd, paint)
         return 0
 
+    def _dialogue_screens(self, width, height):
+        settings = self._read_settings()
+        upper = upper_screen(width, height, settings)
+        return upper, lower_screen(width, height, settings) if upper else None
+
     def show_trade(self, owner, canvas, content, head=None):
         win, flags = self.win, self.constants
         if not (content and owner and canvas and win.IsWindowVisible(canvas)
@@ -530,9 +535,7 @@ class TradeWindow(PartnerNameplate):
         viewport, menu = self._game_viewport(canvas)
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
-        settings = self._read_settings()
-        upper = upper_screen(width, height - menu, settings)
-        lower = lower_screen(width, height - menu, settings) if upper else None
+        upper, lower = self._dialogue_screens(width, height - menu)
         if upper is None:
             upper = (0, 0, width, height - menu)
         if upper[2] < 120 or upper[3] < 90:
@@ -748,13 +751,15 @@ class Gamepad:
 
 
 class TradeRuntime:
+    window_class = TradeWindow
+
     def __init__(self, emulator, request, lock, unlock, scan):
         self.input_reader = None
         self.mapping = None
         self.request = request
         self.menu = TradeDialogue(request, lambda: lock(self.mapping), unlock,
                                   lock_chat=lambda: lock(self.mapping, needs_field=False))
-        self.window = TradeWindow(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
+        self.window = self.window_class(emulator, self.menu.choose, self.menu.scroll, self.menu.type_character)
         self.emulator = emulator
         self.chat_notice = None
         self.chat_peer = None
@@ -776,6 +781,12 @@ class TradeRuntime:
 
     def click(self, peer):
         self.click_peer = peer
+
+    def _click_partner(self, clicked, local, peers, friends):
+        return nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
+
+    def _wants_focus(self):
+        return self.menu.mode == "compose"
 
     def _poll_inbox(self, now, fresh_at, participants):
         if self.inbox_call is not None and self.inbox_call.done():
@@ -910,7 +921,7 @@ class TradeRuntime:
             if chat_peer in friends:
                 self.menu.open((chat_peer, friends[chat_peer]), chat=True)
             elif clicked:
-                partner = nearby_partner(local, {clicked: peers.get(clicked)}, friends, facing=False)
+                partner = self._click_partner(clicked, local, peers, friends)
                 if partner:
                     self.menu.open(partner)
             elif "a" in pressed:
@@ -939,7 +950,7 @@ class TradeRuntime:
         self.menu.tick(now, () if in_battle else tuple(friends.items()))
         head = heads.get(self.menu.active[0]) if heads and self.menu.active else None
         self.window.show_trade(owner, canvas, self.menu.screen(), head)
-        self.window.set_writing(self.window.visible and self.menu.active is not None and self.menu.mode == "compose", owner)
+        self.window.set_writing(self.window.visible and self.menu.active is not None and self._wants_focus(), owner)
         if not in_battle:
             self._show_chat_notice(owner, canvas, friends, unread)
 

@@ -1536,6 +1536,19 @@ end
 local COOP_TALK_LOCK = {EMERALD = 0x03000F2C, FIRERED = 0x03000F9C, LEAFGREEN = 0x03000F9C, RUBY = 0x030006A4, SAPPHIRE = 0x030006A4}
 local COOP_TALK_PATH = "C:/pkmn/mgba_coop_talk.txt"
 local coopTalkState = {held = false, swallow = false}
+local COOP_LOCK_PATH = "C:/pkmn/mgba_coop_lock.txt"
+local coopLock = {calls = 0, on = false}
+
+local function coopLocked()
+    coopLock.calls = coopLock.calls + 1
+    if coopLock.calls % 15 == 1 then
+        local f = io.open(COOP_LOCK_PATH, "r")
+        local stamp = f and tonumber(f:read("a"))
+        if f then f:close() end
+        coopLock.on = stamp ~= nil and math.abs(os.time() - stamp) <= 4
+    end
+    return coopLock.on
+end
 
 local function coopTalk(keys)
     if keys & 1 == 0 then
@@ -1570,6 +1583,12 @@ local function coopTalk(keys)
 end
 
 callbacks:add("keysRead", function()
+    local okLock, locked = pcall(coopLocked)
+    if okLock and locked then
+        coopTalkState.held, coopTalkState.swallow = true, true
+        emu:setKeys(0)
+        return
+    end
     local ok, keys = pcall(emu.getKeys, emu)
     if not ok or keys == 0 then
         if ok then pcall(coopTalk, 0) end

@@ -27,6 +27,7 @@ except Exception:
 import discord_presence
 from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
+from coop_dialogue_any import GenericTradeRuntime, MgbaInputLock
 from coop_battle_stream import BattleViewer, battle_team_snapshot
 from coop_spectator import BattleSpectator, BattleWindowCapture, capture_battle_window
 from collections import deque
@@ -4717,6 +4718,7 @@ def _generic_coop_partners():
 def _run_generic_coop(proc, exe, rom_path, session, direct, game):
     global _GENERIC_COOP, _COOP_SPECTATOR, _COOP_SOUL_LINK, _COOP_DS_KEYS
     spectator = soul = overlay = None
+    talk_box = {"dialogue": None, "lock": None}
     ds_keys = {"keys": None, "retry": 0.0}
     field_marker = object()
     try:
@@ -4813,6 +4815,8 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             return False
 
         def talk_check(partners, overlay):
+            if talk_box["dialogue"] is not None and talk_box["dialogue"].menu.active is not None:
+                return
             walker_shown = getattr(getattr(getattr(overlay, "walker", None), "field", None), "shown", None)
             if not IS_WIN or battle_marker() is not None or _SOCIAL_GAME_LAYOUT is not None:
                 talk_state["edge"].press(False)
@@ -4848,7 +4852,36 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 reach = ctr_field.TILE[coop_gen] * 1.8 / ctr_field.UNIT[coop_gen]
                 peer = coop_talk.facing_partner((x, y), coop_talk.yaw_vector(yaw), partners, reach)
             if peer is not None:
+                talk_to(peer)
+
+        def talk_to(peer):
+            dialogue = talk_box["dialogue"]
+            if dialogue is None or not EMBED_DESIRED_VISIBLE or _SOCIAL_GAME_LAYOUT is not None:
                 _COOP_TALK.append(peer)
+            elif dialogue.menu.active is None:
+                dialogue.click(peer)
+
+        def dialogue_step(partners):
+            dialogue = talk_box["dialogue"]
+            if dialogue is None:
+                return
+            friends = {p["peer"]: p.get("nickname") or "?" for p in partners if p.get("peer")}
+            heads = getattr(getattr(overlay, "walker", None), "heads", None)
+            try:
+                dialogue.step(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND,
+                              EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None, None, {}, friends, heads,
+                              inbox=getattr(getattr(direct, "client", None), "chat_inbox", None) or SOCIAL.chat_inbox,
+                              spectate=lambda peer: _COOP_WATCH.append((session, peer)),
+                              in_battle=battle_marker() is not None)
+                if talk_box["lock"] is not None and dialogue.menu.active is not None:
+                    talk_box["lock"].refresh()
+            except Exception:
+                _log_ignored()
+                talk_box["dialogue"] = None
+                try:
+                    dialogue.close()
+                except Exception:
+                    _log_ignored()
 
         ctr_state = {"field": None, "reader": None, "place": None, "at": 0.0}
 
@@ -4927,7 +4960,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         walker = CtrWalk.create(exe, game, rom_path)
                     except Exception:
                         _log_ignored()
-                overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,
+                overlay = GenericOverlay(exe, engine, gen, talk_to,
                                          lambda peer: _COOP_WATCH.append((session, peer)), drawer, walker,
                                          (ds_place if engine == "melonds" else ctr_locate) if walker is not None else None)
                 soul.toast = BattleChatToast(exe)
@@ -4935,6 +4968,58 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             except Exception:
                 _log_ignored()
                 overlay = None
+
+            def dialogue_request(kind, peer, **data):
+                if kind.startswith("chat_"):
+                    if peer == BATTLE_GROUP and spectator is not None:
+                        return spectator.room_chat(data["body"] if kind == "chat_send" else None)
+                    if row := getattr(direct, "links", {}).get(peer):
+                        message = {"body": data["body"], "nonce": secrets.token_hex(16)} if kind == "chat_send" else {}
+                        return SOCIAL.coop_battle_chat(row[0], **message)
+                    snapshot = STATE.last_output_json if STATE else None
+                    return SOCIAL.request({"action": "sync", "peer": peer},
+                                          json.loads(snapshot) if snapshot else None, TRACKER.get(rom_path))
+                return _coop_trade_menu({"action": "trade_" + kind, "session": session,
+                                         "peer": peer, "rom": rom_path, **data})
+
+            def dialogue_lock(address=None, *, needs_field=True):
+                with _EMBED_LAYOUT_LOCK:
+                    if _SOCIAL_GAME_LAYOUT is not None or not EMBED_DESIRED_VISIBLE:
+                        return False
+                    if needs_field and (battle_marker() is not None or read_place() is None):
+                        return False
+                    if engine == "melonds":
+                        if proc in _MELONDS_INPUT_LOCKS:
+                            return False
+                        if _block_melonds_inputs(proc, address):
+                            return True
+                        _restore_melonds_inputs(proc)
+                        return False
+                    if talk_box["lock"] is not None:
+                        return talk_box["lock"].hold()
+                    return True
+
+            def dialogue_unlock():
+                with _EMBED_LAYOUT_LOCK:
+                    if engine == "melonds":
+                        if _SOCIAL_GAME_LAYOUT is None or proc.poll() is not None:
+                            _restore_melonds_inputs(proc)
+                    elif talk_box["lock"] is not None:
+                        talk_box["lock"].clear()
+
+            def dialogue_scan():
+                if engine != "melonds":
+                    return None
+                addresses = _trade_input_reader(proc, exe)
+                return (addresses[0], lambda: 0xFFF) if addresses else None
+
+            try:
+                talk_box["lock"] = MgbaInputLock(BASE_DIR) if engine == "mgba" else None
+                talk_box["dialogue"] = GenericTradeRuntime(exe, engine, gen, dialogue_request, dialogue_lock,
+                                                           dialogue_unlock, dialogue_scan)
+            except Exception:
+                _log_ignored()
+                talk_box["dialogue"] = None
         runtime = coop_any.GenericCoop(SOCIAL, session, {"members": direct.members}, direct, read_place,
                                        battle_marker, spectator, soul, map_links)
         _GENERIC_COOP = proc, session, runtime
@@ -4961,6 +5046,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         _log_ignored()
                         overlay.close()
                         overlay = None
+                dialogue_step(runtime.snapshot())
                 if overlay is not None and overlay.walker is not None:
                     shown = EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and battle_marker() is None
                     partners = runtime.snapshot()
@@ -4970,10 +5056,17 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                             overlay.frame(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, partners, None, shown)
                             ds_collide(partners)
                             talk_check(partners, overlay)
+                            dialogue_step(partners)
                             overlay.toast.win.PumpWaitingMessages()
                         except Exception:
                             _log_ignored()
                             break
+                    continue
+                if talk_box["dialogue"] is not None and talk_box["dialogue"].menu.active is not None:
+                    partners = runtime.snapshot()
+                    for _ in range(5):
+                        time.sleep(0.016)
+                        dialogue_step(partners)
                     continue
             except RuntimeError:
                 break
@@ -4988,6 +5081,13 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
     except Exception:
         _log_ignored()
     finally:
+        if talk_box["dialogue"] is not None:
+            try:
+                talk_box["dialogue"].close()
+            except Exception:
+                _log_ignored()
+        if talk_box["lock"] is not None:
+            talk_box["lock"].clear()
         if ds_keys["keys"] is not None:
             ds_keys["keys"].close()
             if _COOP_DS_KEYS is not None and _COOP_DS_KEYS[1] is ds_keys["keys"]:
