@@ -1,5 +1,6 @@
 import ctypes
 import hashlib
+import math
 import os
 import struct
 from ctypes import wintypes
@@ -8,7 +9,10 @@ import numpy
 from PIL import Image, ImageDraw
 
 import melon_screens
+import nitro3d
 from bw2_coop_nameplate import PartnerNameplate
+from ds_water import WaterMap
+from melon_depth import MelonDepth, grab_screen
 from gen4_maps import _narc_files, _rom_file
 from nitro3d import TexSet
 
@@ -30,6 +34,20 @@ LAYOUT = {
     "IRE": _B2W2,
     "IRD": _B2W2,
 }
+_DP_SURF = ("data/mmodel/fldeff.narc", (("swimhero", None), ("swimheroine", None)), 1)
+SURF = {
+    "ADA": _DP_SURF,
+    "APA": _DP_SURF,
+    "CPU": ("data/mmodel/fldeff.narc", (("pl_swimhiro", None), ("pl_swimhiroine", None)), 1),
+    "IPK": ("a/1/0/3", (("swimhero", None), ("swimheroine", None)), 1),
+    "IPG": ("a/1/0/3", (("swimhero", None), ("swimheroine", None)), 1),
+    "IRA": ("a/0/7/5", (("t4x4swim", 8), ("t4x4swim", 11)), 1),
+    "IRB": ("a/0/7/5", (("t4x4swim", 8), ("t4x4swim", 11)), 1),
+    "IRE": ("a/0/7/4", (("t4x4x4", 211), ("t4x4x4", 220)), 0),
+    "IRD": ("a/0/7/4", (("t4x4x4", 211), ("t4x4x4", 220)), 0),
+}
+SURF_YAW = {"up": 180, "down": 0, "left": 270, "right": 90}
+SURF_PAD = 8
 RUN_SHIFT = {4: 16, 5: 12, 6: 12}
 VARIANTS = 6
 FACES = {1: "down", 2: "up", 3: "left", 4: "right"}
@@ -54,7 +72,7 @@ def rom_layout(rom_path):
     return LAYOUT.get(head[0xC:0xF].decode("latin-1"))
 
 
-def _texture_set(files, name, entry=None):
+def _texture_set(files, name, entry=None, minimum=16):
     if entry is not None:
         files = files[entry:entry + 1] + files
     for data in files:
@@ -64,9 +82,88 @@ def _texture_set(files, name, entry=None):
             textures = TexSet(data)
         except (ValueError, KeyError, IndexError, TypeError):
             continue
-        if sum(1 for texture in textures.textures if texture.rsplit(".", 1)[0] == name) >= 16:
+        if sum(1 for texture in textures.textures if texture.rsplit(".", 1)[0] == name) >= minimum:
             return textures
     return None
+
+
+def _ride_model(files):
+    for data in files:
+        if data[:4] == b"BMD0" and b"sea_ride" in data:
+            try:
+                model = nitro3d.Model(data)
+                if model.name == "sea_ride":
+                    return model, TexSet(data)
+            except (ValueError, KeyError, IndexError, TypeError, struct.error):
+                continue
+    return None
+
+
+def _ride_image(model, textures, yaw, gen, origin):
+    _, _, pitch_x, pitch_y, _, _, _ = VIEW[gen]
+    elevation = math.asin(min(1.0, pitch_y / pitch_x))
+    unit = pitch_x / 16.0
+    size = 32 + 2 * SURF_PAD
+    canvas = numpy.zeros((size, size, 3), float)
+    depth = numpy.full((size, size), -1e9)
+    cos_e, sin_e = math.cos(elevation), math.sin(elevation)
+    cos_y, sin_y = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    for material_index, shape_index in model.draws:
+        material = model.materials[material_index]
+        colour = material["difAmb"]
+        diffuse = [((colour >> shift) & 31) * 255 // 31 for shift in (0, 5, 10)]
+        texture = None
+        if material["tex"] and material["tex"] in textures.textures:
+            texture = textures.decode(material["tex"], material["pltt"])
+        triangles = []
+        for triangle in nitro3d.run_display_list(model.shapes[shape_index]["dl"]):
+            points = []
+            for (x, y, z), st, vertex_colour in triangle:
+                x, y, z = x * model.pos_scale, y * model.pos_scale, z * model.pos_scale
+                turned_x = x * cos_y + z * sin_y
+                turned_z = -x * sin_y + z * cos_y
+                points.append(((turned_x, y * sin_e + turned_z * cos_e, -y * cos_e + turned_z * sin_e), st, vertex_colour))
+            triangles.append(tuple(points))
+        nitro3d.render_top(canvas, depth, triangles, texture, material["texParam"], diffuse,
+                           lambda a, b: (origin[0] + a * unit, origin[1] + b * unit))
+    rgba = numpy.zeros((size, size, 4), numpy.uint8)
+    rgba[..., :3] = numpy.clip(canvas, 0, 255)
+    rgba[..., 3] = (depth > -1e8) * 255
+    return Image.fromarray(rgba)
+
+
+def _surf_sheet(rom, code, gen):
+    spec = SURF.get(code)
+    layout = LAYOUT.get(code)
+    if spec is None or layout is None:
+        return None
+    ride_narc, genders, base = spec
+    found = _ride_model(_narc_files(_rom_file(rom, ride_narc)))
+    if found is None:
+        return None
+    model, ride_textures = found
+    _, _, _, _, _, offset_x, offset_y = VIEW[gen]
+    origin = (SURF_PAD + 16, SURF_PAD + offset_y)
+    rides = {facing: _ride_image(model, ride_textures, SURF_YAW[facing], gen, origin) for facing in FACINGS}
+    files = _narc_files(_rom_file(rom, layout[1]))
+    size = 32 + 2 * SURF_PAD
+    sheet = Image.new("RGBA", (size * 4, size * 2), (0, 0, 0, 0))
+    for row, (name, entry) in enumerate(genders):
+        textures = _texture_set(files, name, entry, 4)
+        if textures is None or not textures.palettes:
+            return None
+        palette = next(iter(textures.palettes))
+        for column, facing in enumerate(FACINGS):
+            try:
+                pixels = textures.decode(f"{name}.{base + column}", palette)
+            except (ValueError, KeyError, IndexError, TypeError):
+                return None
+            if pixels is None or pixels.shape[:2] != (32, 32):
+                return None
+            frame = rides[facing].copy()
+            frame.alpha_composite(Image.fromarray(pixels), (SURF_PAD, SURF_PAD))
+            sheet.paste(frame, (size * column, size * row))
+    return sheet
 
 
 def _variant_sheet(textures, name, layout, shift):
@@ -93,12 +190,16 @@ def ds_sheet(rom_path, folder):
     layout, narc, genders = spec
     gen = min(layout, 5)
     stat = os.stat(rom_path)
-    key = hashlib.sha256(f"{os.path.abspath(rom_path)}|{stat.st_size}|{stat.st_mtime_ns}|3".encode()).hexdigest()[:16]
+    key = hashlib.sha256(f"{os.path.abspath(rom_path)}|{stat.st_size}|{stat.st_mtime_ns}|4".encode()).hexdigest()[:16]
     path = os.path.join(folder, f"coop_ds_{key}.png")
     if os.path.isfile(path):
         return gen, path
     with open(rom_path, "rb") as file:
         rom = file.read()
+    try:
+        surf = _surf_sheet(rom, rom[0xC:0xF].decode("latin-1"), gen)
+    except Exception:
+        surf = None
     files = _narc_files(_rom_file(rom, narc))
     variants = []
     for (walk_name, walk_entry), (bike_name, bike_entry) in genders:
@@ -109,10 +210,13 @@ def ds_sheet(rom_path, folder):
                      _variant_sheet(cycling, bike_name, layout, 0)]
     if variants[0] is None:
         return None
-    sheet = Image.new("RGBA", (96, 128 * VARIANTS), (0, 0, 0, 0))
+    extra = surf.height if surf is not None else 0
+    sheet = Image.new("RGBA", (max(96, surf.width if surf is not None else 0), 128 * VARIANTS + extra), (0, 0, 0, 0))
     for index in range(VARIANTS):
         image = variants[index] or variants[index - index % 3] or variants[0]
         sheet.paste(image, (0, 128 * index))
+    if surf is not None:
+        sheet.paste(surf, (0, 128 * VARIANTS))
     os.makedirs(folder, exist_ok=True)
     temporary = path + ".tmp"
     sheet.save(temporary, "PNG")
@@ -141,6 +245,24 @@ def load_frames(sheet_path):
         variants.append({facing: [_with_shadow(sheet.crop((32 * column, top + 32 * row, 32 * column + 32, top + 32 * row + 32)))
                                   for column in range(3)] for row, facing in enumerate(FACINGS)})
     return variants
+
+
+def load_surf(sheet_path):
+    sheet = Image.open(sheet_path).convert("RGBA")
+    size = 32 + 2 * SURF_PAD
+    top = 128 * VARIANTS
+    if sheet.height < top + 2 * size or sheet.width < 4 * size:
+        return None
+    surf = []
+    for row in range(2):
+        frames = {}
+        for column, facing in enumerate(FACINGS):
+            frame = sheet.crop((size * column, top + size * row, size * column + size, top + size * row + size))
+            if frame.getbbox() is None:
+                return None
+            frames[facing] = frame
+        surf.append(frames)
+    return surf
 
 
 def variant_of(partner):
@@ -283,9 +405,13 @@ def place_scaled(gen, walker_x, walker_y, camera_x, camera_y):
 
 
 class DsWalk:
-    def __init__(self, emulator, gen, sheet_path):
+    def __init__(self, emulator, gen, sheet_path, rom_path=None):
         self.emulator, self.gen = emulator, gen
         self.frames = load_frames(sheet_path)
+        self.surf = load_surf(sheet_path)
+        self.water = WaterMap(rom_path) if rom_path and self.surf else None
+        self.depth = MelonDepth()
+        self.view = None
         self.camera = Camera()
         self.fine = FineTracker()
         self.walkers = {}
@@ -299,7 +425,7 @@ class DsWalk:
         if found is None:
             return None
         gen, path = found
-        return cls(emulator, gen, path)
+        return cls(emulator, gen, path, rom_path)
 
     def _window(self, peer):
         window = self.windows.get(peer)
@@ -325,6 +451,14 @@ class DsWalk:
             if fine is not None:
                 camera_x, camera_y = fine
         shown = set()
+        ground = None
+        if reader is not None and any(partner.get("here") for partner in partners):
+            view = self.view
+            grab = (lambda: grab_screen(*view)) if view is not None else None
+            try:
+                ground = self.depth.ground(reader, grab)
+            except Exception:
+                ground = None
         for partner in partners:
             peer = partner.get("peer")
             if (not partner.get("here") or partner.get("battle") or partner.get("x") is None
@@ -338,10 +472,21 @@ class DsWalk:
             if not moving and partner.get("face") in FACES:
                 walker.facing = FACES[partner["face"]]
             sx, sy, size = place_scaled(self.gen, walker.x, walker.y, camera_x, camera_y)
-            image = self.frames[variant_of(partner)][walker.facing][walker.frame(moving)]
+            zone = local[2] if len(local) > 2 else None
+            surfing = self.water is not None and self.water.is_water(zone, partner["x"], partner["y"])
+            if surfing:
+                image = self.surf[1 if partner.get("look") == 2 else 0][walker.facing]
+                draw_x, draw_y = sx - SURF_PAD * size, sy - SURF_PAD * size
+            else:
+                image = self.frames[variant_of(partner)][walker.facing][walker.frame(moving)]
+                draw_x, draw_y = sx, sy
+            if ground is not None:
+                foot_x, foot_y = sx + VIEW[self.gen][5] * size, sy + VIEW[self.gen][6] * size
+                image = self.depth.mask(image, draw_x, draw_y, size, foot_x, foot_y, ground)
             window = self._window(peer)
             try:
-                if window.show_sprite(owner, canvas, sx, sy, image, size):
+                if window.show_sprite(owner, canvas, draw_x, draw_y, image, size):
+                    self.view = window.view
                     shown.add(peer)
                     self.heads[peer] = ((sx + 16 * size) / 256, (sy + 7 * size) / 192)
             except window.win.error:
@@ -401,6 +546,7 @@ class SpriteWindow(PartnerNameplate):
         self.bitmap = None
         self.sprite_key = None
         self.layered = None
+        self.view = None
 
     def _paint(self, hwnd, *_):
         dc, paint = self.win.BeginPaint(hwnd)
@@ -465,6 +611,7 @@ class SpriteWindow(PartnerNameplate):
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
         matrix = self._top_matrix(width, height - menu)
+        self.view = (viewport, menu, matrix)
         if matrix is None:
             screen = self._top_screen(width, height - menu)
             if screen is None:
@@ -472,8 +619,8 @@ class SpriteWindow(PartnerNameplate):
                 return False
             left, top, top_width, top_height = screen
             matrix = (top_width / 256, 0.0, 0.0, top_height / 192, left, top)
-        span = 32 * size
-        x0, y0, x1, y1 = max(0.0, sx), max(0.0, sy), min(256.0, sx + span), min(192.0, sy + span)
+        x0, y0 = max(0.0, sx), max(0.0, sy)
+        x1, y1 = min(256.0, sx + image.width * size), min(192.0, sy + image.height * size)
         unit = abs(matrix[0]) + abs(matrix[1])
         if x1 - x0 < 4 or y1 - y0 < 4 or unit < 0.3:
             self.hide()
@@ -486,7 +633,7 @@ class SpriteWindow(PartnerNameplate):
         bottom = max(c[1] for c in corners)
         pixel_size = (max(1, round(right - left)), max(1, round(bottom - top)))
         turn = melon_screens.rotation_of(matrix)
-        key = (id(image), box, pixel_size, turn)
+        key = (image.info.get("key", id(image)), box, pixel_size, turn)
         changed = key != self.sprite_key
         if changed:
             self.bitmap = self._bitmap(image, box, pixel_size, turn)
