@@ -328,3 +328,116 @@ class MelonDepth:
         values = rows[y, left:right]
         near = values[numpy.abs(values - line) < abs(slope) * 12]
         return float(numpy.max(near)) if len(near) else line
+
+
+def _match(kernel, handle, origin, shifts, screen):
+    words = _words(kernel, handle, origin - 4 * SPAN, 194 * WIDTH + 2 * SPAN)
+    if words is None:
+        return 0.0, None
+    ys, xs = _samples()
+    target = screen[ys, xs]
+    best = (0.0, None)
+    for shift in shifts:
+        values = words[SPAN + shift + ys * WIDTH + xs].astype(numpy.int64)
+        rgb = numpy.stack([(values & 63) * 4, ((values >> 8) & 63) * 4, ((values >> 16) & 63) * 4], -1)
+        share = float((numpy.abs(rgb - target).max(-1) <= 24).mean())
+        if share > best[0]:
+            best = (share, shift)
+    return best
+
+
+class FieldCheck:
+    EVERY = 0.3
+    SHARE = 0.6
+
+    def __init__(self):
+        self.kernel = None
+        self.handle = None
+        self.origins = []
+        self.place = None
+        self.shown = None
+        self.cover = None
+        self.last = None
+        self.busy = False
+        self.check_at = 0.0
+        self.scan_at = 0.0
+        self.lock = threading.Lock()
+
+    def _search(self, handle, screen, origins):
+        for origin in origins:
+            share, shift = _match(self.kernel, handle, origin, range(-SPAN, SPAN), screen)
+            if share >= self.SHARE:
+                self.place = (origin, shift)
+                return True
+        return False
+
+    def _run(self, handle, grab):
+        shown = None
+        try:
+            screen = grab()
+            if screen is not None:
+                shown = False
+                if self.place is not None:
+                    share, _ = _match(self.kernel, handle, self.place[0], (self.place[1],), screen)
+                    shown = share >= self.SHARE
+                if not shown:
+                    shown = self._search(handle, screen, self.origins)
+                if not shown and time.monotonic() >= self.scan_at:
+                    self.scan_at = time.monotonic() + 5.0
+                    origins = _layers(self.kernel, handle)
+                    fresh = [origin for origin in origins if origin not in self.origins]
+                    self.origins = origins
+                    shown = self._search(handle, screen, fresh) or (False if origins else None)
+            cover = self._cover(handle, screen) if shown else None
+        except Exception:
+            shown = cover = None
+        with self.lock:
+            if self.handle == handle:
+                previous, self.last = self.last, cover
+                self.shown = shown
+                self.cover = cover & previous if cover is not None and previous is not None else None
+            self.busy = False
+
+    def _cover(self, handle, screen):
+        origin, shift = self.place
+        words = _words(self.kernel, handle, origin + 4 * shift, 192 * WIDTH)
+        if words is None or screen.shape[0] < 192 or screen.shape[1] < 256:
+            return None
+        rows = numpy.lib.stride_tricks.as_strided(words, (192, 256), (4 * WIDTH, 4)).astype(numpy.int64)
+        rgb = numpy.stack([(rows & 63) * 4, ((rows >> 8) & 63) * 4, ((rows >> 16) & 63) * 4], -1)
+        differs = numpy.abs(rgb - screen[:192, :256, :3]).max(-1) > 40
+        block = differs.reshape(24, 8, 32, 8).mean((1, 3)) > 0.6
+        return numpy.repeat(numpy.repeat(block, 8, 0), 8, 1)
+
+    def hide_covered(self, image, draw_x, draw_y, size):
+        cover = self.cover
+        if cover is None or not cover.any():
+            return image
+        width, height = image.size
+        xs = numpy.floor(draw_x + (numpy.arange(width) + 0.5) * size).astype(int)
+        ys = numpy.floor(draw_y + (numpy.arange(height) + 0.5) * size).astype(int)
+        hidden = cover[numpy.clip(ys, 0, 191)][:, numpy.clip(xs, 0, 255)]
+        hidden &= ((ys >= 0) & (ys < 192))[:, None] & ((xs >= 0) & (xs < 256))[None, :]
+        if not hidden.any():
+            return image
+        pixels = numpy.array(image)
+        pixels[hidden, 3] = 0
+        masked = Image.fromarray(pixels)
+        masked.info["key"] = (image.info.get("key", id(image)), hash(numpy.packbits(hidden).tobytes()))
+        return masked
+
+    def visible(self, reader, grab):
+        handle = getattr(getattr(reader, "pm", None), "process_handle", None)
+        if not handle or os.name != "nt" or grab is None:
+            return None
+        with self.lock:
+            if self.kernel is None:
+                self.kernel = _kernel()
+            if handle != self.handle:
+                self.handle, self.origins, self.place, self.shown = handle, [], None, None
+            now = time.monotonic()
+            if now >= self.check_at and not self.busy:
+                self.busy = True
+                self.check_at = now + self.EVERY
+                threading.Thread(target=self._run, args=(handle, grab), daemon=True).start()
+            return self.shown

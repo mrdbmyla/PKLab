@@ -12,7 +12,7 @@ import melon_screens
 import nitro3d
 from bw2_coop_nameplate import PartnerNameplate
 from ds_water import WaterMap
-from melon_depth import MelonDepth, grab_screen
+from melon_depth import FieldCheck, MelonDepth, grab_screen
 from gen4_maps import _narc_files, _rom_file
 from nitro3d import TexSet
 
@@ -491,6 +491,7 @@ class DsWalk:
         self.surf = load_surf(sheet_path)
         self.water = WaterMap(rom_path) if rom_path and self.surf else None
         self.depth = MelonDepth()
+        self.field = FieldCheck()
         self.view = None
         self.camera = Camera()
         self.fine = FineTracker()
@@ -526,6 +527,11 @@ class DsWalk:
         if not visible or local is None:
             self.hide()
             return
+        if reader is not None and self.view is not None and any(partner.get("here") for partner in partners):
+            view = self.view
+            if self.field.visible(reader, lambda: grab_screen(*view)) is False:
+                self.hide()
+                return
         camera_x, camera_y = self.camera.follow(now, local[0], local[1], local[2] if len(local) > 2 else None)
         if reader is not None:
             fine = self.fine.read(now, reader, local[0], local[1])
@@ -570,6 +576,7 @@ class DsWalk:
             if ground is not None:
                 foot_x, foot_y = sx + VIEW[self.gen][5] * size, sy + VIEW[self.gen][6] * size
                 image = self.depth.mask(image, draw_x, draw_y, size, foot_x, foot_y, ground)
+            image = self.field.hide_covered(image, draw_x, draw_y, size)
             window = self._window(peer)
             try:
                 if window.show_sprite(owner, canvas, draw_x, draw_y, image, size):

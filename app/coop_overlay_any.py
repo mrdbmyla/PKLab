@@ -12,7 +12,6 @@ from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_fr
 TILE = 16
 SCREENS = {2: (160, 144, 72, 60), 3: (240, 160, 120, 64)}
 NDS_HEADS = {4: (128, 84, 16, 13), 5: (128, 80, 16, 13)}
-TALK_DISTANCE = 2
 
 
 def mgba_config(exe):
@@ -131,13 +130,7 @@ class GenericOverlay:
                     continue
                 if self.drawer is not None and not fighting:
                     continue
-                reach = getattr(self.walker, "talk_range", TALK_DISTANCE)
-                if fighting:
-                    action = partial(self.watch, peer)
-                elif abs(dx) + abs(dy) <= reach:
-                    action = partial(self.talk, peer)
-                else:
-                    action = None
+                action = partial(self.watch if fighting else self.talk, peer)
                 if self.walker is not None:
                     self.walker.set_action(peer, action)
                 label = self._label(peer)

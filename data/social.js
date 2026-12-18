@@ -1752,11 +1752,11 @@
         talkBusy = true;
         try {
             const {peer, watch, nickname} = await coopApi("talk");
-            if (peer && !dialog.open && (watch || current?.friends.some(friend => friend.id === peer && friend.state === "friend"))) {
-                const friend = current?.friends.find(row => row.id === peer);
-                selectConversation(null, friend?.state === "friend" ? peer : null);
-                const party = !watch && friend?.state === "friend" && coop.sessions.find(row =>
-                    row.id === coop.active && (row.members ? row.members[peer]?.joined : row.joined));
+            const friend = current?.friends.find(row => row.id === peer);
+            const party = peer && !watch && coop.sessions.find(row =>
+                row.id === coop.active && (row.members ? row.members[peer]?.joined : row.joined));
+            if (peer && !dialog.open && (watch || party || friend?.state === "friend")) {
+                selectConversation(null, friend?.state === "friend" || party ? peer : null);
                 if (party) tradePanel = {session: party.id, peer, trade: null, inventory: null};
                 $("socialPlay").click();
                 if (watch && dialog.open) startSpectator(watch, peer, nickname);

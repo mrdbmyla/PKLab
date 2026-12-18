@@ -13,7 +13,6 @@ SNAP_TILES = 12.0
 STRIDE = 1.1
 FRAMES = 4
 SPEEDS = {6: (86.0, 150.0, 300.0, 150.0, 300.0), 7: (395.0, 625.0, 1000.0, 600.0, 1000.0)}
-TALK_RANGE = {6: 30, 7: 60}
 HEAD_RISE = {2: 0.12, 3: 0.12, 4: 0.3}
 
 
@@ -144,7 +143,6 @@ class CtrWalk:
         self.windows = {}
         self.heads = {}
         self.clock = None
-        self.talk_range = TALK_RANGE[self.gen]
 
     @classmethod
     def create(cls, emulator, game_key, rom_path=None):
