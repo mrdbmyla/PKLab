@@ -60,7 +60,7 @@ def _limb(side, top, length, radius, color, swing, pivot_z=0.0):
     return part.swung(pivot, _rx(swing))
 
 
-def figure(gender, gait, phase, colors=None):
+def figure(gender, gait, phase, colors=None, rider=True):
     palette = dict(GIRL if gender else BOY)
     if colors is not None:
         palette["hat"] = colors
@@ -123,7 +123,7 @@ def figure(gender, gait, phase, colors=None):
     lift = 0.0
     if gait == 2:
         lift = 0.2
-        parts = [p.moved((0, lift, -0.04)) for p in parts]
+        parts = [p.moved((0, lift, -0.04)) for p in parts] if rider else []
         for z in (-0.3, 0.3):
             parts.append(Part((0, 0.17, z), (0.018, 0.17, 0.17), TIRE))
             parts.append(Part((0, 0.17, z), (0.022, 0.05, 0.05), (200, 200, 206)))
@@ -134,7 +134,7 @@ def figure(gender, gait, phase, colors=None):
     elif gait == 3:
         lift = 0.2
         sway = 0.015 * math.sin(2 * math.pi * phase)
-        parts = [p.moved((0, lift + sway, -0.08)) for p in parts]
+        parts = [p.moved((0, lift + sway, -0.08)) for p in parts] if rider else []
         parts.append(Part((0, 0.1 + sway, -0.05), (0.3, 0.15, 0.46), MOUNT))
         parts.append(Part((0, 0.06 + sway, -0.05), (0.27, 0.1, 0.42), BELLY, clip=((numpy.array([0, -1.0, 0]), -0.05 - sway),)))
         parts.append(Part((0, 0.28 + sway, 0.44), (0.12, 0.13, 0.13), MOUNT))
@@ -145,7 +145,7 @@ def figure(gender, gait, phase, colors=None):
     elif gait == 4:
         stride = 0.5 * math.sin(2 * math.pi * phase)
         lift = 0.42
-        parts = [p.moved((0, lift + 0.02 * abs(stride), -0.06)) for p in parts]
+        parts = [p.moved((0, lift + 0.02 * abs(stride), -0.06)) for p in parts] if rider else []
         parts.append(Part((0, 0.42, -0.04), (0.2, 0.17, 0.42), LAND))
         parts.append(Part((0, 0.36, -0.04), (0.17, 0.11, 0.36), LAND_BELLY, clip=((numpy.array([0, -1.0, 0]), -0.33),)))
         parts.append(Part((0, 0.6, 0.44), (0.11, 0.12, 0.15), LAND, _rx(0.3)))
@@ -156,7 +156,7 @@ def figure(gender, gait, phase, colors=None):
         for x_side, z_side, sign in ((-0.12, 0.25, 1), (0.12, 0.25, -1), (-0.12, -0.3, -1), (0.12, -0.3, 1)):
             parts.append(_limb(x_side, 0.36, 0.33, 0.055, LAND, stride * sign, z_side))
     else:
-        parts = [p.moved((0, bob, 0)) for p in parts]
+        parts = [p.moved((0, bob, 0)) for p in parts] if rider else []
     return parts
 
 
@@ -229,8 +229,11 @@ def _shadow(alpha_shape, pitch, gait):
 
 
 def render(gender, gait, phase, pitch, yaw, colors=None):
-    parts = figure(gender, gait, phase, colors)
-    depth, color = _trace(parts, pitch, yaw)
+    depth, color = _trace(figure(gender, gait, phase, colors), pitch, yaw)
+    return compose(depth, color, pitch, gait)
+
+
+def compose(depth, color, pitch, gait):
     solid = numpy.isfinite(depth)
     edge = numpy.zeros_like(solid)
     finite = numpy.where(solid, depth, 1e9)

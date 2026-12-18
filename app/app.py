@@ -4657,7 +4657,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         _log_ignored()
                 elif engine == "azahar":
                     try:
-                        walker = CtrWalk.create(exe, game)
+                        walker = CtrWalk.create(exe, game, rom_path)
                     except Exception:
                         _log_ignored()
                 overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,

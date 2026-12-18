@@ -6,6 +6,7 @@ import azahar_screens
 import ctr_field
 from coop_ds_walk import SpriteWindow
 from ctr_avatar import SPAN, SIZE, Avatars, foot_offset
+from ctr_hero import Heroes
 
 NATIVE_W, NATIVE_H = azahar_screens.TOP
 SNAP_TILES = 12.0
@@ -112,11 +113,11 @@ class CtrSpriteWindow(SpriteWindow):
 
 
 class CtrWalk:
-    def __init__(self, emulator, game_key):
+    def __init__(self, emulator, game_key, rom_path=None):
         self.emulator = emulator
         self.gen = ctr_field.gen_of(game_key)
         self.layout = azahar_screens.Layout(emulator)
-        self.avatars = Avatars()
+        self.avatars = Heroes(rom_path, game_key) if rom_path else Avatars()
         self.walkers = {}
         self.windows = {}
         self.heads = {}
@@ -124,8 +125,8 @@ class CtrWalk:
         self.talk_range = TALK_RANGE[self.gen]
 
     @classmethod
-    def create(cls, emulator, game_key):
-        return cls(emulator, game_key)
+    def create(cls, emulator, game_key, rom_path=None):
+        return cls(emulator, game_key, rom_path)
 
     def _window(self, peer):
         window = self.windows.get(peer)
@@ -210,3 +211,6 @@ class CtrWalk:
         for window in self.windows.values():
             window.close()
         self.windows = {}
+        closer = getattr(self.avatars, "close", None)
+        if closer is not None:
+            closer()
