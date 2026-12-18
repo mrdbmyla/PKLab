@@ -124,9 +124,8 @@ class GenericOverlay:
                 dx, dy = partner["x"] - local[0], partner["y"] - local[1]
                 peer = partner["peer"]
                 fighting = bool(partner.get("battle"))
-                if self.walker is not None and not fighting:
-                    head = self.walker.heads.get(peer)
-                else:
+                head = self.walker.heads.get(peer) if self.walker is not None else None
+                if head is None and (self.walker is None or fighting):
                     head = project(self.engine, self.gen, dx, dy)
                 if head is None:
                     continue
@@ -139,6 +138,8 @@ class GenericOverlay:
                     action = partial(self.talk, peer)
                 else:
                     action = None
+                if self.walker is not None:
+                    self.walker.set_action(peer, action)
                 label = self._label(peer)
                 try:
                     label.show(owner, canvas, head, partner.get("nickname") or "", 0, 0, action,

@@ -190,8 +190,7 @@ class CtrWalk:
         order = []
         for partner in partners:
             peer = partner.get("peer")
-            if (not partner.get("here") or partner.get("battle") or partner.get("x") is None
-                    or partner.get("y") is None):
+            if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                 continue
             x, h, z, yaw, gender = ctr_field.decode(self.gen, partner, local["point"][1])
             gait = partner.get("gait") if partner.get("gait") in (1, 2, 3, 4) else 0
@@ -228,6 +227,11 @@ class CtrWalk:
         for peer in tuple(self.walkers):
             if not any(partner.get("peer") == peer and partner.get("here") for partner in partners):
                 self.walkers.pop(peer, None)
+
+    def set_action(self, peer, action):
+        window = self.windows.get(peer)
+        if window is not None:
+            window.clickable(action)
 
     def close(self):
         for window in self.windows.values():

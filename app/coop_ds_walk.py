@@ -484,8 +484,7 @@ class DsWalk:
                 ground = None
         for partner in partners:
             peer = partner.get("peer")
-            if (not partner.get("here") or partner.get("battle") or partner.get("x") is None
-                    or partner.get("y") is None):
+            if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                 continue
             walker = self.walkers.get(peer)
             if walker is None:
@@ -521,6 +520,11 @@ class DsWalk:
         for peer in tuple(self.walkers):
             if not any(partner.get("peer") == peer and partner.get("here") for partner in partners):
                 self.walkers.pop(peer, None)
+
+    def set_action(self, peer, action):
+        window = self.windows.get(peer)
+        if window is not None:
+            window.clickable(action)
 
     def close(self):
         for window in self.windows.values():
@@ -577,7 +581,16 @@ class SpriteWindow(PartnerNameplate):
         return 0
 
     def _hit_test(self, *_):
-        return -1
+        return 1 if self.on_talk is not None else -1
+
+    def clickable(self, action):
+        self.on_talk = action
+        if not self.hwnd or not self.win.IsWindow(self.hwnd):
+            return
+        flags = self.constants
+        style = self.win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
+        if bool(style & flags.WS_EX_TRANSPARENT) == bool(action):
+            self.win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style ^ flags.WS_EX_TRANSPARENT)
 
     def _open(self):
         if self.hwnd and self.win.IsWindow(self.hwnd):
