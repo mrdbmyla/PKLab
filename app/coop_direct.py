@@ -179,27 +179,55 @@ class LocalCoopPose:
 
 class PartnerPosition:
     axes = ("x", "height", "z")
+    tile = 1 << 16
+    walk = 3.75
+    snap = 12
 
     def __init__(self):
         self.target = None
-        self.origin = None
-        self.started = 0.0
-        self.ends = 0.0
+        self.current = None
+        self.clock = 0.0
+        self.rate = None
+        self.changed = None
         self.running_until = self.animated_until = 0.0
+
+    def _place(self, pose, now):
+        self.current = None if pose is None else {axis: float(pose[axis]) for axis in self.axes}
+        self.clock = now
+
+    def _gap(self):
+        return max(abs(self.target[axis] - self.current[axis]) for axis in ("x", "z"))
+
+    def _advance(self, now):
+        if self.target is None or self.current is None:
+            return False
+        dt = min(0.25, max(0.0, now - self.clock))
+        self.clock = now
+        gap = self._gap()
+        rise = self.target["height"] - self.current["height"]
+        self.current["height"] += rise * min(1.0, dt * 12)
+        if gap < 1:
+            self.current["x"], self.current["z"] = float(self.target["x"]), float(self.target["z"])
+            return False
+        rate = self.rate if self.rate and self.changed is not None and now - self.changed <= 0.6 else self.walk * self.tile
+        speed = min(4 * max(rate, self.walk * self.tile), max(rate * 1.05, gap / 0.6))
+        fraction = min(1.0, speed * dt / gap)
+        for axis in ("x", "z"):
+            self.current[axis] += (self.target[axis] - self.current[axis]) * fraction
+        return True
 
     def receive(self, pose, now, speed):
         if pose == self.target:
             return
         previous = self.target
-        origin = self.at(now)
-        previous_at, previous_end = self.started, self.ends
-        self.target = pose
-        self.started = now
-        self.ends = now
-        self.origin = pose
-        if pose is None or previous is None or pose["zone"] != previous["zone"]:
+        if pose is None or previous is None or pose["zone"] != previous["zone"] or self.current is None:
+            self.target = pose
             self.running_until = self.animated_until = 0.0
+            self.rate, self.changed = None, now
+            self._place(pose, now)
             return
+        self._advance(now)
+        self.target = pose
         distance = max(abs(pose[key] - previous[key]) for key in ("x", "z"))
         if "gait" in pose:
             if pose["gait"] == 2:
@@ -207,25 +235,24 @@ class PartnerPosition:
             if distance:
                 self.animated_until = now + 0.18
             elif self.animated_until > now:
-                self.animated_until = min(self.animated_until, max(now + 0.08, previous_end))
-        if distance > (7 << 16):
-            return
-        self.origin = origin
-        lo, hi = (0.075, 0.16) if speed > 1 else (0.095, 0.20)
-        self.ends = now + min(hi, max(lo, now - previous_at))
+                self.animated_until = min(self.animated_until, now + 0.08)
+        if distance:
+            if self.changed is not None and now > self.changed and distance <= self.snap * self.tile:
+                rate = min(distance / (now - self.changed), 40 * self.tile)
+                self.rate = rate if self.rate is None else self.rate * 0.6 + rate * 0.4
+            self.changed = now
+        if self._gap() > self.snap * self.tile:
+            self._place(pose, now)
 
     def at(self, now):
         pose = self.target
         if pose is None:
             return None
-        if now < self.ends:
-            fraction = max(0.0, now - self.started) / (self.ends - self.started)
-            pose = {**pose, **{
-                axis: round(self.origin[axis] + (self.target[axis] - self.origin[axis]) * fraction)
-                for axis in self.axes
-            }}
+        moving = self._advance(now)
+        if self.current is not None:
+            pose = {**pose, **{axis: round(self.current[axis]) for axis in self.axes}}
         if "gait" in pose:
-            gait = (2 if now < self.running_until else 1) if now < max(self.animated_until, self.ends) else 0
+            gait = (2 if now < self.running_until else 1) if moving or now < self.animated_until else 0
             if pose["gait"] != gait:
                 pose = {**pose, "gait": gait}
         return pose

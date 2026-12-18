@@ -354,19 +354,41 @@ class Walker:
         self.x, self.y = float(x), float(y)
         self.facing = "down"
         self.travel = 0.0
+        self.target = None
+        self.target_at = None
+        self.rate = None
 
-    def step(self, dt, target_x, target_y, gait=0):
+    def _track(self, now, target_x, target_y, pace):
+        if (target_x, target_y) == self.target:
+            return
+        if self.target is not None and self.target_at is not None and now > self.target_at:
+            moved = abs(target_x - self.target[0]) + abs(target_y - self.target[1])
+            if moved <= SNAP * pace:
+                rate = min(moved / (now - self.target_at), 3.0 * pace / STEP)
+                self.rate = rate if self.rate is None else self.rate * 0.6 + rate * 0.4
+        self.target, self.target_at = (target_x, target_y), now
+
+    def step(self, dt, target_x, target_y, gait=0, now=None):
         dx, dy = target_x - self.x, target_y - self.y
         distance = abs(dx) + abs(dy)
         pace = GAIT_SPEED[gait] if gait in (0, 1, 2) else 1.0
+        if now is not None:
+            self._track(now, target_x, target_y, pace)
         if distance > SNAP * pace:
             self.x, self.y = float(target_x), float(target_y)
             return False
         if distance < 1e-3:
             self.x, self.y = float(target_x), float(target_y)
             return False
-        boost = 1.0 if distance <= 1.5 * pace else min(3.0, 2.0 + (distance - 1.5 * pace) / (1.5 * pace))
-        speed = boost * pace * dt / STEP
+        base = pace / STEP
+        if now is not None and self.rate and now - self.target_at <= 0.6:
+            tiles = min(3.0 * base, max(self.rate * 1.05, distance / 0.6))
+        elif now is not None:
+            tiles = min(3.0 * base, max(base, distance / 0.6))
+        else:
+            boost = 1.0 if distance <= 1.5 * pace else min(3.0, 2.0 + (distance - 1.5 * pace) / (1.5 * pace))
+            tiles = boost * base
+        speed = tiles * dt
         if abs(dx) > 1e-3:
             move = min(speed, abs(dx))
             self.x += move if dx > 0 else -move
@@ -469,7 +491,7 @@ class DsWalk:
             if walker is None:
                 walker = self.walkers[peer] = Walker(partner["x"], partner["y"])
             gait = partner.get("gait") if partner.get("gait") in (1, 2) else 0
-            moving = walker.step(dt, partner["x"], partner["y"], gait)
+            moving = walker.step(dt, partner["x"], partner["y"], gait, now)
             if not moving and partner.get("face") in FACES:
                 walker.facing = FACES[partner["face"]]
             sx, sy, size = place_scaled(self.gen, walker.x, walker.y, camera_x, camera_y)

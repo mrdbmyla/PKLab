@@ -33,9 +33,25 @@ class Walker:
         self.point = numpy.array(point, dtype=float)
         self.yaw = 0.0
         self.travel = 0.0
+        self.target = None
+        self.target_at = None
+        self.rate = None
 
-    def step(self, dt, target, gait, gen):
+    def _track(self, now, target, gen):
+        key = (float(target[0]), float(target[2]))
+        if key == self.target:
+            return
+        if self.target is not None and self.target_at is not None and now > self.target_at:
+            moved = math.hypot(key[0] - self.target[0], key[1] - self.target[1])
+            if moved <= SNAP_TILES * ctr_field.TILE[gen]:
+                rate = min(moved / (now - self.target_at), SPEEDS[gen][2] * 3.0)
+                self.rate = rate if self.rate is None else self.rate * 0.6 + rate * 0.4
+        self.target, self.target_at = key, now
+
+    def step(self, dt, target, gait, gen, now=None):
         target = numpy.array(target, dtype=float)
+        if now is not None:
+            self._track(now, target, gen)
         delta = target - self.point
         distance = math.hypot(delta[0], delta[2])
         tile = ctr_field.TILE[gen]
@@ -47,7 +63,13 @@ class Walker:
             self.point[0], self.point[2] = target[0], target[2]
             return False
         speed = SPEEDS[gen][gait if gait in (0, 1, 2, 3, 4) else 0]
-        move = min(distance, max(speed * 1.15, min(distance * 4.0, speed * 3.0)) * dt)
+        if now is not None and self.rate and now - self.target_at <= 0.6:
+            pace = min(speed * 3.0, max(self.rate * 1.05, distance / 0.6))
+        elif now is not None:
+            pace = min(speed * 3.0, max(speed, distance / 0.6))
+        else:
+            pace = max(speed * 1.15, min(distance * 4.0, speed * 3.0))
+        move = min(distance, pace * dt)
         self.point[0] += delta[0] / distance * move
         self.point[2] += delta[2] / distance * move
         self.yaw = math.atan2(delta[0], delta[2])
@@ -176,7 +198,7 @@ class CtrWalk:
             walker = self.walkers.get(peer)
             if walker is None:
                 walker = self.walkers[peer] = Walker((x, h, z))
-            moving = walker.step(dt, (x, h, z), gait, self.gen)
+            moving = walker.step(dt, (x, h, z), gait, self.gen, now)
             if not moving and yaw is not None:
                 walker.yaw = yaw
             projected = ctr_field.project(view, self.gen, walker.point)
