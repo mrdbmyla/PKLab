@@ -213,10 +213,43 @@ local function setExpAll(on)
     return true, on and "1" or "0"
 end
 
+local function liveSame(addr, hex)
+    for i = 0, #hex / 2 - 1 do
+        if r8(addr + i) ~= tonumber(hex:sub(2 * i + 1, 2 * i + 2), 16) then return false end
+    end
+    return true
+end
+
+local function liveRequest(cheatKey)
+    if cheatKey == "livelayout" then
+        if inBattle() then return false, "combat" end
+        return true, cfg.key
+    end
+    local a, n = cheatKey:match("^peek:(%x+):(%x+)$")
+    if a then
+        a, n = tonumber(a, 16), tonumber(n, 16)
+        if a < 0xC000 or a + n > 0xE000 then return false, "hors mémoire" end
+        local out = {}
+        for i = 0, n - 1 do out[#out + 1] = string.format("%02x", r8(a + i)) end
+        return true, table.concat(out)
+    end
+    local b, old, new = cheatKey:match("^swap:(%x+):(%x+):(%x+)$")
+    if b then
+        b = tonumber(b, 16)
+        if #old ~= #new or b < 0xC000 or b + #new / 2 > 0xE000 or not liveSame(b, old) then return false, "changé" end
+        for i = 0, #new / 2 - 1 do w8(b + i, tonumber(new:sub(2 * i + 1, 2 * i + 2), 16)) end
+        return liveSame(b, new), ""
+    end
+    return nil
+end
+
 local function runCheat(cheatKey)
     if cheatKey == "savestate1" then return emu:saveStateSlot(1), "" end
     if cheatKey == "loadstate1" then return emu:loadStateSlot(1), "" end
     if not cfg then return false, "jeu non pris en charge" end
+    wram = emu.memory and emu.memory.wram
+    local liveOk, liveDetail = liveRequest(cheatKey)
+    if liveOk ~= nil then return liveOk, liveDetail end
     local expArg = cheatKey:match("^expall:([01])$")
     if expArg then return setExpAll(expArg == "1") end
     local healArg = cheatKey:match("^heal:?(.*)$")

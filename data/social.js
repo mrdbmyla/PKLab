@@ -897,7 +897,7 @@
         const evolution = trade.evolution || panel.evolution;
         if (evolution) html += '<p>' + renderText("Ton Pokémon a évolué !") + ' ' + safe(evolution.name) + '</p>';
         if (trade.phase === "done" || trade.phase === "cancelled") {
-            html += '<p>' + renderText(trade.phase === "done" ? "Échange terminé" : "Échange annulé") + '</p>';
+            html += '<p>' + renderText(trade.phase === "done" ? (trade.live || panel.live ? "Échange reçu. Sauvegarde dans le jeu." : "Échange terminé") : "Échange annulé") + '</p>';
             update("socialTrade", html + action("Nouvel échange", "coop_trade_begin", ""));
             return;
         }
@@ -945,7 +945,8 @@
         const panel = tradePanel;
         const response = await coopApi("trade_state", {session: panel.session, peer: panel.peer});
         if (panel === tradePanel) {
-            if (panel.trade?.id !== response.trade?.id) panel.evolution = null;
+            if (panel.trade?.id !== response.trade?.id) panel.evolution = panel.live = null;
+            if (response.trade?.live) panel.live = true;
             panel.trade = response.trade;
             if (response.trade?.evolution) panel.evolution = response.trade.evolution;
         }
@@ -985,7 +986,8 @@
         const result = await coopApi("trade_" + kind, args);
         if (kind === "inventory") panel.inventory = result;
         else {
-            if (panel.trade?.id !== result.trade?.id) panel.evolution = null;
+            if (panel.trade?.id !== result.trade?.id) panel.evolution = panel.live = null;
+            if (result.trade?.live) panel.live = true;
             panel.trade = result.trade;
             if (result.trade?.evolution) panel.evolution = result.trade.evolution;
         }

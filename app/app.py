@@ -35,6 +35,7 @@ from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_
 from social_client import SocialClient, coop_game_digest
 from bw2_coop_actor import BW2_REVISIONS
 import coop_collision
+import coop_trade_live
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
@@ -4141,6 +4142,8 @@ def _coop_trade_resume(record):
     state = SOCIAL.coop_trade("state", session, peer, trade=trade)
     if state is None:
         raise SocialError("coop_trade_unavailable")
+    if record.get("generic") and record.get("live"):
+        return _coop_trade_resume_live(record, state)
     if state["phase"] == "cancelled":
         _TRADE_FILES.finish(record)
     else:
@@ -4171,6 +4174,92 @@ def _coop_trade_resume(record):
     return state
 
 
+def _generic_trade_live(game, save):
+    if game in BW2_REVISIONS or not save or not _coop_trade_busy(save):
+        return None
+    if _in_battle():
+        raise SocialError("coop_trade_live_field")
+    gen = coop_any.gen_of(game)
+    state = STATE
+    disk = Path(save).read_bytes()
+    live = None
+    try:
+        if gen in (4, 5):
+            reader = getattr(state, "nds", None)
+            party = getattr(state, "nds_party_addr", None)
+            if reader is not None and party is not None and getattr(reader, "key", None) == game:
+                live = coop_trade_live.ds_live(reader, party, disk, game)
+        elif gen in (2, 3):
+            live = coop_trade_live.gb_live(_mgba_bridge_call, disk, game)
+        elif gen in (6, 7):
+            reader = getattr(state, "ctr", None)
+            if reader is not None and getattr(state, "ctr_game_key", None) == game:
+                live = coop_trade_live.ctr_live(reader, disk, game)
+    except SocialError:
+        raise
+    except Exception:
+        _log_ignored()
+        live = None
+    if live is None:
+        raise SocialError("coop_trade_live_field")
+    return live
+
+
+def _coop_trade_resume_live(record, state):
+    session, peer, trade = (record[key] for key in ("session", "peer", "trade"))
+    if state["phase"] == "cancelled":
+        _TRADE_FILES.finish(record)
+        return state
+    if state["phase"] == "open" and state["me"] not in state["ready"]:
+        if record["revision"] != state["revision"]:
+            _TRADE_FILES.finish(record)
+            raise SocialError("coop_trade_changed")
+        state = SOCIAL.coop_trade("prepare", session, peer, trade=trade, revision=record["revision"])
+    if state["phase"] not in ("committed", "done"):
+        return state
+    if not record.get("applied"):
+        try:
+            live = _generic_trade_live(record["game"], record["save"])
+        except SocialError:
+            return state
+        if live is None:
+            return state
+        _ANY_TRADES.apply_live(record, state, state["me"], live)
+    if state["phase"] != "done" or state["me"] not in state.get("done", ()):
+        state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
+    _TRADE_FILES.finish(record)
+    return {**state, "evolution": record.get("evolution"), "live": True}
+
+
+def _mgba_bridge_call(request):
+    with BRIDGE_LOCK:
+        for path in (GEN3_CHEAT_REQUEST_PATH, GEN3_CHEAT_RESULT_PATH):
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+        with open(GEN3_CHEAT_REQUEST_PATH, "w", encoding="utf-8") as f:
+            f.write(request)
+        deadline = time.time() + GEN3_CHEAT_TIMEOUT
+        while time.time() < deadline:
+            try:
+                with open(GEN3_CHEAT_RESULT_PATH, "r", encoding="utf-8") as f:
+                    result = f.read().strip()
+            except FileNotFoundError:
+                time.sleep(0.02)
+                continue
+            try:
+                os.remove(GEN3_CHEAT_RESULT_PATH)
+            except FileNotFoundError:
+                pass
+            if result.startswith("ok:"):
+                return result[3:]
+            if result == "ok":
+                return ""
+            return None
+    return None
+
+
 def _coop_identity(rom):
     if not isinstance(rom, str) or not os.path.isfile(rom):
         raise SocialError("coop_rom_required")
@@ -4197,31 +4286,32 @@ def _coop_trade_generic(action, data, trade, record, game):
         save = _battery_save_path(engine, rom)
         if not save or not os.path.isfile(save):
             raise SocialError("coop_trade_bad_save")
-        if _coop_trade_busy(save):
-            raise SocialError("coop_trade_game_open")
+        live = _generic_trade_live(game, save)
         if action == "inventory":
-            return any_trade_inventory(any_trade_save(Path(save).read_bytes(), game))
+            return any_trade_inventory(any_trade_save(live.snapshot() if live is not None else Path(save).read_bytes(), game),
+                                       live is not None)
         if action == "offer":
             selection = data.get("selection")
             if not isinstance(selection, dict):
                 raise SocialError("invalid")
             if trade["phase"] != "open" or trade["ready"] or (record and record.get("prepared")):
                 raise SocialError("coop_trade_changed")
-            offer = _ANY_TRADES.select(trade_id, session, peer, rom, save, game, selection)
+            offer = _ANY_TRADES.select(trade_id, session, peer, rom, save, game, selection, live)
             trade = SOCIAL.coop_trade("offer", session, peer, trade=trade_id, revision=trade["revision"], offer=offer)
         else:
             if trade["phase"] != "open" or not trade["offers"] or trade["me"] in trade["offers"]:
                 raise SocialError("coop_trade_changed")
-            _ANY_TRADES.select(trade_id, session, peer, rom, save, game, None)
+            _ANY_TRADES.select(trade_id, session, peer, rom, save, game, None, live)
             record = _TRADE_FILES.get(trade_id)
     if action == "prepare":
         if data.get("revision", trade["revision"]) != trade["revision"]:
             raise SocialError("coop_trade_changed")
-        if _coop_trade_busy(record["save"]):
-            raise SocialError("coop_trade_game_open")
+        live = _generic_trade_live(game, record["save"]) if record.get("live") else None
+        if live is None and _coop_trade_busy(record["save"]):
+            raise SocialError("coop_trade_live_field" if record.get("live") else "coop_trade_game_open")
         if trade["phase"] != "open" or not trade["offers"]:
             raise SocialError("coop_trade_changed")
-        _ANY_TRADES.prepare(record, trade, trade["me"])
+        _ANY_TRADES.prepare(record, trade, trade["me"], live)
     elif action == "cancel":
         trade = SOCIAL.coop_trade("cancel", session, peer, trade=trade_id, revision=trade["revision"])
         if record is not None:

@@ -629,6 +629,56 @@ local function setExpAll(on)
     return true, on and "1" or "0"
 end
 
+local LIVE_COUNT = {EMERALD = -3, FIRERED = -0x25B, LEAFGREEN = -0x25B, RUBY = -0x10, SAPPHIRE = -0x10}
+
+local function livePeek(addr, len)
+    local out = {}
+    for i = 0, len - 1 do out[#out + 1] = string.format("%02x", emu:read8(addr + i)) end
+    return table.concat(out)
+end
+
+local function liveSame(addr, hex)
+    for i = 0, #hex / 2 - 1 do
+        if emu:read8(addr + i) ~= tonumber(hex:sub(2 * i + 1, 2 * i + 2), 16) then return false end
+    end
+    return true
+end
+
+local function livePoke(addr, hex)
+    for i = 0, #hex / 2 - 1 do emu:write8(addr + i, tonumber(hex:sub(2 * i + 1, 2 * i + 2), 16)) end
+end
+
+local function liveRequest(cfg, cheatKey)
+    if cheatKey == "livelayout" then
+        if inBattle(cfg) then return false, "combat" end
+        local name
+        for k, v in pairs(GEN3_CONFIG) do if v == cfg then name = k end end
+        local sb1 = resolveSaveBlock1(cfg)
+        local _, sb2 = resolveBag(cfg, sb1)
+        local party = findLiveParty(cfg, sb1)
+        if not party and sb1 then
+            local fixed = (name == "EMERALD" and FIXED_PLAYER_ADDR) or (cfg.enemyAddr and cfg.enemyFromParty and cfg.enemyAddr - cfg.enemyFromParty)
+            if fixed and decodeAt(fixed) then party = fixed end
+        end
+        if not sb1 or not sb2 or not party or not name then
+            return false, string.format("introuvable %s %s %s", tostring(sb1), tostring(sb2), tostring(party))
+        end
+        local count = party + LIVE_COUNT[name]
+        if emu:read8(count) ~= #readParty(party) then return false, "compte" end
+        return true, string.format("%x,%x,%x,%x,%x", sb1, sb2, party, count, cfg.partyOffset)
+    end
+    local a, n = cheatKey:match("^peek:(%x+):(%x+)$")
+    if a then return true, livePeek(tonumber(a, 16), tonumber(n, 16)) end
+    local b, old, new = cheatKey:match("^swap:(%x+):(%x+):(%x+)$")
+    if b then
+        b = tonumber(b, 16)
+        if #old ~= #new or not liveSame(b, old) then return false, "changé" end
+        livePoke(b, new)
+        return liveSame(b, new), ""
+    end
+    return nil
+end
+
 local function runCheat(cheatKey)
     if cheatKey == "savestate1" then return emu:saveStateSlot(1), "" end
     if cheatKey == "loadstate1" then return emu:loadStateSlot(1), "" end
@@ -636,6 +686,8 @@ local function runCheat(cheatKey)
     if not cfg then
         return false, "jeu non pris en charge"
     end
+    local liveOk, liveDetail = liveRequest(cfg, cheatKey)
+    if liveOk ~= nil then return liveOk, liveDetail end
     local expArg = cheatKey:match("^expall:([01])$")
     if expArg then return setExpAll(expArg == "1") end
     local healArg = cheatKey:match("^heal:?(.*)$")

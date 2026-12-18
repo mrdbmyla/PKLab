@@ -99,12 +99,12 @@ def _trade_pockets(save):
     return [pocket for pocket in saves.bag(save) if pocket["key"] in TRADE_POCKETS]
 
 
-def inventory(save):
+def inventory(save, party_only=False):
     family = saves.save_family(save)
     items = [{"item": item, "count": count, "name": item_name(save.gen, family, item)}
              for pocket in _trade_pockets(save) for item, count in pocket["items"] if item and count > 0]
     return {"pokemon": [{"slot": slot, "species": mon["species"], "name": _name(mon), "shiny": bool(mon.get("shiny"))}
-                        for slot, mon in _members(save) if not mon.get("egg")],
+                        for slot, mon in _members(save) if not mon.get("egg") and (not party_only or slot.startswith("p:"))],
             "items": items, "money": _money(save)}
 
 
@@ -118,7 +118,7 @@ def _export(save, where):
     return bytes(raw)
 
 
-def selected(save, selection):
+def selected(save, selection, party_only=False):
     if not isinstance(selection, dict):
         raise SocialError("invalid")
     kind = selection.get("kind")
@@ -138,16 +138,20 @@ def selected(save, selection):
     if kind != "pokemon":
         raise SocialError("invalid")
     where = _where(selection.get("slot"))
+    if party_only and where[0] != "party":
+        raise SocialError("coop_trade_bad_pokemon")
     member = dict(_members(save)).get(selection["slot"])
     if member is None or member.get("egg"):
         raise SocialError("coop_trade_bad_pokemon")
     return {"kind": "pokemon", "raw": base64.b64encode(_export(save, where)).decode("ascii")}
 
 
-def _receive_slot(save):
+def _receive_slot(save, party_only=False):
     party = [mon for mon in save.party() if mon]
     if len(party) < 6:
         return "party", len(party)
+    if party_only:
+        raise SocialError("coop_trade_no_space")
     for page, members in enumerate(save.pc()[0]):
         for slot, member in enumerate(members):
             if member is None:
@@ -244,7 +248,7 @@ def _items(save, offers, pockets):
     saves.set_bag(save, {key: list(items.items()) for key, items in changes.items()})
 
 
-def _pokemon(save, outgoing, received, rules, table):
+def _pokemon(save, outgoing, received, rules, table, party_only=False):
     source = _where(outgoing["slot"]) if outgoing else None
     sent = None
     if source is not None:
@@ -266,7 +270,7 @@ def _pokemon(save, outgoing, received, rules, table):
         raise SocialError("coop_trade_bad_pokemon") from error
     if not incoming or incoming.get("bad"):
         raise SocialError("coop_trade_bad_pokemon")
-    where = source or _receive_slot(save)
+    where = source or _receive_slot(save, party_only)
     saves.import_mon(save, where, raw)
     rule = _evolution(save.gen, incoming, sent, rules)
     if rule is None:
@@ -281,7 +285,7 @@ def _pokemon(save, outgoing, received, rules, table):
     return {"from": species, "to": rule[0], "name": name}
 
 
-def exchange(save, selection, incoming, rom=None):
+def exchange(save, selection, incoming, rom=None, party_only=False):
     outgoing = selection or {}
     received = incoming or {}
     if not outgoing and not received:
@@ -302,7 +306,7 @@ def exchange(save, selection, incoming, rom=None):
                    pockets)
         if "pokemon" in (send_kind, receive_kind):
             result = _pokemon(save, outgoing if send_kind == "pokemon" else None,
-                              received if receive_kind == "pokemon" else None, rules, table)
+                              received if receive_kind == "pokemon" else None, rules, table, party_only)
     except SocialError:
         raise
     except (ValueError, KeyError, IndexError, struct.error) as error:
@@ -325,25 +329,63 @@ def describe(gen, offer, family=None):
     return {"kind": "pokemon", "species": mon["species"], "name": _name(mon), "shiny": bool(mon.get("shiny"))}
 
 
+def _identity(gen, offer):
+    if not offer or offer.get("kind") != "pokemon":
+        return offer
+    raw = base64.b64decode(offer["raw"])
+    mon = _decode(gen, raw)
+    if gen == 2:
+        return "pokemon", mon["species"], raw[9:11], raw[24:26]
+    return "pokemon", mon["species"], raw[:4]
+
+
+def _same_offer(gen, first, second):
+    try:
+        return _identity(gen, first) == _identity(gen, second)
+    except Exception:
+        return first == second
+
+
 class AnyTrades:
     def __init__(self, files):
         self.files = files
 
-    def select(self, trade, session, peer, rom, save_path, game, selection):
+    def select(self, trade, session, peer, rom, save_path, game, selection, live=None):
         path = Path(os.path.realpath(save_path))
         if self.files.pending(path):
             raise SocialError("coop_trade_pending")
-        save = open_save(path.read_bytes(), game)
-        offer = selected(save, selection) if selection is not None else None
+        save = open_save(live.snapshot() if live is not None else path.read_bytes(), game)
+        offer = selected(save, selection, live is not None) if selection is not None else None
         record = {"trade": trade, "session": session, "peer": peer, "rom": str(rom), "save": str(path),
-                  "game": game, "generic": True, "selection": selection, "offer": offer}
+                  "game": game, "generic": True, "selection": selection, "offer": offer, "live": live is not None}
         self.files._write(record)
         return offer
 
-    def prepare(self, record, state, me):
+    def _live_exchange(self, record, state, me, live):
+        current = live.snapshot()
+        save = open_save(current, record["game"])
+        selection = record["selection"]
+        outgoing = state["offers"].get(me)
+        now = selected(save, selection, True) if selection is not None else None
+        if not _same_offer(save.gen, now, outgoing) or not _same_offer(save.gen, record["offer"], outgoing):
+            raise SocialError("coop_trade_changed")
+        incoming = state["offers"].get(record["peer"])
+        if not (outgoing or incoming):
+            raise SocialError("coop_trade_empty")
+        result = exchange(save, selection, incoming, record.get("rom"), party_only=True)
+        return result, live.changes(current, saves.save_bytes(save, current))
+
+    def prepare(self, record, state, me, live=None):
         if record.get("prepared"):
             if record["revision"] != state["revision"]:
                 raise SocialError("coop_trade_changed")
+            return
+        if record.get("live"):
+            if live is None:
+                raise SocialError("coop_trade_live_field")
+            result, _ = self._live_exchange(record, state, me, live)
+            record.update(prepared=True, revision=state["revision"], evolution=result)
+            self.files._write(record)
             return
         path = Path(record["save"])
         current = path.read_bytes()
@@ -364,3 +406,19 @@ class AnyTrades:
                       evolution=result)
         self.files._write(record)
 
+    def apply_live(self, record, state, me, live):
+        if record.get("applied"):
+            return
+        pending = record.get("changes")
+        if pending:
+            changes = [(address, bytes.fromhex(before), bytes.fromhex(after)) for address, before, after in pending]
+            if all(live.read(address, len(after)) == after for address, _, after in changes):
+                record["applied"] = True
+                self.files._write(record)
+                return
+        result, changes = self._live_exchange(record, state, me, live)
+        record["changes"] = [(address, before.hex(), after.hex()) for address, before, after in changes]
+        self.files._write(record)
+        live.apply(changes)
+        record.update(applied=True, evolution=result or record.get("evolution"))
+        self.files._write(record)
