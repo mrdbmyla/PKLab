@@ -72,6 +72,13 @@ class MelonKeys:
         if any(value > RELEASED for value in masks):
             raise ValueError("melonDS key state not found")
 
+    def held(self):
+        try:
+            value = struct.unpack("<I", self.pm.read_bytes(self.mask + 32, 4))[0]
+        except Exception:
+            return None
+        return value if value <= RELEASED else None
+
     def _slots(self, bit):
         return self.address + bit * 4, self.address + (BUTTONS + bit) * 4
 

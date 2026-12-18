@@ -90,6 +90,16 @@ class MgbaPartners:
             self.looks[look] = (path or "").replace(os.sep, "/"), width
         return self.looks[look]
 
+    def take_talk(self):
+        path = os.path.join(self.base_dir, "mgba_coop_talk.txt")
+        try:
+            with open(path, encoding="utf-8") as file:
+                peer = file.read().strip()
+            os.remove(path)
+        except OSError:
+            return None
+        return peer or None
+
     @staticmethod
     def _clean(value):
         return str(value).replace("\t", " ").replace("\n", " ").replace("\r", " ")

@@ -5,8 +5,11 @@ import os
 from pathlib import Path
 import time
 
+from PIL import Image
+
 import azahar_screens
 from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame
+from coop_ds_walk import SpriteWindow
 
 
 TILE = 16
@@ -93,6 +96,39 @@ class GameNameplate(PartnerNameplate):
         return None
 
 
+SPRITE_BOXES = {2: (-8, -2, 16, 18), 3: (-8, -4, 16, 30)}
+
+
+class MgbaClickZone(SpriteWindow):
+    def __init__(self, emulator, gen):
+        super().__init__(emulator)
+        self.gen = gen
+        self.mgba_path = mgba_config(emulator)
+        self.mgba_time = 0.0
+        self.mgba = True, False
+
+    def _top_matrix(self, width, height):
+        return None
+
+    def _top_screen(self, width, height):
+        now = time.monotonic()
+        if now >= self.mgba_time:
+            self.mgba_time = now + 1.0
+            self.mgba = mgba_layout(self.mgba_path)
+        native_w, native_h = SCREENS[self.gen][:2]
+        return fit_screen(width, height, native_w, native_h, *self.mgba)
+
+    def show_zone(self, owner, canvas, dx, dy):
+        width, height, head_x, head_y = SCREENS[self.gen]
+        left, top, box_w, box_h = SPRITE_BOXES[self.gen]
+        x, y = head_x + dx * TILE + left, head_y + dy * TILE + top
+        scale_x, scale_y = 256 / width, 192 / height
+        size = (max(1, round(box_w * scale_x)), max(1, round(box_h * scale_y)))
+        image = Image.new("RGBA", size, (0, 0, 0, 1))
+        image.info["key"] = ("zone",) + size
+        return self.show_sprite(owner, canvas, x * scale_x, y * scale_y, image)
+
+
 class GenericOverlay:
     def __init__(self, exe, engine, gen, talk, watch, drawer=None, walker=None, locate=None):
         self.exe, self.engine, self.gen = exe, engine, gen
@@ -100,6 +136,7 @@ class GenericOverlay:
         self.walker, self.locate = walker, locate
         self.talk, self.watch = talk, watch
         self.labels = {}
+        self.zones = {}
         self.toast = BattleChatToast(exe)
         self.closed = False
 
@@ -114,8 +151,23 @@ class GenericOverlay:
         if label is not None:
             label.close()
 
+    def _zone(self, owner, canvas, peer, dx, dy):
+        zone = self.zones.get(peer)
+        if zone is None:
+            zone = self.zones[peer] = MgbaClickZone(self.exe, self.gen)
+        try:
+            if not zone.show_zone(owner, canvas, dx, dy):
+                return False
+        except zone.win.error:
+            zone.close()
+            self.zones.pop(peer, None)
+            return False
+        zone.clickable(partial(self.talk, peer))
+        return True
+
     def partners(self, now, owner, canvas, partners, local, visible):
         shown = set()
+        zoned = set()
         if visible and local is not None:
             for partner in partners:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
@@ -129,6 +181,8 @@ class GenericOverlay:
                 if head is None:
                     continue
                 if self.drawer is not None and not fighting:
+                    if self.engine == "mgba" and self.gen in SPRITE_BOXES and self._zone(owner, canvas, peer, dx, dy):
+                        zoned.add(peer)
                     continue
                 action = partial(self.watch if fighting else self.talk, peer)
                 if self.walker is not None:
@@ -146,6 +200,9 @@ class GenericOverlay:
         for peer, label in tuple(self.labels.items()):
             if peer not in shown:
                 label.hide()
+        for peer, zone in tuple(self.zones.items()):
+            if peer not in zoned:
+                zone.hide()
 
     def frame(self, now, owner, canvas, partners, local, visible):
         if self.walker is not None:
@@ -167,6 +224,9 @@ class GenericOverlay:
                 self.drawer.write(partners, map_key, local is not None and not in_battle)
             except OSError:
                 pass
+            peer = self.drawer.take_talk() if hasattr(self.drawer, "take_talk") else None
+            if peer is not None and visible and not in_battle:
+                self.talk(peer)
         notices = spectator.notices if spectator is not None and visible and in_battle else None
         self.toast.show_pending(now, owner, canvas, notices, self.talk if notices is not None else None)
         if soul is not None and soul.toast is not None:
@@ -183,4 +243,7 @@ class GenericOverlay:
             self.walker.close()
         for peer in tuple(self.labels):
             self._drop(peer)
+        for zone in self.zones.values():
+            zone.close()
+        self.zones = {}
         self.toast.close()

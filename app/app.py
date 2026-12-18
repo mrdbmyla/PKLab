@@ -35,6 +35,7 @@ from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_
 from social_client import SocialClient, coop_game_digest
 from bw2_coop_actor import BW2_REVISIONS
 import coop_collision
+import coop_talk
 import coop_trade_live
 from bw2_coop_live import BW2LiveStory
 from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
@@ -4772,6 +4773,83 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             except Exception:
                 _log_ignored()
 
+        talk_state = {"edge": coop_talk.Edge(), "pad": None, "vk": None, "vk_at": 0.0, "ds_face": None}
+
+        def ds_held():
+            global _COOP_DS_KEYS
+            keys = ds_keys["keys"]
+            if keys is None:
+                now = time.monotonic()
+                if now < ds_keys["retry"]:
+                    return None
+                ds_keys["retry"] = now + 30
+                keys = _coop_melon_keys(proc)
+                if keys is None:
+                    return None
+                ds_keys["keys"] = keys
+                _COOP_DS_KEYS = proc, keys
+            return keys.held()
+
+        def ctr_a_down():
+            if coop_talk.focus_pid() != proc.pid:
+                return False
+            now = time.monotonic()
+            if now >= talk_state["vk_at"]:
+                talk_state["vk_at"] = now + 5
+                talk_state["vk"] = coop_talk.azahar_a_key(exe)
+            if coop_talk.key_down(talk_state["vk"]):
+                return True
+            if talk_state["pad"] is None:
+                try:
+                    from coop_trade_dialogue import Gamepad
+                    talk_state["pad"] = Gamepad()
+                except Exception:
+                    talk_state["pad"] = False
+            if talk_state["pad"]:
+                try:
+                    return "a" in talk_state["pad"].commands()
+                except Exception:
+                    return False
+            return False
+
+        def talk_check(partners, overlay):
+            walker_shown = getattr(getattr(getattr(overlay, "walker", None), "field", None), "shown", None)
+            if not IS_WIN or battle_marker() is not None or _SOCIAL_GAME_LAYOUT is not None:
+                talk_state["edge"].press(False)
+                return
+            if not any(p.get("here") and not p.get("battle") for p in partners):
+                talk_state["edge"].press(False)
+                return
+            peer = None
+            if coop_gen in (4, 5):
+                if proc in _MELONDS_INPUT_LOCKS:
+                    return
+                held = ds_held()
+                if held is None:
+                    return
+                for bit, face in ((4, (1, 0)), (5, (-1, 0)), (6, (0, -1)), (7, (0, 1))):
+                    if not held & (1 << bit):
+                        talk_state["ds_face"] = face
+                if not talk_state["edge"].press(not held & 1) or walker_shown is False:
+                    return
+                found = ds_place()
+                if found is None:
+                    return
+                face = talk_state["ds_face"] or coop_talk.FACES.get(getattr(STATE, "ds_face", 1))
+                peer = coop_talk.facing_partner(found[1][:2], face, partners, 1.6, 1.05)
+            elif coop_gen in (6, 7):
+                if not talk_state["edge"].press(ctr_a_down()) or walker_shown is False:
+                    return
+                place = ctr_state["place"]
+                if place is None:
+                    return
+                x, y, _ = ctr_field.encode(place)
+                yaw = place["yaw"]
+                reach = ctr_field.TILE[coop_gen] * 1.8 / ctr_field.UNIT[coop_gen]
+                peer = coop_talk.facing_partner((x, y), coop_talk.yaw_vector(yaw), partners, reach)
+            if peer is not None:
+                _COOP_TALK.append(peer)
+
         ctr_state = {"field": None, "reader": None, "place": None, "at": 0.0}
 
         def ctr_locate():
@@ -4867,6 +4945,10 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 runtime.step(time.monotonic())
                 failures = 0
                 ds_collide(runtime.snapshot())
+                try:
+                    talk_check(runtime.snapshot(), overlay)
+                except Exception:
+                    _log_ignored()
                 if overlay is not None:
                     try:
                         place = runtime.place
@@ -4887,6 +4969,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         try:
                             overlay.frame(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, partners, None, shown)
                             ds_collide(partners)
+                            talk_check(partners, overlay)
                             overlay.toast.win.PumpWaitingMessages()
                         except Exception:
                             _log_ignored()

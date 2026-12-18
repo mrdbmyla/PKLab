@@ -947,11 +947,50 @@ local function coopBlocked(keys)
     return blocked
 end
 
+local COOP_TALK_LOCK = {CRYSTAL = 0xD437, GOLD = 0xD15E, SILVER = 0xD15E}
+local COOP_TALK_PATH = "C:/pkmn/mgba_coop_talk.txt"
+local coopTalkState = {held = false, swallow = false}
+
+local function coopTalk(keys)
+    if keys & 1 == 0 then
+        coopTalkState.held, coopTalkState.swallow = false, false
+        return 0
+    end
+    if coopTalkState.held then return coopTalkState.swallow and 1 or 0 end
+    coopTalkState.held, coopTalkState.swallow = true, false
+    local me = coop.me
+    local face = COOP_LOOK and COOP_LOOK[2] or 0
+    if not me or face == 0 then return 0 end
+    local lockAddr = cfg and COOP_TALK_LOCK[cfg.key]
+    if not lockAddr or not wram or r8(lockAddr) ~= 0 or inBattle() then return 0 end
+    for _, d in ipairs(COOP_DIRS) do
+        if d[4] == face then
+            local tx, ty = me.x + d[2], me.y + d[3]
+            for peer, p in pairs(coop.partners) do
+                if not p.gone and not p.battle and p.tx and ((p.tx == tx and p.ty == ty)
+                        or (math.floor(p.px + 0.5) == tx and math.floor(p.py + 0.5) == ty)) then
+                    local f = io.open(COOP_TALK_PATH, "w")
+                    if f then f:write(tostring(peer)) f:close() end
+                    coopTalkState.swallow = true
+                    return 1
+                end
+            end
+        end
+    end
+    return 0
+end
+
 callbacks:add("keysRead", function()
     local ok, keys = pcall(emu.getKeys, emu)
-    if not ok or keys == 0 then return end
+    if not ok or keys == 0 then
+        if ok then pcall(coopTalk, 0) end
+        return
+    end
     local okBlock, blocked = pcall(coopBlocked, keys)
-    if okBlock and blocked ~= 0 then emu:setKeys(keys & ~blocked) end
+    if not okBlock then blocked = 0 end
+    local okTalk, talk = pcall(coopTalk, keys)
+    if okTalk then blocked = blocked | talk end
+    if blocked ~= 0 then emu:setKeys(keys & ~blocked) end
 end)
 
 callbacks:add("frame", function()
