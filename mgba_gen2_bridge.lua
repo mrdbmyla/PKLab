@@ -729,10 +729,11 @@ local function coopPartnerFrames(p)
         if f then return f end
     end
     if p.look and p.look > 0 and coop.table and coopFramesFromRom then
-        local f = coop.romFrames[p.look]
+        local key = tostring(coop.table) .. ":" .. tostring(p.look)
+        local f = coop.romFrames[key]
         if f == nil then
             f = coopFramesFromRom(p.look, coop.table) or false
-            coop.romFrames[p.look] = f
+            coop.romFrames[key] = f
         end
         if f then return f end
     end
