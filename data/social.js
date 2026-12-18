@@ -83,6 +83,44 @@
         return text.length > 500 ? text.slice(0, 497) + "…" : text;
     }
 
+    const inviteSeen = {ready: false, fetched: 0, ids: new Set()};
+    let inviteAudio = null;
+
+    function playInviteSound() {
+        try {
+            if (!inviteAudio) inviteAudio = new (window.AudioContext || window.webkitAudioContext)();
+            const ctx = inviteAudio;
+            if (ctx.state === "suspended") ctx.resume().catch(() => {});
+            const now = ctx.currentTime + 0.02;
+            [[659.25, 0], [880, 0.13], [1174.66, 0.26]].forEach(([freq, delay]) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = freq;
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                const t = now + delay;
+                gain.gain.setValueAtTime(0.0001, t);
+                gain.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+                osc.start(t);
+                osc.stop(t + 0.55);
+            });
+        } catch (_) {}
+    }
+
+    function notifyInvites(data) {
+        const ids = new Set();
+        for (const friend of data.friends) {
+            const invitation = friend.state === "friend" && coopInvitation(friend, data);
+            if (invitation) ids.add(invitation.id);
+        }
+        const fresh = inviteSeen.ready && [...ids].some(id => !inviteSeen.ids.has(id));
+        inviteSeen.ready = true;
+        inviteSeen.ids = ids;
+        if (fresh) playInviteSound();
+    }
+
     function notifyNews(data) {
         const incoming = new Set(data.friends.filter(friend => friend.state === "incoming").map(friend => friend.id));
         const unread = Object.fromEntries(data.friends.map(friend => [friend.id, Number(friend.unread) || 0]));
@@ -1573,10 +1611,17 @@
             if (activeRoom) data = await api("sync", {...request, room: activeRoom, peer: null});
             if (currentRevision !== conversationRevision) return;
         }
-        if (dialog.open) {
-            const nextCoop = await coopApi("list").catch(() => ({sessions: []}));
+        const unreadUp = data.friends.some(friend => (Number(friend.unread) || 0) > (notified.unread[friend.id] || 0));
+        if (dialog.open || unreadUp || Date.now() - inviteSeen.fetched > 12000) {
+            const nextCoop = await coopApi("list").catch(() => null);
             if (revision !== conversationRevision) return;
-            coop = nextCoop;
+            if (nextCoop) {
+                coop = nextCoop;
+                inviteSeen.fetched = Date.now();
+                notifyInvites(data);
+            } else if (dialog.open) {
+                coop = {sessions: []};
+            }
         }
         current = data;
         notifyNews(data);
