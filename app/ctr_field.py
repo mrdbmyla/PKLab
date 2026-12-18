@@ -12,6 +12,7 @@ GEN7 = ("POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM")
 UNIT = {6: 2.0, 7: 8.0}
 FOVY = {6: math.radians(30.0), 7: math.radians(35.0)}
 HEIGHT = {6: 36.0, 7: 105.0}
+TILE = {6: 24.0, 7: 105.0}
 RUN_SPEED = {6: 115.0, 7: 500.0}
 RIDE_SPEED = {6: 220.0, 7: 800.0}
 HEAPS = {6: (0x08000000, 0x0A000000), 7: (0x30000000, 0x34000000)}

@@ -341,8 +341,9 @@ class SocialStore:
                     peer = self.link_peer(db, me, data.get("session"))
                 except social_coop.CoopError as error:
                     raise SocialError(str(error)) from error
+                nonce = text(data.get("nonce"), 40) if "body" in data else None
                 if "body" in data and not social_messages.send(db, me, peer, text(data["body"], 500),
-                                                               text(data.get("nonce"), 40), int(time.time())):
+                                                               nonce, int(time.time())):
                     raise SocialError("slow_down")
                 result = {"messages": social_messages.thread(db, me, peer)}
                 if "body" in data:
@@ -350,7 +351,7 @@ class SocialStore:
                     sent = db.execute("""
                         SELECT id FROM direct_messages
                         WHERE peer_a = ? AND peer_b = ? AND sender = ? AND nonce = ?
-                    """, (first, second, me, data["nonce"])).fetchone()
+                    """, (first, second, me, nonce)).fetchone()
                     if sent:
                         result["sent"] = sent["id"]
                 return result

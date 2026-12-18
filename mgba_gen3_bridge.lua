@@ -1381,10 +1381,10 @@ local function coopStep()
             local dx, dy = p.tx - p.px, p.ty - p.py
             local distance = math.abs(dx) + math.abs(dy)
             local moving = distance > 0.001
-            if distance > 4 then
+            if distance > 10 then
                 p.px, p.py, moving = p.tx, p.ty, false
             elseif moving then
-                local speed = distance > 1.5 and 2 / COOP_STEP or 1 / COOP_STEP
+                local speed = distance > 1.5 and math.max(2 / COOP_STEP, distance / 10) or 1 / COOP_STEP
                 if math.abs(dx) > 0.001 then
                     local s = math.min(speed, math.abs(dx))
                     p.px = p.px + (dx > 0 and s or -s)

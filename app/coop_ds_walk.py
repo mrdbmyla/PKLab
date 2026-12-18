@@ -60,7 +60,7 @@ FRAMES = {
 VIEW = {4: (128.2, 97.1, 16.64, 13.9, -0.0203, 17.2, 28.1), 5: (128.0, 96.0, 19.74, 14.95, -0.049, 16.0, 28.0)}
 STEP = 0.2
 LATENCY = 0.04
-SNAP = 4.0
+SNAP = 8.0
 NDS_RAM = 0x02000000
 NDS_RAM_SIZE = 0x400000
 FINE_LIMIT = 16
@@ -365,7 +365,8 @@ class Walker:
         if distance < 1e-3:
             self.x, self.y = float(target_x), float(target_y)
             return False
-        speed = (2.0 if distance > 1.5 * pace else 1.0) * pace * dt / STEP
+        boost = 1.0 if distance <= 1.5 * pace else min(3.0, 2.0 + (distance - 1.5 * pace) / (1.5 * pace))
+        speed = boost * pace * dt / STEP
         if abs(dx) > 1e-3:
             move = min(speed, abs(dx))
             self.x += move if dx > 0 else -move

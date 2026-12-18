@@ -38,7 +38,7 @@ class Walker:
         target = numpy.array(target, dtype=float)
         delta = target - self.point
         distance = math.hypot(delta[0], delta[2])
-        tile = ctr_field.HEIGHT[gen]
+        tile = ctr_field.TILE[gen]
         if distance > SNAP_TILES * tile:
             self.point = target
             return False
@@ -57,7 +57,7 @@ class Walker:
     def frame(self, moving, gen):
         if not moving:
             return 0
-        return int(self.travel / (STRIDE * ctr_field.HEIGHT[gen]) * FRAMES) % FRAMES
+        return int(self.travel / (STRIDE * ctr_field.TILE[gen]) * FRAMES) % FRAMES
 
 
 class CtrSpriteWindow(SpriteWindow):
