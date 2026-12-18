@@ -309,3 +309,43 @@ def _encounters7(rom, cfg, zone, night):
         for r in out[cat]:
             r["rate"] = round(r["rate"] / tables)
     return {k: v for k, v in out.items() if v} or None
+
+
+_world_lock = threading.Lock()
+_WORLDS = {}
+
+
+def world_of(game_key, zone):
+    cfg = GAMES.get(game_key)
+    path = _PATHS.get(game_key)
+    if not cfg or not cfg.get("worlds") or not path or zone is None:
+        return None
+    table = _WORLDS.get(path)
+    if table is None:
+        with _world_lock:
+            table = _WORLDS.get(path)
+            if table is None:
+                table = {}
+                try:
+                    fs = ctr_rom.RomFS(path)
+                    try:
+                        worlds = ctr_rom.garc(fs.read(cfg["worlds"]))
+                    finally:
+                        fs.close()
+                    for w, f in enumerate(worlds):
+                        try:
+                            b = ctr_rom.lz11(f if not isinstance(f, list) else f[0])
+                            if b[:2] != b"WD":
+                                continue
+                            sec = struct.unpack_from("<I", b, 4)[0]
+                            end = struct.unpack_from("<I", b, 8)[0]
+                            s = b[sec:end]
+                            o2, o3 = struct.unpack_from("<II", s, 8)
+                            for k in range(o2, o3 - 3, 4):
+                                table.setdefault(struct.unpack_from("<H", s, k)[0], w)
+                        except Exception:
+                            continue
+                except Exception:
+                    table = {}
+                _WORLDS[path] = table
+    return table.get(zone)

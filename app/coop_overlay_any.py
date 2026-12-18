@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import time
 
+import azahar_screens
 from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame
 
 
@@ -63,6 +64,7 @@ class GameNameplate(PartnerNameplate):
         self.mgba_path = mgba_config(emulator)
         self.mgba_time = 0.0
         self.mgba = True, False
+        self.azahar = azahar_screens.Layout(emulator) if engine == "azahar" else None
 
     def _mgba_layout(self):
         now = time.monotonic()
@@ -76,7 +78,14 @@ class GameNameplate(PartnerNameplate):
             return super()._top_matrix(width, height)
         return None
 
+    def _game_viewport(self, canvas):
+        if self.azahar is not None:
+            return azahar_screens.find_viewport(self.win, canvas), 0
+        return super()._game_viewport(canvas)
+
     def _top_screen(self, width, height):
+        if self.azahar is not None:
+            return self.azahar.top(width, height)
         if self.engine == "melonds":
             return super()._top_screen(width, height)
         if self.engine == "mgba" and self.gen in SCREENS:
@@ -123,9 +132,10 @@ class GenericOverlay:
                     continue
                 if self.drawer is not None and not fighting:
                     continue
+                reach = getattr(self.walker, "talk_range", TALK_DISTANCE)
                 if fighting:
                     action = partial(self.watch, peer)
-                elif abs(dx) + abs(dy) <= TALK_DISTANCE:
+                elif abs(dx) + abs(dy) <= reach:
                     action = partial(self.talk, peer)
                 else:
                     action = None
@@ -147,7 +157,7 @@ class GenericOverlay:
         if self.walker is not None:
             found = self.locate() if self.locate is not None and visible else None
             reader, place = found if found else (None, None)
-            if place is not None:
+            if place is not None and not isinstance(place, dict):
                 local = place[:2]
             try:
                 self.walker.animate(now, owner, canvas, partners, place, visible and place is not None, reader)

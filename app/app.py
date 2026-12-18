@@ -42,6 +42,8 @@ from coop_overlay_any import GenericOverlay
 from coop_mgba import MgbaPartners
 import coop_maps
 from coop_ds_walk import DsWalk
+from coop_ctr_walk import CtrWalk
+import ctr_field
 from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
@@ -4581,9 +4583,37 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             return (state.nds, (loc["x"], loc["y"], loc["zone"])) if loc else None
 
         coop_gen = coop_any.gen_of(game)
+        ctr_state = {"field": None, "reader": None, "place": None, "at": 0.0}
+
+        def ctr_locate():
+            state = STATE
+            reader = getattr(state, "ctr", None) if state is not None else None
+            if reader is None or reader.game is None or getattr(state, "ctr_game_key", None) != game:
+                return None
+            if ctr_state["reader"] is not reader:
+                if ctr_state["field"] is not None:
+                    ctr_state["field"].close()
+                ctr_state["reader"], ctr_state["field"] = reader, ctr_field.Field(reader, game)
+            now = time.monotonic()
+            if now - ctr_state["at"] >= 0.03:
+                ctr_state["at"] = now
+                try:
+                    ctr_state["place"] = ctr_state["field"].place(now)
+                except Exception:
+                    ctr_state["place"] = None
+            place = ctr_state["place"]
+            return (None, place) if place is not None else None
 
         def read_place():
             state = STATE
+            if coop_gen in (6, 7):
+                found = ctr_locate()
+                if found is None:
+                    return None
+                place = found[1]
+                world = ctr_maps.world_of(game, place["zone"]) if coop_gen == 7 else None
+                x, y, look = ctr_field.encode(place)
+                return coop_any.map_code(game, ("world", world) if world is not None else place["zone"]), x, y, look
             if (state is None or getattr(state, "minimap_game_key", None) != game
                     or not state.minimap_pos or state.minimap_map_key is None):
                 return None
@@ -4625,9 +4655,14 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         walker = DsWalk.create(exe, rom_path, os.path.join(BASE_DIR, "map_cache"))
                     except Exception:
                         _log_ignored()
+                elif engine == "azahar":
+                    try:
+                        walker = CtrWalk.create(exe, game)
+                    except Exception:
+                        _log_ignored()
                 overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,
                                          lambda peer: _COOP_WATCH.append((session, peer)), drawer, walker,
-                                         ds_place if walker is not None else None)
+                                         (ds_place if engine == "melonds" else ctr_locate) if walker is not None else None)
                 soul.toast = BattleChatToast(exe)
                 soul.toast.duration = 9
             except Exception:
