@@ -40,6 +40,7 @@ from soul_link import SoulLink
 import coop_any
 from coop_overlay_any import GenericOverlay
 from coop_mgba import MgbaPartners
+from coop_ds_walk import DsWalk
 from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
 from bw2_coop_party import BW2PartyDisplay, CoopPartyMovement
@@ -4570,6 +4571,14 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             snapshot = state.last_output_json if state and battle_marker() else None
             return battle_team_snapshot(json.loads(snapshot) if snapshot else None)
 
+        def ds_place():
+            state = STATE
+            if (state is None or getattr(state, "minimap_game_key", None) != game or state.mem is None
+                    or state.nds is None or state.nds_party_addr is None):
+                return None
+            loc = state.nds.read_location(state.nds_party_addr)
+            return (state.nds, (loc["x"], loc["y"], loc["zone"])) if loc else None
+
         def read_place():
             state = STATE
             if (state is None or getattr(state, "minimap_game_key", None) != game
@@ -4588,14 +4597,20 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             gen = coop_any.gen_of(game)
             engine = "mgba" if gen in (2, 3) else "melonds" if gen in (4, 5) else "azahar"
             try:
-                drawer = None
+                drawer = walker = None
                 if engine == "mgba":
                     try:
                         drawer = MgbaPartners(BASE_DIR, gen, rom_path)
                     except Exception:
                         _log_ignored()
+                elif engine == "melonds":
+                    try:
+                        walker = DsWalk.create(exe, rom_path, os.path.join(BASE_DIR, "map_cache"))
+                    except Exception:
+                        _log_ignored()
                 overlay = GenericOverlay(exe, engine, gen, _COOP_TALK.append,
-                                         lambda peer: _COOP_WATCH.append((session, peer)), drawer)
+                                         lambda peer: _COOP_WATCH.append((session, peer)), drawer, walker,
+                                         ds_place if walker is not None else None)
                 soul.toast = BattleChatToast(exe)
                 soul.toast.duration = 9
             except Exception:
@@ -4622,6 +4637,18 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                         _log_ignored()
                         overlay.close()
                         overlay = None
+                if overlay is not None and overlay.walker is not None:
+                    shown = EMBED_DESIRED_VISIBLE and _SOCIAL_GAME_LAYOUT is None and battle_marker() is None
+                    partners = runtime.snapshot()
+                    for _ in range(4):
+                        time.sleep(0.016)
+                        try:
+                            overlay.frame(time.monotonic(), OWN_HWND, CURRENT_CANVAS_HWND, partners, None, shown)
+                            overlay.toast.win.PumpWaitingMessages()
+                        except Exception:
+                            _log_ignored()
+                            break
+                    continue
             except RuntimeError:
                 break
             except (OSError, SocialError, ValueError, KeyError) as error:

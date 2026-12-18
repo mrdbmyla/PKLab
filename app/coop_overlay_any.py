@@ -81,9 +81,10 @@ class GameNameplate(PartnerNameplate):
 
 
 class GenericOverlay:
-    def __init__(self, exe, engine, gen, talk, watch, drawer=None):
+    def __init__(self, exe, engine, gen, talk, watch, drawer=None, walker=None, locate=None):
         self.exe, self.engine, self.gen = exe, engine, gen
         self.drawer = drawer
+        self.walker, self.locate = walker, locate
         self.talk, self.watch = talk, watch
         self.labels = {}
         self.toast = BattleChatToast(exe)
@@ -107,11 +108,14 @@ class GenericOverlay:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                     continue
                 dx, dy = partner["x"] - local[0], partner["y"] - local[1]
-                head = project(self.engine, self.gen, dx, dy)
-                if head is None:
-                    continue
                 peer = partner["peer"]
                 fighting = bool(partner.get("battle"))
+                if self.walker is not None and not fighting:
+                    head = self.walker.heads.get(peer)
+                else:
+                    head = project(self.engine, self.gen, dx, dy)
+                if head is None:
+                    continue
                 if self.drawer is not None and not fighting:
                     continue
                 if fighting:
@@ -134,8 +138,21 @@ class GenericOverlay:
             if peer not in shown:
                 label.hide()
 
+    def frame(self, now, owner, canvas, partners, local, visible):
+        if self.walker is not None:
+            found = self.locate() if self.locate is not None and visible else None
+            reader, place = found if found else (None, None)
+            if place is not None:
+                local = place[:2]
+            try:
+                self.walker.animate(now, owner, canvas, partners, place, visible and place is not None, reader)
+            except Exception:
+                self.walker.close()
+                self.walker = None
+        self.partners(now, owner, canvas, partners, local, visible)
+
     def update(self, now, owner, canvas, partners, local, visible, in_battle, spectator=None, soul=None, map_key=None):
-        self.partners(now, owner, canvas, partners, local, visible and not in_battle)
+        self.frame(now, owner, canvas, partners, local, visible and not in_battle)
         if self.drawer is not None:
             try:
                 self.drawer.write(partners, map_key, local is not None and not in_battle)
@@ -153,6 +170,8 @@ class GenericOverlay:
         self.closed = True
         if self.drawer is not None:
             self.drawer.close()
+        if self.walker is not None:
+            self.walker.close()
         for peer in tuple(self.labels):
             self._drop(peer)
         self.toast.close()
