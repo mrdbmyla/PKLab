@@ -9043,5 +9043,40 @@ document.addEventListener("keydown", e => {
     <div id="socialStatus" role="status"></div>
 </dialog>
 <script src="/data/social.js"></script>
+<script>
+(() => {
+    const ph = document.getElementById("gameViewPlaceholder");
+    const drawer = document.getElementById("socialDialog");
+    if (!ph) return;
+    let sent = null;
+    const send = covered => {
+        if (covered === sent) return;
+        sent = covered;
+        fetch("/api/embed-visibility", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ overlay: covered }) }).catch(() => { sent = null; });
+    };
+    const base = el => !el || el === document.documentElement || el === document.body || el === drawer || el === ph || ph.contains(el);
+    const check = () => {
+        if (document.hidden) return;
+        const r = ph.getBoundingClientRect();
+        let right = r.right;
+        if (drawer && drawer.open) right = Math.min(right, drawer.getBoundingClientRect().left);
+        if (document.body.classList.contains("no-embed") || r.width < 20 || r.height < 20 || right - r.left < 20) { send(false); return; }
+        let covered = false;
+        for (let i = 0; i < 9 && !covered; i++) {
+            for (let j = 0; j < 7 && !covered; j++) {
+                const x = r.left + 2 + (right - r.left - 4) * i / 8;
+                const y = r.top + 2 + (r.height - 4) * j / 6;
+                covered = !base(document.elementFromPoint(x, y));
+            }
+        }
+        send(covered);
+    };
+    let pending = false;
+    const soon = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; check(); }); };
+    setInterval(check, 150);
+    for (const type of ["click", "keyup", "transitionend", "animationend"]) document.addEventListener(type, soon, true);
+    new MutationObserver(soon).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden", "open", "class", "style"], childList: true });
+})();
+</script>
 </body>
 </html>

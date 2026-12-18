@@ -1577,6 +1577,8 @@ _EMBED_PLACED = None
 _EMBED_REFITS = []
 OWN_HWND = None
 EMBED_DESIRED_VISIBLE = True
+_EMBED_USER_VISIBLE = True
+_EMBED_OVERLAY = False
 _SOCIAL_GAME_LAYOUT = None
 _SOCIAL_SPECTATE_LAYOUT = (1, True)
 _SOCIAL_SPECTATE_HIDDEN = None
@@ -2171,6 +2173,32 @@ def set_social_game_layout(layout):
                     if proc is not None and not _block_melonds_inputs(proc) and STATE:
                         STATE.log("[Amis] Verrou des commandes melonDS indisponible")
 
+
+
+def set_embed_visibility(visible=None, overlay=None):
+    global EMBED_DESIRED_VISIBLE, _EMBED_USER_VISIBLE, _EMBED_OVERLAY
+    with _EMBED_LAYOUT_LOCK:
+        if visible is not None:
+            _EMBED_USER_VISIBLE = bool(visible)
+        if overlay is not None:
+            _EMBED_OVERLAY = bool(overlay)
+        shown = _EMBED_USER_VISIBLE and not _EMBED_OVERLAY
+        changed = shown != EMBED_DESIRED_VISIBLE
+        EMBED_DESIRED_VISIBLE = shown
+        if not IS_WIN:
+            return False
+        user32 = _user32()
+        windows = list(shiny4.S["hwnds"]) if shiny4.active() else [CURRENT_CANVAS_HWND]
+        ok = False
+        for hwnd in windows:
+            if not hwnd or not user32.IsWindow(hwnd):
+                continue
+            if shown and hwnd == _SOCIAL_SPECTATE_HIDDEN:
+                continue
+            if changed or visible is not None:
+                user32.ShowWindow(hwnd, SW_SHOW if shown else SW_HIDE)
+            ok = True
+        return ok
 
 def _set_mgba_input_lock(locked):
     if locked:
@@ -5026,8 +5054,9 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream)
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
-        global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
-        EMBED_DESIRED_VISIBLE = True
+        global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, _EMBED_USER_VISIBLE
+        _EMBED_USER_VISIBLE = True
+        EMBED_DESIRED_VISIBLE = not _EMBED_OVERLAY
         CURRENT_ENGINE_KEY = engine_key
         CURRENT_ROM_PATH = rom_path
         if engine_key == "melonds":
@@ -6606,14 +6635,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/embed-visibility":
             data = self._read_json_body()
-            visible = bool(data.get("visible", True))
-            global EMBED_DESIRED_VISIBLE
-            EMBED_DESIRED_VISIBLE = visible
-            ok = False
-            if IS_WIN and CURRENT_CANVAS_HWND and _user32().IsWindow(CURRENT_CANVAS_HWND):
-                _user32().ShowWindow(CURRENT_CANVAS_HWND, SW_SHOW if visible else SW_HIDE)
-                ok = True
-            self._send_json({"ok": ok})
+            self._send_json({"ok": set_embed_visibility(data.get("visible"), data.get("overlay"))})
             return
         if self.path == "/api/social-game-layout":
             data = self._read_json_body()
