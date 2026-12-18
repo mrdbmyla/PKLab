@@ -52,6 +52,11 @@ class CoopPartyMovement:
                 peers[peer] = link.last_pose(pose)
         return peers if self.host or self.connected() else {}
 
+    def raw_peers(self):
+        if not self.host and not self.connected():
+            return {}
+        return {peer: link.peer for peer, (_, link) in self.links.items() if link.peer is not None and link.connected()}
+
     def live_battles(self):
         if not self.host and not self.connected():
             return ()

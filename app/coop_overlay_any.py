@@ -71,6 +71,11 @@ class GameNameplate(PartnerNameplate):
             self.mgba = mgba_layout(self.mgba_path)
         return self.mgba
 
+    def _top_matrix(self, width, height):
+        if self.engine == "melonds":
+            return super()._top_matrix(width, height)
+        return None
+
     def _top_screen(self, width, height):
         if self.engine == "melonds":
             return super()._top_screen(width, height)

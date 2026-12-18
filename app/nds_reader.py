@@ -227,6 +227,20 @@ class NdsReader:
             off = addrs[field] - addrs["player"] if field in addrs else None
         return None if off is None else party + off
 
+    def player_gender(self, party):
+        if self.gen == 4:
+            money = self.save_addr(party, "money")
+            address = None if money is None else money + 4
+        else:
+            address = party + 0x619
+        if address is None:
+            return None
+        try:
+            value = self.pm.read_bytes(self.host(address), 1)[0]
+        except Exception:
+            return None
+        return value if value in (0, 1) else None
+
     def _save_data_plausible(self, party, empty=False):
         try:
             money = self.save_addr(party, "money")

@@ -3,7 +3,7 @@ import os
 
 from PIL import Image, ImageDraw, ImageFont
 
-from coop_sprites import gen3_sheet_path
+from coop_sprites import gen2_sprite_table, gen3_look_sheet, gen3_sheet_path
 
 
 DEFAULT_COLOR = (246, 245, 240)
@@ -61,12 +61,31 @@ class MgbaPartners:
         self.path = os.path.join(base_dir, "mgba_coop_partners.txt")
         self.folder = os.path.join(base_dir, "map_cache")
         self.sheet = None
+        self.gen, self.rom_path = gen, rom_path
+        self.table = None
+        self.looks = {}
         if gen == 3:
             try:
                 self.sheet = gen3_sheet_path(rom_path, self.folder)
             except (OSError, ValueError, KeyError, IndexError):
                 self.sheet = None
+        elif gen == 2:
+            try:
+                self.table = gen2_sprite_table(rom_path)
+            except OSError:
+                self.table = None
         self.text = None
+
+    def _look_sheet(self, look):
+        if self.gen != 3 or not look:
+            return "", 16
+        if look not in self.looks:
+            try:
+                path, width = gen3_look_sheet(self.rom_path, look, self.folder)
+            except (OSError, ValueError):
+                path, width = None, 16
+            self.looks[look] = (path or "").replace(os.sep, "/"), width
+        return self.looks[look]
 
     @staticmethod
     def _clean(value):
@@ -78,6 +97,8 @@ class MgbaPartners:
             lines.append(f"M\t{int(map_key[0])}\t{int(map_key[1])}")
             if self.sheet:
                 lines.append(f"S\t{self.sheet.replace(os.sep, '/')}")
+            if self.table is not None:
+                lines.append(f"T\t{int(self.table)}")
             for partner in partners:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                     continue
@@ -85,8 +106,12 @@ class MgbaPartners:
                     label = name_image(partner.get("nickname") or "?", partner.get("color"), self.folder)
                 except OSError:
                     label = ""
+                look = int(partner.get("look") or 0)
+                sheet, width = self._look_sheet(look)
                 lines.append("\t".join(("P", self._clean(partner["peer"]), str(int(partner["x"])), str(int(partner["y"])),
-                                        "1" if partner.get("battle") else "0", label.replace(os.sep, "/"))))
+                                        "1" if partner.get("battle") else "0", label.replace(os.sep, "/"),
+                                        str(look), str(int(partner.get("face") or 0)), str(int(partner.get("gait") or 0)),
+                                        sheet, str(width))))
         text = "\n".join(lines) + "\n" if lines else ""
         if text == self.text:
             return

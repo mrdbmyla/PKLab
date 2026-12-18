@@ -271,6 +271,9 @@ local function writeSnapshot()
         if #player > 0 then
             table.insert(parts, string.format('"pos":{"x":%d,"y":%d,"mapGroup":%d,"mapNum":%d}',
                 r8(cfg.mapGroup + 3), r8(cfg.mapGroup + 2), r8(cfg.mapGroup), r8(cfg.mapGroup + 1)))
+            if COOP_LOOK then
+                table.insert(parts, string.format('"look":[%d,%d,%d]', COOP_LOOK[1], COOP_LOOK[2], COOP_LOOK[3]))
+            end
         end
         table.insert(parts, '"tod":' .. r8(cfg.timeOfDay))
         if kind then
@@ -337,6 +340,7 @@ end)
 
 local COOP_STEP = 16
 local COOP_ORIGIN_X, COOP_ORIGIN_Y, COOP_HEAD = 64, 60, 0
+local COOP_HEIGHT = 16
 local COOP_FROM_VRAM = true
 local COOP_SCROLL = true
 
@@ -347,9 +351,162 @@ local function coopLocal()
     if r8(cfg.partyCount) == 0 then return nil end
     return r8(cfg.mapGroup + 3), r8(cfg.mapGroup + 2), r8(cfg.mapGroup), r8(cfg.mapGroup + 1)
 end
+
+local coopPlayer = {addr = nil}
+local COOP_G2_FACES = {[0] = 1, [4] = 2, [8] = 3, [12] = 4}
+
+local function coopLook(x, y)
+    local a = coopPlayer.addr
+    if not a or r8(a + 0x10) ~= x + 4 or r8(a + 0x11) ~= y + 4 then
+        a = nil
+        for _, b in ipairs({0xD4D6, 0xD1FD}) do
+            if r8(b + 0x10) == x + 4 and r8(b + 0x11) == y + 4 and r8(b) > 0 then a = b break end
+        end
+        coopPlayer.addr = a
+        if not a then return 0, 0 end
+    end
+    return r8(a), COOP_G2_FACES[r8(a + 8) & 0x0C] or 0
+end
+
+local function coopObjPalette(index)
+    local colors = {}
+    local saved = emu:read8(0xFF6A)
+    for c = 1, 3 do
+        emu:write8(0xFF6A, index * 8 + c * 2)
+        local lo = emu:read8(0xFF6B)
+        emu:write8(0xFF6A, index * 8 + c * 2 + 1)
+        local hi = emu:read8(0xFF6B)
+        local v = lo | (hi << 8)
+        local r, g, b = v & 31, (v >> 5) & 31, (v >> 10) & 31
+        colors[c] = 0xFF000000 | (((r << 3) | (r >> 2)) << 16) | (((g << 3) | (g >> 2)) << 8) | ((b << 3) | (b >> 2))
+    end
+    emu:write8(0xFF6A, saved)
+    return colors
+end
+
+local function coopMirror(source)
+    local out = image.new(source.width, source.height)
+    for y = 0, source.height - 1 do
+        for x = 0, source.width - 1 do
+            out:setPixel(source.width - 1 - x, y, source:getPixel(x, y))
+        end
+    end
+    return out
+end
+
+local function coopFramesFromRom(sprite, tableOffset)
+    local rom = emu.memory.cart0
+    if not rom or not tableOffset or sprite < 1 then return nil end
+    local e = tableOffset + 6 * (sprite - 1)
+    local ptr = rom:read8(e) | (rom:read8(e + 1) << 8)
+    local length, bank, kind, pal = rom:read8(e + 2), rom:read8(e + 3), rom:read8(e + 4), rom:read8(e + 5)
+    if ptr < 0x4000 or ptr >= 0x8000 or length == 0 then return nil end
+    local base = bank * 0x4000 + ptr - 0x4000
+    local palette = coopObjPalette(pal & 7)
+    local function frame(n)
+        local out = image.new(16, 16)
+        local order = {{0, 0}, {8, 0}, {0, 8}, {8, 8}}
+        for k = 0, 3 do
+            local o = base + (n * 4 + k) * 16
+            local ox, oy = order[k + 1][1], order[k + 1][2]
+            for r = 0, 7 do
+                local lo, hi = rom:read8(o + 2 * r), rom:read8(o + 2 * r + 1)
+                for c = 0, 7 do
+                    local index = ((lo >> (7 - c)) & 1) | (((hi >> (7 - c)) & 1) << 1)
+                    if index > 0 then out:setPixel(ox + c, oy + r, palette[index]) end
+                end
+            end
+        end
+        return out
+    end
+    local frames = length // 64
+    local down, up, side = frame(0), frame(math.min(1, frames - 1)), frame(math.min(2, frames - 1))
+    local downStep, upStep, sideStep = down, up, side
+    if kind == 1 then
+        downStep, upStep, sideStep = frame(3), frame(4), frame(5)
+    end
+    local sideFlip, sideStepFlip = coopMirror(side), coopMirror(sideStep)
+    return {down = {down, downStep, coopMirror(downStep)}, up = {up, upStep, coopMirror(upStep)},
+            left = {side, sideStep, sideStep}, right = {sideFlip, sideStepFlip, sideStepFlip},
+            width = 16, height = 16}
+end
+
+local function coopTileBits(tile, bank)
+    local vram = emu.memory.vram
+    local previous = nil
+    if bank == 1 then
+        previous = emu:read8(0xFF4F) & 1
+        emu:write8(0xFF4F, 1)
+    end
+    local m = {}
+    for r = 0, 7 do
+        local lo, hi = vram:read8(tile * 16 + 2 * r), vram:read8(tile * 16 + 2 * r + 1)
+        for c = 0, 7 do
+            m[r * 8 + c] = ((lo >> (7 - c)) & 1) | (((hi >> (7 - c)) & 1) << 1)
+        end
+    end
+    if previous ~= nil then emu:write8(0xFF4F, previous) end
+    return m
+end
+
+local function coopMask(sx, sy, w, h)
+    local oam, vram = emu.memory.oam, emu.memory.vram
+    if not oam or not vram then return nil, "" end
+    local lcdc = emu:read8(0xFF40)
+    local mask = {}
+    local any = false
+    if (lcdc & 0x20) ~= 0 then
+        local wy, wx = emu:read8(0xFF4A), emu:read8(0xFF4B) - 7
+        for yy = math.max(sy, wy), sy + h - 1 do
+            for xx = math.max(sx, wx), sx + w - 1 do
+                mask[(yy - sy) * 32 + (xx - sx)] = true
+                any = true
+            end
+        end
+    end
+    local tall = (lcdc & 0x04) ~= 0
+    local sh = tall and 16 or 8
+    for i = 0, 39 do
+        local y, x = oam:read8(4 * i) - 16, oam:read8(4 * i + 1) - 8
+        local t, a = oam:read8(4 * i + 2), oam:read8(4 * i + 3)
+        if y > sy + 4 and x < sx + w and x + 8 > sx and y < sy + h and y + sh > sy
+                and (a & 0x80) == 0 then
+            if tall then t = t & 0xFE end
+            local bank = (a & 0x08) ~= 0 and 1 or 0
+            for part = 0, sh // 8 - 1 do
+                local tile = coopTileBits(t + part, bank)
+                for r = 0, 7 do
+                    local ry = part * 8 + r
+                    local yy = y + ((a & 0x40) ~= 0 and (sh - 1 - ry) or ry)
+                    if yy >= sy and yy < sy + h then
+                        for c = 0, 7 do
+                            local xx = x + ((a & 0x20) ~= 0 and (7 - c) or c)
+                            if xx >= sx and xx < sx + w and tile[r * 8 + c] > 0 then
+                                mask[(yy - sy) * 32 + (xx - sx)] = true
+                                any = true
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if not any then return nil, "" end
+    local rows = {}
+    for yy = 0, h - 1 do
+        local bits = 0
+        for xx = 0, w - 1 do
+            if mask[yy * 32 + xx] then bits = bits | (1 << xx) end
+        end
+        rows[#rows + 1] = bits
+    end
+    return mask, table.concat(rows, ",")
+end
 local COOP_PATH = "C:/pkmn/mgba_coop_partners.txt"
 local COOP_HIDDEN = -256
-local coop = {stamp = nil, map = nil, sheet = nil, frames = nil, framesKey = nil, partners = {}, frame = 0, me = nil, retired = {}}
+local coop = {stamp = nil, map = nil, sheet = nil, frames = nil, framesKey = nil, partners = {}, frame = 0, me = nil, retired = {},
+              sheets = {}, romFrames = {}, table = nil, track = nil}
+COOP_LOOK = nil
 
 local function coopFlip(source)
     local w, h = source.width, source.height
@@ -372,14 +529,28 @@ local function coopCrop(source, left, top, w, h)
     return out
 end
 
-local function coopFramesFromSheet(path)
+local function coopFramesFromSheet(path, width, run)
     local sheet = image.load(path)
     if not sheet then return nil end
+    width = width or 16
+    local count = sheet.width // width
+    local base = (run and count >= 18) and 9 or 0
+    if count < base + 9 then return nil end
     local f = {}
-    for i = 0, 8 do f[i] = coopCrop(sheet, 16 * i, 0, 16, 32) end
+    for i = 0, 8 do f[i] = coopCrop(sheet, width * (base + i), 0, width, sheet.height) end
     local l1, l2, l3 = f[2], f[7], f[8]
     return {down = {f[0], f[3], f[4]}, up = {f[1], f[5], f[6]}, left = {l1, l2, l3},
-            right = {coopFlip(l1), coopFlip(l2), coopFlip(l3)}}
+            right = {coopFlip(l1), coopFlip(l2), coopFlip(l3)}, width = width, height = sheet.height}
+end
+
+local function coopSheetFrames(path, width, run)
+    local key = path .. "|" .. tostring(run)
+    local cached = coop.sheets[key]
+    if cached == nil then
+        cached = coopFramesFromSheet(path, width, run) or (run and coopFramesFromSheet(path, width, false)) or false
+        coop.sheets[key] = cached
+    end
+    return cached or nil
 end
 
 local function coopGbTile(tile, bank)
@@ -455,8 +626,8 @@ local function coopFramesFromVram()
     end
     local down, up, side = frame(0), frame(4), frame(8)
     local downFlip, upFlip, sideFlip = coopFlip(down), coopFlip(up), coopFlip(side)
-    return {down = {down, down, downFlip}, up = {up, up, upFlip}, right = {side, side, side},
-            left = {sideFlip, sideFlip, sideFlip}}
+    return {down = {down, down, downFlip}, up = {up, up, upFlip}, left = {side, side, side},
+            right = {sideFlip, sideFlip, sideFlip}}
 end
 
 local function coopRead()
@@ -480,6 +651,8 @@ local function coopRead()
         elseif fields[1] == "S" and fields[2] ~= coop.sheet then
             coop.sheet = fields[2]
             coop.frames = nil
+        elseif fields[1] == "T" then
+            coop.table = tonumber(fields[2])
         elseif fields[1] == "P" then
             local peer = fields[2]
             local p = coop.partners[peer]
@@ -489,6 +662,8 @@ local function coopRead()
                 coop.partners[peer] = p
             end
             p.tx, p.ty, p.gone, p.battle = tx, ty, false, fields[5] == "1"
+            p.look, p.face, p.gait = tonumber(fields[7] or "") or 0, tonumber(fields[8] or "") or 0, tonumber(fields[9] or "") or 0
+            p.sheet, p.sheetW = (fields[10] and fields[10] ~= "") and fields[10] or nil, tonumber(fields[11] or "") or 16
             if fields[6] and fields[6] ~= "" and fields[6] ~= p.namePath then
                 p.namePath = fields[6]
                 local img = image.load(fields[6])
@@ -530,11 +705,46 @@ local function coopHideAll()
     for _, p in pairs(coop.partners) do coopHide(p) end
 end
 
+local function coopTrack(x, y)
+    if x == nil then
+        COOP_LOOK = nil
+        return
+    end
+    local look, face = coopLook(x, y)
+    local t = coop.track
+    if not t or t.x ~= x or t.y ~= y then
+        local gap = t and (coop.frame - t.at) or 99
+        coop.track = {x = x, y = y, at = coop.frame, gap = gap}
+        t = coop.track
+    end
+    local gait = (coop.frame - t.at <= 20 and t.gap <= 11) and 1 or 0
+    COOP_LOOK = {look or 0, face or 0, gait}
+end
+
+local COOP_FACES = {"down", "up", "left", "right"}
+
+local function coopPartnerFrames(p)
+    if p.sheet then
+        local f = coopSheetFrames(p.sheet, p.sheetW, p.gait == 1)
+        if f then return f end
+    end
+    if p.look and p.look > 0 and coop.table and coopFramesFromRom then
+        local f = coop.romFrames[p.look]
+        if f == nil then
+            f = coopFramesFromRom(p.look, coop.table) or false
+            coop.romFrames[p.look] = f
+        end
+        if f then return f end
+    end
+    return coop.frames
+end
+
 local function coopStep()
     coop.frame = coop.frame + 1
     if not canvas or not image then return end
     if coop.frame % 4 == 1 then coopRead() end
     local x, y, group, num = coopLocal()
+    coopTrack(x, y)
     local any = false
     for _, p in pairs(coop.partners) do if not p.gone and not p.battle then any = true end end
     if not any or x == nil or not coop.map or coop.map[1] ~= group or coop.map[2] ~= num then
@@ -623,28 +833,46 @@ local function coopStep()
             if moving then
                 local phase = math.floor(p.travel * 2) % 4
                 index = phase == 0 and 2 or (phase == 2 and 3 or 1)
+            elseif COOP_FACES[p.face] then
+                p.facing = COOP_FACES[p.face]
             end
-            local key = p.facing .. index
-            local layer = p.layers[key]
-            if not layer then
-                local img = coop.frames[p.facing][index]
-                layer = canvas:newLayer(img.width, img.height)
-                local target = layer.image
-                target:drawImage(img, 0, 0)
-                layer:update()
-                layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
-                p.layers[key] = layer
-                p.images = p.images or {}
-                p.images[key] = target
+            local frames = coopPartnerFrames(p) or coop.frames
+            local img = frames[p.facing][index]
+            local fw = frames.width or 16
+            local fh = frames.height or COOP_HEIGHT
+            local sx = math.floor(COOP_ORIGIN_X + (p.px - camX) * 16 + 0.5) - (fw - 16) // 2
+            local sy = math.floor(COOP_ORIGIN_Y + (p.py - camY) * 16 + 0.5) + COOP_HEIGHT - fh
+            if not p.layer then
+                p.layer = canvas:newLayer(32, 32)
+                if p.layer then p.layer:setPosition(COOP_HIDDEN, COOP_HIDDEN) end
             end
-            local sx = math.floor(COOP_ORIGIN_X + (p.px - camX) * 16 + 0.5)
-            local sy = math.floor(COOP_ORIGIN_Y + (p.py - camY) * 16 + 0.5)
-            if p.shown and p.shown ~= layer then p.shown:setPosition(COOP_HIDDEN, COOP_HIDDEN) end
-            layer:setPosition(sx, sy)
-            p.shown, p.shownKey, p.shownImg = layer, key, coop.frames[p.facing][index]
+            if p.layer then
+                local mask, maskKey = nil, ""
+                if coopMask then mask, maskKey = coopMask(sx, sy, fw, fh) end
+                local stamp = tostring(frames) .. "|" .. p.facing .. "|" .. index .. "|" .. maskKey
+                if stamp ~= p.layerStamp then
+                    local layer = p.layer
+                    local keep = COOP_KEEP_DRAWN and image.new(32, 32) or nil
+                    for yy = 0, 31 do
+                        for xx = 0, 31 do
+                            local c = 0
+                            if xx < fw and yy < fh and not (mask and mask[yy * 32 + xx]) then
+                                c = img:getPixel(xx, yy)
+                            end
+                            layer.image:setPixel(xx, yy, c)
+                            if keep and c ~= 0 then keep:setPixel(xx, yy, c) end
+                        end
+                    end
+                    p.drawn = keep
+                    p.layer:update()
+                    p.layerStamp = stamp
+                end
+                p.layer:setPosition(sx, sy)
+                p.shown = p.layer
+            end
             p.sx, p.sy = sx, sy
             if p.nameLayer then
-                p.nx, p.ny = sx + 8 - p.nameW // 2, sy + COOP_HEAD - p.nameH - 1
+                p.nx, p.ny = sx + fw // 2 - p.nameW // 2, sy + (frames.height or COOP_HEIGHT) - COOP_HEIGHT + COOP_HEAD - p.nameH - 1
                 p.nameLayer:setPosition(p.nx, p.ny)
                 p.nameVisible = true
             end
@@ -656,7 +884,8 @@ callbacks:add("frame", function()
     local ok, err = pcall(coopStep)
     if not ok and not coop.error then
         coop.error = true
-        console:log("Coop: " .. tostring(err))
+        COOP_ERR = tostring(err)
+        console:log("Coop: " .. COOP_ERR)
     end
 end)
 

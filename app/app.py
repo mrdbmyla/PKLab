@@ -40,6 +40,7 @@ from soul_link import SoulLink
 import coop_any
 from coop_overlay_any import GenericOverlay
 from coop_mgba import MgbaPartners
+import coop_maps
 from coop_ds_walk import DsWalk
 from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
 import win_notify
@@ -4579,13 +4580,29 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             loc = state.nds.read_location(state.nds_party_addr)
             return (state.nds, (loc["x"], loc["y"], loc["zone"])) if loc else None
 
+        coop_gen = coop_any.gen_of(game)
+
         def read_place():
             state = STATE
             if (state is None or getattr(state, "minimap_game_key", None) != game
                     or not state.minimap_pos or state.minimap_map_key is None):
                 return None
             pos = state.minimap_pos
-            return coop_any.map_code(game, state.minimap_map_key), pos.get("x"), pos.get("y")
+            key = state.minimap_map_key
+            if coop_gen in (4, 5):
+                key = coop_maps.ds_frame(game, key[1], pos.get("x"), pos.get("y"))
+                look = getattr(state, "coop_look_ds", None)
+            else:
+                look = getattr(state, "coop_look", None)
+            look = tuple(int(v) for v in look[:3]) if isinstance(look, (list, tuple)) and len(look) >= 3 else None
+            return coop_any.map_code(game, key), pos.get("x"), pos.get("y"), look
+
+        def map_links(place):
+            state = STATE
+            if coop_gen not in (2, 3) or state is None or state.minimap_map_key is None:
+                return {}
+            return {coop_any.code_key(coop_any.map_code(game, other)): offset
+                    for other, offset in coop_maps.map_links(coop_gen, rom_path, state.minimap_map_key).items()}
 
         if IS_WIN:
             spectator = _COOP_SPECTATOR = BattleSpectator(
@@ -4617,7 +4634,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 _log_ignored()
                 overlay = None
         runtime = coop_any.GenericCoop(SOCIAL, session, {"members": direct.members}, direct, read_place,
-                                       battle_marker, spectator, soul)
+                                       battle_marker, spectator, soul, map_links)
         _GENERIC_COOP = proc, session, runtime
         failures = 0
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
@@ -5612,6 +5629,7 @@ class State:
                               entries[target][1].get("status") if target is not None else 0)
         loc = self.nds.read_location(party_addr)
         zone = loc["zone"] if loc is not None and self.nds_game_key in ("POKEMON B2", "POKEMON W2") else None
+        self.coop_look_ds = self._ds_look(loc, party_addr, now)
         self._write_output(self.nds_game_key, entries, player_entries, battle_type, soul_zone=zone)
         self.game_clock = self.nds.game_clock()
         month = self.game_clock[0] if self.game_clock and self.nds.gen == 5 else None
@@ -5626,6 +5644,33 @@ class State:
                              if key in gen5_maps.GAMES else gen4_maps.get_zone_bundle(
                                  key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs()))
         return True
+
+    def _ds_look(self, loc, party_addr, now):
+        if loc is None:
+            return None
+        if now - getattr(self, "ds_gender_t", 0) >= 2.0:
+            self.ds_gender_t = now
+            self.ds_gender = self.nds.player_gender(party_addr)
+        steps = self.__dict__.setdefault("ds_steps", [])
+        position = (loc["zone"], loc["x"], loc["y"])
+        if not steps or steps[-1][1] != position:
+            if steps:
+                zone, x, y = steps[-1][1]
+                dx, dy = position[1] - x, position[2] - y
+                if zone == position[0] and 0 < abs(dx) + abs(dy) <= 8:
+                    self.ds_face = (3 if dx < 0 else 4) if abs(dx) >= abs(dy) else (2 if dy < 0 else 1)
+                else:
+                    steps.clear()
+            steps.append((now, position))
+        while len(steps) > 1 and now - steps[1][0] > 0.6:
+            steps.pop(0)
+        gait = 0
+        if len(steps) > 1 and now - steps[-1][0] < 0.4:
+            moved = sum(abs(b[1][1] - a[1][1]) + abs(b[1][2] - a[1][2]) for a, b in zip(steps, steps[1:]))
+            rate = moved / max(0.15, steps[-1][0] - steps[0][0])
+            gait = 2 if rate >= 10.5 else 1 if rate >= 5.5 else 0
+        gender = getattr(self, "ds_gender", None)
+        return (2 if gender == 1 else 1, getattr(self, "ds_face", 1), gait)
 
     def _trainer_name5(self, battle_type, opponents, now):
         if battle_type != "trainer" or self.nds.gen != 5:
@@ -5672,6 +5717,7 @@ class State:
 
         self._set_catch_ctx(3, raw, 98, 386, player_entries, enemy_raw)
         active_key = gen3_game_key_from_code(raw.get("game")) or "EMERALD"
+        self.coop_look = raw.get("look")
         try:
             self.hist_foes = [gen3_engine.finalize_gen3_mon(m) for m in enemy_raw]
         except Exception:
@@ -5758,6 +5804,7 @@ class State:
         else:
             entries = []
         key = gen3_game_key_from_code(raw.get("game")) or "CRYSTAL"
+        self.coop_look = raw.get("look")
         self._set_catch_ctx(2, raw, 64, 251, player_entries, raw.get("enemy") or [])
         self._write_output(key, entries, player_entries, kind)
         tod = raw.get("tod")

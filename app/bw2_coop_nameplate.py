@@ -4,6 +4,8 @@ import struct
 import time
 import tomllib
 
+import melon_screens
+
 
 CAP_COLORS = (
     None,
@@ -123,30 +125,17 @@ def project_partner(read, field, actor, *, battle=False):
 
 
 def _screens(width, height, settings):
-    layout = settings.get("ScreenLayout", 0)
-    sizing = settings.get("ScreenSizing", 0)
-    if (layout not in (0, 1, 2) or sizing not in (0, 4) or settings.get("ScreenRotation", 0)
-            or settings.get("ScreenAspectTop", 0) or settings.get("ScreenAspectBot", 0)):
+    if settings.get("ScreenRotation", 0) or settings.get("ScreenLayout", 0) not in (0, 1, 2):
         return None
-    gap = max(0, min(256, int(settings.get("ScreenGap", 0))))
-    single = sizing == 4
-    swapped = bool(settings.get("ScreenSwap", False))
-    if single and swapped:
+    found = melon_screens.screen_matrices(width, height, settings)
+    if found is None:
         return None
-    horizontal = layout == 2
-    canvas_w = 256 if single or not horizontal else 512 + gap
-    canvas_h = 192 if single or horizontal else 384 + gap
-    scale = min(width / canvas_w, height / canvas_h)
-    if settings.get("IntegerScaling", False) and scale >= 1:
-        scale = math.floor(scale)
-    left = (width - canvas_w * scale) / 2
-    top = (height - canvas_h * scale) / 2
-    step_x, step_y = ((256 + gap) * scale, 0) if horizontal else (0, (192 + gap) * scale)
-    first = (left, top, 256 * scale, 192 * scale)
-    second = (left + step_x, top + step_y, 256 * scale, 192 * scale)
-    if single:
-        return first, None
-    return (second, first) if swapped else (first, second)
+    return melon_screens.matrix_rect(found[0]), melon_screens.matrix_rect(found[1])
+
+
+def upper_matrix(width, height, settings):
+    found = melon_screens.screen_matrices(width, height, settings)
+    return found[0] if found else None
 
 
 def upper_screen(width, height, settings):
@@ -323,6 +312,9 @@ class PartnerNameplate:
     def _top_screen(self, width, height):
         return upper_screen(width, height, self._read_settings())
 
+    def _top_matrix(self, width, height):
+        return upper_matrix(width, height, self._read_settings())
+
     def _open(self):
         win = self.win
         flags = self.constants
@@ -383,10 +375,16 @@ class PartnerNameplate:
         _, _, width, height = win.GetClientRect(viewport)
         origin_x, origin_y = win.ClientToScreen(viewport, (0, 0))
         screen = self._top_screen(width, height - menu)
+        matrix = self._top_matrix(width, height - menu)
+        turned = matrix is not None and melon_screens.rotation_of(matrix) != 0
+        if screen is None and turned:
+            screen = melon_screens.matrix_rect(matrix)
         if screen is None:
             self.hide()
             return
         left, top, top_width, top_height = screen
+        if turned:
+            top_width, top_height = 256 * math.hypot(matrix[0], matrix[1]), 192 * math.hypot(matrix[0], matrix[1])
         if min(top_width, top_height) < 70:
             self.hide()
             return
@@ -438,7 +436,13 @@ class PartnerNameplate:
         if battle:
             width = max(icon_width, min(width, math.floor(2 * min(px, 1 - px) * top_width)))
         x, y = px * top_width - width / 2, py * top_height - badge_height - gap
-        if (icon_size and battle_frame is None) or clamp_to_screen:
+        if turned:
+            wx, wy = melon_screens.to_window(matrix, px * 256, py * 192)
+            x, y = wx - left - width / 2, wy - top - badge_height - gap
+            if not (0 <= px <= 1 and 0 <= py <= 1):
+                self.hide()
+                return
+        elif (icon_size and battle_frame is None) or clamp_to_screen:
             x = max(0, min(x, top_width - width))
             y = max(0, min(y, top_height - height))
         elif x < 0 or x + width > top_width or y < 0:
