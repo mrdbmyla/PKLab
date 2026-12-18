@@ -664,6 +664,14 @@ local function coopRead()
                 p = {px = tx, py = ty, facing = "down", travel = 0, layers = {}, shown = nil}
                 coop.partners[peer] = p
             end
+            if p.tx and (p.tx ~= tx or p.ty ~= ty) then
+                local moved = math.abs(tx - p.tx) + math.abs(ty - p.ty)
+                local rate = moved <= 10 and math.min(0.5, moved / math.max(1, coop.frame - (p.tAt or coop.frame))) or nil
+                if rate then p.vel = p.vel and (p.vel * 0.6 + rate * 0.4) or rate end
+                p.tAt = coop.frame
+            elseif not p.tAt then
+                p.tAt = coop.frame
+            end
             p.tx, p.ty, p.gone, p.battle = tx, ty, false, fields[5] == "1"
             p.look, p.face, p.gait = tonumber(fields[7] or "") or 0, tonumber(fields[8] or "") or 0, tonumber(fields[9] or "") or 0
             p.sheet, p.sheetW = (fields[10] and fields[10] ~= "") and fields[10] or nil, tonumber(fields[11] or "") or 16
@@ -820,7 +828,8 @@ local function coopStep()
             if distance > 10 then
                 p.px, p.py, moving = p.tx, p.ty, false
             elseif moving then
-                local speed = distance > 1.5 and math.max(2 / COOP_STEP, distance / 10) or 1 / COOP_STEP
+                local vel = (p.vel and coop.frame - (p.tAt or 0) <= 60) and p.vel or 0
+                local speed = math.max(1 / COOP_STEP, vel * 1.15, distance / 24)
                 if math.abs(dx) > 0.001 then
                     local s = math.min(speed, math.abs(dx))
                     p.px = p.px + (dx > 0 and s or -s)

@@ -47,7 +47,7 @@ class Walker:
             self.point[0], self.point[2] = target[0], target[2]
             return False
         speed = SPEEDS[gen][gait if gait in (0, 1, 2, 3, 4) else 0]
-        move = min(distance, max(speed * 1.15, distance * 4.0) * dt)
+        move = min(distance, max(speed * 1.15, min(distance * 4.0, speed * 3.0)) * dt)
         self.point[0] += delta[0] / distance * move
         self.point[2] += delta[2] / distance * move
         self.yaw = math.atan2(delta[0], delta[2])
