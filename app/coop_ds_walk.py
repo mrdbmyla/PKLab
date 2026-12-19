@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 import melon_screens
 import nitro3d
 from bw2_coop_nameplate import PartnerNameplate
+from coop_nametag import name_tag
 from ds_water import WaterMap
 from melon_depth import FieldCheck, MelonDepth, grab_screen
 from gen4_maps import _narc_files, _rom_file
@@ -760,3 +761,28 @@ class SpriteWindow(PartnerNameplate):
                              flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW | flags.SWP_NOMOVE | flags.SWP_NOSIZE)
         self.visible = True
         return True
+
+
+class NameTag(SpriteWindow):
+    GAP = 8
+
+    def __init__(self, emulator):
+        super().__init__(emulator)
+        self.tag_key = None
+        self.tag = None
+
+    def show_tag(self, owner, canvas, head, name, color, action=None):
+        if head is None or not name:
+            self.hide()
+            return False
+        key = (name, color)
+        if key != self.tag_key:
+            self.tag = name_tag(name, color)
+            self.tag.info["key"] = ("tag", name, color)
+            self.tag_key = key
+        image = self.tag
+        sx = min(max(0.0, head[0] * 256 - image.width / 2), 256.0 - image.width)
+        sy = max(0.0, head[1] * 192 - image.height - self.GAP)
+        shown = self.show_sprite(owner, canvas, sx, sy, image, 1.0)
+        self.clickable(action if shown else None)
+        return shown

@@ -2,7 +2,8 @@ import struct
 from functools import partial
 
 from bw2_coop_actor import BW2Partner, PARTNER_ID, REQUEST
-from bw2_coop_nameplate import PartnerNameplate, battle_icon_frame, project_partner, trade_icon_frame
+from bw2_coop_nameplate import CAP_COLORS, PartnerNameplate, battle_icon_frame, project_partner, trade_icon_frame, valid_cap
+from coop_ds_walk import NameTag
 from coop_direct import AutomaticMovement, PartnerPosition
 from nds_mem import MEMORY_ACCESS_ERRORS
 
@@ -104,18 +105,23 @@ class PartyAvatar:
         self.name_color = None
         self.peer = None
         self.label = None
+        self.tag = None
 
     def hide(self):
         if self.label is not None:
             self.label.hide()
+        if self.tag is not None:
+            self.tag.hide()
 
     def close_label(self):
-        if self.label is not None:
-            label, self.label = self.label, None
-            try:
-                label.close()
-            except label.win.error:
-                pass
+        for name in ("label", "tag"):
+            window = getattr(self, name)
+            if window is not None:
+                setattr(self, name, None)
+                try:
+                    window.close()
+                except window.win.error:
+                    pass
 
 
 class BW2PartyDisplay:
@@ -204,9 +210,19 @@ class BW2PartyDisplay:
                 if fighting and self.on_spectate:
                     talk = partial(self.on_spectate, avatar.peer)
                 frame = trade_icon_frame(now) if invited and not fighting else None
-                avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
-                                  invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None,
-                                  plain_name=True, name_color=avatar.name_color)
+                if frame is None and not fighting:
+                    avatar.label.hide()
+                    if avatar.tag is None:
+                        avatar.tag = NameTag(self.emulator)
+                    cap = pose.get("cap", 0)
+                    color = CAP_COLORS[cap] if valid_cap(cap) and cap else avatar.name_color
+                    avatar.tag.show_tag(owner, canvas, head, avatar.name, color, talk)
+                else:
+                    if avatar.tag is not None:
+                        avatar.tag.hide()
+                    avatar.label.show(owner, canvas, head, avatar.name, pose.get("cap", 0), pose["facing"], talk,
+                                      invitation_frame=frame, battle_frame=battle_icon_frame(now) if fighting else None,
+                                      plain_name=True, name_color=avatar.name_color)
             except avatar.label.win.error:
                 avatar.close_label()
         if self.on_spectate:

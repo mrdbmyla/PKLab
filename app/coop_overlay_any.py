@@ -9,7 +9,7 @@ from PIL import Image
 
 import azahar_screens
 from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame, trade_icon_frame
-from coop_ds_walk import SpriteWindow
+from coop_ds_walk import NameTag, SpriteWindow
 
 
 TILE = 16
@@ -136,6 +136,7 @@ class GenericOverlay:
         self.walker, self.locate = walker, locate
         self.talk, self.watch = talk, watch
         self.labels = {}
+        self.tags = {}
         self.zones = {}
         self.toast = BattleChatToast(exe)
         self.invited = None
@@ -163,6 +164,20 @@ class GenericOverlay:
         if label is not None:
             label.close()
 
+    def _tag(self, owner, canvas, peer, head, partner, action):
+        label = self.labels.get(peer)
+        if label is not None:
+            label.hide()
+        tag = self.tags.get(peer)
+        if tag is None:
+            tag = self.tags[peer] = NameTag(self.exe)
+        try:
+            return tag.show_tag(owner, canvas, head, partner.get("nickname") or "", partner.get("color"), action)
+        except tag.win.error:
+            tag.close()
+            self.tags.pop(peer, None)
+            return False
+
     def _zone(self, owner, canvas, peer, dx, dy):
         zone = self.zones.get(peer)
         if zone is None:
@@ -180,6 +195,7 @@ class GenericOverlay:
     def partners(self, now, owner, canvas, partners, local, visible):
         shown = set()
         zoned = set()
+        tagged = set()
         if visible and local is not None:
             for partner in partners:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
@@ -199,6 +215,13 @@ class GenericOverlay:
                 action = partial(self.watch if fighting else self.talk, peer)
                 if self.walker is not None:
                     self.walker.set_action(peer, action)
+                if self.engine == "melonds" and not fighting and partner.get("invited") is None:
+                    if self._tag(owner, canvas, peer, head, partner, action):
+                        tagged.add(peer)
+                    continue
+                tag = self.tags.get(peer)
+                if tag is not None:
+                    tag.hide()
                 label = self._label(peer)
                 try:
                     label.show(owner, canvas, head, partner.get("nickname") or "", 0, 0, action,
@@ -216,6 +239,9 @@ class GenericOverlay:
         for peer, zone in tuple(self.zones.items()):
             if peer not in zoned:
                 zone.hide()
+        for peer, tag in tuple(self.tags.items()):
+            if peer not in tagged:
+                tag.hide()
 
     def frame(self, now, owner, canvas, partners, local, visible):
         partners = self._mark(now, partners)
@@ -258,6 +284,9 @@ class GenericOverlay:
             self.walker.close()
         for peer in tuple(self.labels):
             self._drop(peer)
+        for tag in self.tags.values():
+            tag.close()
+        self.tags = {}
         for zone in self.zones.values():
             zone.close()
         self.zones = {}
