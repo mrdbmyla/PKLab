@@ -365,33 +365,6 @@ def _stun_server():
     return socket.getaddrinfo("stun.cloudflare.com", 3478, socket.AF_INET, socket.SOCK_DGRAM)[0][4]
 
 
-IPV6_PROBE = ("2606:4700:4700::1111", 53)
-MAX_CANDIDATES = 3
-
-
-def _address6(value):
-    if not isinstance(value, str):
-        raise ValueError("Invalid host address")
-    address = ipaddress.IPv6Address(value.strip())
-    if not address.is_global or address.ipv4_mapped is not None or address.sixtofour is not None or address.teredo:
-        raise ValueError("Invalid host address")
-    return str(address)
-
-
-def global_ipv6():
-    try:
-        with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as route:
-            route.connect(IPV6_PROBE)
-            return _address6(route.getsockname()[0].split("%")[0])
-    except (OSError, ValueError):
-        return None
-
-
-def _offer(local, mapped, ipv6):
-    ordered = ([mapped] if mapped else []) + ([ipv6] if ipv6 else []) + list(local)
-    return list(dict.fromkeys(ordered))[:MAX_CANDIDATES]
-
-
 def _candidate(value):
     if not isinstance(value, (tuple, list)) or len(value) != 2:
         return None
@@ -401,23 +374,12 @@ def _candidate(value):
     try:
         address = _address(address)
     except ValueError:
-        try:
-            address = _address6(address)
-        except ValueError:
-            return None
+        return None
     return address, port
 
 
-def _endpoint(address):
-    host, port = address[:2]
-    try:
-        return str(ipaddress.ip_address(host.split("%")[0])), port
-    except ValueError:
-        return host, port
-
-
 class AutomaticMovement:
-    def __init__(self, session, host, relay, *, udp=True, stream=None, ipv6=False):
+    def __init__(self, session, host, relay, *, udp=True, stream=None):
         self.host = host
         self.relay = relay
         self.stream = stream
@@ -427,8 +389,7 @@ class AutomaticMovement:
         scope = b"PKLab BW2 automatic v1" + bytes.fromhex(session)
         self.outgoing = scope + (b"H" if host else b"G")
         self.incoming = scope + (b"G" if host else b"H")
-        self.socket = self.socket6 = None
-        self.ipv6_candidate = self.mapped = None
+        self.socket = None
         self.worker = ThreadPoolExecutor(max_workers=2, thread_name_prefix="pklab-coop-link")
         self.pending = self.lookup = self.stun = None
         self.transaction = secrets.token_bytes(12)
@@ -453,22 +414,9 @@ class AutomaticMovement:
                     self.socket.close()
                 self.socket = None
             else:
-                if ipv6:
-                    self._open_ipv6()
                 self.lookup = self.worker.submit(self._discover)
         if self.stream is not None:
             self.stream.start()
-
-    def _open_ipv6(self):
-        try:
-            self.socket6 = socket.socket(socket.AF_INET6, socket.SOCK_DGRAM)
-            self.socket6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-            self.socket6.bind(("::", 0))
-            self.socket6.setblocking(False)
-        except (OSError, AttributeError):
-            if self.socket6 is not None:
-                self.socket6.close()
-            self.socket6 = None
 
     def _discover(self):
         try:
@@ -483,13 +431,11 @@ class AutomaticMovement:
                     addresses.insert(0, route.getsockname()[0])
                 except OSError:
                     pass
-        return stun, list(dict.fromkeys(addresses)), global_ipv6() if self.socket6 is not None else None
+        return stun, list(dict.fromkeys(addresses))
 
     def close(self):
         if self.socket is not None:
             self.socket.close()
-        if self.socket6 is not None:
-            self.socket6.close()
         if self.stream is not None:
             self.stream.close()
         self.worker.shutdown(wait=False, cancel_futures=True)
@@ -519,25 +465,17 @@ class AutomaticMovement:
             self.received = now
 
     def _send_udp(self, packet, address):
-        sender = self.socket6 if ":" in address[0] else self.socket
-        if sender is None:
-            return
         try:
-            sender.sendto(packet, address)
+            self.socket.sendto(packet, address)
         except OSError:
             pass
 
-    def _offer_candidates(self):
-        self.candidates = _offer(self.local_candidates, self.mapped, self.ipv6_candidate)
-
     def _udp(self, packet, now):
         if self.lookup is not None and self.lookup.done():
-            self.stun, addresses, ipv6 = self.lookup.result()
+            self.stun, addresses = self.lookup.result()
             port = self.socket.getsockname()[1]
             self.local_candidates = [(address, port) for address in addresses]
-            if ipv6 is not None and self.socket6 is not None:
-                self.ipv6_candidate = (ipv6, self.socket6.getsockname()[1])
-            self._offer_candidates()
+            self.candidates = self.local_candidates
             self.lookup = None
         if self.stun is not None and now >= self.next_stun:
             self.next_stun = now + 1
@@ -555,18 +493,10 @@ class AutomaticMovement:
             if address == self.stun:
                 mapped = _candidate(_mapped_address(received, self.transaction))
                 if mapped is not None:
-                    self.mapped = mapped
-                    self._offer_candidates()
+                    self.candidates = list(dict.fromkeys([*self.local_candidates, mapped]))
                     self.next_stun = now + 20
             else:
                 self._receive(received, now, address)
-        if self.socket6 is not None:
-            for _ in range(24):
-                try:
-                    received, address = self.socket6.recvfrom(1024)
-                except OSError:
-                    break
-                self._receive(received, now, _endpoint(address))
 
     def _peer_status(self, response):
         self.endpoints = tuple(candidate for value in response["candidates"]

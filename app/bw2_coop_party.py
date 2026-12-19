@@ -31,8 +31,7 @@ class CoopPartyMovement:
             if peer not in self.links:
                 link_id = entry["id"]
                 relay, stream = self.client.coop_transport(link_id, websocket=True)
-                self.links[peer] = (link_id, AutomaticMovement(link_id, entry["offer"], relay, stream=stream,
-                                                               ipv6=state.get("ipv6_candidates") is True))
+                self.links[peer] = (link_id, AutomaticMovement(link_id, entry["offer"], relay, stream=stream))
 
     @property
     def host(self):
