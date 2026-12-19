@@ -63,6 +63,8 @@ class _StoryFrame(BW2Partner):
 
 
 class BW2LiveStory(BW2Story):
+    SHARE_WINS = False
+
     def __init__(self, client, session, rom_path, reader):
         super().__init__(client, session, rom_path)
         if reader.key != self.game:
@@ -171,7 +173,7 @@ class BW2LiveStory(BW2Story):
         self.field.compare_and_store(scene, records)
 
     def _confirm(self, state):
-        if not state["live_wins"] or state["revision"] <= self.saved_revision:
+        if not self.SHARE_WINS or not state["live_wins"] or state["revision"] <= self.saved_revision:
             return state
         try:
             raw, save = _read_save(self.path)
@@ -193,6 +195,8 @@ class BW2LiveStory(BW2Story):
         return state
 
     def local_wins(self):
+        if not self.SHARE_WINS:
+            return ()
         view = self._view()
         return (_gym_wins(*self._live_blocks(view[1])) or ()) if view is not None else ()
 
@@ -211,7 +215,7 @@ class BW2LiveStory(BW2Story):
         host, guest = state.get("host"), state.get("guest")
         peer = guest if me == host else host if me == guest else None
         self.partner_name = getattr(self.client, "friend_names", {}).get(peer)
-        if state["live_wins"]:
+        if self.SHARE_WINS and state["live_wins"]:
             view = self._view()
             if view is not None and view[0][1] == GYM_ZONE:
                 self._apply(view, self._live_blocks(view[1]), state["live_wins"])
