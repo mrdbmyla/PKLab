@@ -39,13 +39,13 @@ import coop_collision
 import coop_talk
 import coop_trade_live
 from bw2_coop_live import BW2LiveStory
-from bw2_coop_nameplate import BATTLE_GROUP, CAP_COLORS, BattleChatToast, PartnerNameplate, project_partner, valid_cap
+from bw2_coop_nameplate import BATTLE_GROUP, BattleChatToast, PartnerNameplate, project_partner
 from soul_link import SoulLink
 import coop_any
 from coop_overlay_any import GenericOverlay
 from coop_mgba import MgbaPartners
 import coop_maps
-from coop_ds_walk import DsWalk, NameTag
+from coop_ds_walk import DsWalk
 from coop_ctr_walk import CtrWalk
 import ctr_field
 from coop_trade_any import GAME_FAMILY, AnyTrades, describe as any_trade_describe, inventory as any_trade_inventory, open_save as any_trade_save
@@ -4687,9 +4687,8 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
                                 head = project_partner(field._read, field.scene[0], field.actor)
                             except (RuntimeError, ValueError):
                                 head = None
-                            cap = pose.get("cap", 0)
-                            nameplate.show_tag(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name,
-                                               CAP_COLORS[cap] if valid_cap(cap) and cap else None)
+                            nameplate.show(OWN_HWND, CURRENT_CANVAS_HWND, head, story.partner_name,
+                                           pose.get("cap", 0), pose["facing"], plain_name=True)
                         else:
                             nameplate.hide()
                     except Exception as error:
@@ -5162,7 +5161,7 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     try:
         if IS_WIN and not isinstance(direct, CoopPartyMovement):
             try:
-                nameplate = NameTag(exe)
+                nameplate = PartnerNameplate(exe)
             except Exception:
                 _log_ignored()
         while CURRENT_EMULATOR_PROC is proc and proc.poll() is None:

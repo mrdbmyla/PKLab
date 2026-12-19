@@ -4,11 +4,36 @@ import time
 
 import coop_collision
 from bw2_coop_nameplate import trade_icon_tiles
-from coop_nametag import name_tag
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 from coop_sprites import gen2_sprite_table, gen3_look_sheet, gen3_sheet_path
+
+
+DEFAULT_COLOR = (246, 245, 240)
+OUTLINE = (24, 24, 32)
+
+
+def _color(value):
+    if isinstance(value, str) and len(value) == 7 and value.startswith("#"):
+        try:
+            return tuple(bytes.fromhex(value[1:]))
+        except ValueError:
+            pass
+    return DEFAULT_COLOR
+
+
+def _font():
+    fonts = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
+    for name in ("tahoma.ttf", "verdana.ttf", "arial.ttf"):
+        try:
+            return ImageFont.truetype(os.path.join(fonts, name), 11)
+        except OSError:
+            continue
+    try:
+        return ImageFont.load_default(size=10)
+    except TypeError:
+        return ImageFont.load_default()
 
 
 def trade_image(frame, folder):
@@ -27,11 +52,22 @@ def trade_image(frame, folder):
 
 
 def name_image(name, color, folder):
-    key = hashlib.sha256(f"4\0{name}\0{color}".encode()).hexdigest()[:16]
+    rgb = _color(color)
+    key = hashlib.sha256(f"2\0{name}\0{rgb}".encode()).hexdigest()[:16]
     path = os.path.join(folder, f"coop_name_{key}.png")
     if os.path.isfile(path):
         return path
-    image = name_tag(name, color)
+    font = _font()
+    canvas = Image.new("RGBA", (16 * len(name) + 32, 48), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(canvas)
+    draw.fontmode = "1"
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            if dx or dy:
+                draw.text((8 + dx, 8 + dy), name, font=font, fill=(*OUTLINE, 255))
+    draw.text((8, 8), name, font=font, fill=(*rgb, 255))
+    box = canvas.getbbox() or (0, 0, 1, 1)
+    image = canvas.crop(box)
     os.makedirs(folder, exist_ok=True)
     temporary = path + ".tmp"
     image.save(temporary, "PNG")
