@@ -1,5 +1,6 @@
 import hashlib
 import os
+import time
 
 import coop_collision
 
@@ -130,11 +131,18 @@ class MgbaPartners:
         text = "\n".join(lines) + "\n" if lines else ""
         if text == self.text:
             return
-        self.text = text
         temporary = self.path + ".tmp"
         with open(temporary, "w", encoding="utf-8", newline="\n") as file:
             file.write(text)
-        os.replace(temporary, self.path)
+        for attempt in range(3):
+            try:
+                os.replace(temporary, self.path)
+                break
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(0.005)
+        self.text = text
 
     def close(self):
         self.text = None

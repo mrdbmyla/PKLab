@@ -208,6 +208,7 @@ class MelonDepth:
         self.check_at = 0.0
         self.delay = RETRY
         self.misses = 0
+        self.recent = {}
         self.lock = threading.Lock()
 
     def _search(self, handle, grab):
@@ -294,7 +295,7 @@ class MelonDepth:
             return None
         return float(slope), float(intercept), rows
 
-    def mask(self, image, draw_x, draw_y, size, foot_x, foot_y, ground):
+    def mask(self, image, draw_x, draw_y, size, foot_x, foot_y, ground, key=None):
         slope, intercept, rows = ground
         width, height = image.size
         xs = numpy.floor(draw_x + (numpy.arange(width) + 0.5) * size).astype(int)
@@ -308,6 +309,8 @@ class MelonDepth:
         partner = feet - slope * UPRIGHT * rise + slope * fall
         hidden = scene < (partner + slope * MARGIN_ROWS)[:, None]
         hidden &= inside_y[:, None] & inside_x[None, :]
+        if key is not None:
+            hidden = self._steady(key, hidden, numpy.asarray(image)[..., 3] > 0)
         if not hidden.any():
             return image
         pixels = numpy.array(image)
@@ -315,6 +318,18 @@ class MelonDepth:
         masked = Image.fromarray(pixels)
         masked.info["key"] = (id(image), hash(numpy.packbits(hidden).tobytes()))
         return masked
+
+    def _steady(self, key, hidden, solid):
+        total = max(1, int(solid.sum()))
+        share = int((hidden & solid).sum()) / total
+        last, jumps = self.recent.get(key, (None, 0))
+        if last is not None and last[0].shape == hidden.shape:
+            jump = share - last[1]
+            if abs(jump) > 0.4 and jumps < 2:
+                self.recent[key] = (last, jumps + 1)
+                return last[0]
+        self.recent[key] = ((hidden, share), 0)
+        return hidden
 
     @staticmethod
     def _feet(rows, foot_x, foot_y, slope, intercept):
@@ -340,15 +355,21 @@ def _match(kernel, handle, origin, shifts, screen):
     for shift in shifts:
         values = words[SPAN + shift + ys * WIDTH + xs].astype(numpy.int64)
         rgb = numpy.stack([(values & 63) * 4, ((values >> 8) & 63) * 4, ((values >> 16) & 63) * 4], -1)
-        share = float((numpy.abs(rgb - target).max(-1) <= 24).mean())
+        lit = (rgb.max(-1) > 24) | (target[..., :3].max(-1) > 24)
+        if lit.mean() < 0.2:
+            continue
+        share = float((numpy.abs(rgb - target).max(-1) <= 24)[lit].mean())
         if share > best[0]:
             best = (share, shift)
     return best
 
 
 class FieldCheck:
-    EVERY = 0.3
-    SHARE = 0.6
+    EVERY = 0.2
+    SHARE = 0.35
+    WEAK = 0.15
+    MISSES = 3
+    WIDE = 0.6
 
     def __init__(self):
         self.kernel = None
@@ -361,11 +382,14 @@ class FieldCheck:
         self.busy = False
         self.check_at = 0.0
         self.scan_at = 0.0
+        self.score = 0.0
+        self.misses = 0
         self.lock = threading.Lock()
 
     def _search(self, handle, screen, origins):
         for origin in origins:
             share, shift = _match(self.kernel, handle, origin, range(-SPAN, SPAN), screen)
+            self.score = max(self.score, share)
             if share >= self.SHARE:
                 self.place = (origin, shift)
                 return True
@@ -373,12 +397,18 @@ class FieldCheck:
 
     def _run(self, handle, grab):
         shown = None
+        self.score = 0.0
         try:
             screen = grab()
+            if screen is not None and float(screen[..., :3].max()) < 8:
+                screen = None
+                shown = False
+                self.score = self.WEAK
             if screen is not None:
                 shown = False
                 if self.place is not None:
-                    share, _ = _match(self.kernel, handle, self.place[0], (self.place[1],), screen)
+                    share, shift = _match(self.kernel, handle, self.place[0], (self.place[1],), screen)
+                    self.score = max(self.score, share if shift is not None else self.WEAK)
                     shown = share >= self.SHARE
                 if not shown:
                     shown = self._search(handle, screen, self.origins)
@@ -389,13 +419,28 @@ class FieldCheck:
                     self.origins = origins
                     shown = self._search(handle, screen, fresh) or (False if origins else None)
             cover = self._cover(handle, screen) if shown else None
+            if cover is not None and cover.mean() > self.WIDE:
+                cover = None
         except Exception:
             shown = cover = None
         with self.lock:
             if self.handle == handle:
-                previous, self.last = self.last, cover
-                self.shown = shown
-                self.cover = cover & previous if cover is not None and previous is not None else None
+                kept = False
+                if shown is False and self.shown:
+                    self.misses += 1
+                    kept = self.misses < (self.MISSES if self.score >= self.WEAK else 2)
+                else:
+                    self.misses = 0
+                if kept:
+                    pass
+                elif not shown:
+                    self.shown, self.cover, self.last = shown, None, None
+                elif cover is not None:
+                    previous, self.last = self.last, cover
+                    self.shown = True
+                    self.cover = cover & previous if previous is not None else cover
+                else:
+                    self.shown = True
             self.busy = False
 
     def _cover(self, handle, screen):

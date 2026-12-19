@@ -4898,8 +4898,13 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
             if now - ctr_state["at"] >= 0.03:
                 ctr_state["at"] = now
                 try:
-                    ctr_state["place"] = ctr_state["field"].place(now)
+                    place = ctr_state["field"].place(now)
                 except Exception:
+                    place = None
+                if place is not None:
+                    ctr_state["seen"] = now
+                    ctr_state["place"] = place
+                elif now - ctr_state.get("seen", 0.0) > 0.3:
                     ctr_state["place"] = None
             place = ctr_state["place"]
             return (None, place) if place is not None else None

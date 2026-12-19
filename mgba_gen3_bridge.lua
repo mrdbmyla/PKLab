@@ -1251,13 +1251,16 @@ end
 
 local function coopRead()
     local f = io.open(COOP_PATH, "r")
-    if not f then
+    local text = f and f:read("a")
+    if f then f:close() end
+    if not text then
+        coop.readMiss = (coop.readMiss or 0) + 1
+        if coop.readMiss < 15 then return end
         coop.stamp, coop.map, coop.collide = nil, nil, false
         for _, p in pairs(coop.partners) do p.gone = true end
         return
     end
-    local text = f:read("a")
-    f:close()
+    coop.readMiss = 0
     if text == coop.stamp then return end
     coop.stamp = text
     local present = {}

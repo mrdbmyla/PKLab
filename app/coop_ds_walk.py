@@ -575,7 +575,7 @@ class DsWalk:
             image = self.tint.apply(image)
             if ground is not None:
                 foot_x, foot_y = sx + VIEW[self.gen][5] * size, sy + VIEW[self.gen][6] * size
-                image = self.depth.mask(image, draw_x, draw_y, size, foot_x, foot_y, ground)
+                image = self.depth.mask(image, draw_x, draw_y, size, foot_x, foot_y, ground, (peer, walker.facing, surfing))
             image = self.field.hide_covered(image, draw_x, draw_y, size)
             window = self._window(peer)
             try:
