@@ -368,7 +368,7 @@ class FieldCheck:
     EVERY = 0.2
     SHARE = 0.35
     WEAK = 0.15
-    MISSES = 3
+    RETRIES = 3
     WIDE = 0.6
 
     def __init__(self):
@@ -383,7 +383,6 @@ class FieldCheck:
         self.check_at = 0.0
         self.scan_at = 0.0
         self.score = 0.0
-        self.misses = 0
         self.lock = threading.Lock()
 
     def _search(self, handle, screen, origins):
@@ -396,6 +395,14 @@ class FieldCheck:
         return False
 
     def _run(self, handle, grab):
+        for attempt in range(self.RETRIES):
+            shown, cover = self._check(handle, grab)
+            if shown is not False:
+                break
+            time.sleep(0.04)
+        self._settle(handle, shown, cover)
+
+    def _check(self, handle, grab):
         shown = None
         self.score = 0.0
         try:
@@ -423,17 +430,12 @@ class FieldCheck:
                 cover = None
         except Exception:
             shown = cover = None
+        return shown, cover
+
+    def _settle(self, handle, shown, cover):
         with self.lock:
             if self.handle == handle:
-                kept = False
-                if shown is False and self.shown:
-                    self.misses += 1
-                    kept = self.misses < (self.MISSES if self.score >= self.WEAK else 2)
-                else:
-                    self.misses = 0
-                if kept:
-                    pass
-                elif not shown:
+                if not shown:
                     self.shown, self.cover, self.last = shown, None, None
                 elif cover is not None:
                     previous, self.last = self.last, cover

@@ -8,7 +8,7 @@ import time
 from PIL import Image
 
 import azahar_screens
-from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame
+from bw2_coop_nameplate import BattleChatToast, PartnerNameplate, battle_icon_frame, trade_icon_frame
 from coop_ds_walk import SpriteWindow
 
 
@@ -138,7 +138,19 @@ class GenericOverlay:
         self.labels = {}
         self.zones = {}
         self.toast = BattleChatToast(exe)
+        self.invited = None
         self.closed = False
+
+    def _mark(self, now, partners):
+        try:
+            invited = self.invited() if self.invited is not None else ()
+        except Exception:
+            invited = ()
+        if not invited:
+            return partners
+        frame = trade_icon_frame(now)
+        return [dict(partner, invited=frame) if partner.get("peer") in invited and not partner.get("battle") else partner
+                for partner in partners]
 
     def _label(self, peer):
         label = self.labels.get(peer)
@@ -190,6 +202,7 @@ class GenericOverlay:
                 label = self._label(peer)
                 try:
                     label.show(owner, canvas, head, partner.get("nickname") or "", 0, 0, action,
+                               invitation_frame=None if fighting else partner.get("invited"),
                                battle_frame=battle_icon_frame(now) if fighting else None,
                                plain_name=True, name_color=partner.get("color"))
                 except label.win.error:
@@ -205,6 +218,7 @@ class GenericOverlay:
                 zone.hide()
 
     def frame(self, now, owner, canvas, partners, local, visible):
+        partners = self._mark(now, partners)
         if self.walker is not None:
             found = self.locate() if self.locate is not None and visible else None
             reader, place = found if found else (None, None)
@@ -218,6 +232,7 @@ class GenericOverlay:
         self.partners(now, owner, canvas, partners, local, visible)
 
     def update(self, now, owner, canvas, partners, local, visible, in_battle, spectator=None, soul=None, map_key=None):
+        partners = self._mark(now, partners)
         self.frame(now, owner, canvas, partners, local, visible and not in_battle)
         if self.drawer is not None:
             try:

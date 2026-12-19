@@ -1299,19 +1299,26 @@ local function coopRead()
             p.sheet, p.sheetW = (fields[10] and fields[10] ~= "") and fields[10] or nil, tonumber(fields[11] or "") or 16
             if fields[6] and fields[6] ~= "" and fields[6] ~= p.namePath then
                 p.namePath = fields[6]
-                local img = image.load(fields[6])
-                if img then
-                    if p.nameLayer then
-                        p.nameLayer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
-                        table.insert(coop.retired, {p.nameLayer, p.nameImage})
+                p.nameCache = p.nameCache or {}
+                local cached = p.nameCache[fields[6]]
+                if not cached then
+                    local img = image.load(fields[6])
+                    if img then
+                        local layer = canvas:newLayer(img.width, img.height)
+                        local target = layer.image
+                        target:drawImage(img, 0, 0)
+                        layer:update()
+                        layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                        cached = {layer, target, img}
+                        p.nameCache[fields[6]] = cached
                     end
-                    local layer = canvas:newLayer(img.width, img.height)
-                    local target = layer.image
-                    target:drawImage(img, 0, 0)
-                    layer:update()
-                    layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
-                    p.nameLayer, p.nameImage, p.nameSource = layer, target, img
-                    p.nameW, p.nameH = img.width, img.height
+                end
+                if cached then
+                    if p.nameLayer and p.nameLayer ~= cached[1] then
+                        p.nameLayer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                    end
+                    p.nameLayer, p.nameImage, p.nameSource = cached[1], cached[2], cached[3]
+                    p.nameW, p.nameH = cached[3].width, cached[3].height
                     p.nameVisible = false
                 end
             end

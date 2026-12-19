@@ -3,6 +3,7 @@ import os
 import time
 
 import coop_collision
+from bw2_coop_nameplate import trade_icon_tiles
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -33,6 +34,21 @@ def _font():
         return ImageFont.load_default(size=10)
     except TypeError:
         return ImageFont.load_default()
+
+
+def trade_image(frame, folder):
+    path = os.path.join(folder, f"coop_trade_{int(frame)}.png")
+    if os.path.isfile(path):
+        return path
+    image = Image.new("RGBA", (25, 21), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    for (x1, y1, x2, y2), color in trade_icon_tiles(int(frame)):
+        draw.rectangle((x1, y1, x2 - 1, y2 - 1), fill=(*color, 255))
+    os.makedirs(folder, exist_ok=True)
+    temporary = path + ".tmp"
+    image.save(temporary, "PNG")
+    os.replace(temporary, path)
+    return path
 
 
 def name_image(name, color, folder):
@@ -119,7 +135,10 @@ class MgbaPartners:
                 if not partner.get("here") or partner.get("x") is None or partner.get("y") is None:
                     continue
                 try:
-                    label = name_image(partner.get("nickname") or "?", partner.get("color"), self.folder)
+                    if partner.get("invited") is not None and not partner.get("battle"):
+                        label = trade_image(partner["invited"], self.folder)
+                    else:
+                        label = name_image(partner.get("nickname") or "?", partner.get("color"), self.folder)
                 except OSError:
                     label = ""
                 look = int(partner.get("look") or 0)

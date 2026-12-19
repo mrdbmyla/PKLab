@@ -4968,6 +4968,7 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
                 overlay = GenericOverlay(exe, engine, gen, talk_to,
                                          lambda peer: _COOP_WATCH.append((session, peer)), drawer, walker,
                                          (ds_place if engine == "melonds" else ctr_locate) if walker is not None else None)
+                overlay.invited = lambda: talk_box["dialogue"].menu.invitations if talk_box["dialogue"] is not None else {}
                 soul.toast = BattleChatToast(exe)
                 soul.toast.duration = 9
             except Exception:
