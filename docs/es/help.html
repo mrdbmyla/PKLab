@@ -41,6 +41,10 @@
 <a href="#randomizer" data-groupe="Herramientas">Randomizer</a>
 <a href="#shiny" data-groupe="Herramientas">Probabilidad shiny</a>
 <a href="#save-editor" data-groupe="Herramientas">Editor de partida</a>
+<h2>Con tus amigos</h2>
+<a href="#friends" data-groupe="Con tus amigos">Amigos</a>
+<a href="#coop" data-groupe="Con tus amigos">Cooperativo</a>
+<a href="#soul-link" data-groupe="Con tus amigos">Soul Link</a>
 <h2>Consolas</h2>
 <a href="#gb" data-groupe="Consolas">Game Boy Color y GBA</a>
 <a href="#ds" data-groupe="Consolas">Nintendo DS</a>
@@ -60,6 +64,7 @@
 <p>PKLab es un solo archivo para Windows: PKLab.exe. No hay nada que instalar.</p>
 <ol class="pas"><li>Abre la página de versiones en GitHub.</li><li>Descarga el archivo PKLab.exe de la última versión.</li><li>Guárdalo donde quieras y haz doble clic.</li></ol>
 <p><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Ir a las versiones en GitHub</a></p>
+<p>En Linux (x86_64), descarga mejor PKLab-x86_64.AppImage, hazlo ejecutable y ábrelo. El cooperativo, el Soul Link y la caza shiny ×4 por ahora solo están disponibles en Windows.</p>
 <p class="astuce">Las ROMs no se incluyen: usas tus propios archivos de juego.</p></article>
 
 <article id="first-launch" hidden><h1>Primer inicio</h1>
@@ -116,6 +121,29 @@
 <img class="capture" src="../assets/save-editor.jpg" alt="Editor de partida, pestaña Pokémon">
 <ul><li><b>Pokémon</b>: equipo y PC, con nivel, naturaleza, movimientos, IV y EV.</li><li><b>Mochila</b>: tus objetos.</li><li><b>Pokédex</b>: vistos y capturados.</li><li>El dinero del entrenador.</li></ul>
 <img class="capture" src="../assets/save-editor-pokedex.jpg" alt="Editor de partida, pestaña Pokédex"></article>
+<article id="friends" hidden><h1>Amigos</h1>
+<p>El panel Amigos es opcional. Se activa cuando eliges un apodo, sin correo ni contraseña.</p>
+<img class="capture" src="../assets/friends.jpg" alt="Panel Amigos: lista de amigos, inicio y progreso">
+<ul><li><b>Tu código de amigo</b>: dáselo a un amigo y añade el suyo.</li><li><b>Chats</b> privados y en grupo, con avatares Pokémon y emojis.</li><li><b>Progreso</b>: comparte tu progreso, gana trofeos, compárate con tus amigos y únete a la clasificación de la comunidad si quieres.</li><li><b>Partidas en directo</b>: mira la partida de un amigo mientras juega, con un chat al lado.</li></ul>
+<p class="astuce">Puedes bloquear o denunciar a un jugador y eliminar tu cuenta de Amigos. Lo que guarda el servidor se explica en la sección de <a class="lien" href="#privacy">privacidad</a>.</p></article>
+
+<article id="coop" hidden><h1>Cooperativo</h1>
+<p>Invita hasta 3 amigos a tu partida. Cada uno juega con su propia ROM y conserva su partida guardada.</p>
+<img class="capture" src="../assets/coop.jpg" alt="Una compañera camina por el juego, con su apodo encima">
+<h2>Empezar una partida cooperativa</h2>
+<ol class="pas"><li>Abre Amigos, pestaña Inicio.</li><li>Elige tu juego y haz clic en «Invitar amigos».</li><li>Tus amigos reciben la invitación por mensaje privado y se unen con una ROM de la misma edición.</li><li>Haz clic en «Iniciar la partida».</li></ol>
+<h2>Durante la partida</h2>
+<ul><li>Tus compañeros caminan en tu juego con su sprite de entrenador. También los ves en el minimapa.</li><li>Frente a un compañero, pulsa A o haz clic en él para chatear o proponer un intercambio: Pokémon, objetos o dinero. Las evoluciones por intercambio funcionan.</li><li>Puedes mirar los combates de tus compañeros en directo.</li><li>Las colisiones entre jugadores están activadas por defecto. Puedes desactivarlas en la tarjeta de tu partida.</li></ul>
+<h2>Juegos compatibles</h2>
+<p>Los 17 juegos de Game Boy, GBA y DS: Oro, Plata, Cristal, Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja, Diamante, Perla, Platino, HeartGold, SoulSilver, Negro, Blanco, Negro 2, Blanco 2. Todavía no los juegos de 3DS.</p>
+<p class="astuce">El cooperativo se puede jugar, pero sigue en construcción: los errores son frecuentes. Guarda a menudo e <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">informa de los errores en GitHub</a>. El cooperativo está disponible en Windows.</p></article>
+
+<article id="soul-link" hidden><h1>Soul Link</h1>
+<p>El Soul Link enlaza vuestras capturas por zona, de 2 a 4 jugadores, en una partida cooperativa.</p>
+<img class="capture" src="../assets/soul-link.jpg" alt="Tarjeta Soul Link con sus reglas">
+<ul><li>Reglas opcionales: un solo legendario por equipo, no dos Pokémon con el mismo tipo principal, sin especies repetidas.</li><li>Alertas, un cementerio y un resumen de la partida.</li></ul>
+<p>El Soul Link empieza en cuanto 2 jugadores lo han activado. Los demás se unen por el camino.</p></article>
+
 
 <article id="gb" hidden><h1>Game Boy Color y GBA</h1>
 <p>Estos juegos funcionan en mGBA, ya incluido en PKLab.exe.</p>
@@ -138,7 +166,7 @@
 <h2>El panel de Amigos (opcional)</h2>
 <p>Amigos solo se activa si eliges un apodo. Entonces pasa por el servidor social.pklab.fr, alojado por IONOS en Alemania. Sin publicidad, sin venta de datos, sin medición de audiencia.</p>
 <h3>Lo que guarda el servidor</h3>
-<ul><li>Tu apodo, tu código de amigo, tu avatar y el color de tu apodo.</li><li>Tus amigos, tus grupos y tus mensajes, privados y de grupo.</li><li>La hora de tu última conexión y el juego actual, que tus amigos ven cuando estás en línea.</li><li>Tu equipo, solo si marcas «Compartir mi equipo en directo con amigos».</li><li>Tu progreso, solo si decides compartirlo o unirte a la clasificación.</li><li>En cooperativo: la sesión, las etapas de la historia, los intercambios y el Soul Link. Los movimientos y la imagen de los combates observados solo pasan; solo se guarda tu última posición.</li></ul>
+<ul><li>Tu apodo, tu código de amigo, tu avatar y el color de tu apodo.</li><li>Tus amigos, tus grupos y tus mensajes, privados y de grupo.</li><li>La hora de tu última conexión y el juego actual, que tus amigos ven cuando estás en línea.</li><li>Tu equipo, solo si marcas «Compartir mi equipo en directo con amigos».</li><li>Tu progreso, solo si decides compartirlo o unirte a la clasificación.</li><li>En cooperativo: la sesión, los intercambios y el Soul Link. Los movimientos y la imagen de los combates observados solo pasan; solo se guarda tu última posición.</li></ul>
 <p>El servidor no conoce tu correo ni tu nombre. Tu clave de conexión se queda en tu PC: el servidor solo guarda una huella. No lleva registro de conexiones; tu dirección IP se retiene una hora, en memoria, para limitar la creación de cuentas.</p>
 <h3>Cuánto tiempo</h3>
 <ul><li>Mensajes y denuncias: se borran a los 180 días.</li><li>Juego actual y equipo: se borran un día después de tu última conexión.</li><li>Lo demás: hasta que elimines tu cuenta.</li></ul>

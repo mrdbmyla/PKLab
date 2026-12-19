@@ -187,6 +187,10 @@ section.bloc{padding:90px 0;border-top:1px solid var(--trait)}
 .consoles div:last-child{border-right:0}
 .consoles h3{font-size:24px;margin:0 0 4px}
 .consoles .emu{color:var(--jaune);font-weight:700;font-size:.9em;margin:0 0 14px}
+.consoles .coop{display:inline-block;margin:-6px 0 14px;padding:3px 10px;border-radius:999px;font-weight:700;font-size:.8em;background:#1f3a2e;color:#43d2aa}
+.consoles .coop::before{content:"✓ "}
+.consoles .coop.non{background:rgba(127,127,127,.18);color:inherit;opacity:.8}
+.consoles .coop.non::before{content:""}
 .consoles ul{margin:0;padding:0;list-style:none;color:#d5dae3}
 .consoles li{padding:3px 0}
 

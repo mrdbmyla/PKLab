@@ -157,7 +157,7 @@
         element.textContent = tr(element.dataset.socialText);
     }
     $("socialCoopBetaReport").addEventListener("click", () => fetch("/api/open-link", {method: "POST",
-        headers: {"Content-Type": "application/json"}, body: JSON.stringify({key: "author"})}).catch(() => {}));
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({key: "issues"})}).catch(() => {}));
     for (const input of dialog.querySelectorAll("[data-social-placeholder]")) {
         input.placeholder = tr(input.dataset.socialPlaceholder);
         input.setAttribute("aria-label", input.placeholder);

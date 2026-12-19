@@ -914,6 +914,7 @@ def created_rom_action(data):
 APP_VERSION = paths.CURRENT_VERSION
 ABOUT_LINKS = {
     "author": "https://github.com/mrdbmyla",
+    "issues": "https://github.com/mrdbmyla/PKLab/issues",
     "mgba": "https://mgba.io",
     "melonds": "https://melonds.kuribo64.net",
     "melonds-src": "https://github.com/melonDS-emu/melonDS",

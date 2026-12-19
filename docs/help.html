@@ -41,6 +41,10 @@
 <a href="#randomizer" data-groupe="Tools">Randomizer</a>
 <a href="#shiny" data-groupe="Tools">Shiny odds</a>
 <a href="#save-editor" data-groupe="Tools">Save editor</a>
+<h2>With your friends</h2>
+<a href="#friends" data-groupe="With your friends">Friends</a>
+<a href="#coop" data-groupe="With your friends">Co-op</a>
+<a href="#soul-link" data-groupe="With your friends">Soul Link</a>
 <h2>Consoles</h2>
 <a href="#gb" data-groupe="Consoles">Game Boy Color and GBA</a>
 <a href="#ds" data-groupe="Consoles">Nintendo DS</a>
@@ -60,6 +64,7 @@
 <p>PKLab is a single file for Windows: PKLab.exe. There is nothing to install.</p>
 <ol class="pas"><li>Open the releases page on GitHub.</li><li>Download the PKLab.exe file of the latest release.</li><li>Put it wherever you like and double-click it.</li></ol>
 <p><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Go to the releases on GitHub</a></p>
+<p>On Linux (x86_64), download PKLab-x86_64.AppImage instead, make it executable and run it. Co-op, Soul Link and Shiny Hunt ×4 are only available on Windows for now.</p>
 <p class="astuce">ROMs are not included: you use your own game files.</p></article>
 
 <article id="first-launch" hidden><h1>First launch</h1>
@@ -116,6 +121,29 @@
 <img class="capture" src="assets/save-editor.jpg" alt="Save editor, Pokémon tab">
 <ul><li><b>Pokémon</b>: party and PC, with level, nature, moves, IVs and EVs.</li><li><b>Bag</b>: your items.</li><li><b>Pokédex</b>: seen and caught.</li><li>The trainer's money.</li></ul>
 <img class="capture" src="assets/save-editor-pokedex.jpg" alt="Save editor, Pokédex tab"></article>
+<article id="friends" hidden><h1>Friends</h1>
+<p>The Friends panel is optional. It turns on when you pick a nickname, with no email or password.</p>
+<img class="capture" src="assets/friends.jpg" alt="Friends panel: friend list, home and progress">
+<ul><li><b>Your friend code</b>: give it to a friend and add theirs.</li><li><b>Chats</b>, private and in groups, with Pokémon avatars and emojis.</li><li><b>Progress</b>: share your progress, earn trophies, compare yourself with your friends and join the community leaderboard if you want.</li><li><b>Live games</b>: watch a friend's game while they play, with a chat on the side.</li></ul>
+<p class="astuce">You can block or report a player and delete your Friends account. What the server keeps is explained in the <a class="lien" href="#privacy">privacy</a> section.</p></article>
+
+<article id="coop" hidden><h1>Co-op</h1>
+<p>Invite up to 3 friends into your game. Everyone plays on their own ROM and keeps their own save.</p>
+<img class="capture" src="assets/coop.jpg" alt="A partner walks around in the game, with their nickname above them">
+<h2>Start a co-op game</h2>
+<ol class="pas"><li>Open Friends, Home tab.</li><li>Pick your game and click "Invite friends".</li><li>Your friends get the invitation as a private message and join with a ROM of the same edition.</li><li>Click "Start the game".</li></ol>
+<h2>During the game</h2>
+<ul><li>Your partners walk around in your game with their trainer sprite. You also see them on the minimap.</li><li>Face a partner and press A, or click them, to chat or offer a trade: Pokémon, items or money. Trade evolutions work.</li><li>You can watch your partners' battles live.</li><li>Player collisions are on by default. You can turn them off in your game's card.</li></ul>
+<h2>Supported games</h2>
+<p>The 17 Game Boy, GBA and DS games: Gold, Silver, Crystal, Ruby, Sapphire, Emerald, FireRed, LeafGreen, Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2. Not the 3DS games yet.</p>
+<p class="astuce">Co-op is playable, but still under construction: bugs are common. Save often and <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">report bugs on GitHub</a>. Co-op is available on Windows.</p></article>
+
+<article id="soul-link" hidden><h1>Soul Link</h1>
+<p>Soul Link links your catches by area, with 2 to 4 players, in a co-op game.</p>
+<img class="capture" src="assets/soul-link.jpg" alt="Soul Link card with its rules">
+<ul><li>Optional rules: only one legendary per team, no two Pokémon with the same primary type, no duplicate species.</li><li>Alerts, a graveyard and a run summary.</li></ul>
+<p>Soul Link starts as soon as 2 players have turned it on. The others join along the way.</p></article>
+
 
 <article id="gb" hidden><h1>Game Boy Color and GBA</h1>
 <p>These games run in mGBA, already included in PKLab.exe.</p>
@@ -138,7 +166,7 @@
 <h2>The Friends panel (optional)</h2>
 <p>Friends only turns on if you pick a nickname. It then goes through the social.pklab.fr server, hosted by IONOS in Germany. No ads, no data sales, no analytics.</p>
 <h3>What the server keeps</h3>
-<ul><li>Your nickname, friend code, avatar and nickname color.</li><li>Your friends, groups and messages, private and group.</li><li>When you were last online and the game you're playing, which your friends see while you're online.</li><li>Your team, only if you tick "Share my live party with friends".</li><li>Your progress, only if you choose to share it or join the leaderboard.</li><li>In co-op: the session, story milestones, trades and Soul Link. Movements and the picture of watched battles only pass through; only your last position is kept.</li></ul>
+<ul><li>Your nickname, friend code, avatar and nickname color.</li><li>Your friends, groups and messages, private and group.</li><li>When you were last online and the game you're playing, which your friends see while you're online.</li><li>Your team, only if you tick "Share my live party with friends".</li><li>Your progress, only if you choose to share it or join the leaderboard.</li><li>In co-op: the session, trades and Soul Link. Movements and the picture of watched battles only pass through; only your last position is kept.</li></ul>
 <p>The server doesn't know your email or your name. Your sign-in key stays on your PC: the server only keeps a fingerprint of it. It keeps no connection log; your IP address is held for one hour, in memory, to limit account creation.</p>
 <h3>How long</h3>
 <ul><li>Messages and reports: deleted after 180 days.</li><li>Current game and team: deleted one day after you were last online.</li><li>Everything else: until you delete your account.</li></ul>

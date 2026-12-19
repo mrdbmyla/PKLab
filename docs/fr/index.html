@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PKLab · joue à tes jeux Pokémon, tout dans un seul logiciel</title>
-<meta name="description" content="PKLab lance ta partie Pokémon et la lit en direct : faiblesses, stats et attaques. Émulateurs inclus, rien d'autre à installer. Gratuit et libre.">
+<meta name="description" content="PKLab lance ta partie Pokémon et la lit en direct : faiblesses, stats et attaques. Joue aussi en coop avec tes amis. Émulateurs inclus, rien d'autre à installer. Gratuit et libre.">
 <link rel="icon" href="../assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
@@ -25,7 +25,7 @@
 <main id="content" tabindex="-1">
 <div class="hero"><div class="wrap">
 <h1><span><i>Joue.</i></span><span><i>PKLab lit.</i></span></h1>
-<div class="vitrine"><figure class="carte-hero" id="carrousel" aria-label="Captures de PKLab"><img src="../assets/in-game.jpg" alt="" data-cap="Capture réelle · Combat en direct" class="on"><img src="../assets/history-en.jpg" alt="" data-cap="Capture réelle · Historique"><img src="../assets/map.jpg" alt="" data-cap="Capture réelle · Carte"><img src="../assets/info-sheet-en.jpg" alt="" data-cap="Capture réelle · Fiche Pokémon"><img src="../assets/library.jpg" alt="" data-cap="Capture réelle · Bibliothèque"><img src="../assets/randomizer.jpg" alt="" data-cap="Capture réelle · Randomizer"><figcaption id="carrousel-cap">Capture réelle · Combat en direct</figcaption></figure><a class="essai" href="#demo"><span class="mot">Essaie-le en direct !<svg class="eclats" viewBox="0 0 40 36" aria-hidden="true"><path d="M9,32 L2,23"/><path d="M19,27 L17,13"/><path d="M29,29 L36,19"/></svg><svg class="souligne" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4,9 C40,3 80,12 120,7 S200,3 236,8"/></svg></span><svg class="crayon" viewBox="0 0 150 90" aria-hidden="true"><g class="ombre" transform="translate(2 2)"><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/></g><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/><path class="etoile" d="M150,10 L153,19 L162,22 L153,25 L150,34 L147,25 L138,22 L147,19 Z"/><path class="etoile e2" d="M126,74 L128,79 L133,81 L128,83 L126,88 L124,83 L119,81 L124,79 Z"/></svg></a></div>
+<div class="vitrine"><figure class="carte-hero" id="carrousel" aria-label="Captures de PKLab"><img src="../assets/in-game.jpg" alt="" data-cap="Capture réelle · Combat en direct" class="on"><img src="../assets/coop.jpg" alt="" data-cap="Capture réelle · Coop entre amis"><img src="../assets/history-en.jpg" alt="" data-cap="Capture réelle · Historique"><img src="../assets/map.jpg" alt="" data-cap="Capture réelle · Carte"><img src="../assets/info-sheet-en.jpg" alt="" data-cap="Capture réelle · Fiche Pokémon"><img src="../assets/library.jpg" alt="" data-cap="Capture réelle · Bibliothèque"><img src="../assets/randomizer.jpg" alt="" data-cap="Capture réelle · Randomizer"><figcaption id="carrousel-cap">Capture réelle · Combat en direct</figcaption></figure><a class="essai" href="#demo"><span class="mot">Essaie-le en direct !<svg class="eclats" viewBox="0 0 40 36" aria-hidden="true"><path d="M9,32 L2,23"/><path d="M19,27 L17,13"/><path d="M29,29 L36,19"/></svg><svg class="souligne" viewBox="0 0 240 14" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4,9 C40,3 80,12 120,7 S200,3 236,8"/></svg></span><svg class="crayon" viewBox="0 0 150 90" aria-hidden="true"><g class="ombre" transform="translate(2 2)"><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/></g><path class="corps" pathLength="1" d="M4,52 C30,20 70,14 80,40 C88,62 58,70 56,50 C54,30 100,30 144,46"/><path class="tete" d="M134,34 L144,46 L128,49"/><path class="etoile" d="M150,10 L153,19 L162,22 L153,25 L150,34 L147,25 L138,22 L147,19 Z"/><path class="etoile e2" d="M126,74 L128,79 L133,81 L128,83 L126,88 L124,83 L119,81 L124,79 Z"/></svg></a></div>
 <div class="bas">
 <div><p>PKLab lance ton jeu lui-même et le lit pendant que tu joues : faiblesses, stats et attaques de chaque Pokémon, en direct.</p>
 <div class="faits"><span>Gratuit</span><span>Sans installation</span><span>Sans compte</span><span>Code ouvert</span></div></div>
@@ -64,6 +64,10 @@
 <button role="tab" aria-controls="vue" data-img="battle-history.jpg" data-aide="history" data-txt="Chaque combat de ta partie est gardé, avec son déroulé coup par coup."><b>Historique des combats</b><span>Revois chaque combat</span></button>
 <button role="tab" aria-controls="vue" data-img="info-sheet.jpg" data-aide="pokemon-info" data-txt="Stats de base, évolutions, talents possibles, attaques apprises par niveau et par CT/CS."><b>Fiche Pokémon</b><span>Tout sur un Pokémon</span></button>
 <button role="tab" aria-controls="vue" data-img="cheats.jpg" data-aide="cheats" data-txt="Multi Exp, soin de l'équipe, Repousse, et recevoir une Master Ball, un Super Bonbon ou de l'argent."><b>Triches</b><span>Des coups de pouce</span></button>
+<h3>Avec tes amis</h3>
+<button role="tab" aria-controls="vue" data-img="friends.jpg" data-aide="friends" data-txt="Ajoute tes amis avec un code, sans e-mail ni mot de passe. Discute en privé ou en groupe, compare ta progression et tes trophées, et regarde la partie d'un ami en direct."><b>Amis</b><span>Discuter, comparer, regarder</span></button>
+<button role="tab" aria-controls="vue" data-img="coop.jpg" data-aide="coop" data-txt="Invite jusqu'à 3 amis dans ta partie, sur les 17 jeux Game Boy, GBA et DS. Tes partenaires marchent dans ton jeu : parle-leur avec A ou d'un clic pour discuter ou échanger. Encore en bêta : les bugs sont fréquents."><b>Coop</b><span>Jusqu'à 4 joueurs</span></button>
+<button role="tab" aria-controls="vue" data-img="soul-link.jpg" data-aide="soul-link" data-txt="Liez vos captures par zone, de 2 à 4 joueurs, avec des règles en option : un légendaire par équipe, types principaux uniques, pas de doublon d'espèce."><b>Soul Link</b><span>Vos captures liées</span></button>
 <h3>Entre deux parties</h3>
 <button role="tab" aria-controls="vue" data-img="randomizer.jpg" data-aide="randomizer" data-txt="Crée une nouvelle ROM mélangée à partir de ton jeu, en mode simple (4 préréglages) ou détaillé. La ROM d'origine n'est jamais modifiée."><b>Randomizer</b><span>Ton jeu, mélangé</span></button>
 <button role="tab" aria-controls="vue" data-img="shiny-odds.jpg" data-aide="shiny" data-txt="Crée une ROM où les shiny sont plus fréquents : de 1/8192 jusqu'à 1/1. Tu peux garder ta sauvegarde."><b>Probabilités shiny</b><span>De 1/8192 à 1/1</span></button>
@@ -77,10 +81,10 @@
 <h2 id="t-jeux">25 jeux, de la Game Boy Color à la 3DS</h2>
 <p class="intro">Les émulateurs de Game Boy, GBA et DS sont déjà dans PKLab. Pour la 3DS, PKLab télécharge Azahar la première fois.</p>
 <div class="consoles">
-<div><h3>Game Boy Color</h3><p class="emu">mGBA · Gen 2</p><ul><li>Or</li><li>Argent</li><li>Cristal</li></ul></div>
-<div><h3>Game Boy Advance</h3><p class="emu">mGBA · Gen 3</p><ul><li>Rubis</li><li>Saphir</li><li>Émeraude</li><li>Rouge Feu</li><li>Vert Feuille</li></ul></div>
-<div><h3>Nintendo DS</h3><p class="emu">melonDS · Gen 4 et 5</p><ul><li>Diamant</li><li>Perle</li><li>Platine</li><li>HeartGold</li><li>SoulSilver</li><li>Noire</li><li>Blanche</li><li>Noire 2</li><li>Blanche 2</li></ul></div>
-<div><h3>Nintendo 3DS</h3><p class="emu">Azahar · Gen 6 et 7</p><ul><li>X</li><li>Y</li><li>Rubis Oméga</li><li>Saphir Alpha</li><li>Soleil</li><li>Lune</li><li>Ultra-Soleil</li><li>Ultra-Lune</li></ul></div>
+<div><h3>Game Boy Color</h3><p class="emu">mGBA · Gen 2</p><p class="coop">Coop en ligne</p><ul><li>Or</li><li>Argent</li><li>Cristal</li></ul></div>
+<div><h3>Game Boy Advance</h3><p class="emu">mGBA · Gen 3</p><p class="coop">Coop en ligne</p><ul><li>Rubis</li><li>Saphir</li><li>Émeraude</li><li>Rouge Feu</li><li>Vert Feuille</li></ul></div>
+<div><h3>Nintendo DS</h3><p class="emu">melonDS · Gen 4 et 5</p><p class="coop">Coop en ligne</p><ul><li>Diamant</li><li>Perle</li><li>Platine</li><li>HeartGold</li><li>SoulSilver</li><li>Noire</li><li>Blanche</li><li>Noire 2</li><li>Blanche 2</li></ul></div>
+<div><h3>Nintendo 3DS</h3><p class="emu">Azahar · Gen 6 et 7</p><p class="coop non">Coop en ligne : bientôt</p><ul><li>X</li><li>Y</li><li>Rubis Oméga</li><li>Saphir Alpha</li><li>Soleil</li><li>Lune</li><li>Ultra-Soleil</li><li>Ultra-Lune</li></ul></div>
 </div></div></section>
 
 <section class="bloc" aria-labelledby="t-demarrer"><div class="wrap">
@@ -97,11 +101,12 @@
 <p class="intro">Les réponses courtes. Le reste est dans l'<a class="lien" href="help">aide</a>.</p>
 <div class="faq">
 <details open><summary>C'est quoi PKLab, en une phrase ?</summary><p>Un logiciel gratuit qui lance ton jeu Pokémon avec ses émulateurs intégrés, le lit et affiche ce qui se passe, en direct.</p></details>
+<details><summary>Peut-on jouer à plusieurs ?</summary><p>Oui : en coop, jusqu'à 4 joueurs sur les 17 jeux Game Boy, GBA et DS. Chacun joue sur sa propre ROM, de la même édition, et voit les autres marcher dans son jeu. Pas encore sur 3DS. La coop est jouable mais encore en bêta : attends-toi à des bugs.</p></details>
 <details><summary>Est-ce que je dois installer quelque chose ?</summary><p>Non. PKLab.exe s'ouvre directement. mGBA et melonDS sont déjà dedans. Pour un jeu 3DS, PKLab télécharge l'émulateur Azahar officiel la première fois et vérifie le fichier.</p></details>
 <details><summary>PKLab.exe est-il sûr ?</summary><p>Oui. Le code est ouvert sur GitHub et le fichier exact obtient 0/56 sur <a class="lien" href="https://www.virustotal.com/gui/file/5043659e30c6411097f477136767b946041888803296d9b79ed6b2ede25ffd46" target="_blank" rel="noopener">VirusTotal</a> (SHA-256 <code>5043659e30c6…</code>).</p></details>
 <details><summary>Les jeux sont-ils fournis ?</summary><p>Non, les ROMs ne sont pas incluses. Tu utilises les tiennes.</p></details>
-<details><summary>Est-ce que PKLab envoie mes données ?</summary><p>Non. Pas de compte, pas de télémétrie. PKLab se connecte seulement pour télécharger : les mises à jour, les cartes publiques, des images de Pokémon, Azahar pour la 3DS et la police de l'interface.</p></details>
-<details><summary>Ça marche sur Mac ou Linux ?</summary><p>Le fichier PKLab.exe est fait pour Windows. Le code source complet est sur GitHub.</p></details>
+<details><summary>Est-ce que PKLab envoie mes données ?</summary><p>Sans le volet Amis, non : pas de compte, pas de télémétrie. PKLab se connecte seulement pour télécharger les mises à jour, les cartes publiques, des images de Pokémon, Azahar pour la 3DS et la police de l'interface. Si tu actives Amis en choisissant un pseudo, ton pseudo, tes amis, tes messages et ce que tu choisis de partager passent par le serveur de PKLab. Tout est détaillé dans la <a class="lien" href="help#privacy">confidentialité</a>.</p></details>
+<details><summary>Ça marche sur Mac ou Linux ?</summary><p>PKLab.exe est fait pour Windows. Une version Linux (AppImage, x86_64) est aussi sur la <a class="lien" href="https://github.com/mrdbmyla/PKLab/releases/latest" target="_blank" rel="noopener">page des versions</a> ; la coop, le Soul Link et la chasse shiny ×4 n'y sont pas encore. Pas de version Mac pour l'instant.</p></details>
 <details><summary>Dans quelles langues ?</summary><p>L'interface existe en français, en anglais et en espagnol.</p></details>
 <details><summary>C'est vraiment gratuit ?</summary><p>Oui. PKLab est un logiciel libre sous licence GPL-3.0 : tu peux l'utiliser, lire son code, le modifier et le partager.</p></details>
 </div></div></section>
@@ -109,7 +114,7 @@
 <section class="final" aria-labelledby="t-final"><div class="wrap">
 <h2 id="t-final">À toi de jouer.</h2>
 <a class="btn fonce" href="https://github.com/mrdbmyla/PKLab/releases/latest/download/PKLab.exe">Télécharger PKLab pour Windows<small>Gratuit · un seul fichier</small></a>
-<p>Version alpha : signale les bugs sur GitHub.</p>
+<p>Version alpha : signale les bugs sur <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">GitHub</a>.</p>
 </div></section>
 </main>
 

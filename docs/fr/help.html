@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Aide PKLab</title>
-<meta name="description" content="Aide de PKLab : premier lancement, combat en direct, carte, triches, randomizer, éditeur de sauvegarde, probabilités shiny.">
+<meta name="description" content="Aide de PKLab : premier lancement, combat en direct, carte, triches, randomizer, éditeur de sauvegarde, probabilités shiny, Amis, coop et Soul Link.">
 <link rel="icon" href="../assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
@@ -41,6 +41,10 @@
 <a href="#randomizer" data-groupe="Outils">Randomizer</a>
 <a href="#shiny" data-groupe="Outils">Probabilités shiny</a>
 <a href="#save-editor" data-groupe="Outils">Éditeur de sauvegarde</a>
+<h2>Avec tes amis</h2>
+<a href="#friends" data-groupe="Avec tes amis">Amis</a>
+<a href="#coop" data-groupe="Avec tes amis">Coop</a>
+<a href="#soul-link" data-groupe="Avec tes amis">Soul Link</a>
 <h2>Consoles</h2>
 <a href="#gb" data-groupe="Consoles">Game Boy Color et GBA</a>
 <a href="#ds" data-groupe="Consoles">Nintendo DS</a>
@@ -60,6 +64,7 @@
 <p>PKLab tient en un seul fichier pour Windows : PKLab.exe. Il n'y a rien à installer.</p>
 <ol class="pas"><li>Ouvre la page des versions sur GitHub.</li><li>Télécharge le fichier PKLab.exe de la dernière version.</li><li>Range-le où tu veux et double-clique dessus.</li></ol>
 <p><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Aller aux versions sur GitHub</a></p>
+<p>Sur Linux (x86_64), télécharge plutôt PKLab-x86_64.AppImage, rends-le exécutable et lance-le. La coop, le Soul Link et la chasse shiny ×4 ne sont pour l'instant disponibles que sur Windows.</p>
 <p class="astuce">Les ROMs ne sont pas incluses : tu utilises tes propres fichiers de jeu.</p></article>
 
 <article id="first-launch" hidden><h1>Premier lancement</h1>
@@ -116,6 +121,29 @@
 <img class="capture" src="../assets/save-editor.jpg" alt="Éditeur de sauvegarde, onglet Pokémon">
 <ul><li><b>Pokémon</b> : équipe et PC, avec niveau, nature, attaques, IV et EV.</li><li><b>Sac</b> : les objets.</li><li><b>Pokédex</b> : vus et capturés.</li><li>L'argent du dresseur.</li></ul>
 <img class="capture" src="../assets/save-editor-pokedex.jpg" alt="Éditeur de sauvegarde, onglet Pokédex"></article>
+<article id="friends" hidden><h1>Amis</h1>
+<p>Le volet Amis est facultatif. Il s'active quand tu choisis un pseudo, sans e-mail ni mot de passe.</p>
+<img class="capture" src="../assets/friends.jpg" alt="Volet Amis : liste d'amis, accueil et progrès">
+<ul><li><b>Ton code ami</b> : donne-le à un ami et ajoute le sien.</li><li><b>Discussions</b> privées et en groupe, avec avatars Pokémon et émojis.</li><li><b>Progrès</b> : partage ta progression, gagne des trophées, compare-toi à tes amis et rejoins le classement communautaire si tu veux.</li><li><b>Parties en direct</b> : regarde la partie d'un ami pendant qu'il joue, avec une discussion à côté.</li></ul>
+<p class="astuce">Tu peux bloquer ou signaler un joueur et supprimer ton compte Amis. Ce que le serveur garde est expliqué dans la <a class="lien" href="#privacy">confidentialité</a>.</p></article>
+
+<article id="coop" hidden><h1>Coop</h1>
+<p>Invite jusqu'à 3 amis dans ta partie. Chacun joue sur sa propre ROM et garde sa sauvegarde.</p>
+<img class="capture" src="../assets/coop.jpg" alt="Une partenaire marche dans le jeu, avec son pseudo au-dessus">
+<h2>Lancer une coop</h2>
+<ol class="pas"><li>Ouvre Amis, onglet Accueil.</li><li>Choisis ton jeu et clique sur « Inviter des amis ».</li><li>Tes amis reçoivent l'invitation en message privé et rejoignent avec une ROM de la même édition.</li><li>Clique sur « Lancer la partie ».</li></ol>
+<h2>Pendant la partie</h2>
+<ul><li>Tes partenaires marchent dans ton jeu avec leur sprite de dresseur. Tu les vois aussi sur la mini-carte.</li><li>Face à un partenaire, appuie sur A ou clique sur lui pour discuter ou proposer un échange : Pokémon, objets ou argent. Les évolutions par échange marchent.</li><li>Tu peux regarder les combats de tes partenaires en direct.</li><li>Les collisions entre joueurs sont activées par défaut. Tu peux les couper dans la carte de ta partie.</li></ul>
+<h2>Jeux compatibles</h2>
+<p>Les 17 jeux Game Boy, GBA et DS : Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Diamant, Perle, Platine, HeartGold, SoulSilver, Noire, Blanche, Noire 2, Blanche 2. Pas encore les jeux 3DS.</p>
+<p class="astuce">La coop est jouable, mais encore en construction : les bugs sont fréquents. Sauvegarde souvent et <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">signale les bugs sur GitHub</a>. La coop est disponible sur Windows.</p></article>
+
+<article id="soul-link" hidden><h1>Soul Link</h1>
+<p>Le Soul Link lie vos captures par zone, de 2 à 4 joueurs, dans une partie en coop.</p>
+<img class="capture" src="../assets/soul-link.jpg" alt="Carte Soul Link avec ses règles">
+<ul><li>Règles en option : un seul légendaire par équipe, pas deux Pokémon du même type principal, pas de doublon d'espèce.</li><li>Des alertes, un cimetière et un résumé de la partie.</li></ul>
+<p>Le Soul Link démarre dès que 2 joueurs l'ont activé. Les autres rejoignent en cours de route.</p></article>
+
 
 <article id="gb" hidden><h1>Game Boy Color et GBA</h1>
 <p>Ces jeux tournent dans mGBA, déjà inclus dans PKLab.exe.</p>
@@ -138,7 +166,7 @@
 <h2>Le volet Amis (facultatif)</h2>
 <p>Amis ne s'active que si tu choisis un pseudo. Il passe alors par le serveur social.pklab.fr, hébergé chez IONOS en Allemagne. Pas de publicité, pas de revente, aucune mesure d'audience.</p>
 <h3>Ce que le serveur garde</h3>
-<ul><li>Ton pseudo, ton code ami, ton avatar et la couleur de ton pseudo.</li><li>Tes amis, tes groupes et tes messages, privés et de groupe.</li><li>L'heure de ta dernière connexion et le jeu en cours, que tes amis voient quand tu es en ligne.</li><li>Ton équipe, seulement si tu coches « Partager mon équipe en direct avec mes amis ».</li><li>Ta progression, seulement si tu choisis de la partager ou de rejoindre le classement.</li><li>En coop : la session, les étapes de l'histoire, les échanges et le Soul Link. Les déplacements et l'image des combats regardés ne font que passer ; seule ta dernière position est gardée.</li></ul>
+<ul><li>Ton pseudo, ton code ami, ton avatar et la couleur de ton pseudo.</li><li>Tes amis, tes groupes et tes messages, privés et de groupe.</li><li>L'heure de ta dernière connexion et le jeu en cours, que tes amis voient quand tu es en ligne.</li><li>Ton équipe, seulement si tu coches « Partager mon équipe en direct avec mes amis ».</li><li>Ta progression, seulement si tu choisis de la partager ou de rejoindre le classement.</li><li>En coop : la session, les échanges et le Soul Link. Les déplacements et l'image des combats regardés ne font que passer ; seule ta dernière position est gardée.</li></ul>
 <p>Le serveur ne connaît ni ton e-mail ni ton nom. Ta clé de connexion reste sur ton PC : le serveur n'en garde qu'une empreinte. Il ne tient pas de journal des connexions ; ton adresse IP n'est retenue qu'une heure, en mémoire, pour limiter la création de comptes.</p>
 <h3>Combien de temps</h3>
 <ul><li>Messages et signalements : effacés au bout de 180 jours.</li><li>Jeu en cours et équipe : effacés un jour après ta dernière connexion.</li><li>Le reste : jusqu'à la suppression de ton compte.</li></ul>
