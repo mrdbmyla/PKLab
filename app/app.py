@@ -5341,6 +5341,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             return False, "coop_trade_pending"
     coop_host = None
     coop_party = None
+    coop_ipv6 = False
     coop_generic = None
     if coop_session is not None:
         if shiny4.active():
@@ -5382,6 +5383,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
                     if not coop_host and state["guest"] != SOCIAL.me:
                         return False, "coop_session_inactive"
                     relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
+                    coop_ipv6 = state.get("ipv6_candidates") is True
             except (OSError, SocialError) as error:
                 return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
@@ -5418,7 +5420,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         if coop_party is not None:
             direct = CoopPartyMovement(SOCIAL, coop_party)
         elif coop_host is not None:
-            direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream)
+            direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream, ipv6=coop_ipv6)
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
         global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, _EMBED_USER_VISIBLE

@@ -182,7 +182,7 @@ def _view(db, row, me):
         "id": row["id"], "host": row["host"], "guest": row["guest"],
         "members": party, "links": _links(db, row, members, me),
         "game": row["game"], "rom": row["rom"], "joined": _joined(members),
-        "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True,
+        "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True, "ipv6_candidates": True,
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": saved, "confirmed": min(saved.values()),
@@ -336,10 +336,13 @@ class TransportPackets:
                 raise CoopError("invalid")
             address, port = value
             try:
-                address = ipaddress.IPv4Address(address)
+                address = ipaddress.ip_address(address)
             except ValueError as error:
                 raise CoopError("invalid") from error
-            if address.is_unspecified or address.is_multicast or address.is_link_local or address.is_reserved:
+            if address.version == 6:
+                if not address.is_global or address.ipv4_mapped is not None or address.sixtofour is not None or address.teredo:
+                    raise CoopError("invalid")
+            elif address.is_unspecified or address.is_multicast or address.is_link_local or address.is_reserved:
                 raise CoopError("invalid")
             if type(port) is not int or not 1024 <= port <= 65535:
                 raise CoopError("invalid")
