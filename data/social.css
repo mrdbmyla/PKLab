@@ -1067,6 +1067,11 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 .social-game-live #socialDialog:not(.social-battle-live) .social-game-team { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .social-game-live #socialDialog:not(.social-battle-live) .social-game-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #socialDialog:not(.social-battle-live) :is(.social-home-now, .social-home-todo) > p { grid-column: 1 / -1; margin: 0; padding: 16px 18px; border-radius: 14px; border: 1px dashed var(--sx-line); color: var(--sx-dim); }
+.social-coop-beta { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; color: var(--sx-dim);
+    border: 1px solid color-mix(in srgb, var(--sx-acc) 45%, transparent); background: color-mix(in srgb, var(--sx-acc) 12%, var(--sx-card)); }
+.social-coop-beta b { color: var(--sx-acc); }
+.social-coop-beta b::before { content: "\1F6A7  "; }
+.social-coop-beta button { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--sx-acc); text-decoration: underline; cursor: pointer; }
 #socialDialog:not(.social-battle-live) .social-host-card {
     display: flex; align-items: center; gap: 20px; padding: 22px 24px; border-radius: 18px;
     border: 1px solid color-mix(in srgb, var(--sx-acc) 45%, var(--sx-line));
