@@ -200,6 +200,7 @@
         challenge_missing: "Ce défi est terminé ou indisponible.",
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
         coop_incompatible_rom: "Choisis une ROM compatible de la même édition que la partie.",
+        coop_3ds_paused: "Le mode en ligne n’est pas encore disponible sur les jeux 3DS.",
         coop_transport_unsupported: "Le service Amis doit être mis à jour pour cette version de la coop.",
         coop_direct_unreachable: "Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.",
         coop_rom_required: "Choisis le fichier de ta ROM.",

@@ -4262,12 +4262,22 @@ def _mgba_bridge_call(request):
     return None
 
 
+COOP_PAUSED_GENS = frozenset({6, 7})
+
+
+def _coop_gen(game):
+    gen = coop_any.gen_of(game)
+    return None if gen in COOP_PAUSED_GENS else gen
+
+
 def _coop_identity(rom):
     if not isinstance(rom, str) or not os.path.isfile(rom):
         raise SocialError("coop_rom_required")
     hit = rom_finder.identify(rom)
     if hit is None or coop_any.gen_of(hit[1]) is None:
         raise SocialError("coop_incompatible_rom")
+    if _coop_gen(hit[1]) is None:
+        raise SocialError("coop_3ds_paused")
     return hit[1], hit[0]
 
 
@@ -4473,7 +4483,7 @@ def white2_coop_menu(data):
         game = data.get("game", "POKEMON W2")
         expected = _coop_expected_rom(game)
         if expected is None:
-            raise SocialError("coop_incompatible_rom")
+            raise SocialError("coop_3ds_paused" if coop_any.gen_of(game) in COOP_PAUSED_GENS else "coop_incompatible_rom")
         return SOCIAL.coop_request(
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
             rom_path=data.get("rom"), game=game, expected_rom=expected,
@@ -4501,7 +4511,7 @@ def _coop_expected_rom(game):
         return None
     if game in BW2_REVISIONS:
         return BW2_REVISIONS[game].digest
-    return coop_game_digest(game) if coop_any.gen_of(game) else None
+    return coop_game_digest(game) if _coop_gen(game) else None
 
 
 def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=None, spectator=None,
@@ -4519,7 +4529,7 @@ def _sync_bw2_coop(proc, story, direct, nameplate=None, group=None, dialogue=Non
     peer_on_map = False
     handoff = None
     logged = {}
-    terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "identity",
+    terminal = {"coop_session_inactive", "unknown_coop_session", "coop_incompatible_rom", "coop_3ds_paused", "identity",
                 "coop_session_closed", "coop_guest_pending"}
 
     def report(channel, error):
