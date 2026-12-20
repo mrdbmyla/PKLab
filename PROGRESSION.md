@@ -14,6 +14,8 @@ Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 
 - Soul Link équipe (`906b319`) : jusqu'à 6 Pokémon d'équipe liés par place (`t1`–`t6`) entre 2 à 4 joueurs, soit automatiquement dans l'ordre de l'équipe (« Lier mon équipe dans l’ordre »), soit par choix manuel ordonné (« Lier ces Pokémon ») ; starter et liens par zone inchangés. `tests/test_soul_team.py` (8 tests, RED puis GREEN). Relais redéployé le 20/12 21:54 (`coop_soul_link` `f7ba4e2263d0…`, 71 profils, `quick_check ok`, public 401 ; sauvegarde `/root/pklab-relais.upwZfC`). Clients 1.0.4 : les groupes `t*` leur apparaissent « En attente » (ils ne les envoient pas). NON testé en jeu.
 
+- Exe de test pour l'utilisateur (20/12 22:57), construit depuis un clone propre de `c662e67` (`prep_build.py`, sans le correctif melonDS) : `_3dstest/exe_c662e67/PKLab.exe` sha256 `b1ee12cd7615…`, version affichée 1.0.5 (non montée). `check_exe.py` OK, `social.js` avec le Soul Link d'équipe embarqué.
+
 ## Testé / NON testé
 - `Ran 151 tests in 12.340s — OK` ; pyflakes `app tests` sans sortie ; dépôt propre ; écart `app.py` `1	13`.
 - Test en émulateur du 20/12 (avant ces correctifs) : pont mGBA, cartes 3G/4G, détection DS, saison/Multi Exp, embed validés (`_3dstest/exe2m/valid_20dec/`).
