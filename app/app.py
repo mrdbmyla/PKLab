@@ -7321,6 +7321,7 @@ def main():
     except OSError:
         osdep.message_box(i18n.tr("PKLab est déjà ouvert."))
         return
+    updater.recover()
     _kill_stale_emulator()
     state = State()
     STATE = state

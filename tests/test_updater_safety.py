@@ -94,6 +94,39 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
         self.assertFalse((self.base / "_maj_bak").exists())
 
+    def test_recover_restores_backup_left_by_a_killed_update(self):
+        (self.base / "_maj_bak" / "data").mkdir(parents=True)
+        (self.base / "_maj_bak" / "pklab.html").write_bytes(b"old html")
+        (self.base / "_maj_bak" / "data" / "a.json").write_bytes(b"old data")
+        (self.base / "pklab.html").write_bytes(b"new html")
+        (self.base / "data" / "a.json").unlink()
+        (self.base / "_maj_tmp").mkdir()
+        self.assertTrue(updater.recover())
+        self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
+        self.assertEqual((self.base / "data" / "a.json").read_bytes(), b"old data")
+        self.assertFalse((self.base / "_maj_bak").exists())
+        self.assertFalse((self.base / "_maj_tmp").exists())
+
+    def test_recover_without_backup_changes_nothing(self):
+        before = self.snapshot()
+        self.assertFalse(updater.recover())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_app_recovers_before_serving_the_interface(self):
+        import ast
+        tree = ast.parse((Path(__file__).resolve().parents[1] / "app" / "app.py").read_bytes())
+        main = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        lines = {}
+        for node in ast.walk(main):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "attr", None) or getattr(node.func, "id", None)
+                lines.setdefault(name, node.lineno)
+                for kw in node.keywords:
+                    if kw.arg == "target" and getattr(kw.value, "id", None) == "run_server":
+                        lines.setdefault("run_server", node.lineno)
+        self.assertIn("recover", lines)
+        self.assertLess(lines["recover"], lines["run_server"])
+
     def test_unexpected_install_record_does_not_break_update(self):
         self.maj.write_text("[]")
         result = self.run_update({"pklab.html": b"new html"})

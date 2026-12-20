@@ -84,6 +84,25 @@ def _restore(bak, base):
     shutil.rmtree(bak)
 
 
+def recover():
+    if not paths.UPDATABLE or not _LOCK.acquire(blocking=False):
+        return False
+    try:
+        base = paths.BASE_DIR
+        bak = os.path.join(base, "_maj_bak")
+        shutil.rmtree(os.path.join(base, "_maj_tmp"), ignore_errors=True)
+        shutil.rmtree(bak + "_fini", ignore_errors=True)
+        if not os.path.isdir(bak):
+            return False
+        try:
+            _restore(bak, base)
+        except OSError:
+            return False
+        return True
+    finally:
+        _LOCK.release()
+
+
 def _install(zf, files, version, min_exe):
     base = paths.BASE_DIR
     tmp, bak = os.path.join(base, "_maj_tmp"), os.path.join(base, "_maj_bak")
