@@ -79,29 +79,71 @@ def _move(src, dst):
     os.replace(src, dst)
 
 
+NEW_LIST = "_nouveaux.json"
+
+
+def _maj_rel(base):
+    return os.path.relpath(paths.MAJ_FILE, base).replace("\\", "/")
+
+
 def _restore(bak, base):
+    listed = os.path.join(bak, NEW_LIST)
+    try:
+        with open(listed, encoding="utf-8") as f:
+            created = json.load(f)
+    except (OSError, ValueError):
+        created = []
+    for rel in created if isinstance(created, list) else []:
+        if isinstance(rel, str) and allowed_path(rel):
+            try:
+                os.remove(os.path.join(base, *rel.split("/")))
+            except FileNotFoundError:
+                pass
+    maj = os.path.join(bak, *_maj_rel(base).split("/"))
     for root, _, names in os.walk(bak):
         for name in names:
             src = os.path.join(root, name)
-            _move(src, os.path.join(base, os.path.relpath(src, bak)))
+            if src not in (listed, maj):
+                _move(src, os.path.join(base, os.path.relpath(src, bak)))
+    if os.path.isfile(maj):
+        _move(maj, paths.MAJ_FILE)
     shutil.rmtree(bak)
+
+
+def _drop(bak, base):
+    last = [os.path.join(bak, *rel.split("/")) for rel in (_maj_rel(base), NEW_LIST)]
+    for root, _, names in os.walk(bak):
+        for name in names:
+            path = os.path.join(root, name)
+            if path not in last:
+                os.remove(path)
+    for path in last:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+    shutil.rmtree(bak)
+
+
+def _installed(bak, base):
+    if not os.path.isfile(paths.MAJ_FILE):
+        return False
+    return any(os.path.isfile(os.path.join(bak, *rel.split("/"))) for rel in (NEW_LIST, _maj_rel(base)))
 
 
 def _resolve_backup(bak, base):
     marker = os.path.join(base, "_maj_valide")
-    try:
-        os.stat(marker)
-    except FileNotFoundError:
-        if not os.path.isdir(bak):
-            return False
+    legacy = os.path.isdir(marker)
+    if not os.path.isdir(bak):
+        if legacy:
+            os.rmdir(marker)
+        return False
+    if not legacy and not _installed(bak, base):
         _restore(bak, base)
         return True
-    try:
-        shutil.rmtree(bak)
-    except FileNotFoundError:
-        if os.path.isdir(bak):
-            raise
-    os.rmdir(marker)
+    _drop(bak, base)
+    if legacy:
+        os.rmdir(marker)
     return False
 
 
@@ -124,9 +166,7 @@ def recover():
 def _install(zf, files, version, min_exe):
     base = paths.BASE_DIR
     tmp, bak = os.path.join(base, "_maj_tmp"), os.path.join(base, "_maj_bak")
-    maj_rel = os.path.relpath(paths.MAJ_FILE, base).replace("\\", "/")
-    created = []
-    done = bak + "_fini"
+    maj_rel = _maj_rel(base)
     shutil.rmtree(tmp, ignore_errors=True)
     try:
         _resolve_backup(bak, base)
@@ -152,26 +192,20 @@ def _install(zf, files, version, min_exe):
         if not isinstance(listed, list):
             listed = []
         doomed = [rel for rel in listed if isinstance(rel, str) and rel not in files and allowed_path(rel)]
-        for rel in [*doomed, *files, maj_rel]:
+        created = sorted(rel for rel in files if not os.path.isfile(os.path.join(base, *rel.split("/"))))
+        os.makedirs(bak)
+        with open(os.path.join(bak, NEW_LIST), "w", encoding="utf-8") as f:
+            json.dump(created, f)
+            f.flush()
+            os.fsync(f.fileno())
+        for rel in [maj_rel, *doomed, *files]:
             src = os.path.join(base, *rel.split("/"))
             if os.path.isfile(src):
                 _move(src, os.path.join(bak, *rel.split("/")))
         for rel in files:
-            dst = os.path.join(base, *rel.split("/"))
-            created.append(dst)
-            _move(os.path.join(tmp, *rel.split("/")), dst)
-        created.append(paths.MAJ_FILE)
+            _move(os.path.join(tmp, *rel.split("/")), os.path.join(base, *rel.split("/")))
         _move(os.path.join(tmp, "maj.json"), paths.MAJ_FILE)
-        if os.path.isdir(bak):
-            shutil.rmtree(done, ignore_errors=True)
-            try:
-                os.replace(bak, done)
-            except OSError as error:
-                logging.getLogger(__name__).warning("Renommage de _maj_bak impossible : %s", error)
-                os.mkdir(os.path.join(base, "_maj_valide"))
     except OSError:
-        for path in created:
-            _rm(path)
         try:
             _resolve_backup(bak, base)
         except OSError:
@@ -179,7 +213,10 @@ def _install(zf, files, version, min_exe):
         return {"ok": False, "error": "Écriture impossible dans le dossier de PKLab"}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    shutil.rmtree(done, ignore_errors=True)
+    try:
+        _drop(bak, base)
+    except OSError as error:
+        logging.getLogger(__name__).warning("Suppression de _maj_bak impossible : %s", error)
     return {"ok": True, "version": version}
 
 

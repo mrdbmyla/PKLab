@@ -112,47 +112,72 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertFalse((self.base / "_maj_bak").exists())
 
     def test_locked_backup_does_not_undo_success_on_restart_or_next_update(self):
-        replace = os.replace
+        remove, unlink, scandir = os.remove, os.unlink, os.scandir
 
-        def locked(src, dst):
-            if Path(src).name == "_maj_bak":
-                raise PermissionError("locked")
-            return replace(src, dst)
+        class Listing:
+            def __init__(self, entries):
+                self.entries = iter(entries)
+
+            def __iter__(self):
+                return self
+
+            def __next__(self):
+                return next(self.entries)
+
+            def close(self):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *error):
+                return False
+
+        def insertion_order(path="."):
+            with scandir(path) as entries:
+                return Listing(sorted(entries, key=lambda entry: entry.name != updater.NEW_LIST))
+
+        def locked(real):
+            def inner(path, *args, **kwargs):
+                if Path(path).parent.name == "_maj_bak" and Path(path).name == "pklab.html":
+                    raise PermissionError("locked")
+                return real(path, *args, **kwargs)
+            return inner
 
         for restart in (True, False):
-            with self.subTest(restart=restart), mock.patch("os.replace", side_effect=locked):
+            with self.subTest(restart=restart):
                 installed = b"installed" if restart else b"installed twice"
-                with self.assertLogs("updater", level="WARNING"):
-                    result = self.run_update({"pklab.html": installed})
+                with mock.patch("os.remove", locked(remove)), mock.patch("os.unlink", locked(unlink)), \
+                        mock.patch("os.scandir", insertion_order), self.assertLogs("updater", level="WARNING"):
+                    result = self.run_update({"pklab.html": installed, "data/new.json": b"new"})
                 self.assertTrue(result["ok"])
+                self.assertTrue((self.base / "_maj_bak").exists())
                 if restart:
                     self.assertFalse(updater.recover())
                 else:
                     with mock.patch("os.fsync", side_effect=OSError):
                         self.assertFalse(self.run_update({"pklab.html": b"next"})["ok"])
                 self.assertEqual((self.base / "pklab.html").read_bytes(), installed)
+                self.assertEqual((self.base / "data" / "new.json").read_bytes(), b"new")
                 self.assertEqual(json.loads(self.maj.read_text())["version"], "9.9.9")
                 self.assertFalse((self.base / "_maj_bak").exists())
 
-    def test_failed_commit_and_marker_roll_back_all_files(self):
-        before = self.snapshot()
-        replace, mkdir = os.replace, os.mkdir
-
-        def locked(src, dst):
-            if Path(src).name == "_maj_bak":
-                raise PermissionError("locked")
-            return replace(src, dst)
-
-        def full(path, *args, **kwargs):
-            if Path(path).name == "_maj_valide":
-                raise OSError("full")
-            return mkdir(path, *args, **kwargs)
-
-        with mock.patch("os.replace", side_effect=locked), mock.patch("os.mkdir", side_effect=full):
-            with self.assertLogs("updater", level="WARNING"):
-                result = self.run_update({"pklab.html": b"installed", "data/new.json": b"new"})
-        self.assertFalse(result["ok"])
-        self.assertEqual(self.snapshot(), before)
+    def test_leftovers_of_the_previous_updater_are_resolved(self):
+        installed = json.dumps({"version": "9.9.9", "files": ["pklab.html"]})
+        for marker, old_record, restored in ((True, False, False), (False, True, False), (False, False, True)):
+            with self.subTest(marker=marker, old_record=old_record):
+                (self.base / "pklab.html").write_bytes(b"new html")
+                self.maj.write_text(installed)
+                (self.base / "_maj_bak").mkdir()
+                (self.base / "_maj_bak" / "pklab.html").write_bytes(b"old html")
+                if old_record:
+                    (self.base / "_maj_bak" / "maj_installee.json").write_text("{}")
+                if marker:
+                    (self.base / "_maj_valide").mkdir()
+                self.assertEqual(updater.recover(), restored)
+                self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html" if restored else b"new html")
+                self.assertFalse((self.base / "_maj_bak").exists())
+                self.assertFalse((self.base / "_maj_valide").exists())
 
     def test_recover_restores_backup_left_by_a_killed_update(self):
         (self.base / "_maj_bak" / "data").mkdir(parents=True)
@@ -198,6 +223,117 @@ class LightUpdateSafetyTests(unittest.TestCase):
             result = self.run_update({"pklab.html": b"new html"})
         self.assertFalse(result["ok"])
         self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
+
+
+class Crash(BaseException):
+    pass
+
+
+class LightUpdateCrashTests(unittest.TestCase):
+    NEW = {"pklab.html": b"new html", "data/a.json": b"new data", "data/new.json": b"new"}
+
+    def setup(self, fresh):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        base = Path(directory.name)
+        (base / "data").mkdir()
+        if not fresh:
+            (base / "pklab.html").write_bytes(b"old html")
+            (base / "data" / "a.json").write_bytes(b"old data")
+            (base / "data" / "gone.json").write_bytes(b"old removed")
+            (base / "maj_installee.json").write_text(
+                json.dumps({"version": "1.0.0", "files": ["pklab.html", "data/a.json", "data/gone.json"]}))
+        return base
+
+    @staticmethod
+    def snapshot(base):
+        out = {}
+        for path in base.rglob("*"):
+            rel = str(path.relative_to(base)).replace("\\", "/")
+            if path.is_file():
+                out[rel] = path.read_bytes()
+            elif rel.startswith("_maj"):
+                out[rel + "/"] = b""
+        return out
+
+    def state(self, base, old):
+        now = self.snapshot(base)
+        if now == old:
+            return "old"
+        maj = now.pop("maj_installee.json", None)
+        if maj and json.loads(maj)["version"] == "9.9.9" and now == self.NEW:
+            return "new"
+        return now
+
+    def run_injected(self, fresh, crash, target):
+        base = self.setup(fresh)
+        old = self.snapshot(base)
+        count, dead = [0], [False]
+        real = {name: getattr(os, name) for name in ("replace", "mkdir", "rmdir", "unlink", "remove", "fsync")}
+        real_open = open
+
+        def wrap(name, fn):
+            def inner(*args, **kwargs):
+                if name == "open":
+                    mode = args[1] if len(args) > 1 else kwargs.get("mode", "r")
+                    if not str(args[0]).startswith(str(base)) or "r" in mode and "+" not in mode:
+                        return fn(*args, **kwargs)
+                if dead[0]:
+                    raise Crash()
+                count[0] += 1
+                if count[0] == target:
+                    if crash:
+                        dead[0] = True
+                        raise Crash()
+                    raise PermissionError("injected " + name)
+                return fn(*args, **kwargs)
+            return inner
+
+        data = build_zip(self.NEW)
+        patches = [mock.patch.object(paths, "UPDATABLE", True), mock.patch.object(paths, "BASE_DIR", str(base)),
+                   mock.patch.object(paths, "MAJ_FILE", str(base / "maj_installee.json"))]
+        for patcher in patches:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        injected = [mock.patch("os." + name, wrap(name, fn)) for name, fn in real.items()]
+        injected.append(mock.patch("builtins.open", wrap("open", real_open)))
+        result = None
+        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(data)):
+            for patcher in injected:
+                patcher.start()
+            try:
+                result = updater.apply_light_update("https://example.invalid/u.zip",
+                                                    "sha256:" + hashlib.sha256(data).hexdigest(), "9.9.9")
+            except Crash:
+                result = None
+            finally:
+                for patcher in injected:
+                    patcher.stop()
+        if updater._LOCK.locked():
+            updater._LOCK.release()
+        updater.recover()
+        first = self.state(base, old)
+        updater.recover()
+        return count[0], result, first, self.state(base, old)
+
+    def test_every_failure_or_crash_point_ends_old_or_new_without_residue(self):
+        for fresh in (False, True):
+            for crash in (False, True):
+                target = 1
+                while True:
+                    total, result, first, second = self.run_injected(fresh, crash, target)
+                    if target > total:
+                        self.assertEqual(result, {"ok": True, "version": "9.9.9"})
+                        self.assertEqual(first, "new")
+                        break
+                    with self.subTest(fresh=fresh, crash=crash, op=target):
+                        self.assertIn(first, ("old", "new"))
+                        self.assertEqual(second, first)
+                        if result and result.get("ok"):
+                            self.assertEqual(first, "new")
+                        if result and not result.get("ok"):
+                            self.assertEqual(first, "old")
+                    target += 1
 
 
 class ExeUpdateSafetyTests(unittest.TestCase):
