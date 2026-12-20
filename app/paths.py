@@ -13,7 +13,7 @@ def _base_dir():
         os.makedirs(TEST_DATA_DIR, exist_ok=True)
         return TEST_DATA_DIR
     if not BUNDLED:
-        return "C:/pkmn" if sys.platform == "win32" else _SRC_DIR
+        return _SRC_DIR
     exe_dir = os.path.dirname(sys.executable) if FROZEN else _APP_RES
     if FROZEN and os.path.isfile(os.path.join(exe_dir, "pklab.html")):
         return exe_dir
