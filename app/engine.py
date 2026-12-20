@@ -99,7 +99,8 @@ def decode_pokemon(mem, nds_addr, gen=5):
     offset_b = (ATTACK_SHIFT[shift] - 2) * 32
     species_offset = 0x08 + offset_a
     want = {species_offset: "species", species_offset + 4: "tid", species_offset + 6: "sid",
-            0x38 + offset_b: "iv_low", 0x3A + offset_b: "iv_high", 0x40 + offset_b: "nature_word"}
+            0x38 + offset_b: "iv_low", 0x3A + offset_b: "iv_high", 0x40 + offset_b: "nature_word",
+            0x42 + offset_b: "flags_word"}
     want[species_offset + 12] = "ability_word"
     attack_offset = 0x28 + offset_b
     for slot in range(4):
@@ -126,8 +127,12 @@ def decode_pokemon(mem, nds_addr, gen=5):
     ability = None
     ab = ABILITIES.get(species)
     if ab:
-        a1, a2, _hidden = ab
-        ability = a2 if (a2 and (pid % 2 == 1)) else a1
+        a1, a2, hidden = ab
+        second = (pid >> 16) & 1 if gen == 5 else pid & 1
+        if gen == 5 and hidden and got.get("flags_word", 0) & 1:
+            ability = hidden
+        else:
+            ability = a2 if (a2 and second) else a1
 
     if gen == 4:
         nature = NATURES.get((pid % 25) + 1)
