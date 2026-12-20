@@ -41,7 +41,7 @@ Plusieurs agents (Codex, Claude) travaillent à tour de rôle sur ce projet : ce
   | Revue d'une modification / du dépôt | ponytail-review ou code-review-and-quality / ponytail-audit, graphify si `graphify-out/` existe |
   | Modèle de menace relais/coop | security-threat-model |
   | Build PyInstaller, CI | ci-cd-and-automation, shipping-and-launch |
-  | UI `pklab.html` | frontend-ui-engineering, accessibility-engineering (webapp-testing exige Playwright : NON installé, accord requis) |
+  | UI `pklab.html` | frontend-ui-engineering, accessibility-engineering, webapp-testing (Playwright installé : Chromium headless uniquement, seulement contre le serveur de test 8732, jamais 8731 ; captures de la page seulement) |
   | Règles, PROGRESSION, docs | context-engineering, documentation-and-adrs |
 
 ## Méthode de travail (résolution de problème)
