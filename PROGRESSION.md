@@ -27,9 +27,16 @@ Aucune.
 ## Livraison
 - 1.0.4 PUBLIÉE (vérifié le 20/12) le 19/12 02:29 UTC : `PKLab.exe` sha256 `0284baf159e3…` et AppImage `819c8dfa7c51…`, identiques à `C:/pkmn/FINAL/release-1.0.4-final`. VirusTotal 0/63 (commit robot `9ac7ad3`). Elle ne contient AUCUN des correctifs ci-dessus.
 - Écart : le tag `v1.0.4` pointe sur `94413d5`, mais l'exe contient le code de `7e2b495` (vérifié dans l'exe : `social.js` ouvre les issues GitHub). Seules différences : 2 lignes (lien de signalement) + le site. Correction possible par l'utilisateur : `git tag -f v1.0.4 7e2b495` puis `git push -f origin v1.0.4`.
-- Dépôt local : 27 commits en avance et 1 en retard sur `origin/main` (commit robot `9ac7ad3`, qui ne touche que `docs/*index.html`). L'intégrer (`git pull --rebase` ou merge) avant le prochain push.
+- Commit robot `9ac7ad3` intégré par merge `73ca0e9` (pages recopiées dans `site_pklab`). Dépôt local en avance seulement : `git -C C:\pkmn\github log origin/main..HEAD --oneline`.
 - Coop GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). IPv6 annulé.
 
+## Exe de test (20/12, merge `73ca0e9`)
+- `C:\pkmn\_3dstest\exe_73ca0e9\PKLab.exe` sha256 `c06e883f435c…`, construit depuis un clone propre (sans melonDS en cours ; contenu vérifié dans l'archive).
+- Vérifié : démarre en bureau caché (port 8732, données jetables), sert l'interface ; lance melonDS muet et lit Blanche (Gruikui 6) et Platine (Tortipouss 100, Mewtwo 100) = `banc/attendu.json` ; `detection.log` sans erreur.
+- Vérifié hors émulateur avec le code de ce build : édition d'argent + réouverture sur copies Blanche, Platine, Diamant, Rubis (`.bak` créé, taille et équipe intactes, aucun temporaire). `em.sav`/`rf.sav` du banc sont vides (0xFF), pas un bug.
+- En mode test, l'exe n'accepte que les ROMs de `<PKLAB_TEST_DATA_DIR>\roms`. Script réutilisable : `%TEMP%\opencode\game_exe.py`.
+- NON testé : échange 5G réel (deux instances + coop), mise à jour légère depuis l'exe (seulement tests unitaires), jeux GBA/GBC dans cet exe.
+
 ## Prochaine étape précise
-1. Construire un exe de test depuis le dépôt (procédure `agents/build_publication.md`, sans embarquer le travail melonDS) et vérifier en émulateur caché : édition de sauvegarde, un échange génération 5, une mise à jour légère simulée.
+1. Tester un échange 5G entre deux instances et une mise à jour légère simulée (faux manifeste local) avec l'exe de test.
 2. Si tout passe : l'utilisateur redéploie le relais, monte `APP_VERSION` à 1.0.5, pousse et publie.
