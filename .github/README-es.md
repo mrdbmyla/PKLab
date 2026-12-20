@@ -22,20 +22,26 @@ Descarga: [Releases](https://github.com/mrdbmyla/PKLab/releases) → `PKLab.exe`
 
 ## Licencia
 
-Este repositorio contiene el código fuente exacto con el que se compila `PKLab.exe`. Cualquiera puede comprobar lo que hace el programa (sin virus, sin recogida de datos, etc.).
+Este repositorio contiene el código fuente exacto con el que se compila `PKLab.exe`. Cualquiera puede comprobar lo que hace el programa (sin virus, sin telemetría, y los únicos datos enviados se enumeran más abajo).
 PKLab es software libre: © 2026 Mourad, publicado bajo la **Licencia Pública General de GNU v3.0** (GPL-3.0, ver [LICENSE](../LICENSE)). Puedes usarlo, estudiarlo, modificarlo y compartirlo; cualquier versión que distribuyas, modificada o no, debe seguir bajo GPL-3.0 con su código fuente. Las imágenes y nombres de los juegos y de los Pokémon pertenecen a Nintendo / The Pokémon Company y no están cubiertos por esta licencia.
 
 Lo que hace el programa, en resumen:
 - servidor local solo en `127.0.0.1:8731` (no accesible desde la red);
 - lee la memoria de mGBA / melonDS (`pymem`) para mostrar tu equipo;
 - 3DS: se comunica con el emulador Azahar mediante su interfaz RPC local (puerto UDP 45987 en este PC, `app/azahar_reader.py`); para los trucos de Sol / Luna / Ultrasol / Ultraluna también escribe en la memoria del proceso de Azahar (`WriteProcessMemory` de Windows). Azahar escucha en todas las interfaces de red, así que Windows puede pedir acceso a la red la primera vez: puedes rechazarlo, PKLab solo necesita la conexión local;
-- conexiones a Internet (solo descargas, no se envía nada):
+- descargas de Internet (no se envía nada sobre ti):
   - la API de GitHub de este repositorio, para las actualizaciones (`app/updater.py`); los archivos descargados se comprueban con su sha256;
   - `raw.githubusercontent.com/pret/…`: datos públicos de los mapas (`app/gen3_maps.py`, `app/gen4_maps.py`), guardados en caché;
   - `raw.githubusercontent.com/PokeAPI/sprites`: imágenes de respaldo de los Pokémon;
   - `github.com/azahar-emu/azahar/releases`: Azahar 2126.2 oficial para Windows, descargado solo la primera vez que inicias un juego de 3DS, y comprobado con su sha256 (`app/azahar_setup.py`);
   - Google Fonts: la fuente de la interfaz;
-- sin telemetría, sin cuenta.
+- Amigos, mensajes y cooperativo (opcional, desactivado hasta que eliges un apodo en el panel Amigos):
+  - PKLab crea entonces una identidad aleatoria en este PC y la registra en el relé de PKLab (`https://social.pklab.fr`, `app/social_client.py`, código del servidor en `app/social_relay.py`). Sin correo, sin contraseña, sin cuenta externa;
+  - se envía al relé: tu apodo, el juego en curso, los mensajes que escribes, las solicitudes de amistad, bloqueos y denuncias; tu equipo solo si activas compartirlo; tu progreso (capturas, variocolores, entrenadores, medallas, contadores Nuzlocke) solo si activas compartirlo con amigos o con la comunidad;
+  - durante un cooperativo o un Soul Link: posiciones, diálogos, combates y Pokémon intercambiados van a tus compañeros, directamente entre PC cuando es posible (tu dirección IP les resulta visible; PKLab pide tu dirección pública a `stun.cloudflare.com`), si no a través del relé. Las partidas guardadas se quedan en tu PC;
+  - el relé borra los mensajes y denuncias tras 180 días, y olvida tu juego y tu equipo tras 24 horas de inactividad;
+  - «Eliminar mi cuenta de Amigos» en el panel Amigos borra del relé tu perfil, amigos, mensajes, progreso y sesiones cooperativas, así como el archivo de identidad de tu PC;
+- sin telemetría, sin publicidad, sin venta de datos.
 
 ## Contenido
 

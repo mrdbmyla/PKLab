@@ -22,20 +22,26 @@ Download: [Releases](https://github.com/mrdbmyla/PKLab/releases) → `PKLab.exe`
 
 ## License
 
-This repository contains the exact source code used to build `PKLab.exe`. Anyone can check what the program does (no malware, no data collection, etc.).
+This repository contains the exact source code used to build `PKLab.exe`. Anyone can check what the program does (no malware, no telemetry, and the only data sent is listed below).
 PKLab is free software: © 2026 Mourad, released under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). You may use, study, modify and share it; any version you distribute, modified or not, must also be under GPL-3.0 with its source code. Game and Pokémon images and names belong to Nintendo / The Pokémon Company and are not covered by this license.
 
 What the program does, in short:
 - local server on `127.0.0.1:8731` only (not reachable from the network);
 - reads the memory of mGBA / melonDS (`pymem`) to show your party;
 - 3DS: talks to the Azahar emulator through its local RPC interface (UDP port 45987 on this PC, `app/azahar_reader.py`); for Sun / Moon / Ultra Sun / Ultra Moon cheats it also writes into the Azahar process memory (Windows `WriteProcessMemory`). Azahar itself listens on all network interfaces, so Windows may ask for network access the first time: you can refuse, PKLab only needs the local connection;
-- Internet connections (downloads only, nothing is sent):
+- Internet downloads (nothing about you is sent):
   - this repository's GitHub API, for updates (`app/updater.py`); downloaded files are checked by their sha256;
   - `raw.githubusercontent.com/pret/…`: public map data (`app/gen3_maps.py`, `app/gen4_maps.py`), cached locally;
   - `raw.githubusercontent.com/PokeAPI/sprites`: fallback Pokémon images;
   - `github.com/azahar-emu/azahar/releases`: the official Azahar 2126.2 for Windows, downloaded only the first time you start a 3DS game, and checked by its sha256 (`app/azahar_setup.py`);
   - Google Fonts: the interface font;
-- no telemetry, no account.
+- Friends, messages and co-op (optional, off until you choose a nickname in the Friends panel):
+  - PKLab then creates a random identity on this PC and registers it with the PKLab relay (`https://social.pklab.fr`, `app/social_client.py`, server code in `app/social_relay.py`). No e-mail, no password, no external account;
+  - sent to the relay: your nickname, the game you are playing, the messages you write, friend requests, blocks and reports; your party only if you turn on team sharing; your progress (captures, shinies, trainers, badges, Nuzlocke counts) only if you turn on progress sharing for friends or the community;
+  - during co-op or Soul Link: positions, dialogues, battle updates and the Pokémon you trade go to your partners, directly between PCs when possible (your IP address is then visible to them; PKLab asks `stun.cloudflare.com` for your public address), otherwise through the relay. Save files stay on your PC;
+  - the relay deletes chat messages and reports after 180 days and forgets your game and party after 24 hours of inactivity;
+  - "Delete my Friends account" in the Friends panel erases your profile, friends, messages, progress and co-op sessions from the relay, and the identity file on your PC;
+- no telemetry, no advertising, no data sold.
 
 ## Contents
 
