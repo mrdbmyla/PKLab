@@ -5,11 +5,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from social_relay import SocialError
 from coop_trade_any import AnyTrades
+import coop_trade_files
 
 
 class TradeDurabilityTests(unittest.TestCase):
@@ -89,6 +90,19 @@ class TradeDurabilityTests(unittest.TestCase):
         social.coop_trade.assert_not_called()
         files.finish.assert_not_called()
         self.assertTrue(result["savePending"])
+
+    def test_trade_files_saved_rejects_the_unchanged_before_state_at_the_same_mtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "save.sav"
+            path.write_bytes(b"same save")
+            os.utime(path, ns=(1_000_000_000, 1_000_000_000))
+            files = coop_trade_files.TradeFiles(directory)
+            record = {"save": str(path), "words": [], "regions": [], "live_token": "token",
+                      "live_stamp": 1_000_000_000}
+            with patch.object(coop_trade_files, "_sv"), patch.object(coop_trade_files, "_journal_regions",
+                                                                      return_value=[]), \
+                    patch.object(coop_trade_files, "_matches", side_effect=[False, True]):
+                self.assertFalse(files.saved(record, "token"))
 
 
 if __name__ == "__main__":
