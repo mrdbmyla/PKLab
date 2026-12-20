@@ -219,17 +219,32 @@ class VideoPeer:
         self.peer = None
         self.blocked = frozenset()
         self.refresh_blocks = False
+        self.publisher = False
+        self.offered_room = None
+        self.offered_last = 0
+        self.room_alias = None
 
     def offer_group_notice(self, message):
         if message["sender"] not in self.blocked:
             self.offer_notice(dict(message, sender=message["sender"] if message["sender"] == self.me else None))
 
     def offer_chat(self, room):
+        if room is not self.offered_room:
+            self.offered_room, self.offered_last, self.room_alias = room, 0, None
         messages = [dict(message, sender=message["sender"] if message["sender"] == self.me else None)
                     for message in (room.messages if room else ()) if message["sender"] not in self.blocked]
+        if messages:
+            messages[-1]["id"] = max(messages[-1]["id"], self.offered_last)
+            self.offered_last = messages[-1]["id"]
+        elif self.offered_last and room is not None and not self.publisher:
+            self.offered_last, self.room_alias = 0, secrets.token_hex(16)
         self.pending_chat = {"battle_chat": messages,
-                             "room": room.identifier if room else None}
+                             "room": (self.room_alias or room.identifier) if room else None}
         self.wake.set()
+
+    def chat_room_matches(self, identifier):
+        room = self.chat_room
+        return room is not None and identifier in (room.identifier, self.room_alias)
 
     def ack_chat(self, nonce, result):
         self.chat_acks.append({"battle_ack": nonce, "result": result})
@@ -372,7 +387,7 @@ class BattleRelay:
             await socket.close(1013, "Battle relay busy")
             return
         stream = VideoPeer(socket)
-        stream.me, stream.peer, stream.blocked = me, peer, blocked
+        stream.me, stream.peer, stream.blocked, stream.publisher = me, peer, blocked, publisher
         accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
         stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if publisher:
@@ -426,7 +441,7 @@ class BattleRelay:
                     if "group" in payload and stream.group_chat and isinstance(nonce, str) and re.fullmatch(r"[a-f0-9]{16}", nonce):
                         try:
                             room = stream.chat_room
-                            if room is None or room.identifier != payload.get("room"):
+                            if not stream.chat_room_matches(payload.get("room")):
                                 raise SocialError("battle_group_unavailable")
                             body = text(payload["group"], 500)
                             if author is None:

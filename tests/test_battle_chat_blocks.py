@@ -69,6 +69,43 @@ class BattleChatBlockTests(unittest.TestCase):
         fighter.offer_group_notice({"sender": "A", "body": "y", "nickname": "a"})
         self.assertEqual(list(fighter.notices), [{"sender": None, "body": "y", "nickname": "a"}])
 
+    def test_filtered_snapshots_stay_accepted_by_the_existing_clients(self):
+        room = BattleChatRoom("a" * 32)
+        viewer, fighter = peer("V"), peer("P")
+        fighter.publisher = True
+        author = {"nickname": "n", "avatar": None}
+        for sender in ("X", "Y"):
+            room.post(sender, author, sender)
+        state = {}
+
+        def accepted(stream):
+            snapshot = stream.pending_chat
+            group, messages = snapshot["room"], snapshot["battle_chat"]
+            last = messages[-1]["id"] if messages else 0
+            previous = state.get(stream)
+            ok = previous is None or group != previous[0] or last >= previous[1]
+            if ok:
+                state[stream] = group, last
+            return ok, [message["body"] for message in messages]
+
+        for stream in (viewer, fighter):
+            stream.offer_chat(room)
+            self.assertEqual(accepted(stream), (True, ["X", "Y"]))
+            stream.blocked = frozenset({"Y"})
+            stream.offer_chat(room)
+            self.assertEqual(accepted(stream), (True, ["X"]))
+        viewer.blocked = frozenset({"X", "Y"})
+        viewer.offer_chat(room)
+        self.assertEqual(accepted(viewer), (True, []))
+        alias = viewer.pending_chat["room"]
+        self.assertNotEqual(alias, room.identifier)
+        viewer.chat_room = room
+        self.assertTrue(viewer.chat_room_matches(alias) and viewer.chat_room_matches(room.identifier))
+        self.assertFalse(viewer.chat_room_matches("b" * 32))
+        room.post("Z", author, "Z")
+        viewer.offer_chat(room)
+        self.assertEqual(accepted(viewer), (True, ["Z"]))
+
     def store(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
