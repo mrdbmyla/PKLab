@@ -514,20 +514,38 @@ class AnyTrades:
         record.update(applied=True, evolution=result or record.get("evolution"))
         self.files._write(record)
 
-    def saved_live(self, record):
-        if not record.get("applied") or not record.get("expected") or "live_stamp" not in record:
-            return False
-        path = Path(record["save"])
+    def disk_proof(self, record, *, manual=False):
+        if not record.get("applied"):
+            return None
+        if not manual and (not record.get("expected") or "live_stamp" not in record):
+            return None
         try:
-            with open(path, "r+b") as stream:
-                if os.fstat(stream.fileno()).st_mtime_ns <= record["live_stamp"]:
-                    return False
+            with open(record["save"], "r+b") as stream:
+                if os.fstat(stream.fileno()).st_mtime_ns <= record.get("live_stamp", -1):
+                    return None
                 current = stream.read()
-                if _digest(current) == record["disk_before"]:
-                    return False
-                if not _matches_live(open_save(current, record["game"]), record["expected"]):
-                    return False
+                digest = _digest(current)
+                if digest == record.get("disk_before"):
+                    return None
+                save = open_save(current, record["game"])
+                if not manual and not _matches_live(save, record["expected"]):
+                    return None
                 os.fsync(stream.fileno())
+                return digest
         except (OSError, SocialError, ValueError, KeyError, IndexError, struct.error):
-            return False
-        return True
+            return None
+
+    def saved_live(self, record):
+        return bool(self.disk_proof(record))
+
+    def resolve_live(self, record, state, data):
+        if (not record or not record.get("live") or not record.get("prepared") or not record.get("applied")
+                or state["phase"] not in ("committed", "done") or data.get("decision") not in ("confirm", "waive")
+                or data.get("session") != record["session"] or data.get("peer") != record["peer"]
+                or not data.get("trade") == state["id"] == record["trade"]
+                or not data.get("revision") == state["revision"] == record["revision"]
+                or data["decision"] == "waive" and (record.get("offer") or state["offers"].get(state["me"]))
+                or not data.get("proof") or data["proof"] != self.disk_proof(record, manual=True)):
+            raise SocialError("coop_trade_changed")
+        record["resolution"] = {"decision": data["decision"], "proof": data["proof"]}
+        self.files._write(record)

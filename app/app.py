@@ -4259,7 +4259,7 @@ def _coop_trade_resume_live(record, state):
         if live is None:
             return state
         _ANY_TRADES.apply_live(record, state, state["me"], live)
-    if not _ANY_TRADES.saved_live(record):
+    if not record.get("resolution") and not _ANY_TRADES.saved_live(record):
         if already_applied and record.get("changes") and state["me"] not in state.get("done", ()):
             try:
                 live = _generic_trade_live(record["game"], record["save"])
@@ -4267,7 +4267,8 @@ def _coop_trade_resume_live(record, state):
                     _ANY_TRADES.apply_live(record, state, state["me"], live)
             except (SocialError, OSError):
                 _log_ignored()
-        return {**state, "evolution": record.get("evolution"), "live": True, "savePending": True}
+        return {**state, "evolution": record.get("evolution"), "live": True, "savePending": True,
+                "resolution": _ANY_TRADES.disk_proof(record, manual=True)}
     if state["phase"] != "done" or state["me"] not in state.get("done", ()):
         state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
     _TRADE_FILES.finish(record)
@@ -4346,6 +4347,10 @@ def _coop_session_game(session):
 def _coop_trade_generic(action, data, trade, record, game):
     session, peer = data.get("session"), data.get("peer")
     trade_id = trade["id"]
+    if action == "resolve":
+        _ANY_TRADES.resolve_live(record, trade, data)
+        trade = _coop_trade_resume_live(record, trade)
+        record = None
     if action in ("offer", "inventory") or action == "prepare" and record is None:
         rom = data.get("rom")
         if not isinstance(rom, str) or not _path_in_test_library(rom):
@@ -4397,7 +4402,7 @@ def _coop_trade_generic(action, data, trade, record, game):
 def _coop_trade_menu(data):
     action = data["action"].removeprefix("trade_")
     session, peer = data.get("session"), data.get("peer")
-    if action not in ("begin", "state", "inventory", "offer", "prepare", "cancel"):
+    if action not in ("begin", "state", "inventory", "offer", "prepare", "cancel", "resolve"):
         raise SocialError("invalid")
     with _SAVE_LAUNCH_LOCK:
         if _COOP_HUNT is not None and _COOP_HUNT.session == session:
@@ -4410,6 +4415,8 @@ def _coop_trade_menu(data):
         game = record["game"] if record and record.get("generic") else _coop_session_game(session)
         if game not in BW2_REVISIONS:
             return _coop_trade_generic(action, data, trade, record, game)
+        if action == "resolve":
+            raise SocialError("invalid")
         if action in ("offer", "inventory") or action == "prepare" and record is None:
             live = _coop_trade_live(session=session)
             rom = live[0] if live is not None else data.get("rom")
