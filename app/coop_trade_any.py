@@ -551,5 +551,16 @@ class AnyTrades:
                 or data["decision"] == "waive" and (record.get("offer") or state["offers"].get(state["me"]))
                 or not data.get("proof") or data["proof"] != self.disk_proof(record, manual=True)):
             raise SocialError("coop_trade_changed")
+        expected = record.get("expected") or {}
+        if data["decision"] == "confirm" and "counts" in expected:
+            try:
+                current = Path(record["save"]).read_bytes()
+                if _digest(current) != data["proof"]:
+                    raise SocialError("coop_trade_changed")
+                sent, received = _live_counts(open_save(current, record["game"]), expected)
+            except (OSError, ValueError, KeyError, IndexError, struct.error) as error:
+                raise SocialError("coop_trade_changed") from error
+            if sent > expected["counts"][0] or received < expected["counts"][1]:
+                raise SocialError("coop_trade_not_saved")
         record["resolution"] = {"decision": data["decision"], "proof": data["proof"]}
         self.files._write(record)

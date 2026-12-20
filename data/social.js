@@ -222,6 +222,7 @@
         coop_soul_fix: "Correction impossible : le Pokémon doit être dans ton équipe et pas déjà lié ailleurs.",
         coop_soul_area: "Tu ne fais pas partie de ce groupe.",
         coop_trade_changed: "L’offre a changé. Vérifie les deux propositions avant de confirmer.",
+        coop_trade_not_saved: "La sauvegarde ne contient pas encore l’échange : sauvegarde à nouveau dans le jeu.",
         coop_trade_same_kind: "Proposez chacun un Pokémon ou chacun un lot d’objets.",
         coop_trade_bad_save: "Cette sauvegarde est illisible ou incompatible.",
         coop_trade_bad_pokemon: "Ce Pokémon est indisponible ou illisible.",

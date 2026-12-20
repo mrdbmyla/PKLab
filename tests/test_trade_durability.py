@@ -237,6 +237,44 @@ class TradeDurabilityTests(unittest.TestCase):
                           proof=pending["resolution"]))
                 files.finish.assert_called_once_with(record)
 
+    def resolve(self, decision="confirm"):
+        record = dict(self.record, live=True, prepared=True, revision=1, session="s", peer="peer", trade="t")
+        state = {"id": "t", "revision": 1, "phase": "committed", "me": "me", "offers": {"me": record.get("offer")}}
+        data = {"decision": decision, "proof": self.trades.disk_proof(record, manual=True), "session": "s",
+                "peer": "peer", "trade": "t", "revision": 1}
+        try:
+            self.trades.resolve_live(record, state, data)
+            return "accepted"
+        except SocialError as error:
+            return str(error)
+
+    def test_manual_confirmation_needs_the_traded_pokemon_on_disk(self):
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        self.place(save, ("party", 0), 1)
+        self.place(save, ("party", 1), 1, 16)
+        other = save_gen2.Gen2Save(bytes(0x8000), "C")
+        self.place(other, ("party", 0), 7, 133)
+        incoming = selected(other, {"kind": "pokemon", "slot": "p:0"})
+        before = save_gen2.Gen2Save(save.finish(), "C")
+        self.apply_trade(save, {"kind": "pokemon", "slot": "p:0"}, incoming)
+        before.raw[before.at("time") + 3] = 42
+        self.game_saves(before.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+        self.assertEqual(self.resolve(), "coop_trade_not_saved")
+
+    def test_manual_confirmation_accepts_a_saved_trade_with_drifted_balance(self):
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        save_gen2.set_money(save, 100)
+        self.place(save, ("party", 0), 1)
+        self.place(save, ("party", 1), 1, 16)
+        updated = self.apply_trade(save, {"kind": "pokemon", "slot": "p:0"}, {"kind": "money", "count": 25})
+        save_gen2.set_money(updated, 95)
+        self.game_saves(updated.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+        self.assertEqual(self.resolve(), "accepted")
+        del self.record["expected"]
+        self.assertEqual(self.resolve(), "accepted")
+
     def test_rewrite_with_the_old_content_is_not_saved(self):
         self.game_saves(b"before trade")
         self.assertFalse(self.trades.saved_live(self.record))
