@@ -1,23 +1,35 @@
-# PKLab — État au 20/12/2026
+# PKLab — État au 20/12/2026 (soir)
 Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 
-## Dernière étape
-- `17c618c` : garde-fou de lecture de la position de Pokémon Blanche sur 4 Mio de RAM synthétique ; zone 317, x 788, y 722 à partir de l’équipe `0x02234954` ; zone 0 rejetée.
-- `14b5ca8` : `_load_state1_when_ready` journalise dans `detection.log` les abandons avant l’envoi : fenêtre absente après 40 s, processus terminé ou remplacé, état 1 inutilisable.
+## Dernière étape : tout ce qui se corrige sans contrôle du PC est corrigé
+- B12 : clé coop par paire, transport v2, anti-rejeu, compatibilité 1.0.4 testée sur le code du tag (`e2ad209`, `20708c2` retire le repli sur l'id de session).
+- Audit complet (13 constats) traité, chaque correctif relu par une session ou un fournisseur différent de l'auteur :
+  - Relais : purge DM par compteur non réutilisable (`9f212e2`), blocage dans les deux sens dans les salons (`9bc421d`) et le chat de combat (`238be99`, `103b53f`, `ecda481` version de blocage, `449a493`, `9ffcb73`, `997a999`, `d5c424b`, `7cc3c10` index inverse).
+  - Échanges directs : preuve disque par comptage d'identités stables, soldes en delta, réapplication après soft reset, sortie explicite confirmée par le joueur et refusée si la sauvegarde ne contient pas l'échange (`70e058c` … `c71f6a9`, `1c85607`, `abe2688`, `27e5d36`).
+  - Updater : zip sans sha256 refusé (`3690b9f`, `db5d699`), validation par placement de `maj_installee.json`, liste fsyncée des nouveaux fichiers, nettoyage des restes de l'ancien updater (`29e562a`, `1faeea9`). 571 + 723 cas de double crash simulés sans incohérence.
+  - Tracker : journal illisible gardé en `.corrompu` numéroté, fsync, PermissionError signalée une fois (`c592ac9`, `a5c9683`).
+  - Suppression de compte quand le relais ne connaît plus l'identité (`2461a2b`). Écritures atomiques INI/`melonDS.toml` (`88449f7`) et extraction d'émulateur (`cb599d7`). Journal des abandons de reprise d'état (`14b5ca8`).
+- Relais IONOS DÉPLOYÉ le 20/12 16:49 UTC par `_3dstest/deploy/deploy_relais.sh deploy` : 9 modules (avec `coop_stream`, `coop_battle_stream`), empreintes serveur = dépôt (`social_relay` `e454897321ad…`, `social_messages` `8ffad09fee6e…`, `coop_battle_stream` `181e58f90e04…`), service actif, `POST {}` public → 401, flux 8791 refus propre 1008, 69 profils, `quick_check ok`. Sauvegarde et anciens fichiers : `/root/pklab-relais.O2SJIj`.
+- Fichiers `.bak`/`.orig`/`.avant_ortho` de `app/` déplacés (réversible) dans `_3dstest/archive_bak_20dec/app/`.
 
 ## Testé / NON testé
-- Source au départ : `Ran 85 tests in 4.712s`, `OK`. Tranche position GREEN d’emblée : `Ran 87 tests in 4.912s`, `OK`. Tranche journal : 5 échecs RED sur journal vide, puis 5 cas GREEN. Suite complète du dépôt : `Ran 92 tests in 5.309s`, `OK`. Pyflakes propre ; écart `app.py` maintenu à `1	13`.
-- Source en parallèle : `Ran 93 tests in 5.308s`, `OK`, puis `Ran 94 tests in 6.630s`, `FAILED (failures=1)` après apparition d’un test de blocage social hors dépôt. La reprise et la carte 5G sont **NON testées en jeu**.
+- `Ran 151 tests in 12.340s — OK` ; pyflakes `app tests` sans sortie ; dépôt propre ; écart `app.py` `1	13`.
+- Test en émulateur du 20/12 (avant ces correctifs) : pont mGBA, cartes 3G/4G, détection DS, saison/Multi Exp, embed validés (`_3dstest/exe2m/valid_20dec/`).
+- NON testé en jeu / entre deux PC : B12 réel (NAT, client 1.0.4 + nouveau), échanges directs et boutons de résolution, chat de combat après blocage, randomiseur, carte 5G (reprise d'état à confirmer via `[State 1]` dans `detection.log`), 3DS, mise à jour réelle de l'exe, correctif melonDS.
 
 ## Tranche en cours
-Aucun test RED sur la reprise de l’état 1. Tranche sociale concurrente : `tests/test_social_blocks.py` (blocage des messages et shinies dans les deux sens) observé RED dans la source ; préserver ce travail et les ajouts de tests dans `tests/test_social_safety.py`.
+Aucune ; aucun test RED.
 
 ## Travail à préserver
-Correctif natif melonDS NON validé : `app/app.py` (écart 1/13 vers Git), `app/shiny4.py`, `app/PKLab.spec` diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt. Ne pas copier ces fichiers entiers dans Git.
+Correctif natif melonDS NON validé : `app/app.py` (écart 1/13), `app/shiny4.py`, `app/PKLab.spec` diffèrent du dépôt ; `app/melonds_runtime.py` (corrigé le 20/12 : TOML du runtime courant, anciens `pklab-*` nettoyés ; test hors dépôt `_3dstest/melonds_runtime_test/`), `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
 
 ## Commits et exécutables
-49 commits locaux au-dessus de `origin/main` avant ce relais documentaire. Aucun exe construit. Repères NON revérifiés : `work/native-melonds-guard/pklab-dist/PKLab.exe` `da8f5be58a36…` ; 1.0.5 `FINAL/release-1.0.5/PKLab.exe` `85f7cef1f86c…`, AppImage `ae86e3c16f03…`.
+90 commits locaux au-dessus de `origin/main` avant ce relais. Aucun push, aucun exe construit. La CI GitHub (numpy, pymem, cryptography, websockets) n'a pas encore tourné.
 
-## Problèmes ouverts et prochaine étape
-- Au prochain essai autorisé sur copie de Pokémon Blanche, déclencher la reprise et lire `detection.log` (`[State 1]`), puis vérifier la zone effective. Banc précédent `_3dstest/exe2m/valid_20dec/` : `resultats.jsonl` et `resultats_diag.jsonl`. Le chargement de l’état lors de ce banc reste à confirmer.
-- B12 (`e2ad209`) en attente de décision utilisateur : mettre à jour le relais avant toute diffusion du nouveau client, puis reconfigurer ou relancer les canaux déjà ouverts. Aucun push, build ou déploiement sans demande. Randomiseur `rando.py` en attente ; 3DS, échanges et coop en jeu restent à vérifier.
+## Limites acceptées (documentées dans `agents/connaissances.md`)
+Relais de confiance (peut dériver les clés coop) ; rejeu possible après reconnexion (< 60 ms) ; adresse UDP non vérifiée ; faux positif d'échange par coïncidence de crédit ; combattant au chat entièrement filtré garde l'ancien affichage jusqu'au message suivant ; `block_version` global ; après un retour arrière du relais, liens coop en double pour les duos ouverts (non vérifié sur 1.0.4).
+
+## Prochaine étape (exige le contrôle du PC ou une décision)
+1. Tests en jeu sur copies (PC inactif 60 s) : `python _3dstest\exe2m\valid_20dec\rando.py`, reprise d'état Blanche + carte 5G, échanges directs, coop B12 entre deux instances.
+2. Valider ou abandonner le correctif melonDS.
+3. Sur décision de l'utilisateur : push (CI réelle), build et release 1.0.6.
