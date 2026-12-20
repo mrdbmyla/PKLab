@@ -239,7 +239,8 @@ def _prepare_azahar_config():
     os.makedirs(os.path.join(AZAHAR_DIR, "user", "config"), exist_ok=True)
     ini = os.path.join(AZAHAR_DIR, "user", "config", "qt-config.ini")
     _ini_set(ini, "[Debugging]", {"enable_rpc_server\\default": "false", "enable_rpc_server": "true"})
-    _ini_set(ini, "[Renderer]", {"frame_limit\\default": "true", "frame_limit": "100"})
+    _ini_set(ini, "[Renderer]", {"frame_limit\\default": "true", "frame_limit": "100",
+                                 "use_vsync\\default": "false", "use_vsync": "false"})
     if IS_WIN and not _ini_has(ini, "graphics_api\\default=false"):
         _ini_set(ini, "[Renderer]", {"graphics_api\\default": "false", "graphics_api": "2"})
     _ini_set(ini, "[Miscellaneous]", {"check_for_update_on_start\\default": "false",
