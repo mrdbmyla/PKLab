@@ -329,7 +329,21 @@ class TransportPackets:
     def __init__(self):
         self.slots = OrderedDict()
         self.streams = {}
+        self.pairs = {}
         self.lock = Lock()
+
+    def pair_cached(self, db, me, session):
+        key = session, me
+        now = time.monotonic()
+        with self.lock:
+            cached = self.pairs.get(key)
+            if cached and cached[0] > now:
+                return cached[1]
+            self.pairs.pop(key, None)
+        peer = self.pair(db, me, session)
+        with self.lock:
+            self.pairs[key] = (time.monotonic() + 1, peer)
+        return peer
 
     @staticmethod
     def _candidates(data):
@@ -395,6 +409,10 @@ class TransportPackets:
 
     def disconnect(self, *, session=None, friends=None, player=None):
         with self.lock:
+            for key, (_, peer) in list(self.pairs.items()):
+                active, me = key
+                if active == session or (friends is not None and {me, peer} == friends) or player in (me, peer):
+                    del self.pairs[key]
             sessions = set()
             for key, (peer, stream) in list(self.streams.items()):
                 active, me = key
@@ -427,7 +445,7 @@ class TransportPackets:
 
     def exchange(self, db, me, data):
         session = data.get("session")
-        peer = self.pair(db, me, session)
+        peer = self.pair_cached(db, me, session)
         packet = data.get("packet")
         if packet is not None:
             packet = bytes.fromhex(_match(packet, r"[a-f0-9]{106}"))

@@ -4,7 +4,7 @@ import time
 import unittest
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import social_coop
@@ -106,6 +106,18 @@ class SocialSafetyTests(unittest.TestCase):
             self.store.purged = 0
             self.store.purge(db, time.time() + 86401)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM direct_messages").fetchone()[0], 0)
+
+    def test_https_transport_pair_lookup_is_cached_for_one_second_and_disconnect_invalidates_it(self):
+        packets = social_coop.TransportPackets()
+        session = "1" * 32
+        data = {"session": session, "packet": None, "direct": False, "candidates": []}
+        with patch.object(social_coop.TransportPackets, "pair", return_value=self.ids[1]) as pair:
+            for _ in range(10):
+                packets.exchange(None, self.ids[0], data)
+            self.assertEqual(pair.call_count, 1)
+            packets.disconnect(session=session)
+            packets.exchange(None, self.ids[0], data)
+        self.assertEqual(pair.call_count, 2)
 
 
 if __name__ == "__main__":
