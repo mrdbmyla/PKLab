@@ -679,6 +679,9 @@ class NdsReader:
                 mon["active"] = True
         if not missing:
             return
+        missing = [mon for mon in missing if self.live_miss.get(mon["pid"], 0) < 3]
+        if not missing:
+            return
         now = time.time()
         if now - self.live_scan_at < 1.0:
             return
@@ -698,8 +701,11 @@ class NdsReader:
                         self.live_hp[mon["pid"]] = NDS_RAM + base
                         self._put4(mon, got)
                         mon["active"] = True
+                        self.live_miss.pop(mon["pid"], None)
                         break
                 i = ram.find(needle, i + 1)
+            else:
+                self.live_miss[mon["pid"]] = self.live_miss.get(mon["pid"], 0) + 1
 
     @staticmethod
     def _put5(mon, got):
