@@ -19,6 +19,10 @@ Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 - `8a8f6c8` : grille « Place 1..6 » du Soul Link d'équipe ; `autoUpdate()` installe au démarrage une mise à jour légère vérifiée (sha256), une seule tentative par version (`pklab.majAutoTried`). Poussé sur `origin/main` le 20/12 (`ac6507d..8a8f6c8`), CI « Tests » n°2 verte.
 - Release 1.0.5 prête, NON publiée (pas de tag) : `_3dstest/exe_8a8f6c8/` (clone propre de `8a8f6c8`) — `PKLab.exe` sha256 `0433e6983559…`, `PKLab-x86_64.AppImage` `c6ead5d34b6f…` (essai sans fenêtre OK, version 1.0.5), notes `notes_1.0.5.md`. Pas de zip léger : les 1.0.4 ont besoin du nouvel exe. L'utilisateur publie la release `v1.0.5` sur GitHub.
 
+- Release v1.0.5 publiée par l'utilisateur le 20/12 22:09 UTC (exe + AppImage).
+- `53ee333` (après 1.0.5, NON poussé) : Soul Link — tout joueur prêt peut lier son Pokémon à un groupe existant (même arrivé tard, sauf groupe perdu/complet), « Ajouter un groupe » manuel (clé `m####`), l'espèce liée suit l'évolution (K.O. après évolution compté). `tests/test_soul_fix.py` (8 tests). Relais redéployé le 20/12 (`coop_soul_link` `ac6dbddf2de6…`, 71 profils, sauvegarde `/root/pklab-relais.9sYAL2`). NON testé en jeu. À livrer en 1.0.6.
+- ROM B2 de l'utilisateur avec évolutions aléatoires (légendaires compris, sans filtre de force) : `_3dstest/evo_b2/out/` (script `run_evo.py`), copiée par l'utilisateur dans `Desktop\rom` ; fiche `.pklab.json` ajoutée à côté.
+
 ## Testé / NON testé
 - `Ran 151 tests in 12.340s — OK` ; pyflakes `app tests` sans sortie ; dépôt propre ; écart `app.py` `1	13`.
 - Test en émulateur du 20/12 (avant ces correctifs) : pont mGBA, cartes 3G/4G, détection DS, saison/Multi Exp, embed validés (`_3dstest/exe2m/valid_20dec/`).
