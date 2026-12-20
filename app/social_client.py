@@ -361,7 +361,11 @@ class SocialClient:
             if action == "status":
                 return {"ok": True, "ready": True, "share": cfg["share"]}
             if action == "delete_account":
-                self.send(cfg, "delete_account")
+                try:
+                    self.send(cfg, "delete_account")
+                except SocialError as error:
+                    if str(error) != "identity":
+                        raise
                 self.path.unlink(missing_ok=True)
                 self.me, self.friend_names, self.chat_inbox = None, {}, (0.0, {})
                 return {"ok": True, "ready": False}
