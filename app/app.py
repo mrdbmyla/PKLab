@@ -1248,8 +1248,8 @@ def save_restore(data):
     if not os.path.isfile(bak):
         return {"ok": False, "error": "Pas de copie d'origine pour cette sauvegarde"}
     try:
-        shutil.copyfile(path, path + ".avant_restauration")
-        shutil.copyfile(bak, path)
+        save_editor.atomic_write(path + ".avant_restauration", Path(path).read_bytes())
+        save_editor.atomic_write(path, Path(bak).read_bytes())
         return {"ok": True, "kept": os.path.basename(path) + ".avant_restauration"}
     except Exception as e:
         return {"ok": False, "error": str(e)}

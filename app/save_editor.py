@@ -1,6 +1,7 @@
 import json
 import os
 import struct
+import tempfile
 from functools import lru_cache
 
 import save_gen2 as G2
@@ -1521,24 +1522,22 @@ def save_bytes(sv, old):
 
 
 def write_save(sv, path):
-    if sv.gen in (2, 6, 7):
-        raw = sv.finish()
-        old = open(path, "rb").read()
-        if not os.path.exists(path + ".bak"):
-            with open(path + ".bak", "wb") as f:
-                f.write(old)
-        with open(path, "wb") as f:
-            f.write(raw)
-        return
-    if isinstance(sv, Gen5Save):
-        d = GEN5_BLOCKS[sv.family]["backup"]
-        sv.raw[d:2 * d] = sv.raw[0:d]
-    raw = bytes(sv.raw)
-    old = open(path, "rb").read()
-    if len(old) == 0x20010:
-        raw += old[0x20000:]
+    with open(path, "rb") as f:
+        old = f.read()
+    raw = save_bytes(sv, old)
     if not os.path.exists(path + ".bak"):
-        with open(path + ".bak", "wb") as f:
-            f.write(old)
-    with open(path, "wb") as f:
-        f.write(raw)
+        atomic_write(path + ".bak", old)
+    atomic_write(path, raw)
+
+
+def atomic_write(path, raw):
+    fd, temporary = tempfile.mkstemp(prefix=".pklab-", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
