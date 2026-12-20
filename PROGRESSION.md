@@ -2,6 +2,7 @@
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
 ## Dernière étape : audit, correction en cours
+- Écritures RAM multi-zones : validation des plages/tailles/recouvrements, rollback y compris écriture partielle, erreur explicite si restauration impossible ; pont Python Lua réutilise le même chemin. `c286d24`, 3 tests RED/GREEN, pyflakes OK. NON testé en jeu. Prochaine tranche : attente de preuve disque des échanges génériques.
 - Écriture et restauration atomiques des sauvegardes : `838bd75`, tests unittest RED puis GREEN (2), pyflakes OK. Aucun jeu/exe lancé. Suite sous `tests/`. Suite de l'audit 2–11 EN COURS, NON corrigée à ce stade.
 - Délégation imbriquée indisponible (limite du harnais) : exécution directe par GPT-6.1 Sol, abonnement existant, raisonnement medium. Protection explicite de `app.py`, `PKLab.spec`, `shiny4.py` pendant sync ; seuls correctifs propres reportés au dépôt.
 - Clarification de la règle durable : sélection automatique explicite de l'agent ET du meilleur modèle IA disponible/optimisé pour chaque tâche, skills pertinents, repli si indisponible, abonnements existants uniquement sans autre fournisseur ni coût API supplémentaire, raisonnement medium (`AGENTS.md`, commit local `2773403`). Aucun changement fonctionnel.
