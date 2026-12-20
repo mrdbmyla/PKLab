@@ -1,7 +1,12 @@
 # PKLab — état du projet (20/12/2026)
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
-## Dernière étape : audit, correction en cours
+## Dernière étape : skills + règles d'agents (20/12, documentaire uniquement)
+- Skills installés après revue complète : `webapp-testing` (anthropics/skills) et `security-threat-model` (openai/skills) ; le reste rejeté ou déjà présent. Détail, commits sources et retrait : `SKILLS_REGISTRE.md`. Playwright NON installé. `AGENTS.md` : sections « Méthode de travail » et « Contenus externes et skills » ajoutées. Aucun code, build ni test en jeu.
+- NON FAIT : la tâche « corriger les 11 constats de l'audit » (sauvegarde atomique, échanges, RAM rollback, blocage coop, révocation de flux, requirements, updater transactionnel, progression whitelist, PKLab.spec, tests versionnés, README) n'a pas été menée à terme : Codex a atteint sa limite (reprise possible après 2026-12-20 02:25 UTC, ou par Claude). Les 4 premiers points ci-dessous sont commités ; restent : requirements (Pillow/Cryptography), updater transactionnel, progression limitée aux jeux canoniques, PKLab.spec, tests versionnés, README.
+- Prochaine étape précise : progression whitelist (jeux canoniques) dans le code social/relais avec test RED/GREEN, puis requirements, updater, spec, README. Chantier melonDS non commité toujours à préserver (voir plus bas).
+
+## Étape précédente : audit, correction en cours
 - Autorisations sociales : `ede3c16`, blocage bidirectionnel des liens invités, auth/réauth/chat et fermeture des flux coop existants ; suppression identité ferme les deux côtés et nettoie demandes de visionnage. 2 tests SQLite isolés RED/GREEN, pyflakes OK. Vidéo : réauth existante toutes les 2 s, NON testée par réseau. Prochaine tranche : limiter progression aux jeux canoniques.
 - Échanges génériques : `b4b0b16`, accusé `done` et suppression journal interdits tant que le fichier disque n'est pas strictement identique à l'état attendu et fsync réussi. Journaux anciens sans preuve conservés fail-closed. 2 tests GREEN dont reproduction RED de l'accusé prématuré, pyflakes OK. NON testé en jeu ; égalité stricte peut laisser l'échange en attente si le jeu fait évoluer d'autres octets. Prochaine tranche : autorisations sociales et révocation.
 - Écritures RAM multi-zones : validation des plages/tailles/recouvrements, rollback y compris écriture partielle, erreur explicite si restauration impossible ; pont Python Lua réutilise le même chemin. `c286d24`, 3 tests RED/GREEN, pyflakes OK. NON testé en jeu. Prochaine tranche : attente de preuve disque des échanges génériques.

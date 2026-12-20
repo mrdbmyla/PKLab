@@ -1,0 +1,13 @@
+# Registre des skills tiers installés (audit / retrait)
+Dossiers : `C:\Users\xKiiN\.config\opencode\portable-skills\<nom>` + jonction `C:\Users\xKiiN\.claude\skills\<nom>`. Retrait : supprimer la jonction puis le dossier. Candidats examinés : `%TEMP%\opencode\skills_candidats\`.
+
+## Installés (20/12/2026)
+| Skill | Source | Commit | Verdict |
+|---|---|---|---|
+| webapp-testing | github.com/anthropics/skills, `skills/webapp-testing` | c82f95bc | OK : SKILL.md, 3 exemples et `with_server.py` lus en entier ; pas de réseau externe ; `shell=True` sur la commande donnée par l'appelant (usage normal). Nécessite Playwright (NON installé). |
+| security-threat-model | github.com/openai/skills, `skills/.curated/security-threat-model` | 49f948fa | OK : SKILL.md + 2 références + openai.yaml lus en entier ; texte seul, aucun script. |
+
+## Rejetés
+- anthropics/skills : discernment-nudge (ajoute des questions parasites, hors besoin), academy-guide, algorithmic-art, brand-guidelines, canvas-design, claude-api, doc-coauthoring, docx/pdf/pptx/xlsx (doublons de skills installés), frontend-design, internal-comms, mcp-builder, slack-gif-creator, theme-factory, web-artifacts-builder, skill-creator (doublon) : hors besoin ou déjà couverts.
+- openai/skills : security-best-practices (frameworks Flask/Django/React absents, doublon de security-and-hardening, ~400 Ko de références non relues), playwright / playwright-interactive / screenshot (téléchargements npx ou capture d'écran entière : contraire à AGENTS.md), figma*, notion*, linear, sentry, deploy*, cloudflare/netlify/vercel/render, aspnet-core, winui-app, jupyter, transcribe, hatch-pet, yeet : hors projet ; openai-docs, pdf, speech, imagegen, skill-* : déjà installés.
+- Déjà installés (non dupliqués) : addyosmani agent-skills (tests, sécurité, débogage, revue, CI…), ponytail, remotion, graphify, etc.
