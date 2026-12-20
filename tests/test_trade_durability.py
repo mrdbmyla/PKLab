@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -9,7 +10,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from social_relay import SocialError
-from coop_trade_any import AnyTrades
+from coop_trade_any import AnyTrades, selected
+import save_gen2
 import coop_trade_files
 
 
@@ -21,7 +23,8 @@ class TradeDurabilityTests(unittest.TestCase):
         self.path.write_bytes(b"before trade")
         os.utime(self.path, ns=(1_000_000_000, 1_000_000_000))
         self.record = {"applied": True, "save": str(self.path), "live_stamp": 1_000_000_000,
-                       "disk_before": hashlib.sha256(b"before trade").hexdigest()}
+                       "disk_before": hashlib.sha256(b"before trade").hexdigest(),
+                       "game": "CRYSTAL", "expected": {"gen": 2, "money": 0}}
         self.trades = AnyTrades(Mock())
 
     def game_saves(self, data, when=2_000_000_000):
@@ -31,9 +34,60 @@ class TradeDurabilityTests(unittest.TestCase):
     def test_not_saved_until_the_game_rewrites_the_save(self):
         self.assertFalse(self.trades.saved_live(self.record))
 
-    def test_in_game_save_with_other_changes_counts_as_saved(self):
-        self.game_saves(b"after trade, playtime +42s")
+    def apply_trade(self, save, selection, incoming):
+        live = Mock()
+        live.snapshot.return_value = save.finish()
+        live.changes.return_value = [(1, b"a", b"b")]
+        outgoing = selected(save, selection)
+        record = {"save": str(self.path), "game": "CRYSTAL", "peer": "peer", "selection": selection, "offer": outgoing}
+        with patch("coop_trade_any.tables", return_value=({}, {}, None)):
+            self.trades.apply_live(record, {"offers": {"me": outgoing, "peer": incoming}}, "me", live)
+        self.record = json.loads(json.dumps(record))
+        return save_gen2.Gen2Save(live.changes.call_args.args[1], "C")
+
+    def test_disk_must_have_received_identity_and_no_sent_pokemon(self):
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        selection = {"kind": "pokemon", "slot": "p:0"}
+
+        def place(slot, tid):
+            raw = bytearray(48)
+            raw[0], raw[7], raw[31] = 25, tid, 10
+            save_gen2.place_mon(save, slot, raw, bytes(11), bytes(11), False, lambda: None)
+
+        place(("party", 0), 2)
+        incoming = selected(save, selection)
+        place(("party", 0), 1)
+        updated = self.apply_trade(save, selection, incoming)
+        place(("party", 0), 3)
+        self.game_saves(save.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+        save = updated
+        save.raw[save.at("time") + 3] = 42
+        self.game_saves(save.finish())
         self.assertTrue(self.trades.saved_live(self.record))
+        place(("box", 0, 0), 1)
+        self.game_saves(save.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_disk_must_match_both_balances(self):
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        save_gen2.set_bag(save, {"items": [(18, 2)]})
+        updated = self.apply_trade(save, {"kind": "item", "item": 18, "count": 2}, {"kind": "money", "count": 25})
+        self.game_saves(updated.finish())
+        self.assertTrue(self.trades.saved_live(self.record))
+        save_gen2.set_money(updated, 0)
+        self.game_saves(updated.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+        save_gen2.set_money(save, 25)
+        self.game_saves(save.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_missing_proof_cannot_confirm_trade(self):
+        self.game_saves(bytes(0x8000))
+        del self.record["expected"]
+        self.assertFalse(self.trades.saved_live(self.record))
+        del self.record["live_stamp"]
+        self.assertFalse(self.trades.saved_live(self.record))
 
     def test_rewrite_with_the_old_content_is_not_saved(self):
         self.game_saves(b"before trade")
@@ -47,7 +101,7 @@ class TradeDurabilityTests(unittest.TestCase):
     def test_apply_live_records_the_disk_state_before_writing_ram(self):
         live = Mock()
         live.read.return_value = b"\x00"
-        self.trades._live_exchange = Mock(return_value=(None, [(0x100, b"\x00", b"\x01")], b"x"))
+        self.trades._live_exchange = Mock(return_value=(None, [(0x100, b"\x00", b"\x01")], {"gen": 2, "money": 0}))
         self.trades.files = Mock()
         record = {"save": str(self.path)}
         self.trades.apply_live(record, {}, "me", live)

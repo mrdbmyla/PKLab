@@ -332,7 +332,10 @@ def describe(gen, offer, family=None):
 def _identity(gen, offer):
     if not offer or offer.get("kind") != "pokemon":
         return offer
-    raw = base64.b64decode(offer["raw"])
+    return _raw_identity(gen, base64.b64decode(offer["raw"]))
+
+
+def _raw_identity(gen, raw):
     mon = _decode(gen, raw)
     if gen == 2:
         return "pokemon", mon["species"], raw[9:11], raw[24:26]
@@ -344,6 +347,53 @@ def _same_offer(gen, first, second):
         return _identity(gen, first) == _identity(gen, second)
     except Exception:
         return first == second
+
+
+def _item_count(save, item):
+    return sum(qty for pocket in _trade_pockets(save) for value, qty in pocket["items"] if value == item)
+
+
+def _live_result(save, outgoing, incoming, evolution):
+    expected = {"gen": save.gen}
+    for direction, offer in (("sent", outgoing), ("received", incoming)):
+        if not offer:
+            continue
+        if offer["kind"] == "money":
+            expected["money"] = _money(save)
+        elif offer["kind"] == "item":
+            item = offer["item"]
+            expected.setdefault("items", {})[str(item)] = _item_count(save, item)
+        else:
+            expected[direction] = offer
+    if evolution:
+        expected["evolved"] = evolution["to"]
+    return expected
+
+
+def _matches_live(save, expected):
+    if save.gen != expected["gen"] or "money" in expected and _money(save) != expected["money"]:
+        return False
+    for item, count in expected.get("items", {}).items():
+        if _item_count(save, int(item)) != count:
+            return False
+    sent = _identity(save.gen, expected.get("sent"))
+    received = _identity(save.gen, expected.get("received"))
+    if not sent and not received:
+        return "money" in expected or bool(expected.get("items"))
+    if received and "evolved" in expected:
+        received = ("pokemon", expected["evolved"], *received[2:])
+    species = {identity[1] for identity in (sent, received) if identity}
+    found = False
+    for slot, member in _members(save):
+        if member["species"] not in species or member.get("egg"):
+            continue
+        raw = _export(save, _where(slot))
+        identity = _raw_identity(save.gen, raw)
+        if identity == sent:
+            return False
+        if identity == received:
+            found = True
+    return not received or found
 
 
 class AnyTrades:
@@ -374,7 +424,7 @@ class AnyTrades:
             raise SocialError("coop_trade_empty")
         result = exchange(save, selection, incoming, record.get("rom"), party_only=True)
         updated = saves.save_bytes(save, current)
-        return result, live.changes(current, updated), updated
+        return result, live.changes(current, updated), _live_result(save, outgoing, incoming, result)
 
     def prepare(self, record, state, me, live=None):
         if record.get("prepared"):
@@ -425,7 +475,8 @@ class AnyTrades:
             record["applied"] = True
             self.files._write(record)
             return
-        result, changes, _ = self._live_exchange(record, state, me, live)
+        result, changes, expected = self._live_exchange(record, state, me, live)
+        record["expected"] = expected
         path = Path(record["save"])
         record["live_stamp"] = path.stat().st_mtime_ns
         record["disk_before"] = _digest(path.read_bytes())
@@ -436,16 +487,19 @@ class AnyTrades:
         self.files._write(record)
 
     def saved_live(self, record):
-        if not record.get("applied"):
+        if not record.get("applied") or not record.get("expected") or "live_stamp" not in record:
             return False
-        if "live_stamp" not in record:
-            return True
         path = Path(record["save"])
-        if path.stat().st_mtime_ns <= record["live_stamp"]:
+        try:
+            with open(path, "r+b") as stream:
+                if os.fstat(stream.fileno()).st_mtime_ns <= record["live_stamp"]:
+                    return False
+                current = stream.read()
+                if _digest(current) == record["disk_before"]:
+                    return False
+                if not _matches_live(open_save(current, record["game"]), record["expected"]):
+                    return False
+                os.fsync(stream.fileno())
+        except (OSError, SocialError, ValueError, KeyError, IndexError, struct.error):
             return False
-        with open(path, "r+b") as stream:
-            current = stream.read()
-            if _digest(current) == record["disk_before"]:
-                return False
-            os.fsync(stream.fileno())
         return True
