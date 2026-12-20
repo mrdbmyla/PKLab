@@ -4228,6 +4228,8 @@ def _coop_trade_resume_live(record, state):
         if live is None:
             return state
         _ANY_TRADES.apply_live(record, state, state["me"], live)
+    if not _ANY_TRADES.saved_live(record):
+        return {**state, "evolution": record.get("evolution"), "live": True, "savePending": True}
     if state["phase"] != "done" or state["me"] not in state.get("done", ()):
         state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
     _TRADE_FILES.finish(record)

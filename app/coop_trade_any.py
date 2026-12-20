@@ -373,7 +373,8 @@ class AnyTrades:
         if not (outgoing or incoming):
             raise SocialError("coop_trade_empty")
         result = exchange(save, selection, incoming, record.get("rom"), party_only=True)
-        return result, live.changes(current, saves.save_bytes(save, current))
+        updated = saves.save_bytes(save, current)
+        return result, live.changes(current, updated), updated
 
     def prepare(self, record, state, me, live=None):
         if record.get("prepared"):
@@ -383,7 +384,7 @@ class AnyTrades:
         if record.get("live"):
             if live is None:
                 raise SocialError("coop_trade_live_field")
-            result, _ = self._live_exchange(record, state, me, live)
+            result, _, _ = self._live_exchange(record, state, me, live)
             record.update(prepared=True, revision=state["revision"], evolution=result)
             self.files._write(record)
             return
@@ -416,9 +417,21 @@ class AnyTrades:
                 record["applied"] = True
                 self.files._write(record)
                 return
-        result, changes = self._live_exchange(record, state, me, live)
+        result, changes, updated = self._live_exchange(record, state, me, live)
+        record["durable_after"] = hashlib.sha256(updated).hexdigest()
         record["changes"] = [(address, before.hex(), after.hex()) for address, before, after in changes]
         self.files._write(record)
         live.apply(changes)
         record.update(applied=True, evolution=result or record.get("evolution"))
         self.files._write(record)
+
+    def saved_live(self, record):
+        expected = record.get("durable_after")
+        if not record.get("applied") or not expected:
+            return False
+        with open(record["save"], "r+b") as stream:
+            current = stream.read()
+            if hashlib.sha256(current).hexdigest() != expected:
+                return False
+            os.fsync(stream.fileno())
+        return True
