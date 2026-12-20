@@ -5917,35 +5917,35 @@ class State:
 
     def request_redetect(self):
         global _GEN3_LAST_RAW
-        _GEN3_LAST_RAW = None
-        try:
-            os.remove(GEN3_RAW_PATH)
-        except OSError:
-            pass
-        self.last_output_json = None
-        self.last_signature = ""
-        self.last_player_entries = []
-        self.minimap_game_key = None
-        self.minimap_map_key = None
-        self.minimap_bundle = None
-        self.minimap_pos = None
-        self.minimap_pending = None
-        self.mem = None
-        self.catch_ctx = None
-        self.catch_read_t = 0
-        self.catch_cache = (None, None)
-        self.nds = None
-        self.nds_game_key = None
-        self.nds_party_addr = None
-        self.nds_last_locate = 0.0
-        self.nds_lost_since = None
-        self.nds_in_battle = False
-        if self.ctr is not None:
-            self.ctr.close()
-        self.ctr = None
-        self.ctr_game_key = None
-        self.ctr_last_detect = 0.0
-
+        with STATE_LOCK:
+            _GEN3_LAST_RAW = None
+            try:
+                os.remove(GEN3_RAW_PATH)
+            except OSError:
+                pass
+            self.last_output_json = None
+            self.last_signature = ""
+            self.last_player_entries = []
+            self.minimap_game_key = None
+            self.minimap_map_key = None
+            self.minimap_bundle = None
+            self.minimap_pos = None
+            self.minimap_pending = None
+            self.mem = None
+            self.catch_ctx = None
+            self.catch_read_t = 0
+            self.catch_cache = (None, None)
+            self.nds = None
+            self.nds_game_key = None
+            self.nds_party_addr = None
+            self.nds_last_locate = 0.0
+            self.nds_lost_since = None
+            self.nds_in_battle = False
+            if self.ctr is not None:
+                self.ctr.close()
+            self.ctr = None
+            self.ctr_game_key = None
+            self.ctr_last_detect = 0.0
     def tick_once_azahar(self):
         if time.time() < azahar_reader.PAUSE["until"]:
             return
@@ -6529,25 +6529,28 @@ def _state_shot_loop(state):
             state.log(f"[Capture state] {e!r}")
 
 
+STATE_LOCK = threading.RLock()
+
 def poll_loop(state):
     while True:
         delay = POLL_INTERVAL
         t_iter = time.time()
         try:
-            keep_emulator_speed()
-            gen3_raw = read_gen3_raw()
-            if gen3_raw is not None and gen3_raw.get("gen") == 2:
-                state.tick_once_gen2(gen3_raw)
-            elif gen3_raw is not None:
-                state.tick_once_gen3_lua(gen3_raw)
-            elif CURRENT_ENGINE_KEY == "azahar" and CURRENT_EMULATOR_PROC is not None and CURRENT_EMULATOR_PROC.poll() is None:
-                state.tick_once_azahar()
-            elif (state.mem is not None and state.mem.process_alive() and _same_melon(state.mem)) or state.attach_emulator():
-                if not state.tick_once_nds():
-                    delay = NDS_LOCATE_INTERVAL
-            else:
-                state.mem = None
-                delay = 0.5
+            with STATE_LOCK:
+                keep_emulator_speed()
+                gen3_raw = read_gen3_raw()
+                if gen3_raw is not None and gen3_raw.get("gen") == 2:
+                    state.tick_once_gen2(gen3_raw)
+                elif gen3_raw is not None:
+                    state.tick_once_gen3_lua(gen3_raw)
+                elif CURRENT_ENGINE_KEY == "azahar" and CURRENT_EMULATOR_PROC is not None and CURRENT_EMULATOR_PROC.poll() is None:
+                    state.tick_once_azahar()
+                elif (state.mem is not None and state.mem.process_alive() and _same_melon(state.mem)) or state.attach_emulator():
+                    if not state.tick_once_nds():
+                        delay = NDS_LOCATE_INTERVAL
+                else:
+                    state.mem = None
+                    delay = 0.5
         except Exception as e:
             alive = False
             try:
