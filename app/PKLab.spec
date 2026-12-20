@@ -3,7 +3,7 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = []
 binaries = [('mgba_bundle/mGBA.exe', 'mgba_bundle'), ('melonds_bundle/melonDS.exe', 'melonds_bundle')]
-_controller = "C:/pkmn/app/controller_bundle/"
+_controller = SPECPATH.replace("\\", "/").rstrip("/") + "/controller_bundle/"
 binaries.append((_controller + "SDL2.dll", "controller_bundle"))
 datas.append((_controller + "SDL2-LICENSE.txt", "controller_bundle"))
 hiddenimports = []
@@ -20,7 +20,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 
 import os as _os
-_ROOT = "C:/pkmn"
+_ROOT = _os.path.dirname(_os.path.abspath(SPECPATH))
 def _res(rel_file, dest_dir):
     datas.append((_os.path.join(_ROOT, rel_file), ("pklab_res/" + dest_dir) if dest_dir else "pklab_res"))
 for _f in ("pklab.html", "mgba_gen3_bridge.lua", "mgba_gen2_bridge.lua", "favicon.png"):
