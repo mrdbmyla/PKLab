@@ -39,14 +39,39 @@ class LiveSave:
         return found
 
     def apply(self, changes):
-        for address, before, _ in changes:
+        changes = list(changes)
+        occupied = []
+        for address, before, after in changes:
+            if (type(address) is not int or not isinstance(before, bytes) or not isinstance(after, bytes)
+                    or not before or len(before) != len(after)
+                    or not any(base <= address and address + len(before) <= base + length
+                               for _, length, base in self.regions)
+                    or any(address < end and start < address + len(before) for start, end in occupied)):
+                raise SocialError("coop_trade_changed")
+            occupied.append((address, address + len(before)))
             if self.read(address, len(before)) != before:
                 raise SocialError("coop_trade_changed")
-        for address, _, after in changes:
-            self.write(address, after)
-        for address, _, after in changes:
-            if self.read(address, len(after)) != after:
-                raise SocialError("coop_trade_changed")
+        attempted = []
+        try:
+            for address, before, after in changes:
+                attempted.append((address, before))
+                if self.write(address, after) is False:
+                    raise SocialError("coop_trade_changed")
+            for address, _, after in changes:
+                if self.read(address, len(after)) != after:
+                    raise SocialError("coop_trade_changed")
+        except Exception as error:
+            restored = True
+            for address, before in reversed(attempted):
+                try:
+                    if self.read(address, len(before)) != before:
+                        self.write(address, before)
+                    restored = self.read(address, len(before)) == before and restored
+                except Exception:
+                    restored = False
+            if not restored:
+                raise SocialError("coop_trade_rollback_failed") from error
+            raise
 
 
 class _Gen4Live(LiveSave):
@@ -109,7 +134,7 @@ def party_count(raw, game):
 class _BridgeLive(LiveSave):
     def __init__(self, disk, regions, call, gen):
         self.call = call
-        super().__init__(disk, regions, self._peek, None, gen)
+        super().__init__(disk, regions, self._peek, self._write, gen)
 
     def _peek(self, address, length):
         chunks = []
@@ -121,13 +146,10 @@ class _BridgeLive(LiveSave):
             chunks.append(bytes.fromhex(out))
         return b"".join(chunks)
 
-    def apply(self, changes):
-        for address, before, _ in changes:
-            if self.read(address, len(before)) != before:
-                raise SocialError("coop_trade_changed")
-        for address, before, after in changes:
-            if self.call(f"swap:{address:x}:{before.hex()}:{after.hex()}") is None:
-                raise SocialError("coop_trade_changed")
+    def _write(self, address, after):
+        before = self.read(address, len(after))
+        if before is None or self.call(f"swap:{address:x}:{before.hex()}:{after.hex()}") is None:
+            raise SocialError("coop_trade_changed")
 
 
 class _Gen3Live(_BridgeLive):
