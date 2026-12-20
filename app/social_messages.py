@@ -117,9 +117,10 @@ def forget(db, me, other):
 
 
 def purge_forgotten(db, now):
-    pairs = db.execute("SELECT peer_a, peer_b FROM direct_forget WHERE after <= ?", (now,)).fetchall()
-    for pair in pairs:
-        db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ?", tuple(pair))
+    pairs = db.execute("SELECT peer_a, peer_b, after FROM direct_forget WHERE after <= ?", (now,)).fetchall()
+    for first, second, after in pairs:
+        db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ? AND at <= ?",
+                   (first, second, after - 86400))
     db.execute("DELETE FROM direct_forget WHERE after <= ?", (now,))
 
 

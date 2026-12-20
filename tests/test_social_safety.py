@@ -107,6 +107,24 @@ class SocialSafetyTests(unittest.TestCase):
             self.store.purge(db, time.time() + 86401)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM direct_messages").fetchone()[0], 0)
 
+    def test_purge_after_removal_keeps_messages_from_a_renewed_friendship(self):
+        sender, target = self.ids[1], self.ids[2]
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO friends VALUES (?, ?, 1)", (sender, target))
+        self.store.request(self.tokens[1], "send_dm", {"peer": target, "body": "ancien", "nonce": "old-1"})
+        removed = time.time()
+        with patch("time.time", return_value=removed):
+            self.store.request(self.tokens[1], "remove_friend", {"code": target})
+        with patch("time.time", return_value=removed + 60):
+            self.store.request(self.tokens[1], "add_friend", {"code": target})
+            self.store.request(self.tokens[2], "accept_friend", {"code": self.ids[1]})
+            self.store.request(self.tokens[1], "send_dm", {"peer": target, "body": "nouveau", "nonce": "new-1"})
+        with closing(self.store.connect()) as db, db:
+            self.store.purged = 0
+            self.store.purge(db, removed + 86401)
+            bodies = [row[0] for row in db.execute("SELECT body FROM direct_messages")]
+        self.assertEqual(bodies, ["nouveau"])
+
     def test_https_transport_pair_lookup_is_cached_for_one_second_and_disconnect_invalidates_it(self):
         packets = social_coop.TransportPackets()
         session = "1" * 32
