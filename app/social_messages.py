@@ -33,6 +33,8 @@ def install(db):
             after INTEGER NOT NULL, PRIMARY KEY(peer_a, peer_b), CHECK(peer_a < peer_b)
         );
     """)
+    if "last_id" not in {row[1] for row in db.execute("PRAGMA table_info(direct_forget)")}:
+        db.execute("ALTER TABLE direct_forget ADD COLUMN last_id INTEGER")
 
 
 def avatar(db, profile):
@@ -108,19 +110,25 @@ def unread(db, me):
 
 def forget(db, me, other):
     first, second = sorted((me, other))
+    last_id = db.execute("SELECT coalesce(max(id), 0) FROM direct_messages WHERE peer_a = ? AND peer_b = ?",
+                         (first, second)).fetchone()[0]
     db.execute("""
-        INSERT INTO direct_forget(peer_a, peer_b, after) VALUES (?, ?, ?)
-        ON CONFLICT(peer_a, peer_b) DO UPDATE SET after = excluded.after
-    """, (first, second, int(time.time()) + 86400))
+        INSERT INTO direct_forget(peer_a, peer_b, after, last_id) VALUES (?, ?, ?, ?)
+        ON CONFLICT(peer_a, peer_b) DO UPDATE SET after = excluded.after, last_id = excluded.last_id
+    """, (first, second, int(time.time()) + 86400, last_id))
     db.execute("DELETE FROM direct_reads WHERE (profile = ? AND peer = ?) OR (profile = ? AND peer = ?)",
                (me, other, other, me))
 
 
 def purge_forgotten(db, now):
-    pairs = db.execute("SELECT peer_a, peer_b, after FROM direct_forget WHERE after <= ?", (now,)).fetchall()
-    for first, second, after in pairs:
-        db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ? AND at <= ?",
-                   (first, second, after - 86400))
+    pairs = db.execute("SELECT peer_a, peer_b, after, last_id FROM direct_forget WHERE after <= ?", (now,)).fetchall()
+    for first, second, after, last_id in pairs:
+        if last_id is None:
+            db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ? AND at <= ?",
+                       (first, second, after - 86400))
+        else:
+            db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ? AND id <= ?",
+                       (first, second, last_id))
     db.execute("DELETE FROM direct_forget WHERE after <= ?", (now,))
 
 

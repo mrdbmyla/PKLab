@@ -125,6 +125,37 @@ class SocialSafetyTests(unittest.TestCase):
             bodies = [row[0] for row in db.execute("SELECT body FROM direct_messages")]
         self.assertEqual(bodies, ["nouveau"])
 
+    def test_purge_keeps_a_renewed_friendship_message_sent_in_the_removal_second(self):
+        sender, target = self.ids[1], self.ids[2]
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO friends VALUES (?, ?, 1)", (sender, target))
+        moment = float(int(time.time()))
+        with patch("time.time", return_value=moment):
+            self.store.request(self.tokens[1], "send_dm", {"peer": target, "body": "ancien", "nonce": "old-1"})
+            self.store.request(self.tokens[1], "remove_friend", {"code": target})
+            self.store.request(self.tokens[1], "add_friend", {"code": target})
+            self.store.request(self.tokens[2], "accept_friend", {"code": sender})
+            self.store.request(self.tokens[1], "send_dm", {"peer": target, "body": "nouveau", "nonce": "new-1"})
+        SocialStore(self.store.path)
+        with closing(self.store.connect()) as db, db:
+            self.store.purged = 0
+            self.store.purge(db, moment + 86401)
+            bodies = [row[0] for row in db.execute("SELECT body FROM direct_messages")]
+        self.assertEqual(bodies, ["nouveau"])
+
+    def test_purge_of_a_legacy_removal_without_order_bound_uses_the_time_bound(self):
+        sender, target = sorted(self.ids[1:])
+        moment = int(time.time())
+        with closing(self.store.connect()) as db, db:
+            for at, body in ((moment, "ancien"), (moment + 5, "nouveau")):
+                db.execute("INSERT INTO direct_messages(peer_a, peer_b, sender, at, body, nonce) VALUES (?, ?, ?, ?, ?, ?)",
+                           (sender, target, sender, at, body, body))
+            db.execute("INSERT INTO direct_forget(peer_a, peer_b, after) VALUES (?, ?, ?)", (sender, target, moment + 86400))
+            self.store.purged = 0
+            self.store.purge(db, moment + 86401)
+            bodies = [row[0] for row in db.execute("SELECT body FROM direct_messages")]
+        self.assertEqual(bodies, ["nouveau"])
+
     def test_https_transport_pair_lookup_is_cached_for_one_second_and_disconnect_invalidates_it(self):
         packets = social_coop.TransportPackets()
         session = "1" * 32
