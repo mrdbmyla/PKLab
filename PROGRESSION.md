@@ -2,15 +2,15 @@
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
 ## Dernière étape : consignes des agents
-- Ajout de la règle durable de sélection automatique des skills pertinents et du modèle/agent adapté, délégation avec repli si indisponible, raisonnement medium uniquement (`AGENTS.md`, commit local `6d8b97d`). Aucun changement fonctionnel.
-- Vérification documentaire uniquement : règle ajoutée une seule fois, sans doublon avec les obligations de relais. Aucun test en jeu ni build effectué pendant cette étape ; aucun push ni publication.
-- `AGENTS.md` et `PROGRESSION.md` n'étaient pas suivis dans `github` : ajout explicite de leurs copies au dépôt. La synchronisation générale recopie aussi du travail melonDS en cours : les versions préexistantes du dépôt de `app/PKLab.spec`, `app/app.py` et `app/shiny4.py` ont été remises à l'identique après synchronisation, sans toucher aux sources de travail.
+- Clarification de la règle durable : sélection automatique explicite de l'agent ET du meilleur modèle IA disponible/optimisé pour chaque tâche, skills pertinents, repli si indisponible, abonnements existants uniquement sans autre fournisseur ni coût API supplémentaire, raisonnement medium (`AGENTS.md`, commit local `2773403`). Aucun changement fonctionnel.
+- Vérification documentaire uniquement : diff relu et `git diff --check` sans erreur. Aucun test en jeu ni build effectué pendant cette étape ; aucun push ni publication.
+- La synchronisation générale recopie aussi du travail melonDS en cours : les versions préexistantes du dépôt de `app/PKLab.spec`, `app/app.py` et `app/shiny4.py` ont été préservées à l'identique après synchronisation, sans toucher aux sources de travail. Seuls les deux fichiers documentaires sont concernés par les commits de cette étape.
 
 ## État fonctionnel et livraison
 - Version préparée : 1.0.4. Dernière préparation signalée : `C:/pkmn/FINAL/release-1.0.4-final` (19/12, code `7e2b495`). Publication actuelle et SHA-256 de ces binaires NON revérifiés pendant cette étape.
 - Coop en ligne GB/GBA/DS ; 3DS désactivée (`COOP_PAUSED_GENS = 6, 7`), code conservé. Partage des victoires/histoire N2/B2 désactivé pour homogénéiser les jeux. Bandeau coop « encore en chantier », lien de signalement vers GitHub.
 - IPv6 annulé : `fa63326` annule `a63cf7f`, code applicatif identique à `7e2b495`. Selon le relais précédent, IONOS remis à l'ancien `social_coop.py`, sain (69 profils, 33 sessions) ; NON revérifié aujourd'hui.
-- Commits locaux non poussés selon la référence distante locale (sans fetch) avant cette étape : `a63cf7f`, `fa63326` ; ajout de `6d8b97d` puis du commit documentaire qui enregistre cette page (HEAD à consulter dans git).
+- Commits locaux non poussés selon la référence distante locale (sans fetch) : `a63cf7f`, `fa63326`, `6d8b97d`, `61f8ee1`, `2773403`, puis le commit documentaire qui enregistre cette page (HEAD à consulter dans git).
 
 ## Vérifications acquises et limites
 - Relais antérieurs : lecture équipe/adversaire 2G–7G, banc 10 jeux, coop/Soul Link sur deux clients du même PC ; mouvements/collisions/dialogues vérifiés dans des émulateurs cachés et muets. Échanges en jeu vérifiés notamment sur Diamant, Noir, Vert Feuille, Or et X ; couverture incomplète sur les autres jeux.
