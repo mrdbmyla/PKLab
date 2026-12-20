@@ -192,6 +192,45 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertFalse((self.base / "_maj_bak").exists())
         self.assertFalse((self.base / "_maj_tmp").exists())
 
+    def test_recover_removes_files_placed_by_the_previous_updater(self):
+        before = self.snapshot()
+        tmp, bak = self.base / "_maj_tmp", self.base / "_maj_bak"
+        (tmp / "data").mkdir(parents=True)
+        (tmp / "maj.json").write_text(json.dumps({"version": "9.9.9", "files": [
+            "data/a.json", "data/new.json", "pklab.html", "../escape.txt", "C:/abs.txt"]}))
+        (self.base.parent / "escape.txt").write_bytes(b"outside")
+        self.addCleanup((self.base.parent / "escape.txt").unlink)
+        (bak / "data").mkdir(parents=True)
+        for rel in ("pklab.html", "data/a.json", "data/gone.json", "maj_installee.json"):
+            os.replace(self.base / rel, bak / rel)
+        (self.base / "pklab.html").write_bytes(b"new html")
+        (self.base / "data" / "new.json").write_bytes(b"new")
+        (tmp / "data" / "a.json").write_bytes(b"new data")
+        self.assertTrue(updater.recover())
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual((self.base.parent / "escape.txt").read_bytes(), b"outside")
+
+    def test_recover_keeps_originals_not_yet_backed_up_by_the_previous_updater(self):
+        before = self.snapshot()
+        tmp, bak = self.base / "_maj_tmp", self.base / "_maj_bak"
+        (tmp / "data").mkdir(parents=True)
+        (tmp / "maj.json").write_text(json.dumps({"version": "9.9.9", "files": ["data/a.json", "pklab.html"]}))
+        (tmp / "data" / "a.json").write_bytes(b"new data")
+        (tmp / "pklab.html").write_bytes(b"new html")
+        (bak / "data").mkdir(parents=True)
+        os.replace(self.base / "data" / "gone.json", bak / "data" / "gone.json")
+        self.assertTrue(updater.recover())
+        self.assertEqual(self.snapshot(), before)
+
+    def test_restored_originals_survive_an_empty_backup_left_with_the_temporary_folder(self):
+        before = self.snapshot()
+        (self.base / "_maj_tmp").mkdir()
+        (self.base / "_maj_tmp" / "maj.json").write_text(json.dumps({"files": ["data/a.json", "pklab.html"]}))
+        (self.base / "_maj_bak").mkdir()
+        updater.recover()
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse((self.base / "_maj_tmp").exists())
+
     def test_recover_without_backup_changes_nothing(self):
         before = self.snapshot()
         self.assertFalse(updater.recover())

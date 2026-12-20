@@ -86,20 +86,39 @@ def _maj_rel(base):
     return os.path.relpath(paths.MAJ_FILE, base).replace("\\", "/")
 
 
+def _placed_by_legacy(bak, base):
+    tmp = os.path.join(base, "_maj_tmp")
+    try:
+        with open(os.path.join(tmp, "maj.json"), encoding="utf-8") as f:
+            listed = json.load(f).get("files")
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not isinstance(listed, list):
+        return []
+    return [rel for rel in listed if isinstance(rel, str) and allowed_path(rel)
+            and not any(os.path.lexists(os.path.join(root, *rel.split("/"))) for root in (bak, tmp))]
+
+
 def _restore(bak, base):
     listed = os.path.join(bak, NEW_LIST)
+    maj = os.path.join(bak, *_maj_rel(base).split("/"))
     try:
         with open(listed, encoding="utf-8") as f:
             created = json.load(f)
     except (OSError, ValueError):
         created = []
+        if os.path.isfile(maj):
+            created = _placed_by_legacy(bak, base)
+            with open(listed, "w", encoding="utf-8") as f:
+                json.dump(created, f)
+                f.flush()
+                os.fsync(f.fileno())
     for rel in created if isinstance(created, list) else []:
         if isinstance(rel, str) and allowed_path(rel):
             try:
                 os.remove(os.path.join(base, *rel.split("/")))
             except FileNotFoundError:
                 pass
-    maj = os.path.join(bak, *_maj_rel(base).split("/"))
     for root, _, names in os.walk(bak):
         for name in names:
             src = os.path.join(root, name)
@@ -153,12 +172,13 @@ def recover():
     try:
         base = paths.BASE_DIR
         bak = os.path.join(base, "_maj_bak")
-        shutil.rmtree(os.path.join(base, "_maj_tmp"), ignore_errors=True)
         shutil.rmtree(bak + "_fini", ignore_errors=True)
         try:
-            return _resolve_backup(bak, base)
+            restored = _resolve_backup(bak, base)
         except OSError:
             return False
+        shutil.rmtree(os.path.join(base, "_maj_tmp"), ignore_errors=True)
+        return restored
     finally:
         _LOCK.release()
 
@@ -167,9 +187,12 @@ def _install(zf, files, version, min_exe):
     base = paths.BASE_DIR
     tmp, bak = os.path.join(base, "_maj_tmp"), os.path.join(base, "_maj_bak")
     maj_rel = _maj_rel(base)
-    shutil.rmtree(tmp, ignore_errors=True)
     try:
         _resolve_backup(bak, base)
+    except OSError:
+        return {"ok": False, "error": "Écriture impossible dans le dossier de PKLab"}
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
         for rel in files:
             dst = os.path.join(tmp, *rel.split("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
