@@ -119,6 +119,45 @@ class SocialSafetyTests(unittest.TestCase):
             packets.exchange(None, self.ids[0], data)
         self.assertEqual(pair.call_count, 2)
 
+    def test_trade_state_machine_rejects_offer_after_ready_and_cancel_after_commit(self):
+        from coop_trade_store import request
+
+        with closing(self.store.connect()) as db, db:
+            host, guest = self.ids[:2]
+            started = request(db, self.session, host, guest, "coop_trade_begin", {}, social_coop.CoopError,
+                              can_trade=True)["trade"]
+            trade_data = {"trade": started["id"], "revision": started["revision"]}
+            offered = request(db, self.session, host, guest, "coop_trade_offer",
+                              {**trade_data, "offer": {"kind": "money", "count": 100}},
+                              social_coop.CoopError, can_trade=True)["trade"]
+            ready = request(db, self.session, host, guest, "coop_trade_prepare",
+                            {"trade": offered["id"], "revision": offered["revision"]},
+                            social_coop.CoopError, can_trade=True)["trade"]
+            with self.assertRaises(social_coop.CoopError):
+                request(db, self.session, host, guest, "coop_trade_offer",
+                        {"trade": ready["id"], "revision": ready["revision"],
+                         "offer": {"kind": "money", "count": 200}},
+                        social_coop.CoopError, can_trade=True)
+            committed = request(db, self.session, guest, host, "coop_trade_prepare",
+                                {"trade": ready["id"], "revision": ready["revision"]},
+                                social_coop.CoopError, can_trade=True)["trade"]
+            self.assertEqual(committed["phase"], "committed")
+            with self.assertRaises(social_coop.CoopError):
+                request(db, self.session, host, guest, "coop_trade_cancel",
+                        {"trade": committed["id"], "revision": committed["revision"]},
+                        social_coop.CoopError, can_trade=True)
+
+    def test_non_member_cannot_read_or_close_a_coop_session(self):
+        token = "d" * 43
+        self.store.request(token, "register", {"nickname": "outsider"})
+        with closing(self.store.connect()) as db:
+            outsider = db.execute("SELECT id FROM profiles WHERE credential=?",
+                                  (self.store._credential(token),)).fetchone()[0]
+        with closing(self.store.connect()) as db, db:
+            for action in ("coop_state", "coop_close"):
+                with self.assertRaises(social_coop.CoopError):
+                    social_coop.request(db, outsider, action, {"session": self.session})
+
 
 if __name__ == "__main__":
     unittest.main()
