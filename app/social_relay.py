@@ -71,6 +71,7 @@ class SocialStore:
         self.signup_lock = threading.Lock()
         self.lookups = {}
         self.purged = 0.0
+        self.block_listener = None
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS profiles (
@@ -159,6 +160,14 @@ class SocialStore:
             viewers = [viewer for viewer, target in self.watch_requests if target == me]
         return [viewer for viewer in viewers if social_messages.is_friend(db, me, viewer)]
 
+    def announce_block(self, me, other, blocked):
+        listener = self.block_listener
+        if listener is not None:
+            try:
+                listener(me, other, blocked)
+            except RuntimeError:
+                pass
+
     def battle_chat_author(self, player):
         with closing(self.connect()) as db:
             row = db.execute("""
@@ -176,7 +185,8 @@ class SocialStore:
                 SELECT m.id, m.body, p.nickname
                 FROM direct_messages m JOIN profiles p ON p.id = m.sender
                 WHERE m.id = ? AND m.peer_a = ? AND m.peer_b = ? AND m.sender = ? AND m.at >= ?
-            """, (identifier, first, second, me, int(time.time()) - 25)).fetchone()
+                AND NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker = ? AND blocked = ?) OR (blocker = ? AND blocked = ?))
+            """, (identifier, first, second, me, int(time.time()) - 25, me, peer, peer, me)).fetchone()
         return dict(row) if row else None
 
     def subscribe_coop(self, token, session, stream):
@@ -301,11 +311,14 @@ class SocialStore:
                     raise SocialError("unknown_friend")
                 if action == "unblock":
                     db.execute("DELETE FROM blocks WHERE blocker = ? AND blocked = ?", (me, other))
+                    db.commit()
+                    self.announce_block(me, other, False)
                     return {}
                 db.execute("INSERT OR IGNORE INTO blocks VALUES (?, ?)", (me, other))
                 self.friend(db, me, "remove_friend", other)
                 db.commit()
                 self.coop_packets.disconnect(friends={me, other})
+                self.announce_block(me, other, True)
                 return {}
             if action == "report":
                 return self.report(db, me, data)

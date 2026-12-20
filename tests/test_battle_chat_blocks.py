@@ -1,11 +1,13 @@
+import asyncio
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
-from coop_battle_stream import BattleChatRoom, VideoPeer, blocked_peers
+from coop_battle_stream import BattleChatRoom, BattleRelay, VideoPeer, blocked_peers
 from social_relay import SocialStore
 
 
@@ -34,6 +36,85 @@ class BattleChatBlockTests(unittest.TestCase):
         self.assertEqual(senders(fighter), [(None, "salut")])
         room.post("P", author, "combat")
         self.assertEqual(senders(first), [(None, "combat")])
+
+    def test_block_change_updates_live_streams_and_closes_the_blocked_pair(self):
+        relay = BattleRelay()
+        room = BattleChatRoom("a" * 32)
+        fighter, first, second = peer("P"), peer("A"), peer("B")
+        fighter.peer, first.peer, second.peer = "A", "P", "P"
+        relay.publishers[("l1", "P")] = fighter
+        relay.viewers[("l2", "P")] = first
+        relay.viewers[("l3", "P")] = second
+        for stream in (first, second):
+            stream.chat_room = room
+            room.viewers.add(stream)
+        room.publishers.add(fighter)
+        fighter.chat_room = room
+        room.post("B", {"nickname": "b", "avatar": None}, "salut")
+        first.pending_chat = None
+        relay.blocks_changed("A", "B", True)
+        self.assertEqual(first.blocked, {"B"})
+        self.assertEqual(second.blocked, {"A"})
+        self.assertEqual(senders(first), [])
+        self.assertTrue(first.refresh_blocks and second.refresh_blocks)
+        self.assertFalse(fighter.closed)
+        relay.blocks_changed("P", "A", True)
+        self.assertTrue(fighter.closed and first.closed)
+        self.assertFalse(second.closed)
+
+    def test_group_notice_to_the_fighter_is_filtered_and_masked(self):
+        fighter = peer("P", {"B"})
+        fighter.offer_group_notice({"sender": "B", "body": "x", "nickname": "b"})
+        self.assertFalse(fighter.notices)
+        fighter.offer_group_notice({"sender": "A", "body": "y", "nickname": "a"})
+        self.assertEqual(list(fighter.notices), [{"sender": None, "body": "y", "nickname": "a"}])
+
+    def store(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = SocialStore(str(Path(directory.name) / "social.db"))
+        tokens = ["a" * 43, "b" * 43, "c" * 43]
+        for token in tokens:
+            store.request(token, "register", {"nickname": token[0]})
+        return store, tokens, [store.request(token, "sync", {})["me"] for token in tokens]
+
+    def test_block_and_unblock_are_announced_after_commit(self):
+        store, tokens, ids = self.store()
+        seen = []
+
+        def listener(me, other, blocked):
+            seen.append((me, other, blocked, blocked_peers(store, me) == ({other} if blocked else set())))
+
+        store.block_listener = listener
+        store.request(tokens[0], "block", {"code": ids[1]})
+        store.request(tokens[0], "unblock", {"code": ids[1]})
+        self.assertEqual(seen, [(ids[0], ids[1], True, True), (ids[0], ids[1], False, True)])
+
+    def test_stream_server_routes_block_announcements_to_the_battle_relay_loop(self):
+        import coop_stream
+        store = Mock()
+
+        async def run():
+            with patch.object(coop_stream, "serve"), \
+                    patch.object(BattleRelay, "blocks_changed") as changed:
+                coop_stream.stream_server(store, 0)
+                await asyncio.to_thread(store.block_listener, "A", "B", True)
+                await asyncio.sleep(0)
+                return changed.call_args_list
+
+        self.assertEqual([call.args for call in asyncio.run(run())], [("A", "B", True)])
+
+    def test_battle_notice_is_refused_between_blocked_players(self):
+        store, tokens, ids = self.store()
+        with closing(store.connect()) as db, db:
+            db.execute("INSERT INTO friends VALUES (?, ?, 1)", (ids[0], ids[1]))
+        store.request(tokens[0], "send_dm", {"peer": ids[1], "body": "coucou", "nonce": "n1"})
+        with closing(store.connect()) as db:
+            identifier = db.execute("SELECT id FROM direct_messages").fetchone()[0]
+        self.assertIsNotNone(store.battle_notice(ids[0], ids[1], identifier))
+        with closing(store.connect()) as db, db:
+            db.execute("INSERT INTO blocks VALUES (?, ?)", (ids[1], ids[0]))
+        self.assertIsNone(store.battle_notice(ids[0], ids[1], identifier))
 
     def test_blocked_peers_are_loaded_in_both_directions(self):
         directory = tempfile.TemporaryDirectory()

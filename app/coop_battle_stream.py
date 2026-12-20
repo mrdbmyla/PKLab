@@ -216,7 +216,13 @@ class VideoPeer:
         self.pending_chat = None
         self.chat_acks = deque(maxlen=16)
         self.me = None
+        self.peer = None
         self.blocked = frozenset()
+        self.refresh_blocks = False
+
+    def offer_group_notice(self, message):
+        if message["sender"] not in self.blocked:
+            self.offer_notice(dict(message, sender=message["sender"] if message["sender"] == self.me else None))
 
     def offer_chat(self, room):
         messages = [dict(message, sender=message["sender"] if message["sender"] == self.me else None)
@@ -309,6 +315,20 @@ class BattleRelay:
         self.viewers = {}
         self.rooms = {}
 
+    def blocks_changed(self, me, other, blocked):
+        for stream in (*self.publishers.values(), *self.viewers.values()):
+            if stream.me not in (me, other):
+                continue
+            target = other if stream.me == me else me
+            if blocked and stream.peer == target:
+                stream.close()
+                continue
+            if blocked and target not in stream.blocked:
+                stream.blocked = stream.blocked | {target}
+                if stream.group_chat and stream.chat_room is not None:
+                    stream.offer_chat(stream.chat_room)
+            stream.refresh_blocks = True
+
     @staticmethod
     def attach_viewer(viewer, room):
         if not viewer.group_chat or viewer.chat_room is room:
@@ -352,7 +372,7 @@ class BattleRelay:
             await socket.close(1013, "Battle relay busy")
             return
         stream = VideoPeer(socket)
-        stream.me, stream.blocked = me, blocked
+        stream.me, stream.peer, stream.blocked = me, peer, blocked
         accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
         stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if publisher:
@@ -385,7 +405,8 @@ class BattleRelay:
                 except asyncio.TimeoutError:
                     message = None
                 now = time.monotonic()
-                if now >= check_at:
+                if now >= check_at or stream.refresh_blocks:
+                    stream.refresh_blocks = False
                     if admissions.locked():
                         return
                     async with admissions:
@@ -415,7 +436,7 @@ class BattleRelay:
                                 raise SocialError("battle_group_unavailable")
                             notice = room.post(me, author, body)
                             if not publisher and fighter.accepts_notices:
-                                fighter.offer_notice(notice)
+                                fighter.offer_group_notice(notice)
                             stream.ack_chat(nonce, "sent")
                         except SocialError as error:
                             stream.ack_chat(nonce, str(error))

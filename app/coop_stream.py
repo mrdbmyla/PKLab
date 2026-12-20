@@ -151,6 +151,8 @@ def stream_server(store, port):
 
     admissions = asyncio.Semaphore(32)
     battles = BattleRelay()
+    loop = asyncio.get_running_loop()
+    store.block_listener = lambda me, other, blocked: loop.call_soon_threadsafe(battles.blocks_changed, me, other, blocked)
     return serve(lambda socket: stream_connection(socket, store, admissions, battles), "127.0.0.1", port,
                  compression=None, max_size=VIDEO_LIMIT, max_queue=4, write_limit=2048,
                  open_timeout=4, close_timeout=1, ping_interval=20, ping_timeout=10)
