@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import tempfile
 import threading
@@ -254,7 +255,20 @@ class SocialClient:
             if expected_rom is not None and digest != expected_rom:
                 raise SocialError("coop_incompatible_rom")
             params.update(game=game, rom=digest)
-        return self.send(cfg, action, **params)
+        result = self.send(cfg, action, **params)
+        if action in ("coop_state", "coop_live_win", "coop_saved"):
+            state = result.get("session") if isinstance(result, dict) else None
+            if (not isinstance(state, dict) or state.get("id") != session or state.get("transport_version") != 2
+                    or not isinstance(state.get("members"), dict) or not isinstance(state.get("links"), list)
+                    or len(state["links"]) > 3):
+                raise SocialError("coop_transport_unsupported")
+            for link in state["links"]:
+                if (not isinstance(link, dict) or not isinstance(link.get("id"), str)
+                        or not re.fullmatch(r"[a-f0-9]{32}", link["id"]) or link["id"] == session
+                        or not isinstance(link.get("peer"), str) or link["peer"] not in state["members"]
+                        or type(link.get("offer")) is not bool):
+                    raise SocialError("coop_transport_unsupported")
+        return result
 
     def coop_spectate(self, session, op, **data):
         with self.lock:

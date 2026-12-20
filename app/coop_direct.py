@@ -264,7 +264,6 @@ class AutomaticMovement:
         self.transaction = secrets.token_bytes(12)
         self.candidates = []
         self.local_candidates = []
-        self.last_udp_sequence = 0
         self.endpoints = ()
         self.endpoint = None
         self.next_relay = self.next_stun = self.received = self.received_udp = 0.0
@@ -310,7 +309,7 @@ class AutomaticMovement:
         self.worker.shutdown(wait=False, cancel_futures=True)
 
     def _receive(self, packet, now, endpoint=None):
-        if len(packet) != PACKET_SIZE:
+        if not isinstance(packet, bytes) or len(packet) != PACKET_SIZE:
             return
         try:
             number, *values = PACKET.unpack(self.cipher.decrypt(packet[:12], packet[12:], self.incoming))
@@ -321,11 +320,10 @@ class AutomaticMovement:
             number, peer = _automatic_received_pose(number, tuple(values))
         except (InvalidTag, ValueError):
             return
-        if endpoint is not None and number > self.last_udp_sequence:
-            self.last_udp_sequence = number
-            self.endpoint = endpoint
-            self.received_udp = now
         if number > self.last_sequence:
+            if endpoint is not None:
+                self.endpoint = endpoint
+                self.received_udp = now
             self.last_sequence = number
             self.peer = peer
             self.peer_battle = battle

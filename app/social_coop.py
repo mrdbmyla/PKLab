@@ -65,6 +65,11 @@ def install(db):
     """)
     if "closed_at" not in {row[1] for row in db.execute("PRAGMA table_info(coop_sessions)")}:
         db.execute("ALTER TABLE coop_sessions ADD COLUMN closed_at REAL NOT NULL DEFAULT 0")
+    for session, host, guest in db.execute("""
+        SELECT id, host, guest FROM coop_sessions s WHERE joined = 1 AND closed = 0
+        AND NOT EXISTS (SELECT 1 FROM coop_links WHERE session = s.id AND left_player = s.host AND right_player = s.guest)
+    """):
+        db.execute("INSERT INTO coop_links VALUES (?, ?, ?, ?)", (secrets.token_hex(16), session, host, guest))
     coop_trade_store.install(db)
     coop_soul_link.install(db)
 
@@ -121,14 +126,11 @@ def _links(db, row, members, me):
     if me not in active:
         return []
     links = []
-    if row["guest"] in active and me in (row["host"], row["guest"]):
-        peer = row["guest"] if me == row["host"] else row["host"]
-        if not is_blocked(db, me, peer):
-            links.append({"id": row["id"], "peer": peer, "offer": me == row["host"]})
     for link in db.execute("SELECT * FROM coop_links WHERE session = ? AND (left_player = ? OR right_player = ?)",
                            (row["id"], me, me)):
         other = link["right_player"] if me == link["left_player"] else link["left_player"]
-        if other in active and not is_blocked(db, me, other):
+        if (other in active and active[link["left_player"]] < active[link["right_player"]]
+                and not is_blocked(db, me, other)):
             links.append({"id": link["id"], "peer": other, "offer": me == link["left_player"]})
     return links
 
@@ -137,7 +139,7 @@ def _connect_member(db, row, me):
     members = _members(db, row)
     seat = next(seat for player, seat, _, _ in members if player == me)
     for player, other_seat, joined, _ in members:
-        if player == me or not joined or {seat, other_seat} == {0, 1} or is_blocked(db, me, player):
+        if player == me or not joined or is_blocked(db, me, player):
             continue
         left, right = (me, player) if seat < other_seat else (player, me)
         db.execute("""INSERT INTO coop_links VALUES (?, ?, ?, ?)
@@ -185,7 +187,7 @@ def _view(db, row, me):
         "id": row["id"], "host": row["host"], "guest": row["guest"],
         "members": party, "links": _links(db, row, members, me),
         "game": row["game"], "rom": row["rom"], "joined": _joined(members),
-        "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True,
+        "closed": bool(row["closed"]), "revision": row["revision"], "automatic_transport": True, "transport_version": 2,
         "checkpoint": latest["event"] if latest else None,
         "live_wins": _live_wins(db, row),
         "saved": saved, "confirmed": min(saved.values()),
@@ -333,6 +335,7 @@ class TransportPackets:
         self.lock = Lock()
 
     def pair_cached(self, db, me, session):
+        _match(session, r"[a-f0-9]{32}", "unknown_coop_session")
         key = session, me
         now = time.monotonic()
         with self.lock:
