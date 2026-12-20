@@ -7,7 +7,7 @@ import time
 
 import coop_soul_link
 import coop_trade_store
-from social_messages import is_friend
+from social_messages import is_friend, is_blocked
 from social_progress import valid_game
 
 
@@ -121,11 +121,12 @@ def _links(db, row, members, me):
     links = []
     if row["guest"] in active and me in (row["host"], row["guest"]):
         peer = row["guest"] if me == row["host"] else row["host"]
-        links.append({"id": row["id"], "peer": peer, "offer": me == row["host"]})
+        if not is_blocked(db, me, peer):
+            links.append({"id": row["id"], "peer": peer, "offer": me == row["host"]})
     for link in db.execute("SELECT * FROM coop_links WHERE session = ? AND (left_player = ? OR right_player = ?)",
                            (row["id"], me, me)):
         other = link["right_player"] if me == link["left_player"] else link["left_player"]
-        if other in active:
+        if other in active and not is_blocked(db, me, other):
             links.append({"id": link["id"], "peer": other, "offer": me == link["left_player"]})
     return links
 
@@ -134,7 +135,7 @@ def _connect_member(db, row, me):
     members = _members(db, row)
     seat = next(seat for player, seat, _, _ in members if player == me)
     for player, other_seat, joined, _ in members:
-        if player == me or not joined or {seat, other_seat} == {0, 1}:
+        if player == me or not joined or {seat, other_seat} == {0, 1} or is_blocked(db, me, player):
             continue
         left, right = (me, player) if seat < other_seat else (player, me)
         db.execute("""INSERT INTO coop_links VALUES (?, ?, ?, ?)
@@ -388,14 +389,19 @@ class TransportPackets:
                 del self.streams[key]
                 self.slots.pop(key, None)
 
-    def disconnect(self, *, session=None, friends=None):
+    def disconnect(self, *, session=None, friends=None, player=None):
         with self.lock:
+            sessions = set()
             for key, (peer, stream) in list(self.streams.items()):
                 active, me = key
-                if active == session or (friends is not None and {me, peer} == friends):
+                if active == session or (friends is not None and {me, peer} == friends) or player in (me, peer):
+                    sessions.add(active)
                     del self.streams[key]
                     self.slots.pop(key, None)
                     stream.disconnect()
+            for key in list(self.slots):
+                if key[0] == session or key[0] in sessions or key[1] == player or (friends and key[1] in friends):
+                    del self.slots[key]
 
     def publish(self, session, me, peer, frame, candidates, direct, *, source=None):
         key = session, me

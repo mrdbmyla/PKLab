@@ -41,12 +41,17 @@ def set_avatar(db, profile, species):
 
 
 def is_friend(db, me, other):
-    if me == other:
+    if me == other or is_blocked(db, me, other):
         return False
     return db.execute("""
         SELECT 1 FROM friends WHERE accepted = 1
         AND ((sender = ? AND recipient = ?) OR (sender = ? AND recipient = ?))
     """, (me, other, other, me)).fetchone() is not None
+
+
+def is_blocked(db, me, other):
+    return db.execute("""SELECT 1 FROM blocks WHERE (blocker = ? AND blocked = ?)
+                         OR (blocker = ? AND blocked = ?)""", (me, other, other, me)).fetchone() is not None
 
 
 def send(db, me, peer, body, nonce, now):

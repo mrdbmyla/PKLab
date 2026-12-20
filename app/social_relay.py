@@ -147,7 +147,7 @@ class SocialStore:
                 for row in db.execute("""SELECT CASE WHEN sender = ? THEN recipient ELSE sender END AS peer
                                          FROM friends WHERE accepted = 1 AND (sender = ? OR recipient = ?)""",
                                       (me, me, me)):
-                    if watch_link(me, row["peer"]) == link:
+                    if watch_link(me, row["peer"]) == link and not social_messages.is_blocked(db, me, row["peer"]):
                         return row["peer"]
             raise
 
@@ -280,7 +280,11 @@ class SocialStore:
             if action == "delete_account":
                 self.delete_account(db, me)
                 db.commit()
-                self.coop_packets.disconnect(friends={me})
+                self.coop_packets.disconnect(player=me)
+                with self.watch_lock:
+                    for pair in list(self.watch_requests):
+                        if me in pair:
+                            del self.watch_requests[pair]
                 return {}
             if action in ("block", "unblock"):
                 other = code(data.get("code"))
