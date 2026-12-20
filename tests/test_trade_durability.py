@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 from social_relay import SocialError
-from coop_trade_any import AnyTrades, selected
+from coop_trade_any import AnyTrades, selected, _raw_identity
 import save_gen2
 import coop_trade_files
 
@@ -87,6 +87,29 @@ class TradeDurabilityTests(unittest.TestCase):
         self.place(save, ("box", 0, 0), 1)
         self.game_saves(save.finish())
         self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_evolution_keeps_identity_but_different_trainer_does_not(self):
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        self.place(save, ("party", 0), 9)
+        incoming = selected(save, {"kind": "pokemon", "slot": "p:0"})
+        self.place(save, ("party", 0), 1)
+        updated = self.apply_trade(save, None, incoming)
+        self.place(updated, ("party", 1), 9, 26)
+        self.game_saves(updated.finish())
+        self.assertTrue(self.trades.saved_live(self.record))
+        self.place(updated, ("party", 1), 8, 26)
+        self.game_saves(updated.finish())
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_pid_or_ec_needs_trainer_id(self):
+        for gen in range(3, 8):
+            mon = dict(species=25, tid=1, sid=2, pid=3, ec=4)
+            with self.subTest(gen=gen), patch("coop_trade_any._decode", return_value=mon):
+                original = _raw_identity(gen, bytes(80))
+                mon["species"] = 26
+                self.assertEqual(original, _raw_identity(gen, bytes(80)))
+                mon["sid"] += 1
+                self.assertNotEqual(original, _raw_identity(gen, bytes(80)))
 
     def test_disk_must_match_both_balances(self):
         save = save_gen2.Gen2Save(bytes(0x8000), "C")

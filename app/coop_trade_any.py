@@ -198,8 +198,8 @@ def tables(save, rom):
 def _decode(gen, raw):
     if gen == 2:
         import save_gen2
-        data, _, _, egg = save_gen2.from_file(raw)
-        return {"species": data[0], "item": data[1], "egg": egg, "nickname": None, "shiny": False}
+        data, ot, nick, egg = save_gen2.from_file(raw)
+        return save_gen2.decode(data, ot, nick, egg)
     if gen in (3, 4, 5):
         stored = saves._box_raw_from_file(type("Save", (), {"gen": gen})(), raw)
         return saves.decode_pk3(stored) if gen == 3 else saves.decode_pk45(stored, gen)
@@ -335,15 +335,21 @@ def _identity(gen, offer):
     return _raw_identity(gen, base64.b64decode(offer["raw"]))
 
 
-def _raw_identity(gen, raw):
-    mon = _decode(gen, raw)
+def _member_identity(gen, mon):
     if gen == 2:
-        return "pokemon", mon["species"], raw[9:11], raw[24:26]
-    return "pokemon", mon["species"], raw[:4]
+        return mon["tid"], mon["ot"], tuple(mon["ivs"])
+    return mon["tid"], mon["sid"], mon["ec" if gen >= 6 else "pid"]
+
+
+def _raw_identity(gen, raw):
+    return _member_identity(gen, _decode(gen, raw))
 
 
 def _same_offer(gen, first, second):
     try:
+        if first and second and first["kind"] == second["kind"] == "pokemon":
+            a, b = (_decode(gen, base64.b64decode(offer["raw"])) for offer in (first, second))
+            return a["species"] == b["species"] and _member_identity(gen, a) == _member_identity(gen, b)
         return _identity(gen, first) == _identity(gen, second)
     except Exception:
         return first == second
@@ -353,7 +359,7 @@ def _item_count(save, item):
     return sum(qty for pocket in _trade_pockets(save) for value, qty in pocket["items"] if value == item)
 
 
-def _live_result(save, outgoing, incoming, evolution):
+def _live_result(save, outgoing, incoming):
     expected = {"gen": save.gen}
     for direction, offer in (("sent", outgoing), ("received", incoming)):
         if not offer:
@@ -365,25 +371,21 @@ def _live_result(save, outgoing, incoming, evolution):
             expected.setdefault("items", {})[str(item)] = _item_count(save, item)
         else:
             expected[direction] = offer
-    if evolution:
-        expected["evolved"] = evolution["to"]
     if "sent" in expected or "received" in expected:
         expected["counts"] = _live_counts(save, expected)
+        if "received" in expected and not expected["counts"][1]:
+            raise SocialError("coop_trade_bad_pokemon")
     return expected
 
 
 def _live_counts(save, expected):
     sent = _identity(save.gen, expected.get("sent"))
     received = _identity(save.gen, expected.get("received"))
-    if received and "evolved" in expected:
-        received = ("pokemon", expected["evolved"], *received[2:])
-    species = {identity[1] for identity in (sent, received) if identity}
     counts = [0, 0]
-    for slot, member in _members(save):
-        if member["species"] not in species or member.get("egg"):
+    for _, member in _members(save):
+        if member.get("egg"):
             continue
-        raw = _export(save, _where(slot))
-        identity = _raw_identity(save.gen, raw)
+        identity = _member_identity(save.gen, member)
         counts[0] += identity == sent
         counts[1] += identity == received
     return counts
@@ -428,7 +430,7 @@ class AnyTrades:
             raise SocialError("coop_trade_empty")
         result = exchange(save, selection, incoming, record.get("rom"), party_only=True)
         updated = saves.save_bytes(save, current)
-        return result, live.changes(current, updated), _live_result(save, outgoing, incoming, result)
+        return result, live.changes(current, updated), _live_result(save, outgoing, incoming)
 
     def prepare(self, record, state, me, live=None):
         if record.get("prepared"):
