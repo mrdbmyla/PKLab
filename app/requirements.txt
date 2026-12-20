@@ -3,3 +3,7 @@ numpy
 pywebview
 pycaw; sys_platform == "win32"
 websockets>=16,<18
+cryptography
+Pillow
+pywin32; sys_platform == "win32"
+comtypes; sys_platform == "win32"
