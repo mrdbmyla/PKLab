@@ -54,6 +54,26 @@ class TradeDurabilityTests(unittest.TestCase):
         self.assertEqual(record["disk_before"], hashlib.sha256(b"before trade").hexdigest())
         live.apply.assert_called_once()
 
+    def test_apply_live_resumes_only_changes_that_are_still_before(self):
+        live = Mock()
+        live.read.side_effect = [b"\x01", b"\x00"]
+        self.trades.files = Mock()
+        self.trades._live_exchange = Mock(side_effect=AssertionError("must not recalculate"))
+        record = {"changes": [(0x10, "00", "01"), (0x20, "00", "02")]}
+        self.trades.apply_live(record, {}, "me", live)
+        live.apply.assert_called_once_with([(0x20, b"\x00", b"\x02")])
+        self.assertTrue(record["applied"])
+        self.trades._live_exchange.assert_not_called()
+
+    def test_apply_live_refuses_a_zone_changed_to_neither_before_nor_after(self):
+        live = Mock()
+        live.read.side_effect = [b"\x01", b"\xff"]
+        self.trades._live_exchange = Mock(side_effect=AssertionError("must not recalculate"))
+        record = {"changes": [(0x10, "00", "01"), (0x20, "00", "02")]}
+        with self.assertRaises(SocialError):
+            self.trades.apply_live(record, {}, "me", live)
+        self.trades._live_exchange.assert_not_called()
+
     def test_live_trade_keeps_journal_until_saved(self):
         source = Path(__file__).resolve().parents[1] / "app" / "app.py"
         tree = ast.parse(source.read_bytes())

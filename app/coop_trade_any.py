@@ -413,10 +413,18 @@ class AnyTrades:
         pending = record.get("changes")
         if pending:
             changes = [(address, bytes.fromhex(before), bytes.fromhex(after)) for address, before, after in pending]
-            if all(live.read(address, len(after)) == after for address, _, after in changes):
-                record["applied"] = True
-                self.files._write(record)
-                return
+            remaining = []
+            for address, before, after in changes:
+                current = live.read(address, len(after))
+                if current == before:
+                    remaining.append((address, before, after))
+                elif current != after:
+                    raise SocialError("coop_trade_changed")
+            if remaining:
+                live.apply(remaining)
+            record["applied"] = True
+            self.files._write(record)
+            return
         result, changes, _ = self._live_exchange(record, state, me, live)
         path = Path(record["save"])
         record["live_stamp"] = path.stat().st_mtime_ns
