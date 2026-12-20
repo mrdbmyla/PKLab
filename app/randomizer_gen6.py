@@ -9,6 +9,7 @@ import ctr_rom
 import i18n
 import osdep
 import randomizer_ctr as RC
+from randomizer_output import available_path
 import rom_finder
 
 MAX_SPECIES = 721
@@ -928,6 +929,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
     if out_path is None:
         root, ext = os.path.splitext(src_path)
         out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     for name, data in files.items():

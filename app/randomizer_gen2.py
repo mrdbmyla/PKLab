@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import gen2_maps
 import i18n
 import randomizer_ctr as RC
+from randomizer_output import available_path
 import save_gen2 as G2
 import shiny_patch
 
@@ -1303,6 +1304,7 @@ def _finish(src_path, out_path, rom, game_key, seed, opts, log, fiche_base, trai
     if out_path is None:
         root, ext = os.path.splitext(src_path)
         out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     with open(out_path, "wb") as f:

@@ -11,6 +11,7 @@ import i18n
 import gen5_maps
 import nds_gfx
 import nds_rebuild
+from randomizer_output import available_path
 import randomizer_gen3 as R3
 import shiny_patch
 import randomizer_gen4 as R4
@@ -1906,6 +1907,7 @@ def _finish(src_path, out_path, rom, g, game_key, seed, opts, log, names, fiche_
     if out_path is None:
         root, ext = os.path.splitext(src_path)
         out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     with open(out_path, "wb") as f:
