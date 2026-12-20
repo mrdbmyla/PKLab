@@ -750,10 +750,13 @@ local function checkCheatRequest()
     else
         out = "error:" .. tostring(detail or "échec")
     end
-    local rf = io.open(CHEAT_RESULT_PATH, "w")
+    local tmp = CHEAT_RESULT_PATH .. ".tmp"
+    local rf = io.open(tmp, "w")
     if rf then
         rf:write(out)
         rf:close()
+        os.remove(CHEAT_RESULT_PATH)
+        os.rename(tmp, CHEAT_RESULT_PATH)
     end
 end
 

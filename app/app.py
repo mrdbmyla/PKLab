@@ -4254,6 +4254,21 @@ def _coop_trade_resume_live(record, state):
     return {**state, "evolution": record.get("evolution"), "live": True}
 
 
+def _mgba_atomic_write(path, text):
+    temporary = path + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.remove(temporary)
+        except FileNotFoundError:
+            pass
+
+
 def _mgba_bridge_call(request):
     with BRIDGE_LOCK:
         for path in (GEN3_CHEAT_REQUEST_PATH, GEN3_CHEAT_RESULT_PATH):
@@ -4261,8 +4276,7 @@ def _mgba_bridge_call(request):
                 os.remove(path)
             except FileNotFoundError:
                 pass
-        with open(GEN3_CHEAT_REQUEST_PATH, "w", encoding="utf-8") as f:
-            f.write(request)
+        _mgba_atomic_write(GEN3_CHEAT_REQUEST_PATH, request)
         deadline = time.time() + GEN3_CHEAT_TIMEOUT
         while time.time() < deadline:
             try:
@@ -5696,8 +5710,7 @@ def _mgba_bridge_send(cheat_key):
             os.remove(path)
         except FileNotFoundError:
             pass
-    with open(GEN3_CHEAT_REQUEST_PATH, "w", encoding="utf-8") as f:
-        f.write(cheat_key)
+    _mgba_atomic_write(GEN3_CHEAT_REQUEST_PATH, cheat_key)
     deadline = time.time() + GEN3_CHEAT_TIMEOUT
     while time.time() < deadline:
         try:

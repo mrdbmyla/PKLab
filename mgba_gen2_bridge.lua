@@ -288,8 +288,14 @@ local function checkCheatRequest()
     if not ok then out = "error:" .. tostring(result)
     elseif result then out = "ok:" .. tostring(detail or "")
     else out = "error:" .. tostring(detail or "échec") end
-    local rf = io.open(CHEAT_RESULT_PATH, "w")
-    if rf then rf:write(out) rf:close() end
+    local tmp = CHEAT_RESULT_PATH .. ".tmp"
+    local rf = io.open(tmp, "w")
+    if rf then
+        rf:write(out)
+        rf:close()
+        os.remove(CHEAT_RESULT_PATH)
+        os.rename(tmp, CHEAT_RESULT_PATH)
+    end
 end
 
 local function writeSnapshot()
