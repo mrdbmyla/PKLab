@@ -361,6 +361,9 @@ def _item_count(save, item):
 
 def _live_result(save, outgoing, incoming):
     expected = {"gen": save.gen}
+    if incoming and outgoing and incoming["kind"] in ("item", "money") and (
+            incoming["kind"] != outgoing["kind"] or incoming.get("item") != outgoing.get("item")):
+        expected["credit"] = incoming
     for direction, offer in (("sent", outgoing), ("received", incoming)):
         if not offer:
             continue
@@ -392,10 +395,15 @@ def _live_counts(save, expected):
 
 
 def _matches_live(save, expected):
-    if save.gen != expected["gen"] or "money" in expected and _money(save) != expected["money"]:
+    if save.gen != expected["gen"]:
         return False
+    credit = expected.get("credit", {})
+    if "money" in expected and _money(save) != expected["money"]:
+        if credit.get("kind") != "money" or _money(save) <= expected["money"] - credit["count"]:
+            return False
     for item, count in expected.get("items", {}).items():
-        if _item_count(save, int(item)) != count:
+        actual = _item_count(save, int(item))
+        if actual != count and (credit.get("item") != int(item) or actual <= count - credit["count"]):
             return False
     if "sent" in expected or "received" in expected:
         return _live_counts(save, expected) == expected.get("counts")

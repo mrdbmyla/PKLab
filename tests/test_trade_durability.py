@@ -124,6 +124,32 @@ class TradeDurabilityTests(unittest.TestCase):
         self.game_saves(save.finish())
         self.assertFalse(self.trades.saved_live(self.record))
 
+    def test_partial_credit_requires_an_independent_debit(self):
+        for item_received in (False, True):
+            with self.subTest(item_received=item_received):
+                save = save_gen2.Gen2Save(bytes(0x8000), "C")
+                save_gen2.set_money(save, 500)
+                save_gen2.set_bag(save, {"items": [(18, 5)]})
+                money = {"kind": "money", "count": 100}
+                item = {"kind": "item", "item": 18, "count": 5}
+                outgoing, incoming = (money, item) if item_received else (item, money)
+                updated = self.apply_trade(save, outgoing, incoming)
+                if item_received:
+                    save_gen2.set_bag(updated, {"items": [(18, 9)]})
+                else:
+                    save_gen2.set_money(updated, 590)
+                self.game_saves(updated.finish())
+                self.assertTrue(self.trades.saved_live(self.record))
+                if item_received:
+                    save_gen2.set_money(updated, 500)
+                else:
+                    save_gen2.set_bag(updated, {"items": [(18, 5)]})
+                self.game_saves(updated.finish())
+                self.assertFalse(self.trades.saved_live(self.record))
+                self.apply_trade(save, None, incoming)
+                self.game_saves(updated.finish())
+                self.assertFalse(self.trades.saved_live(self.record))
+
     def test_missing_proof_cannot_confirm_trade(self):
         self.game_saves(bytes(0x8000))
         del self.record["expected"]
