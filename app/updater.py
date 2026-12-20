@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -86,6 +87,24 @@ def _restore(bak, base):
     shutil.rmtree(bak)
 
 
+def _resolve_backup(bak, base):
+    marker = os.path.join(base, "_maj_valide")
+    try:
+        os.stat(marker)
+    except FileNotFoundError:
+        if not os.path.isdir(bak):
+            return False
+        _restore(bak, base)
+        return True
+    try:
+        shutil.rmtree(bak)
+    except FileNotFoundError:
+        if os.path.isdir(bak):
+            raise
+    os.rmdir(marker)
+    return False
+
+
 def recover():
     if not paths.UPDATABLE or not _LOCK.acquire(blocking=False):
         return False
@@ -94,13 +113,10 @@ def recover():
         bak = os.path.join(base, "_maj_bak")
         shutil.rmtree(os.path.join(base, "_maj_tmp"), ignore_errors=True)
         shutil.rmtree(bak + "_fini", ignore_errors=True)
-        if not os.path.isdir(bak):
-            return False
         try:
-            _restore(bak, base)
+            return _resolve_backup(bak, base)
         except OSError:
             return False
-        return True
     finally:
         _LOCK.release()
 
@@ -110,10 +126,10 @@ def _install(zf, files, version, min_exe):
     tmp, bak = os.path.join(base, "_maj_tmp"), os.path.join(base, "_maj_bak")
     maj_rel = os.path.relpath(paths.MAJ_FILE, base).replace("\\", "/")
     created = []
+    done = bak + "_fini"
     shutil.rmtree(tmp, ignore_errors=True)
     try:
-        if os.path.isdir(bak):
-            _restore(bak, base)
+        _resolve_backup(bak, base)
         for rel in files:
             dst = os.path.join(tmp, *rel.split("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
@@ -123,6 +139,8 @@ def _install(zf, files, version, min_exe):
                 os.fsync(f.fileno())
         with open(os.path.join(tmp, "maj.json"), "w", encoding="utf-8") as f:
             json.dump({"version": version, "min_exe": min_exe, "files": sorted(files)}, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
         old = {}
         if os.path.isfile(paths.MAJ_FILE):
             try:
@@ -144,23 +162,23 @@ def _install(zf, files, version, min_exe):
             _move(os.path.join(tmp, *rel.split("/")), dst)
         created.append(paths.MAJ_FILE)
         _move(os.path.join(tmp, "maj.json"), paths.MAJ_FILE)
+        if os.path.isdir(bak):
+            shutil.rmtree(done, ignore_errors=True)
+            try:
+                os.replace(bak, done)
+            except OSError as error:
+                logging.getLogger(__name__).warning("Renommage de _maj_bak impossible : %s", error)
+                os.mkdir(os.path.join(base, "_maj_valide"))
     except OSError:
         for path in created:
             _rm(path)
         try:
-            if os.path.isdir(bak):
-                _restore(bak, base)
+            _resolve_backup(bak, base)
         except OSError:
             pass
         return {"ok": False, "error": "Écriture impossible dans le dossier de PKLab"}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    done = bak + "_fini"
-    shutil.rmtree(done, ignore_errors=True)
-    try:
-        os.replace(bak, done)
-    except OSError:
-        pass
     shutil.rmtree(done, ignore_errors=True)
     return {"ok": True, "version": version}
 

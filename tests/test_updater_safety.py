@@ -111,6 +111,49 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
         self.assertFalse((self.base / "_maj_bak").exists())
 
+    def test_locked_backup_does_not_undo_success_on_restart_or_next_update(self):
+        replace = os.replace
+
+        def locked(src, dst):
+            if Path(src).name == "_maj_bak":
+                raise PermissionError("locked")
+            return replace(src, dst)
+
+        for restart in (True, False):
+            with self.subTest(restart=restart), mock.patch("os.replace", side_effect=locked):
+                installed = b"installed" if restart else b"installed twice"
+                with self.assertLogs("updater", level="WARNING"):
+                    result = self.run_update({"pklab.html": installed})
+                self.assertTrue(result["ok"])
+                if restart:
+                    self.assertFalse(updater.recover())
+                else:
+                    with mock.patch("os.fsync", side_effect=OSError):
+                        self.assertFalse(self.run_update({"pklab.html": b"next"})["ok"])
+                self.assertEqual((self.base / "pklab.html").read_bytes(), installed)
+                self.assertEqual(json.loads(self.maj.read_text())["version"], "9.9.9")
+                self.assertFalse((self.base / "_maj_bak").exists())
+
+    def test_failed_commit_and_marker_roll_back_all_files(self):
+        before = self.snapshot()
+        replace, mkdir = os.replace, os.mkdir
+
+        def locked(src, dst):
+            if Path(src).name == "_maj_bak":
+                raise PermissionError("locked")
+            return replace(src, dst)
+
+        def full(path, *args, **kwargs):
+            if Path(path).name == "_maj_valide":
+                raise OSError("full")
+            return mkdir(path, *args, **kwargs)
+
+        with mock.patch("os.replace", side_effect=locked), mock.patch("os.mkdir", side_effect=full):
+            with self.assertLogs("updater", level="WARNING"):
+                result = self.run_update({"pklab.html": b"installed", "data/new.json": b"new"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.snapshot(), before)
+
     def test_recover_restores_backup_left_by_a_killed_update(self):
         (self.base / "_maj_bak" / "data").mkdir(parents=True)
         (self.base / "_maj_bak" / "pklab.html").write_bytes(b"old html")
