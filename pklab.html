@@ -3316,7 +3316,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <button type="button" class="lx-mini" id="majLater" hidden>Plus tard</button>
                     <button type="button" class="lx-mini" id="majCheck">Vérifier</button>
                 </div>
-                <label class="maj-auto"><input type="checkbox" id="majAuto"> <span>Vérifier au démarrage</span></label></div>
+                <label class="maj-auto"><input type="checkbox" id="majAuto"> <span>Mettre à jour automatiquement au démarrage</span></label></div>
                 <div class="maj-news" id="majNews" translate="no"></div>
             </div>
         </div>
@@ -5328,11 +5328,27 @@ async function checkUpdate(manual) {
     try {
         const d = await (await fetch("/api/check-update" + (manual || majAutoOn() ? "" : "?local=1"), { cache: "no-store" })).json();
         renderUpdate({ ...d, local: !manual && !majAutoOn() }, manual);
+        return d;
     } catch (e) { renderUpdate({ ok: false, configured: true, error: "erreur" }, manual); }
 }
 maj("majCheck").addEventListener("click", () => checkUpdate(true));
-maj("majGo").addEventListener("click", async () => {
+maj("majGo").addEventListener("click", () => {
     if (!majLight) { fetch("/api/open-update", { method: "POST" }); return; }
+    installUpdate();
+});
+async function autoUpdate() {
+    const d = await checkUpdate(false);
+    if (!d || !majAutoOn() || !d.ok || !d.newer || !d.light || !d.latest) return;
+    let tried = "";
+    try { tried = localStorage.getItem("pklab.majAutoTried") || ""; } catch (e) {  }
+    if (tried === d.latest) return;
+    try { localStorage.setItem("pklab.majAutoTried", d.latest); } catch (e) {  }
+    majLatest = d.latest; majLight = true;
+    maj("majArrow").hidden = maj("majNewBox").hidden = maj("majGo").hidden = maj("majLater").hidden = false;
+    maj("majNew").textContent = d.latest;
+    installUpdate();
+}
+async function installUpdate() {
     const st = maj("majState"), go = maj("majGo");
     go.disabled = true;
     st.className = "maj-state"; st.textContent = tr("Téléchargement de la mise à jour...");
@@ -5346,14 +5362,14 @@ maj("majGo").addEventListener("click", async () => {
     st.textContent = tr(r.error || "erreur");
     go.disabled = false;
     if (r.needExe) { majLight = false; go.textContent = tr("Télécharger"); }
-});
+}
 maj("majLater").addEventListener("click", () => {
     try { localStorage.setItem("pklab.majSkip", majLatest); } catch (e) {  }
     checkUpdate(false);
 });
 
 loadCreatedRoms();
-checkUpdate(false);
+autoUpdate();
 
 async function loadRandoRoms() {
     loadCreatedRoms();
@@ -7952,9 +7968,9 @@ try {
 })();
 
 (() => {
-    const T = { fr: ["Langue", "Fond", "Mises à jour", "Vérifier au démarrage", "Langue, fond, mises à jour"],
-                en: ["Language", "Background", "Updates", "Check at start-up", "Language, background, updates"],
-                es: ["Idioma", "Fondo", "Actualizaciones", "Comprobar al iniciar", "Idioma, fondo, actualizaciones"] };
+    const T = { fr: ["Langue", "Fond", "Mises à jour", "Mettre à jour automatiquement au démarrage", "Langue, fond, mises à jour"],
+                en: ["Language", "Background", "Updates", "Update automatically at start-up", "Language, background, updates"],
+                es: ["Idioma", "Fondo", "Actualizaciones", "Actualizar automáticamente al iniciar", "Idioma, fondo, actualizaciones"] };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("setBtn");
     btn.title = t[4];

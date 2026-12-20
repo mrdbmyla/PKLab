@@ -796,12 +796,12 @@
             const slots = Math.min(view?.teamFree || 0, freeMons.length);
             const teamOptions = '<option value="">—</option>' + freeMons.map(mon =>
                 '<option value="' + safe(mon.id) + '">' + safe(I18N?.names[mon.name] || tr(mon.name)) + "</option>").join("");
-            const team = slots ? '<div class="social-line social-soul-team"><p class="social-muted">' +
+            const team = slots ? '<div class="social-soul-team"><p class="social-muted">' +
                 renderText("Lie ton équipe : la place 1 de chaque joueur est liée à la place 1 des autres, et ainsi de suite.") + "</p>" +
-                button("Lier mon équipe dans l’ordre", "soul_team_auto", session.id, true) +
-                Array.from({length: slots}, (_, index) => '<select class="soul-team-pick" aria-label="' +
-                    safe(tr("Place {n}").replace("{n}", index + 1)) + '">' + teamOptions + "</select>").join("") +
-                button("Lier ces Pokémon", "soul_team_pick", session.id) + "</div>" : "";
+                '<div class="social-soul-team-auto">' + button("Lier mon équipe dans l’ordre", "soul_team_auto", session.id, true) + "</div>" +
+                '<div class="social-soul-team-picks">' + Array.from({length: slots}, (_, index) => '<label><small>' +
+                    safe(tr("Place {n}").replace("{n}", index + 1)) + '</small><select class="soul-team-pick">' + teamOptions + "</select></label>").join("") +
+                "</div>" + '<div class="social-soul-team-auto">' + button("Lier ces Pokémon", "soul_team_pick", session.id) + "</div></div>" : "";
             const status = {waiting: "En attente", linked: "Lié", lost: "Perdu"};
             const order = [me, ...others];
             const chain = '<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>';
