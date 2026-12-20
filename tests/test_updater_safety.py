@@ -94,6 +94,12 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
         self.assertFalse((self.base / "_maj_bak").exists())
 
+    def test_unexpected_install_record_does_not_break_update(self):
+        self.maj.write_text("[]")
+        result = self.run_update({"pklab.html": b"new html"})
+        self.assertTrue(result["ok"])
+        self.assertEqual((self.base / "pklab.html").read_bytes(), b"new html")
+
     def test_concurrent_update_is_refused(self):
         with updater._LOCK:
             result = self.run_update({"pklab.html": b"new html"})

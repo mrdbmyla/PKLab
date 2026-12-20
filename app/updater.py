@@ -107,7 +107,10 @@ def _install(zf, files, version, min_exe):
                     old = json.load(f)
             except (OSError, ValueError):
                 old = {}
-        doomed = [rel for rel in old.get("files") or [] if isinstance(rel, str) and rel not in files and allowed_path(rel)]
+        listed = old.get("files") if isinstance(old, dict) else None
+        if not isinstance(listed, list):
+            listed = []
+        doomed = [rel for rel in listed if isinstance(rel, str) and rel not in files and allowed_path(rel)]
         for rel in [*doomed, *files, maj_rel]:
             src = os.path.join(base, *rel.split("/"))
             if os.path.isfile(src):
