@@ -12,6 +12,8 @@ Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 - Relais IONOS DÉPLOYÉ le 20/12 16:49 UTC par `_3dstest/deploy/deploy_relais.sh deploy` : 9 modules (avec `coop_stream`, `coop_battle_stream`), empreintes serveur = dépôt (`social_relay` `e454897321ad…`, `social_messages` `8ffad09fee6e…`, `coop_battle_stream` `181e58f90e04…`), service actif, `POST {}` public → 401, flux 8791 refus propre 1008, 69 profils, `quick_check ok`. Sauvegarde et anciens fichiers : `/root/pklab-relais.O2SJIj`.
 - Fichiers `.bak`/`.orig`/`.avant_ortho` de `app/` déplacés (réversible) dans `_3dstest/archive_bak_20dec/app/`.
 
+- Soul Link équipe (`906b319`) : jusqu'à 6 Pokémon d'équipe liés par place (`t1`–`t6`) entre 2 à 4 joueurs, soit automatiquement dans l'ordre de l'équipe (« Lier mon équipe dans l’ordre »), soit par choix manuel ordonné (« Lier ces Pokémon ») ; starter et liens par zone inchangés. `tests/test_soul_team.py` (8 tests, RED puis GREEN). Relais redéployé le 20/12 21:54 (`coop_soul_link` `f7ba4e2263d0…`, 71 profils, `quick_check ok`, public 401 ; sauvegarde `/root/pklab-relais.upwZfC`). Clients 1.0.4 : les groupes `t*` leur apparaissent « En attente » (ils ne les envoient pas). NON testé en jeu.
+
 ## Testé / NON testé
 - `Ran 151 tests in 12.340s — OK` ; pyflakes `app tests` sans sortie ; dépôt propre ; écart `app.py` `1	13`.
 - Test en émulateur du 20/12 (avant ces correctifs) : pont mGBA, cartes 3G/4G, détection DS, saison/Multi Exp, embed validés (`_3dstest/exe2m/valid_20dec/`).
