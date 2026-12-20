@@ -98,6 +98,8 @@ def _install(zf, files, version, min_exe):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(zf.read(rel))
+                f.flush()
+                os.fsync(f.fileno())
         with open(os.path.join(tmp, "maj.json"), "w", encoding="utf-8") as f:
             json.dump({"version": version, "min_exe": min_exe, "files": sorted(files)}, f, ensure_ascii=False, indent=1)
         old = {}
@@ -172,6 +174,8 @@ def apply_exe_update(url, digest):
                     raise ValueError("Fichier de mise à jour trop gros")
                 h.update(chunk)
                 f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
     except PermissionError:
         _rm(new)
         return {"ok": False, "needPage": True, "error": "Écriture impossible dans le dossier de PKLab"}

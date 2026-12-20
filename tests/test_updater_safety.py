@@ -107,5 +107,34 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
 
 
+class ExeUpdateSafetyTests(unittest.TestCase):
+    def test_new_exe_is_synced_to_disk_before_it_replaces_the_old_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            exe = Path(directory) / "PKLab.exe"
+            exe.write_bytes(b"MZ old")
+            body = b"MZ" + bytes(4096)
+            events = []
+            real_fsync, real_replace = os.fsync, os.replace
+
+            def fsync(fd):
+                events.append("fsync")
+                return real_fsync(fd)
+
+            def replace(src, dst):
+                events.append(("replace", Path(src).name, Path(dst).name))
+                return real_replace(src, dst)
+
+            with mock.patch.object(paths, "UPDATABLE", True), mock.patch.object(updater, "MIN_EXE_SIZE", 1), \
+                    mock.patch.object(sys, "executable", str(exe)), \
+                    mock.patch("urllib.request.urlopen", return_value=io.BytesIO(body)), \
+                    mock.patch("os.fsync", side_effect=fsync), mock.patch("os.replace", side_effect=replace):
+                result = updater.apply_exe_update("https://example.invalid/PKLab.exe",
+                                                  "sha256:" + hashlib.sha256(body).hexdigest())
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(exe.read_bytes(), body)
+            self.assertIn("fsync", events)
+            self.assertLess(events.index("fsync"), events.index(("replace", "PKLab.exe.new", "PKLab.exe")))
+
+
 if __name__ == "__main__":
     unittest.main()
