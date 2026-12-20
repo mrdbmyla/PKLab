@@ -76,15 +76,23 @@ class SocialClient:
 
     def load(self):
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            return data
+        self.path.replace(self.path.with_suffix(".corrompu"))
+        return {}
 
     def save(self, data):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as file:
             staging = Path(file.name)
             json.dump(data, file, ensure_ascii=False)
+            file.flush()
+            os.fsync(file.fileno())
         try:
             staging.replace(self.path)
         finally:
