@@ -31,7 +31,7 @@ def install(db):
             guest TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             game TEXT NOT NULL, rom TEXT NOT NULL, nonce TEXT NOT NULL,
             joined INTEGER NOT NULL DEFAULT 0, closed INTEGER NOT NULL DEFAULT 0,
-            revision INTEGER NOT NULL DEFAULT 0,
+            revision INTEGER NOT NULL DEFAULT 0, closed_at REAL NOT NULL DEFAULT 0,
             host_saved INTEGER NOT NULL DEFAULT 0, guest_saved INTEGER NOT NULL DEFAULT 0,
             UNIQUE(host, nonce), CHECK(host <> guest)
         );
@@ -63,6 +63,8 @@ def install(db):
             PRIMARY KEY(session, player)
         );
     """)
+    if "closed_at" not in {row[1] for row in db.execute("PRAGMA table_info(coop_sessions)")}:
+        db.execute("ALTER TABLE coop_sessions ADD COLUMN closed_at REAL NOT NULL DEFAULT 0")
     coop_trade_store.install(db)
     coop_soul_link.install(db)
 
@@ -223,6 +225,8 @@ def _create(db, me, data):
         if (existing["guest"], existing["game"], existing["rom"]) != (guest, game, rom):
             raise CoopError("coop_request_conflict")
         return _view(db, existing, me)
+    if db.execute("SELECT COUNT(*) FROM coop_sessions WHERE host = ? AND closed = 0", (me,)).fetchone()[0] >= 20:
+        raise CoopError("coop_limit")
     session = secrets.token_hex(16)
     db.execute("INSERT INTO coop_sessions(id, host, guest, game, rom, nonce) VALUES (?, ?, ?, ?, ?, ?)",
                (session, me, guest, game, rom, nonce))
@@ -486,7 +490,7 @@ def request(db, me, action, data):
             return {"session": None}
         if _joined(members) and min(saved.values()) != row["revision"]:
             raise CoopError("coop_save_pending")
-        db.execute("UPDATE coop_sessions SET closed = 1 WHERE id = ?", (session,))
+        db.execute("UPDATE coop_sessions SET closed = 1, closed_at = ? WHERE id = ?", (time.time(), session))
     elif action == "coop_invite":
         _invite(db, row, me, data)
     elif action == "coop_join":

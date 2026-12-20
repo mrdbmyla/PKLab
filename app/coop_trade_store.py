@@ -3,6 +3,7 @@ import binascii
 import json
 import re
 import secrets
+import time
 
 
 MAX_MONEY = 9_999_999
@@ -20,11 +21,14 @@ def install(db):
             first TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             second TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
             inviter TEXT, phase TEXT NOT NULL DEFAULT 'open', revision INTEGER NOT NULL DEFAULT 0,
-            offers TEXT NOT NULL DEFAULT '{}', ready TEXT NOT NULL DEFAULT '[]', done TEXT NOT NULL DEFAULT '[]'
+            offers TEXT NOT NULL DEFAULT '{}', ready TEXT NOT NULL DEFAULT '[]', done TEXT NOT NULL DEFAULT '[]',
+            created REAL NOT NULL DEFAULT 0
         )
     """)
     if "inviter" not in {row[1] for row in db.execute("PRAGMA table_info(coop_trades)")}:
         db.execute("ALTER TABLE coop_trades ADD COLUMN inviter TEXT")
+    if "created" not in {row[1] for row in db.execute("PRAGMA table_info(coop_trades)")}:
+        db.execute("ALTER TABLE coop_trades ADD COLUMN created REAL NOT NULL DEFAULT 0")
     db.execute("CREATE INDEX IF NOT EXISTS coop_trades_pair ON coop_trades(session, first, second, ordinal)")
 
 
@@ -69,8 +73,13 @@ def request(db, session, me, peer, action, data, error, *, can_trade):
         if not can_trade:
             raise error("coop_trade_unavailable")
         if row is None or row["phase"] in ("done", "cancelled"):
-            db.execute("INSERT INTO coop_trades(id, session, first, second, inviter) VALUES (?, ?, ?, ?, ?)",
-                       (secrets.token_hex(16), *params, me))
+            now = time.time()
+            count = db.execute("SELECT COUNT(*) FROM coop_trades WHERE first = ? AND second = ? AND created >= ?",
+                               (first, second, now - 3600)).fetchone()[0]
+            if count >= 30:
+                raise error("slow_down")
+            db.execute("INSERT INTO coop_trades(id, session, first, second, inviter, created) VALUES (?, ?, ?, ?, ?, ?)",
+                       (secrets.token_hex(16), *params, me, now))
         return request(db, session, me, peer, "coop_trade_state", data, error, can_trade=can_trade)
     if row is None:
         if action == "coop_trade_state":

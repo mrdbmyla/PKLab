@@ -241,6 +241,8 @@ class SocialStore:
         db.execute("DELETE FROM messages WHERE at < ?", (now - RETENTION,))
         db.execute("DELETE FROM direct_messages WHERE at < ?", (now - RETENTION,))
         db.execute("DELETE FROM reports WHERE at < ?", (now - RETENTION,))
+        db.execute("DELETE FROM coop_sessions WHERE closed = 1 AND closed_at < ?", (now - 30 * 86400,))
+        db.execute("DELETE FROM coop_positions WHERE received < ?", (now - 86400,))
         db.execute("UPDATE profiles SET game = NULL, team = NULL WHERE seen < ? AND (game IS NOT NULL OR team IS NOT NULL)",
                    (now - 86400,))
 

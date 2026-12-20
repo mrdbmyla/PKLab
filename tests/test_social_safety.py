@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -53,6 +54,42 @@ class SocialSafetyTests(unittest.TestCase):
         for stream in streams:
             stream.disconnect.assert_called_once()
         self.assertFalse(self.store.coop_packets.streams)
+
+    def test_host_cannot_create_more_than_twenty_open_sessions(self):
+        host, guest = self.ids[:2]
+        with closing(self.store.connect()) as db, db:
+            for index in range(20):
+                db.execute(
+                    "INSERT INTO coop_sessions(id,host,guest,game,rom,nonce) VALUES(?,?,?,?,?,?)",
+                    (f"{index:032x}", host, guest, "POKEMON B2", "c" * 64, f"{index:032x}"),
+                )
+            data = {"peer": guest, "nonce": "e" * 32, "rom": "c" * 64, "game": "POKEMON B2"}
+            with self.assertRaises(social_coop.CoopError):
+                social_coop._create(db, host, data)
+
+    def test_purge_removes_old_closed_sessions_and_stale_positions(self):
+        now = time.time()
+        with closing(self.store.connect()) as db, db:
+            db.execute("UPDATE coop_sessions SET closed = 1, closed_at = ?", (now - 31 * 86400,))
+            db.execute(
+                "INSERT INTO coop_positions(session,player,sequence,received) VALUES(?,?,1,?)",
+                (self.session, self.ids[0], now - 2 * 86400),
+            )
+            self.store.purged = 0
+            self.store.purge(db, now)
+            self.assertIsNone(db.execute("SELECT id FROM coop_sessions WHERE id=?", (self.session,)).fetchone())
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM coop_positions").fetchone()[0], 0)
+
+    def test_trade_begin_is_rate_limited_per_pair(self):
+        from coop_trade_store import request
+
+        with closing(self.store.connect()) as db, db:
+            args = (db, self.session, self.ids[0], self.ids[1], "coop_trade_begin", {}, social_coop.CoopError)
+            for _ in range(30):
+                request(*args, can_trade=True)
+                db.execute("UPDATE coop_trades SET phase='cancelled' WHERE session=?", (self.session,))
+            with self.assertRaises(social_coop.CoopError):
+                request(*args, can_trade=True)
 
 
 if __name__ == "__main__":
