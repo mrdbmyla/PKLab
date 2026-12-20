@@ -9,7 +9,9 @@ PKLab : compagnon Pokémon sur émulateur (lecture/écriture mémoire, éditeur 
 ## Commandes
 - Tests (bibliothèque standard, sans jeu ni réseau) : depuis `C:\pkmn`, `python -B -m unittest discover -s tests -v`. Tout passe, sauf les tests RED d'une tranche en cours nommée dans `PROGRESSION.md`.
 - Analyse : `python -m pyflakes <fichiers modifiés>`. Console : `PYTHONIOENCODING=utf-8`.
-- Commit : `python C:\pkmn\relais_commit.py "message in English" <chemins relatifs à C:\pkmn>`. Il refuse un dépôt sale, ne copie QUE les chemins donnés (nouveaux fichiers compris), commite avec la bonne identité. Ne plus utiliser `github_sync.py` + `git add -A` : ils écrasent le travail en cours d'un autre agent.
+- Commit : `python C:\pkmn\relais_commit.py "message in English" <chemins relatifs à C:\pkmn>`. Il refuse un dépôt sale, ne copie QUE les chemins donnés (nouveaux fichiers compris), commite avec la bonne identité. Ne plus utiliser `github_sync.py` + `git add -A` : ils écrasent le travail en cours d'un autre agent. Fichiers seulement dans le dépôt (`README.md`, `.github/`, `docs/`) : les modifier dans `C:\pkmn\github`, puis même commande.
+- Corriger un fichier listé « travail à préserver » : faire la même modification dans les deux copies, puis commiter la copie du dépôt avec `git add <fichier>` + commit (identité ci-dessous), jamais avec `relais_commit.py` qui embarquerait le travail en cours.
+- CI : `.github/workflows/tests.yml` lance tests + pyflakes sur chaque push. Ne jamais pousser du code qui la casse.
 
 ## Règles de travail
 - Répondre en français. Marquer « NON vérifié / NON testé en jeu » tout ce qui n'a pas été exécuté ou vu. Pas de commentaires dans le code. Jamais de secret dans les fichiers.
@@ -31,7 +33,7 @@ PKLab : compagnon Pokémon sur émulateur (lecture/écriture mémoire, éditeur 
 - Tout correctif dans ces zones vient avec un test dans `tests/` qui échouait avant.
 - Sauvegardes : jamais `open(cible, "wb")` sur le fichier du joueur ; fichier temporaire voisin, `fsync`, `os.replace`.
 - Échanges : pas de `done` ni d'effacement du journal avant preuve que la sauvegarde disque contient l'état attendu. RAM multi-zones : chemin validé avec rollback (`app/coop_trade_live.py`).
-- Social/relais : blocage vérifié dans les deux sens pour lien, auth, réauth, chat, flux ; supprimer une identité ferme tous ses flux ; identifiants de jeu validés contre le catalogue réel (`rom_finder`), module présent sur le serveur avant déploiement.
+- Social/relais : blocage vérifié dans les deux sens pour lien, auth, réauth, chat, flux ; supprimer une identité ferme tous ses flux ; identifiants de jeu = `social_progress.GAMES`, liste fermée égale au catalogue de `rom_finder` (un test l'impose ; ajouter un jeu = mettre à jour les deux). Déployer le relais = recopier les `app/social_*.py` à jour.
 - Mise à jour (`app/updater.py`) : transactionnelle (originaux gardés, restauration complète si échec, verrou).
 - Tout import tiers déclaré dans `app/requirements.txt`. `PKLab.spec` sans chemins absolus `C:/pkmn` pour les ressources.
 - Détection des jeux : lire pointeurs/indicateurs du jeu, valider par plausibilité, pas d'heuristique d'activité.

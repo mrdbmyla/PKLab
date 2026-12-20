@@ -1,29 +1,34 @@
 # PKLab — état du projet (20/12/2026)
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
-## Dernière étape : optimisation des règles d'agents (Claude Opus, 20/12)
-- `AGENTS.md` réécrit court (69 lignes, au lieu de 95) d'après la recherche : moins de 200 lignes, règles impératives et vérifiables, détails rares sortis dans `agents/emulateurs_tests.md` et `agents/build_publication.md`.
-- Nouvel outil `relais_commit.py` : refuse un dépôt sale, copie seulement les chemins donnés (nouveaux fichiers compris), commite avec la bonne identité. Remplace `github_sync.py` + `git add -A`, qui écrasaient le travail melonDS. Vérifié : refus sans argument et sur chemin `..`, pyflakes OK, utilisé pour ce commit.
-- Nouveau skill de projet `pklab-relais` (fin d'étape), reconnu par OpenCode. Superpowers et autres packs de méthode écartés (raisons dans `SKILLS_REGISTRE.md`).
+## Dernière étape : les 11 constats de l'audit corrigés (Claude Opus, 20/12)
+- Suite : 20 tests, tous OK, aussi depuis un clone propre du dépôt ; pyflakes OK sur les 100+ fichiers Python suivis. Aucun test en jeu, aucun build, aucun déploiement.
+- 1 sauvegarde atomique `838bd75` · 2 échanges retenus jusqu'à preuve disque `b4b0b16` · 3 rollback RAM `c286d24` · 4+5 blocage bidirectionnel et révocation des flux `ede3c16` (étapes précédentes).
+- 8 progression limitée aux 25 jeux réels (`social_progress.GAMES`, égal au catalogue `rom_finder`, vérifié par test) et purge des lignes hors catalogue au démarrage du relais : `5899bde`.
+- 6 dépendances déclarées (`cryptography`, `Pillow`, `pywin32`, `comtypes`) : `76cc31d`. `qtpy` non déclaré : simple secours quand Pillow manque.
+- 7 mise à jour légère transactionnelle : originaux mis de côté dans `_maj_bak`, tout restauré si une étape échoue, reprise d'une mise à jour interrompue, verrou contre deux mises à jour simultanées, fichier `maj_installee.json` malformé toléré : `25fa845`, `1d83e7b` (5 tests).
+- 9 `PKLab.spec` calcule ses chemins depuis son emplacement (`SPECPATH`), plus de `C:/pkmn` : `718c18b`. Même modification faite dans la copie de travail melonDS. Chemins vérifiés depuis les deux dossiers ; build NON lancé.
+- 10 CI `.github/workflows/tests.yml` (tests + pyflakes, Windows, Python 3.11) : `5b6f501`. NON exécutée sur GitHub (rien n'est poussé).
+- 11 README anglais/français/espagnol : description exacte de ce que Amis/coop envoient, conservation et suppression : `0243c86`. Le site `docs/` était déjà juste, inchangé.
+- `relais_commit.py` corrigé (fichiers créés directement dans le dépôt ; une régression de copie introduite puis corrigée pendant la session, sans commit erroné) et couvert par 4 tests : `70fa78a`.
 
-## Étape précédente : revue du dépôt et règles d'agents (Claude Opus, documentaire)
-- Revue de l'état réel : dépôt propre, suite `python -B -m unittest discover -s tests -v` = 11 tests, 9 OK, 2 RED attendus (tranche progression ci-dessous). Aucun code modifié, aucun build, aucun test en jeu.
-- `AGENTS.md` : procédure « Synchroniser et commiter sans écraser » (github_sync recopie le travail en cours et ignore les nouveaux fichiers), table tâche → skills, répartition Codex/Claude, commande de la suite de tests, invariants du code issus de l'audit, règle des tranches RED non finies.
-- Skills : aucun nouveau skill installé. Les besoins relevés (tests, sécurité, débogage, revue, CI, menace, docs) sont couverts par les skills présents ; anthropics/skills et openai/skills déjà examinés en entier (`SKILLS_REGISTRE.md`) ; aucun skill officiel pour pymem/Lua mGBA/PyInstaller. Playwright + Chromium installés avec accord (pour webapp-testing), vérifiés en headless ; jamais testés contre `pklab.html` pour l'instant. Dépendances du projet présentes sur ce PC (pymem, numpy, pywebview, pycaw, websockets, cryptography, Pillow, pyflakes) ; `cryptography`/`Pillow` toujours absents de `requirements.txt` (constat 6).
+## NON testé / à faire par l'utilisateur
+- Rien de tout cela n'a été testé en jeu ni dans un exe construit.
+- Relais IONOS : NON redéployé. Pour activer les points 4, 5 et 8 côté serveur, recopier `app/social_progress.py`, `app/social_coop.py`, `app/social_relay.py` à jour (au premier démarrage, les lignes de progression de jeux inconnus sont supprimées).
+- Échanges (point 2) : l'égalité stricte disque/état attendu peut laisser un échange en attente si le jeu modifie d'autres octets de la sauvegarde ; à observer en jeu.
+- Coop entre deux vrais PC, manette physique, tous les jeux en échange/combat : NON testés.
 
-## Audit du 20/12 : avancement des 11 constats
-- FAIT, commité, tests GREEN, NON testé en jeu : 1 sauvegarde atomique (`838bd75`), 3 rollback RAM multi-zones (`c286d24`), 2 échanges : `done`/journal retenus jusqu'à preuve disque (`b4b0b16`, l'égalité stricte peut laisser un échange en attente si le jeu modifie d'autres octets), 4+5 blocage bidirectionnel et révocation des flux à la suppression d'identité (`ede3c16`, réauth vidéo NON testée par réseau).
-- EN COURS (tranche RED non finie) : 8 progression limitée aux jeux réels. Test écrit `tests/test_progress_safety.py` (seulement dans `C:\pkmn`, non commité), échoue car `app/social_progress.py:valid_game` n'accepte encore qu'une expression régulière. À faire : valider contre `rom_finder` (NDS/GBA/GBC/CTR) et purger les lignes hors catalogue dans `install`. Avant déploiement : vérifier que `rom_finder.py` est présent sur le relais IONOS (NON vérifié).
-- À FAIRE : 6 `cryptography` et `Pillow` dans `app/requirements.txt` ; 7 updater transactionnel (`app/updater.py:80-95`) ; 9 `PKLab.spec` sans chemins `C:/pkmn` ; 10 CI qui lance la suite de tests ; 11 README fidèle aux transmissions sociales.
+## Tranche en cours
+Aucune.
 
-## Travail à préserver (ne pas synchroniser vers le dépôt)
-- Correctif natif melonDS NON validé : `app/app.py`, `app/shiny4.py`, `app/PKLab.spec` diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` non suivis. Ne pas les intégrer avant validation de la compatibilité des states natifs. Exe expérimental `work/native-melonds-guard/pklab-dist/PKLab.exe` (sha256 `da8f5be58a36…`), F1/menu avec ancien state NON démontrés.
+## Travail à préserver (ne pas commiter tel quel)
+- Correctif natif melonDS NON validé : `app/app.py` (13 lignes), `app/shiny4.py` (2), `app/PKLab.spec` (3 lignes `melonds_guard.zip`) diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` non suivis. Exe expérimental `work/native-melonds-guard/pklab-dist/PKLab.exe` (sha256 `da8f5be58a36…`), F1/menu avec ancien state NON démontrés.
 
-## État fonctionnel et livraison
-- Version préparée 1.0.4 (`C:/pkmn/FINAL/release-1.0.4-final`, code `7e2b495`) ; publication et SHA-256 NON revérifiés.
-- Coop en ligne GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). Victoires/histoire N2/B2 non partagées. IPv6 annulé (`fa63326`).
-- Commits locaux non poussés : depuis `a63cf7f` jusqu'au HEAD de `C:\pkmn\github` (`git log origin/main..HEAD`).
-- Vérifié auparavant en émulateur caché : lecture équipe 2G–7G, banc 10 jeux, coop/Soul Link sur un même PC, échanges sur Diamant, Noir, Vert Feuille, Or, X. NON testé : coop entre deux vrais PC, manette physique, échanges/combats sur tous les jeux.
+## Livraison
+- Version préparée 1.0.4 (`C:/pkmn/FINAL/release-1.0.4-final`, code `7e2b495`) ; elle ne contient AUCUN des correctifs ci-dessus. Publication et SHA-256 NON revérifiés.
+- Commits locaux non poussés : de `a63cf7f` au HEAD (`git -C C:\pkmn\github log origin/main..HEAD --oneline`).
+- Coop GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). IPv6 annulé.
 
 ## Prochaine étape précise
-Codex (ou Claude si Codex est indisponible) : finir le constat 8 (rendre `tests/test_progress_safety.py` GREEN, copier ce test dans le dépôt, commit), puis 6, 7, 9, 10, 11, une tranche et un commit chacun, suite de tests complète avant chaque commit.
+1. Construire un exe de test depuis le dépôt (procédure `agents/build_publication.md`, sans embarquer le travail melonDS) et vérifier en émulateur caché : édition de sauvegarde, un échange génération 5, une mise à jour légère simulée.
+2. Si tout passe : l'utilisateur redéploie le relais, monte `APP_VERSION` à 1.0.5, pousse et publie.
