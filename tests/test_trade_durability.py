@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import os
 import sys
 import tempfile
 import unittest
@@ -12,17 +13,46 @@ from coop_trade_any import AnyTrades
 
 
 class TradeDurabilityTests(unittest.TestCase):
-    def test_disk_must_match_expected_bytes(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "test.sav"
-            path.write_bytes(b"old")
-            record = {"applied": True, "save": str(path), "durable_after": hashlib.sha256(b"new").hexdigest()}
-            trades = AnyTrades(Mock())
-            self.assertFalse(trades.saved_live(record))
-            path.write_bytes(b"new")
-            self.assertTrue(trades.saved_live(record))
-            del record["durable_after"]
-            self.assertFalse(trades.saved_live(record))
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "test.sav"
+        self.path.write_bytes(b"before trade")
+        os.utime(self.path, ns=(1_000_000_000, 1_000_000_000))
+        self.record = {"applied": True, "save": str(self.path), "live_stamp": 1_000_000_000,
+                       "disk_before": hashlib.sha256(b"before trade").hexdigest()}
+        self.trades = AnyTrades(Mock())
+
+    def game_saves(self, data, when=2_000_000_000):
+        self.path.write_bytes(data)
+        os.utime(self.path, ns=(when, when))
+
+    def test_not_saved_until_the_game_rewrites_the_save(self):
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_in_game_save_with_other_changes_counts_as_saved(self):
+        self.game_saves(b"after trade, playtime +42s")
+        self.assertTrue(self.trades.saved_live(self.record))
+
+    def test_rewrite_with_the_old_content_is_not_saved(self):
+        self.game_saves(b"before trade")
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_not_applied_is_never_saved(self):
+        self.game_saves(b"after trade")
+        self.record["applied"] = False
+        self.assertFalse(self.trades.saved_live(self.record))
+
+    def test_apply_live_records_the_disk_state_before_writing_ram(self):
+        live = Mock()
+        live.read.return_value = b"\x00"
+        self.trades._live_exchange = Mock(return_value=(None, [(0x100, b"\x00", b"\x01")], b"x"))
+        self.trades.files = Mock()
+        record = {"save": str(self.path)}
+        self.trades.apply_live(record, {}, "me", live)
+        self.assertEqual(record["live_stamp"], 1_000_000_000)
+        self.assertEqual(record["disk_before"], hashlib.sha256(b"before trade").hexdigest())
+        live.apply.assert_called_once()
 
     def test_live_trade_keeps_journal_until_saved(self):
         source = Path(__file__).resolve().parents[1] / "app" / "app.py"

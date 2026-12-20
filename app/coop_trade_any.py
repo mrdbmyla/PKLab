@@ -417,8 +417,10 @@ class AnyTrades:
                 record["applied"] = True
                 self.files._write(record)
                 return
-        result, changes, updated = self._live_exchange(record, state, me, live)
-        record["durable_after"] = hashlib.sha256(updated).hexdigest()
+        result, changes, _ = self._live_exchange(record, state, me, live)
+        path = Path(record["save"])
+        record["live_stamp"] = path.stat().st_mtime_ns
+        record["disk_before"] = _digest(path.read_bytes())
         record["changes"] = [(address, before.hex(), after.hex()) for address, before, after in changes]
         self.files._write(record)
         live.apply(changes)
@@ -426,12 +428,16 @@ class AnyTrades:
         self.files._write(record)
 
     def saved_live(self, record):
-        expected = record.get("durable_after")
-        if not record.get("applied") or not expected:
+        if not record.get("applied"):
             return False
-        with open(record["save"], "r+b") as stream:
+        if "live_stamp" not in record:
+            return True
+        path = Path(record["save"])
+        if path.stat().st_mtime_ns <= record["live_stamp"]:
+            return False
+        with open(path, "r+b") as stream:
             current = stream.read()
-            if hashlib.sha256(current).hexdigest() != expected:
+            if _digest(current) == record["disk_before"]:
                 return False
             os.fsync(stream.fileno())
         return True
