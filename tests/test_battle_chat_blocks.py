@@ -106,6 +106,14 @@ class BattleChatBlockTests(unittest.TestCase):
         viewer.offer_chat(room)
         self.assertEqual(accepted(viewer), (True, ["Z"]))
 
+    def test_missing_or_null_room_never_matches_even_without_alias(self):
+        viewer = peer("V")
+        viewer.chat_room = BattleChatRoom("a" * 32)
+        self.assertIsNone(viewer.room_alias)
+        self.assertFalse(viewer.chat_room_matches(None))
+        self.assertFalse(viewer.chat_room_matches(["a" * 32]))
+        self.assertTrue(viewer.chat_room_matches("a" * 32))
+
     def store(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

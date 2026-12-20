@@ -248,7 +248,8 @@ class VideoPeer:
 
     def chat_room_matches(self, identifier):
         room = self.chat_room
-        return room is not None and identifier in (room.identifier, self.room_alias)
+        return (room is not None and isinstance(identifier, str)
+                and (identifier == room.identifier or self.room_alias is not None and identifier == self.room_alias))
 
     def ack_chat(self, nonce, result):
         self.chat_acks.append({"battle_ack": nonce, "result": result})
