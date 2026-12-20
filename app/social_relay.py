@@ -567,6 +567,24 @@ class SocialStore:
                 "challenge": challenge, "trophies": trophies, "ranking": leaders, "blocked": blocked}
 
 
+BODY_SECONDS = 10.0
+
+
+def read_body(stream, length, deadline, clock=time.monotonic):
+    chunks, size = [], 0
+    while size < length:
+        if clock() > deadline:
+            raise TimeoutError("body")
+        chunk = stream.read1(min(65536, length - size))
+        if not chunk:
+            raise ValueError("body")
+        chunks.append(chunk)
+        size += len(chunk)
+    if clock() > deadline:
+        raise TimeoutError("body")
+    return b"".join(chunks)
+
+
 class RelayHandler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(8)
@@ -584,7 +602,7 @@ class RelayHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= MAX_SPECTATE_BODY or self.headers.get_content_type() != "application/json":
                 raise SocialError("invalid")
-            data = json.loads(self.rfile.read(length))
+            data = json.loads(read_body(self.rfile, length, time.monotonic() + BODY_SECONDS))
             if not isinstance(data, dict) or (length > 8192 and (
                     data.get("action") != "coop_spectate" or data.get("op") != "frame")):
                 raise SocialError("invalid")
