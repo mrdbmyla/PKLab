@@ -384,11 +384,14 @@ def _ensure_file_extracted(stable_dir, exe_name, bundle_dir, extra_files=()):
     if not os.path.exists(bundled_exe):
         return None
     os.makedirs(stable_dir, exist_ok=True)
-    shutil.copy2(bundled_exe, stable_exe)
-    for extra in extra_files:
-        src = _resource_path(os.path.join(bundle_dir, extra))
-        if os.path.exists(src):
-            shutil.copy2(src, os.path.join(stable_dir, extra))
+    with tempfile.TemporaryDirectory(prefix=".pklab-", dir=stable_dir) as work:
+        staged_exe = os.path.join(work, exe_name)
+        shutil.copy2(bundled_exe, staged_exe)
+        for extra in extra_files:
+            src = _resource_path(os.path.join(bundle_dir, extra))
+            if os.path.exists(src):
+                shutil.copy2(src, os.path.join(stable_dir, extra))
+        os.replace(staged_exe, stable_exe)
     return stable_exe
 
 
