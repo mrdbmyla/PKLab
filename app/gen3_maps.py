@@ -2,6 +2,7 @@ import json
 import os
 import re
 import struct
+import threading
 import urllib.request
 
 import numpy as np
@@ -59,15 +60,30 @@ def _in_cache(path):
     return full
 
 
+def _write_atomic(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _fetch_cached(url, local_path):
     local_path = _in_cache(local_path)
     if os.path.exists(local_path):
         with open(local_path, "rb") as f:
             return f.read()
     data = _fetch(url)
-    os.makedirs(os.path.dirname(local_path), exist_ok=True)
-    with open(local_path, "wb") as f:
-        f.write(data)
+    _write_atomic(local_path, data)
     return data
 
 
@@ -277,11 +293,8 @@ def get_map_image(repo, map_name, progress=None):
             left, top = x * METATILE_PX, y * METATILE_PX
             canvas[top:top + METATILE_PX, left:left + METATILE_PX] = mt_img
 
-    os.makedirs(img_dir, exist_ok=True)
-    with open(out_path, "wb") as f:
-        f.write(to_png(canvas))
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump({"width": width, "height": height}, f)
+    _write_atomic(out_path, to_png(canvas))
+    _write_atomic(meta_path, json.dumps({"width": width, "height": height}).encode("utf-8"))
     return out_path, width, height
 
 

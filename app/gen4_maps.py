@@ -3,6 +3,7 @@ import json
 import os
 import re
 import struct
+import threading
 import urllib.error
 import urllib.request
 
@@ -207,6 +208,22 @@ def _in_cache(path):
     return full
 
 
+def _write_atomic(path, data):
+    tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def _fetch_cached(repo, rel_path, local_name):
     local = _in_cache(os.path.join(_cache_dir(repo), local_name))
     if os.path.exists(local):
@@ -226,8 +243,7 @@ def _fetch_cached(repo, rel_path, local_name):
             open(local + ".none", "w").close()
             return None
         raise
-    with open(local, "wb") as f:
-        f.write(data)
+    _write_atomic(local, data)
     return data
 
 
