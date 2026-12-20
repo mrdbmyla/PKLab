@@ -249,10 +249,11 @@ class VideoPeer:
         messages = [dict(message, sender=message["sender"] if message["sender"] == self.me else None)
                     for message in (room.messages if room else ()) if message["sender"] not in self.blocked]
         if messages:
-            messages[-1]["id"] = max(messages[-1]["id"], self.offered_last)
+            messages[-1]["id"] = max(messages[-1]["id"], self.offered_last, room.sequence)
             self.offered_last = messages[-1]["id"]
-        elif self.offered_last and room is not None and not self.publisher:
-            self.offered_last, self.room_alias = 0, secrets.token_hex(16)
+        elif room is not None and room.sequence and not self.publisher:
+            if self.offered_last or self.room_alias is None:
+                self.offered_last, self.room_alias = 0, secrets.token_hex(16)
         self.pending_chat = {"battle_chat": messages,
                              "room": (self.room_alias or room.identifier) if room else None}
         self.wake.set()

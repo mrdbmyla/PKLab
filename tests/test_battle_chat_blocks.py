@@ -106,6 +106,48 @@ class BattleChatBlockTests(unittest.TestCase):
         viewer.offer_chat(room)
         self.assertEqual(accepted(viewer), (True, ["Z"]))
 
+    def test_reconnected_streams_reset_a_filtered_history_for_both_client_versions(self):
+        room = BattleChatRoom("a" * 32)
+        author = {"nickname": "n", "avatar": None}
+        for sender in ("X", "Y"):
+            room.post(sender, author, sender)
+
+        def spectator(state, stream):
+            group, messages = stream.pending_chat["room"], stream.pending_chat["battle_chat"]
+            last = messages[-1]["id"] if messages else 0
+            if group != state.get("group") or last >= state.get("last", 0):
+                state.update(group=group, last=last, bodies=[message["body"] for message in messages])
+            return state["bodies"]
+
+        def fighter(state, stream):
+            messages = stream.pending_chat["battle_chat"]
+            last = messages[-1]["id"] if messages else 0
+            if stream.pending_chat["room"] == room.identifier and last >= state.get("last", 0):
+                state.update(last=last, bodies=[message["body"] for message in messages])
+            return state["bodies"]
+
+        def connect(me, blocked=(), publisher=False):
+            stream = peer(me, blocked)
+            stream.publisher, stream.chat_room = publisher, room
+            stream.offer_chat(room)
+            return stream
+
+        for blocked, expected in (({"Y"}, ["X"]), ({"X", "Y"}, []), ((), ["X", "Y"])):
+            state = {}
+            spectator(state, connect("V"))
+            stream = connect("V", blocked)
+            self.assertEqual(spectator(state, stream), expected)
+            if expected:
+                stream.blocked = frozenset({"X", "Y"})
+                stream.offer_chat(room)
+                self.assertEqual(spectator(state, stream), [])
+            stream.offer_chat(room)
+            self.assertEqual(spectator(state, stream), spectator(state, stream))
+            self.assertTrue(stream.chat_room_matches(stream.pending_chat["room"]))
+        state = {}
+        fighter(state, connect("P", publisher=True))
+        self.assertEqual(fighter(state, connect("P", {"Y"}, publisher=True)), ["X"])
+
     def test_missing_or_null_room_never_matches_even_without_alias(self):
         viewer = peer("V")
         viewer.chat_room = BattleChatRoom("a" * 32)
