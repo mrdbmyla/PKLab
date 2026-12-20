@@ -16,3 +16,11 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 ## Relais social (IONOS)
 - Accès : `ionos.sh` du pilote (`C:\Users\xKiiN\Documents\Codex\2026-12-13\c-pkmn\work\pklab-social-pilot\`), service `pklab-social`, code `/opt/pklab-social`, base `/var/lib/pklab-social/social.sqlite3`, Python 3.10 (vérifier la syntaxe avec `ast.parse(..., feature_version=(3, 10))`). Lecture des empreintes : `_3dstest\deploy\check_105.sh` ; déploiement avec essai et retour arrière : `deploy_105.sh check|deploy`. (20/12/2026)
 - Fichiers du relais : `social_relay`, `social_coop`, `social_progress`, `social_messages`, `coop_spectate_store`, `coop_soul_link`, `coop_trade_store`. Un changement dans l'un exige souvent les autres (`social_coop` importe `is_blocked` de `social_messages`) : toujours comparer les 7 empreintes. Santé : `POST {}` anonyme → `401 identity`. (20/12/2026)
+
+## Revue de code (20/12/2026)
+- `ast.parse` ne détecte pas « nom utilisé avant `global` » : après avoir déplacé du code dans `app.py`, vérifier avec `compile(source, 'app.py', 'exec')`. (20/12/2026)
+- La copie du dépôt `github\app\app.py` est en CRLF sur disque, `C:\pkmn\app\app.py` en LF : `patch_both.py` adapte les fins de ligne ; un patch en LF seul trouve 0 occurrence. (20/12/2026)
+- Talent 5G : bit 16 du PID (pas le bit 0 comme en 4G) ; talent caché = octet 0x42 bit 0 du pk5 (bloc B). Pour un test, choisir une espèce à deux talents (16 = Roucool), l'espèce 1 n'en a qu'un. (20/12/2026)
+- Une sauvegarde faite dans le jeu n'est jamais identique octet pour octet à celle calculée par PKLab (compteurs, temps de jeu) : prouver la durabilité par « mtime plus récent + contenu différent d'avant » ou par les zones touchées, pas par empreinte du fichier entier. (20/12/2026)
+- `fsync` par fichier dans la mise à jour légère (1341 fichiers) : 0,9 s → 4,3 s sur ce PC, acceptable. (20/12/2026)
+- Relais : Caddy reçoit les en-têtes en entier avant de transmettre, mais le corps arrive en flux ; ne jamais tenir `coop_packets.lock` pendant une requête SQLite (`publish` est appelé dans la boucle asyncio). (20/12/2026)
