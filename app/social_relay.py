@@ -180,10 +180,16 @@ class SocialStore:
         return dict(row) if row else None
 
     def subscribe_coop(self, token, session, stream):
+        me, peer = self.coop_pair(token, session)
         with self.coop_packets.lock:
-            me, peer = self.coop_pair(token, session)
             self.coop_packets.subscribe(session, me, peer, stream)
-            return me, peer
+        try:
+            if self.coop_pair(token, session) != (me, peer):
+                raise social_coop.CoopError("coop_session_inactive")
+        except BaseException:
+            self.coop_packets.unsubscribe(session, me, stream)
+            raise
+        return me, peer
 
     def signup_allowed(self, address):
         now = time.monotonic()
