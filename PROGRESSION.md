@@ -34,9 +34,14 @@ Aucune.
 - `C:\pkmn\_3dstest\exe_73ca0e9\PKLab.exe` sha256 `c06e883f435c…`, construit depuis un clone propre (sans melonDS en cours ; contenu vérifié dans l'archive).
 - Vérifié : démarre en bureau caché (port 8732, données jetables), sert l'interface ; lance melonDS muet et lit Blanche (Gruikui 6) et Platine (Tortipouss 100, Mewtwo 100) = `banc/attendu.json` ; `detection.log` sans erreur.
 - Vérifié hors émulateur avec le code de ce build : édition d'argent + réouverture sur copies Blanche, Platine, Diamant, Rubis (`.bak` créé, taille et équipe intactes, aucun temporaire). `em.sav`/`rf.sav` du banc sont vides (0xFF), pas un bug.
-- En mode test, l'exe n'accepte que les ROMs de `<PKLAB_TEST_DATA_DIR>\roms`. Script réutilisable : `%TEMP%\opencode\game_exe.py`.
-- NON testé : échange 5G réel (deux instances + coop), mise à jour légère depuis l'exe (seulement tests unitaires), jeux GBA/GBC dans cet exe.
+- Mise à jour légère, code de `c99518d` dans un dossier jetable (vrai zip de 1341 fichiers servi en HTTP local) : empreinte fausse refusée sans écriture ; 1.0.5 puis 1.0.6 exactes (fichiers retirés supprimés, aucun `_maj*` restant) ; version incohérente refusée ; processus tué à 5 instants : au redémarrage ancienne version intacte ou ressources de l'exe, jamais un mélange, reprise exacte à chaque fois. L'exe lui-même ne peut pas la faire en mode test (`UPDATABLE` faux).
+- Échange en RAM 5G (point 3) sur Blanche réelle dans melonDS caché et muet, code de `c99518d` : panne simulée en pleine écriture → erreur + RAM identique (Gruikui 6) ; application → RAM exacte, jeu affiche Gruikui 9 ; réapplication refusée (`coop_trade_changed`).
+- En mode test, l'exe n'accepte que les ROMs de `<PKLAB_TEST_DATA_DIR>\roms`. Lancer le code source en mode test demande `PKLAB_RES_DIR=<clone>` (sinon `data` introuvable ; l'exe n'est pas concerné). Scripts : `C:\pkmn\_3dstest\verif_20dec\` (`game_exe.py`, `maj_simulee.py`, `outer.py` + `inner.py`).
+- Observé hors exe : `/api/volume` répond `available: False` (CoInitialize) quand le serveur tourne depuis le code source ; dans l'exe il marche. Le son reste coupé par `Volume = 0`. Non corrigé (pas reproduit dans le produit).
+- NON testé : échange complet en ligne entre deux PKLab (relais + dialogue en jeu), sauvegarde disque après échange en jeu (point 2), jeux GBA/GBC dans cet exe, coop entre deux PC.
 
 ## Prochaine étape précise
-1. Tester un échange 5G entre deux instances et une mise à jour légère simulée (faux manifeste local) avec l'exe de test.
-2. Si tout passe : l'utilisateur redéploie le relais, monte `APP_VERSION` à 1.0.5, pousse et publie.
+1. Utilisateur : corriger le tag (`git tag -f v1.0.4 7e2b495`, `git push -f origin v1.0.4`), puis pousser `main` et vérifier que la CI GitHub passe au vert.
+2. Utilisateur : recopier `app/social_progress.py`, `app/social_coop.py`, `app/social_relay.py` sur le relais IONOS et le redémarrer.
+3. Un vrai échange 5G entre deux PKLab (l'utilisateur et un ami, ou deux PC) avec l'exe de test, en vérifiant la sauvegarde après « Sauvegarder » en jeu.
+4. Si tout passe : monter `APP_VERSION` à 1.0.5, construire, publier.
