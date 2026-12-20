@@ -1,5 +1,6 @@
 import asyncio
 from collections import deque
+from contextlib import closing
 import json
 import re
 import secrets
@@ -23,6 +24,12 @@ VIDEO_INTERVAL = 1 / 60
 BATTLE_TYPES = frozenset(("Normal", "Combat", "Vol", "Poison", "Sol", "Roche", "Insecte", "Spectre",
                           "Acier", "Feu", "Eau", "Plante", "Electrik", "Psy", "Glace", "Dragon", "Tenebres", "Fee"))
 BATTLE_STATUSES = frozenset(("slp", "frz", "tox", "psn", "brn", "par"))
+
+
+def blocked_peers(store, me):
+    with closing(store.connect()) as db:
+        return {row[0] for row in db.execute(
+            "SELECT blocked FROM blocks WHERE blocker = ? UNION SELECT blocker FROM blocks WHERE blocked = ?", (me, me))}
 
 
 def battle_mon(value):
@@ -208,9 +215,13 @@ class VideoPeer:
         self.group_chat = False
         self.pending_chat = None
         self.chat_acks = deque(maxlen=16)
+        self.me = None
+        self.blocked = frozenset()
 
     def offer_chat(self, room):
-        self.pending_chat = {"battle_chat": list(room.messages) if room else [],
+        messages = [dict(message, sender=message["sender"] if message["sender"] == self.me else None)
+                    for message in (room.messages if room else ()) if message["sender"] not in self.blocked]
+        self.pending_chat = {"battle_chat": messages,
                              "room": room.identifier if room else None}
         self.wake.set()
 
@@ -287,7 +298,7 @@ class BattleChatRoom:
         message = {**author, "sender": me, "body": body, "id": self.sequence, "at": time.time()}
         self.messages.append(message)
         for stream in self.viewers | self.publishers:
-            if stream.group_chat:
+            if stream.group_chat and me not in stream.blocked:
                 stream.offer_chat(self)
         return message
 
@@ -330,6 +341,7 @@ class BattleRelay:
         try:
             async with admissions:
                 me, peer = await asyncio.to_thread(store.coop_pair, token, link)
+                blocked = frozenset(await asyncio.to_thread(blocked_peers, store, me))
         except (ValueError, OSError):
             await socket.close(1008, "Session unavailable")
             return
@@ -340,6 +352,7 @@ class BattleRelay:
             await socket.close(1013, "Battle relay busy")
             return
         stream = VideoPeer(socket)
+        stream.me, stream.blocked = me, blocked
         accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
         stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
         if publisher:
@@ -378,6 +391,11 @@ class BattleRelay:
                     async with admissions:
                         if await asyncio.to_thread(store.coop_pair, token, link) != (me, peer):
                             return
+                        current = frozenset(await asyncio.to_thread(blocked_peers, store, me))
+                    if current != stream.blocked:
+                        stream.blocked = current
+                        if stream.group_chat and stream.chat_room is not None:
+                            stream.offer_chat(stream.chat_room)
                     check_at = now + 2
                 if message is None:
                     continue
