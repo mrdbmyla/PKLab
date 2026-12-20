@@ -23,11 +23,13 @@ def main(argv):
     message, paths = argv[0], [p.replace("\\", "/").strip("/") for p in argv[1:]]
     if not message.isascii():
         fail("message de commit en anglais (ASCII) requis")
-    if git("status", "--porcelain"):
-        fail("le dépôt n'est pas propre :\n" + git("status", "--short"))
     for rel in paths:
         if rel.startswith("..") or os.path.isabs(rel) or "/../" in f"/{rel}/":
             fail(f"chemin invalide : {rel}")
+    dirty = [line for line in git("status", "--porcelain", "--untracked-files=all").splitlines() if line[3:] not in paths]
+    if dirty:
+        fail("le dépôt n'est pas propre :\n" + "\n".join(dirty))
+    for rel in paths:
         src, dst = os.path.join(SRC, rel), os.path.join(REPO, rel)
         if os.path.isfile(src):
             os.makedirs(os.path.dirname(dst) or REPO, exist_ok=True)
