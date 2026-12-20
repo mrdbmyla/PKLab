@@ -5441,6 +5441,20 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream)
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
+        cwd = AZAHAR_DIR if engine_key == "azahar" else None
+        rom_arg = rom_path
+        if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
+            cwd, name = os.path.split(os.path.abspath(rom_path))
+            rom_arg = os.path.join(os.curdir, name)
+        args = [exe, rom_arg]
+        if cfg["needs_script"]:
+            args += ["--script", _bridge_script(rom_path)]
+        if state and engine_key == "mgba":
+            args += ["-t", state]
+        _kill_stale_emulator()
+        _stop_emulator(keep_coop_hunt=hunt is not None)
+        if STATE:
+            STATE.request_redetect()
         global EMBED_DESIRED_VISIBLE, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, _EMBED_USER_VISIBLE
         _EMBED_USER_VISIBLE = True
         EMBED_DESIRED_VISIBLE = not _EMBED_OVERLAY
@@ -5461,18 +5475,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         else:
             gen3_maps.set_rom_path(rom_path)
         load_rom_side_data(rom_path)
-        cwd = AZAHAR_DIR if engine_key == "azahar" else None
-        rom_arg = rom_path
-        if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
-            cwd, name = os.path.split(os.path.abspath(rom_path))
-            rom_arg = os.path.join(os.curdir, name)
-        args = [exe, rom_arg]
-        if cfg["needs_script"]:
-            args += ["--script", _bridge_script(rom_path)]
-        if state and engine_key == "mgba":
-            args += ["-t", state]
-        _kill_stale_emulator()
-        _stop_emulator(keep_coop_hunt=hunt is not None)
         if engine_key == "melonds":
             state_dir = melonds_states.slot(BASE_DIR, rom_path, create=True).parent
             config = os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR
