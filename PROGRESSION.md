@@ -29,6 +29,8 @@ Aucune.
 - Tag `v1.0.4` corrigé sur `7e2b495` (code exact de l'exe), vérifié le 20/12.
 - `main` poussé jusqu'à `ac6507d` ; CI « Tests » verte sur GitHub pour ce commit (première exécution).
 - Coop GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). IPv6 annulé.
+- 1.0.5 PRÊTE, NON publiée : `C:\pkmn\FINAL\release-1.0.5\` (consignes + notes anglaises dans `PUBLIER_v1.0.5.txt`). Code `5b83b0d` (`APP_VERSION = "1.0.5"`). `PKLab.exe` sha256 `85f7cef1f86c…` (clone propre, sans melonDS en cours, contenu vérifié ; lit Blanche et Platine en bureau caché). `PKLab-x86_64.AppImage` sha256 `ae86e3c16f03…` (WSL Ubuntu 24.04, hors ligne, Python 3.12.16 et émulateurs repris tels quels de l'AppImage 1.0.4 ; démarre sans fenêtre, annonce 1.0.5, sert l'interface, sans erreur). Scripts : `verif_20dec\prep_build.py`, `appimage_105.sh`, `appimage_smoke.sh`, `check_exe.py`.
+- Échange 5G réel entre deux PKLab avec l'exe de test : réussi d'après l'utilisateur (20/12).
 
 ## Exe de test (20/12, merge `73ca0e9`)
 - `C:\pkmn\_3dstest\exe_73ca0e9\PKLab.exe` sha256 `c06e883f435c…`, construit depuis un clone propre (sans melonDS en cours ; contenu vérifié dans l'archive).
@@ -38,9 +40,9 @@ Aucune.
 - Échange en RAM 5G (point 3) sur Blanche réelle dans melonDS caché et muet, code de `c99518d` : panne simulée en pleine écriture → erreur + RAM identique (Gruikui 6) ; application → RAM exacte, jeu affiche Gruikui 9 ; réapplication refusée (`coop_trade_changed`).
 - En mode test, l'exe n'accepte que les ROMs de `<PKLAB_TEST_DATA_DIR>\roms`. Lancer le code source en mode test demande `PKLAB_RES_DIR=<clone>` (sinon `data` introuvable ; l'exe n'est pas concerné). Scripts : `C:\pkmn\_3dstest\verif_20dec\` (`game_exe.py`, `maj_simulee.py`, `outer.py` + `inner.py`).
 - Observé hors exe : `/api/volume` répond `available: False` (CoInitialize) quand le serveur tourne depuis le code source ; dans l'exe il marche. Le son reste coupé par `Volume = 0`. Non corrigé (pas reproduit dans le produit).
-- NON testé : échange complet en ligne entre deux PKLab (relais + dialogue en jeu), sauvegarde disque après échange en jeu (point 2), jeux GBA/GBC dans cet exe, coop entre deux PC.
+- NON testé par un agent : jeux GBA/GBC dans ces exes, coop entre deux PC sur deux réseaux, AppImage sur un vrai bureau Linux.
 
 ## Prochaine étape précise
 1. Utilisateur : sur le serveur, comparer `sha256sum social_relay.py social_coop.py social_progress.py social_messages.py` aux empreintes ci-dessus, recopier ce qui diffère, redémarrer le service et vérifier qu'il répond.
-2. Un vrai échange 5G entre deux PKLab (l'utilisateur et un ami, ou deux PC) avec l'exe de test, en vérifiant la sauvegarde après « Sauvegarder » en jeu.
-3. Si tout passe : monter `APP_VERSION` à 1.0.5, construire, publier.
+2. Utilisateur : publier la 1.0.5 en suivant `C:\pkmn\FINAL\release-1.0.5\PUBLIER_v1.0.5.txt` (push, tag `v1.0.5` sur `5b83b0d`, release avec les deux fichiers).
+3. Agent, après publication : vérifier la release (empreintes des fichiers en ligne = dossier local), la CI et le commit VirusTotal du robot, puis l'intégrer par merge.
