@@ -558,8 +558,9 @@ class SocialStore:
                 SELECT m.id, m.at, m.body, m.shiny, m.sender, p.nickname, a.species AS avatar FROM messages m
                 JOIN profiles p ON p.id = m.sender LEFT JOIN profile_avatars a ON a.profile = p.id
                 WHERE m.room = ? AND m.sender NOT IN (SELECT blocked FROM blocks WHERE blocker = ?)
+                AND m.sender NOT IN (SELECT blocker FROM blocks WHERE blocked = ?)
                 ORDER BY m.id DESC LIMIT 100
-            """, (selected, me))][::-1]
+            """, (selected, me, me))][::-1]
             for message in messages:
                 if message["shiny"]:
                     message["shiny"] = json.loads(message["shiny"])
