@@ -1,0 +1,27 @@
+# PKLab — état du projet (20/12/2026)
+Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
+
+## Dernière étape : consignes des agents
+- Ajout de la règle durable de sélection automatique des skills pertinents et du modèle/agent adapté, délégation avec repli si indisponible, raisonnement medium uniquement (`AGENTS.md`, commit local `6d8b97d`). Aucun changement fonctionnel.
+- Vérification documentaire uniquement : règle ajoutée une seule fois, sans doublon avec les obligations de relais. Aucun test en jeu ni build effectué pendant cette étape ; aucun push ni publication.
+- `AGENTS.md` et `PROGRESSION.md` n'étaient pas suivis dans `github` : ajout explicite de leurs copies au dépôt. La synchronisation générale recopie aussi du travail melonDS en cours : les versions préexistantes du dépôt de `app/PKLab.spec`, `app/app.py` et `app/shiny4.py` ont été remises à l'identique après synchronisation, sans toucher aux sources de travail.
+
+## État fonctionnel et livraison
+- Version préparée : 1.0.4. Dernière préparation signalée : `C:/pkmn/FINAL/release-1.0.4-final` (19/12, code `7e2b495`). Publication actuelle et SHA-256 de ces binaires NON revérifiés pendant cette étape.
+- Coop en ligne GB/GBA/DS ; 3DS désactivée (`COOP_PAUSED_GENS = 6, 7`), code conservé. Partage des victoires/histoire N2/B2 désactivé pour homogénéiser les jeux. Bandeau coop « encore en chantier », lien de signalement vers GitHub.
+- IPv6 annulé : `fa63326` annule `a63cf7f`, code applicatif identique à `7e2b495`. Selon le relais précédent, IONOS remis à l'ancien `social_coop.py`, sain (69 profils, 33 sessions) ; NON revérifié aujourd'hui.
+- Commits locaux non poussés selon la référence distante locale (sans fetch) avant cette étape : `a63cf7f`, `fa63326` ; ajout de `6d8b97d` puis du commit documentaire qui enregistre cette page (HEAD à consulter dans git).
+
+## Vérifications acquises et limites
+- Relais antérieurs : lecture équipe/adversaire 2G–7G, banc 10 jeux, coop/Soul Link sur deux clients du même PC ; mouvements/collisions/dialogues vérifiés dans des émulateurs cachés et muets. Échanges en jeu vérifiés notamment sur Diamant, Noir, Vert Feuille, Or et X ; couverture incomplète sur les autres jeux.
+- NON testé : coop entre deux vrais PC/réseaux, manette physique, couverture complète des échanges/combats par jeu. Les résultats historiques ne constituent pas une validation des binaires actuels.
+- Revue du 20/12 sur `fa63326` : pyflakes et syntaxe Python/JS OK, reproductions isolées des risques ci-dessous ; aucun test réel supplémentaire. Rapport : `C:/Users/xKiiN/Documents/Codex/2026-12-13/c-pkmn/review-graph/PKLab-revue-2026-12-20.md`, graphe voisin `graphify-out/graph.html`.
+
+## Problèmes ouverts et travail à préserver
+- Priorité : `save_editor.write_save` peut tronquer la sauvegarde si l'écriture est interrompue ; `_coop_trade_resume_live` accuse réception/efface le journal avant sauvegarde ; écritures RAM partielles possibles dans `LiveSave.apply`.
+- Blocage contournable entre deux invités d'une coop à trois (`social_coop._links`, `social_relay.battle_chat`) ; progression sans borne observée (120 jeux fictifs pour une identité). Dépendances Pillow/Cryptography manquantes dans `requirements.txt` selon la revue.
+- Correctif natif melonDS NON validé : `app/melonDS-1.1-state-rom.patch`, `app/melonds_runtime.py`, `app/melonds_bundle/melonds_guard.zip` ; retouches `app.py`, `shiny4.py`, `PKLab.spec` non intégrées au dépôt. Ne pas les synchroniser avec HEAD avant validation de la compatibilité des states natifs.
+- Exe expérimental existant : `work/native-melonds-guard/pklab-dist/PKLab.exe`, SHA-256 court `da8f5be58a36…` (relais précédent : démarré muet sur copie ; F1/menu avec ancien state compatible NON démontrés). Aucun nouvel exe construit ici.
+
+## Prochaine étape précise
+Corriger l'écriture atomique des sauvegardes avec tests de non-régression sur copies isolées, puis sécuriser la validation/sauvegarde des échanges. Préserver le travail melonDS en cours ; aucun push ni publication automatique.
