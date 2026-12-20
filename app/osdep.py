@@ -455,9 +455,6 @@ class ProcMem:
         except (OSError, ValueError, OverflowError):
             return False
 
-    def read_uchar(self, addr):
-        return self.read_bytes(addr, 1)[0]
-
     def read_ushort(self, addr):
         return struct.unpack("<H", self.read_bytes(addr, 2))[0]
 

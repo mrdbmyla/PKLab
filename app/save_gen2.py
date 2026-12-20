@@ -563,11 +563,6 @@ def moves_offset(rom):
     return o
 
 
-def move_pp_rom(rom):
-    o = moves_offset(rom)
-    return {m: rom[o + 7 * (m - 1) + 5] for m in range(1, MOVE_MAX + 1)}
-
-
 def item_attr_offset(rom):
     sig = struct.pack("<H", 1200)
     o = _find(rom, sig)

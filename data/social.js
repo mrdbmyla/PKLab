@@ -1340,11 +1340,6 @@
         $("socialNavUnread").textContent = unread ? String(unread) : "";
     }
 
-    function initials(name) {
-        const words = String(name).trim().split(/\s+/).filter(Boolean);
-        return (words.length > 1 ? Array.from(words[0])[0] + Array.from(words[words.length - 1])[0] : Array.from(words[0] || "#").slice(0, 2).join("")).toLocaleUpperCase();
-    }
-
     function hostedParty() {
         return coop.sessions.find(session => session.host === current?.me && Object.hasOwn(coopGames, session.game));
     }
