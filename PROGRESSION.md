@@ -1,43 +1,34 @@
-# PKLab - État du projet (20/12/2026)
-Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
+# PKLab — État du projet (20/12/2026)
+Règles : `AGENTS.md`. Source : `C:\pkmn` ; historique Git : `C:\pkmn\github`. Commits locaux uniquement.
 
-## Dernière étape : revue complète du code et correctifs prouvés (Claude Opus, 20/12)
-- Revue en 3 zones par sous-agents en lecture seule (A cœur/UI/Lua, B sauvegardes/échanges/relais/updater, C lecteurs/randomiseurs/shiny4/build), chaque constat revérifié avant correction. Suite : 46 tests OK (20 au départ), pyflakes OK.
-- Commits (locaux, non poussés), chacun avec un test qui échouait avant sauf mention :
-  - `ebdc56c` Shiny ×4 : la référence ignore l'équipe lue avant le chargement du jeu.
-  - `b241d6a` Shiny ×4 : poignées de processus melonDS fermées (`nds_mem.close`), relances espacées pendant le chargement.
-  - `b9d864a` Talent 5G : bit 16 du PID + indicateur de talent caché (octet 0x42 bit 0) ; 4G inchangée.
-  - `21e86a9` Échange B2/W2 : Pokémon de taille ≠ 136 refusé ; `write_mon` refuse toute taille fausse (avant : un pk de 232 octets décalait la sauvegarde). Vérifié aussi sur copies Blanche/Platine/Diamant/Rubis : édition de niveau, taille intacte.
-  - `2cb3f7a` Échange en RAM générique : terminé dès que le jeu réécrit sa sauvegarde (mtime plus récent et contenu ≠ avant), au lieu d'exiger l'empreinte exacte (jamais atteinte en jeu).
-  - `85d9f61` Profil Amis : `fsync` à l'écriture ; fichier illisible mis de côté en `.corrompu`.
-  - `6991a5b` Updater : `fsync` de l'exe téléchargé et des fichiers de mise à jour légère. Banc `maj_simulee.py` : 9 interruptions toutes cohérentes, mise à jour 0,9 s → 4,3 s.
-  - `fa1d397` Lancement : l'ancien émulateur est arrêté et la détection réinitialisée AVANT que la nouvelle ROM devienne courante (avant : équipe de l'ancien jeu dans le journal de la nouvelle ROM, déverrouillage avec la clé du nouveau moteur). Test structurel (ast).
-  - `4f88559` Relais : lecture du corps bornée à 10 s au total. Essai réel local : requête normale OK, client lent coupé à 12 s.
-  - `f99d3e3` Relais : vérification d'accès coop hors du verrou des paquets (avant : `publish` bloqué 5 s, donc toute la boucle asyncio), revérification après abonnement.
-  - `a4072e6` −131 lignes : mode d'invitation directe inutilisé de `coop_direct.py`. `99e8c49` −13 lignes : `read_uchar`, `move_pp_rom`, `initials`.
-  - `92f4009` `/api/minimap` lit l'état une seule fois (course avec le fil de lecture). Sans test unitaire.
+## Dernière étape
+- Reprise après quota sur l’état disque réel : 69 tests au départ, 1 RED (`test_embed_overlap_polling`), 68 OK.
+- `0073dbd` : dans `pklab.html`, polling de secours du recouvrement 150 → 1000 ms ; MutationObserver et événements click/keyup/transitionend/animationend conservés. Test structurel limité au script concerné, import inutilisé retiré.
+- Vérification finale : `Ran 69 tests in 2.960s — OK`, pyflakes du test et du banc OK, `git diff --check` OK.
+- Étapes précédentes retrouvées dans Git (ancien relais obsolète) : récupération updater au démarrage `d5e773b`, reprise échanges partiels `c96deed`, quotas/purge coop `ecda068`, signalements après retrait d’ami `3714d72`, cache transport `3d96729`, tests états/permissions `a1bd7f2`, pont mGBA atomique `62041ff`, cadence Lua par frames `be936be`, sorties randomiseur préservées `22f320a`, preuve durabilité `c4b596e`, limite scans RAM 4G `6bd2cc1`, verrou redétection `4991ba9`, caches saison/multi-exp `1a2718a`, nettoyage test `09f7ebf`.
 
 ## Testé / NON testé
-- Rien de cette étape n'a été testé en jeu ni dans un exe. Relais : seulement en local.
-- La 1.0.5 préparée (`5b83b0d`) ne contient AUCUN de ces correctifs.
-- Le relais IONOS n'a PAS reçu `4f88559` ni `f99d3e3` (`social_relay.py` local sha256 `41f813e28417…`, serveur `faac55c9a522…`). Syntaxe Python 3.10 vérifiée. Déploiement = action publique : demander à l'utilisateur.
+- Chromium headless 161.0.8219.4 sur fixture isolant le vrai dernier script de `pklab.html`, serveur local 8732 : ouverture/fermeture par mutation DOM, chacun des quatre événements et polling de secours OK ; aucune erreur JavaScript.
+- Banc local reproductible : `_3dstest/exe2m/embed_overlap_check.py` (non versionné). PC inactif 250 s avant lancement ; navigateur et serveur arrêtés à la fin.
+- NON testé en jeu, dans un exe ni dans la page complète avec émulateur intégré. Audit WCAG complet et gain CPU NON vérifiés ; seule la fréquence de secours passe de ~6,7 à 1 contrôle/s.
+- Aucun build, push, release ni déploiement. Copie source et copie Git du HTML et du test identiques avant commit.
 
 ## Tranche en cours
-Aucune.
+Aucune ; aucun test RED restant.
 
-## Travail à préserver (ne pas commiter tel quel)
-- Correctif natif melonDS NON validé : `app/app.py` (13 lignes), `app/shiny4.py` (2), `app/PKLab.spec` (3 lignes `melonds_guard.zip`) diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` non suivis. Exe expérimental `work/native-melonds-guard/pklab-dist/PKLab.exe` (sha256 `da8f5be58a36…`).
-- Pour corriger `app.py`/`shiny4.py` : même modification dans les deux copies (`_3dstest\verif_20dec\patch_both.py <spec.json>`, gère LF/CRLF), puis `git add` + commit avec l'identité d'`AGENTS.md`.
+## Travail à préserver
+- Correctif natif melonDS NON validé : `app/app.py`, `app/shiny4.py`, `app/PKLab.spec` diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
+- Diff `app/app.py` vérifié à cette reprise : +13/−1 (import/install melonDS et gestion d’échec), inchangé par cette étape.
+- Ne pas copier ces fichiers entiers dans Git. Pour les corriger : même modification dans les deux copies puis commit ciblé, selon `AGENTS.md`.
 
-## Livraison
-- 1.0.4 publiée ; `main` poussé jusqu'à `ac6507d` (CI verte). 18 commits locaux non poussés (`f1e627e` … `92f4009`).
-- 1.0.5 PRÊTE, NON publiée : `C:\pkmn\FINAL\release-1.0.5\` (`PKLab.exe` `85f7cef1f86c…`, AppImage `ae86e3c16f03…`, consignes `PUBLIER_v1.0.5.txt`, tag prévu sur `5b83b0d`).
+## Commits non poussés / exes
+- 35 commits locaux au-dessus de `origin/main` après le commit de ce relais ; dernier code `0073dbd`. Aucun push.
+- Aucun exe construit ici. Repères du relais précédent, NON revérifiés : expérimental `work/native-melonds-guard/pklab-dist/PKLab.exe` sha256 `da8f5be58a36…` ; 1.0.5 préparée dans `FINAL/release-1.0.5/`, `PKLab.exe` `85f7cef1f86c…`, AppImage `ae86e3c16f03…`, tag prévu `5b83b0d`. Ces binaires ne contiennent pas les nouveaux correctifs.
 
-## Problèmes ouverts (revue du 20/12, vérifiés en lecture, non corrigés)
-- A2 `request_redetect` sans verrou contre `poll_loop` ; A3 ponts Lua : `os.clock` = temps CPU sous Linux (écritures espacées) ; A5/A6 `saison5.json` et `multi_exp.json` relus à chaque tour ; A7 verrou Lua ouvert à chaque image ; A8 fichiers de triche mGBA non atomiques ; A9 contrôle de recouvrement toutes les 150 ms.
-- B6 pas de plafond coop_create/échanges ni purge des sessions fermées ; B7 retrait d'ami efface les preuves avant signalement ; B9 mise à jour légère interrompue restaurée seulement à la suivante (pas de `recover()` au démarrage) ; B11 relais HTTPS de secours : une connexion SQLite par paquet ; B12 clé AES hôte-invité connue des sièges 2-3 ; B13 rejouer un échange RAM partiellement appliqué ; B16 aucun test de la machine à états des échanges.
-- C : nom de ROM aléatoire par défaut écrasé si même graine ; `live_miss` 4G sans plafond ; `paths.py:16` ; cache de cartes non atomique ; numpy absent de la CI.
+## Problèmes ouverts
+- Restent à revalider depuis la revue : `app/paths.py:16`, cache de cartes non atomique, numpy absent de la CI ; B12 clé AES hôte-invité connue des sièges 2-3 (aucune intervention ici).
+- Déploiement relais IONOS NON effectué dans cette reprise. Ancien état : serveur sans `4f88559`/`f99d3e3` ; empreinte actuelle NON vérifiée. Toute publication/déploiement exige autorisation et comparaison des modules relais à jour.
+- Livraison 1.0.5 et correctif natif melonDS restent à décider/valider ; ne pas construire ni publier sans demande.
 
 ## Prochaine étape précise
-1. Utilisateur : décider 1.0.5 telle quelle ou rebuild avec ces correctifs (alors 1.0.6 : `prep_build.py` sur un clone propre de `92f4009`), et autoriser ou non le déploiement de `social_relay.py` (`_3dstest\deploy\deploy_105.sh`).
-2. Agent : B9 — ajouter `updater.recover()` (restaure `_maj_bak` s'il existe) et l'appeler au démarrage, avec test dans `tests/test_updater_safety.py`.
+Examiner le constat restant `app/paths.py:16`, le reproduire sur copie isolée et écrire un test RED avant tout correctif ; ne pas présumer que l’ancien constat est toujours valable. Relire ce relais, Git et lancer les tests avant reprise.
