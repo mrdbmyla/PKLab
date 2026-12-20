@@ -2,6 +2,7 @@
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
 ## Dernière étape : audit, correction en cours
+- Autorisations sociales : `ede3c16`, blocage bidirectionnel des liens invités, auth/réauth/chat et fermeture des flux coop existants ; suppression identité ferme les deux côtés et nettoie demandes de visionnage. 2 tests SQLite isolés RED/GREEN, pyflakes OK. Vidéo : réauth existante toutes les 2 s, NON testée par réseau. Prochaine tranche : limiter progression aux jeux canoniques.
 - Échanges génériques : `b4b0b16`, accusé `done` et suppression journal interdits tant que le fichier disque n'est pas strictement identique à l'état attendu et fsync réussi. Journaux anciens sans preuve conservés fail-closed. 2 tests GREEN dont reproduction RED de l'accusé prématuré, pyflakes OK. NON testé en jeu ; égalité stricte peut laisser l'échange en attente si le jeu fait évoluer d'autres octets. Prochaine tranche : autorisations sociales et révocation.
 - Écritures RAM multi-zones : validation des plages/tailles/recouvrements, rollback y compris écriture partielle, erreur explicite si restauration impossible ; pont Python Lua réutilise le même chemin. `c286d24`, 3 tests RED/GREEN, pyflakes OK. NON testé en jeu. Prochaine tranche : attente de preuve disque des échanges génériques.
 - Écriture et restauration atomiques des sauvegardes : `838bd75`, tests unittest RED puis GREEN (2), pyflakes OK. Aucun jeu/exe lancé. Suite sous `tests/`. Suite de l'audit 2–11 EN COURS, NON corrigée à ce stade.
