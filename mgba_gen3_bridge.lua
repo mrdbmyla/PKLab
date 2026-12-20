@@ -926,12 +926,16 @@ local function writeSnapshot()
 end
 
 local socialInputLocked = false
+local socialFrameCount = 0
 callbacks:add("frame", function()
-    local lock = io.open("C:/pkmn/mgba_social_input.lock", "r")
-    socialInputLocked = lock ~= nil
-    if lock then
-        lock:close()
-        emu:setKeys(0)
+    socialFrameCount = socialFrameCount + 1
+    if socialFrameCount % 4 == 0 then
+        local lock = io.open("C:/pkmn/mgba_social_input.lock", "r")
+        socialInputLocked = lock ~= nil
+        if lock then
+            lock:close()
+            emu:setKeys(0)
+        end
     end
 end)
 callbacks:add("keysRead", function()
@@ -939,17 +943,12 @@ callbacks:add("keysRead", function()
 end)
 
 local frameCount = 0
-local lastWrite = -1
 callbacks:add("frame", function()
     frameCount = frameCount + 1
     pcall(probeGMain, frameCount)
     if frameCount % 15 == 0 then
-        local now = os.clock()
-        if now - lastWrite >= 0.2 then
-            lastWrite = now
-            writeSnapshot()
-            checkCheatRequest()
-        end
+        writeSnapshot()
+        checkCheatRequest()
     end
 end)
 
