@@ -608,7 +608,7 @@ def update_slots(read_slot):
                 return
             slot = S["slots"][i]
             party, foes = info.get("party", []), info.get("foes", [])
-            if slot.get("base") is None:
+            if slot.get("base") is None and info.get("ready") and party:
                 slot["base"] = [m.get("pid") for m in party]
             base = slot.get("base") or []
             new = [m for m in party if m.get("pid") not in base]
