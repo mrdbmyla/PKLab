@@ -1,6 +1,9 @@
 import ast
+import re
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 
 def launch_function():
@@ -34,6 +37,30 @@ class LaunchOrderTests(unittest.TestCase):
             self.assertLess(stop, first_line(function, assigns(name)), name)
             self.assertLess(redetect, first_line(function, assigns(name)), name)
         self.assertLess(stop, redetect)
+
+
+class CoopLaunchTests(unittest.TestCase):
+    def test_refuses_legacy_state_instead_of_using_shared_session_transport(self):
+        state = {"host": "host", "guest": "guest", "automatic_transport": True, "live_wins": []}
+        social = SimpleNamespace(me="host", coop_transport=Mock(return_value=(None, None)))
+        prepare_emulator = Mock(return_value=None)
+        namespace = {
+            "os": SimpleNamespace(path=SimpleNamespace(isfile=lambda path: True, basename=lambda path: path)),
+            "re": re, "IS_WIN": True, "EMULATOR_BUNDLES": {"melonds": {"exe_name": "melonDS.exe"}},
+            "_path_in_test_library": lambda path: True, "_battery_save_path": lambda engine, path: None,
+            "shiny4": SimpleNamespace(active=lambda: False), "SOCIAL": social,
+            "_coop_identity": lambda path: ("W2", "melonds"), "BW2_REVISIONS": {"W2"},
+            "BW2Story": lambda client, session, path: SimpleNamespace(_state=lambda: state),
+            "_ensure_bundled_extracted": prepare_emulator,
+        }
+        node = launch_function()
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), namespace)
+
+        result = namespace[node.name]("melonds", "white2.nds", False, coop_session="a" * 32)
+
+        social.coop_transport.assert_not_called()
+        prepare_emulator.assert_not_called()
+        self.assertEqual(result, (False, "coop_transport_unsupported"))
 
 
 if __name__ == "__main__":

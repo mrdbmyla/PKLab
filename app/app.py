@@ -25,7 +25,7 @@ except Exception:
     _PYCAW_AVAILABLE = False
 
 import discord_presence
-from coop_direct import AutomaticMovement, LocalCoopPose, PartnerPosition
+from coop_direct import LocalCoopPose, PartnerPosition
 from coop_trade_dialogue import TradeRuntime
 from coop_dialogue_any import GenericTradeRuntime, MgbaInputLock
 from coop_battle_stream import BattleViewer, battle_team_snapshot
@@ -5422,15 +5422,12 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
                 state = story._state()
                 if not state.get("automatic_transport") or not isinstance(state.get("live_wins"), list):
                     return False, "coop_transport_unsupported"
+                if "members" not in state or "links" not in state:
+                    return False, "coop_transport_unsupported"
+                if not state["members"].get(SOCIAL.me, {}).get("joined"):
+                    return False, "coop_session_inactive"
                 coop_host = state["host"] == SOCIAL.me
-                if "members" in state and "links" in state:
-                    if not state["members"].get(SOCIAL.me, {}).get("joined"):
-                        return False, "coop_session_inactive"
-                    coop_party = state
-                else:
-                    if not coop_host and state["guest"] != SOCIAL.me:
-                        return False, "coop_session_inactive"
-                    relay, stream = SOCIAL.coop_transport(coop_session, websocket=True)
+                coop_party = state
             except (OSError, SocialError) as error:
                 return False, str(error)
     if IS_WIN and engine_key == "melonds" and not os.path.basename(rom_path).isascii() and _is_trade_rom(rom_path):
@@ -5466,8 +5463,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
     try:
         if coop_party is not None:
             direct = CoopPartyMovement(SOCIAL, coop_party)
-        elif coop_host is not None:
-            direct = AutomaticMovement(coop_session, coop_host, relay, stream=stream)
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
         cwd = AZAHAR_DIR if engine_key == "azahar" else None
