@@ -521,6 +521,10 @@ class AnyTrades:
             return None
         try:
             with open(record["save"], "r+b") as stream:
+                if "live_stamp" not in record:
+                    record.update(live_stamp=os.fstat(stream.fileno()).st_mtime_ns, disk_before=_digest(stream.read()))
+                    self.files._write(record)
+                    return None
                 if os.fstat(stream.fileno()).st_mtime_ns <= record.get("live_stamp", -1):
                     return None
                 current = stream.read()

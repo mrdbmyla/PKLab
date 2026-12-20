@@ -197,6 +197,46 @@ class TradeDurabilityTests(unittest.TestCase):
         files.finish.assert_called_once_with(self.record)
         self.assertEqual([call.args[0] for call in social.coop_trade.call_args_list].count("done"), 1)
 
+    def test_old_journal_without_proof_gets_the_explicit_resolution_after_a_new_save(self):
+        source = Path(__file__).resolve().parents[1] / "app" / "app.py"
+        tree = ast.parse(source.read_bytes())
+        nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in
+                 ("_coop_trade_generic", "_coop_trade_resume_live", "_coop_trade_menu")]
+        social, files = Mock(), self.trades.files
+        state = {"phase": "committed", "id": "t", "revision": 1, "me": "m", "offers": {}, "done": []}
+        social.coop_trade.return_value = state
+        namespace = {"_TRADE_FILES": files, "_ANY_TRADES": self.trades, "SOCIAL": social, "SocialError": SocialError,
+                     "_SAVE_LAUNCH_LOCK": threading.Lock(), "_COOP_HUNT": None, "BW2_REVISIONS": {},
+                     "coop_any": Mock(), "_generic_trade_live": Mock(return_value=None)}
+        exec(compile(ast.Module(body=nodes, type_ignores=[]), str(source), "exec"), namespace)
+        resume, menu = namespace["_coop_trade_resume_live"], namespace["_coop_trade_menu"]
+        save = save_gen2.Gen2Save(bytes(0x8000), "C")
+        for missing in (("expected",), ("expected", "live_stamp", "disk_before")):
+            with self.subTest(missing=missing):
+                files.reset_mock()
+                social.coop_trade.reset_mock()
+                record = {"applied": True, "save": str(self.path), "game": "CRYSTAL", "live_stamp": 1_000_000_000,
+                          "disk_before": hashlib.sha256(b"before trade").hexdigest(), "session": "s", "peer": "p",
+                          "trade": "t", "prepared": True, "revision": 1, "generic": True, "live": True,
+                          "changes": [(1, "61", "62")]}
+                for key in missing:
+                    record.pop(key, None)
+                files.get.return_value = record
+                save_gen2.set_money(save, 10)
+                self.game_saves(save.finish(), 1_000_000_000)
+                pending = resume(record, state)
+                self.assertTrue(pending["savePending"])
+                self.assertIsNone(pending["resolution"])
+                save_gen2.set_money(save, 11)
+                self.game_saves(save.finish())
+                pending = resume(record, state)
+                self.assertTrue(pending["savePending"])
+                self.assertTrue(pending["resolution"])
+                files.finish.assert_not_called()
+                menu(dict(action="trade_resolve", session="s", peer="p", trade="t", revision=1, decision="waive",
+                          proof=pending["resolution"]))
+                files.finish.assert_called_once_with(record)
+
     def test_rewrite_with_the_old_content_is_not_saved(self):
         self.game_saves(b"before trade")
         self.assertFalse(self.trades.saved_live(self.record))
