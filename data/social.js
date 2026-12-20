@@ -901,14 +901,6 @@
             identity = undefined;
             extra = {player, species: species === undefined ? undefined : Number(species)};
         }
-        if (["dead", "miss"].includes(kind) && !confirm(tr("Le groupe sera perdu et les Pokémon liés seront mis K.O. Continuer ?"))) {
-            select.value = "";
-            return;
-        }
-        if (kind === "clear" && !confirm(tr("Effacer ta capture pour cette zone ? La prochaine rencontre dans la zone sera reprise."))) {
-            select.value = "";
-            return;
-        }
         run(() => refreshSoulLink("soul_fix", undefined, {area: select.dataset.area, label: select.dataset.label, kind, identity, ...extra}));
     });
 

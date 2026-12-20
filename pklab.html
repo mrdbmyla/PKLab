@@ -5210,9 +5210,6 @@ function postCreatedRom(url, body) {
 async function removeCreatedRoms(roms) {
     if (createdRemoving || !roms.length) return;
     const single = roms.length === 1;
-    const question = single ? tr("Mettre cette ROM à la corbeille ?") + "\n\n" + roms[0].name
-        : tr("Mettre les {n} ROMs sélectionnées à la corbeille ?").replace("{n}", roms.length);
-    if (!confirm(question + "\n\n" + tr("Les sauvegardes (.sav) sont conservées."))) return;
 
     createdRemoving = true;
     updateCreatedSelection();
@@ -5587,7 +5584,7 @@ document.getElementById("randoPresetLoad").addEventListener("click", () => {
 document.getElementById("randoPresetDel").addEventListener("click", () => {
     const name = document.getElementById("randoPresetSel").value;
     const all = readPresets();
-    if (!(name in all) || !confirm(`Supprimer le préréglage « ${name} » ?`)) return;
+    if (!(name in all)) return;
     delete all[name];
     writePresets(all);
     renderPresets();
@@ -6183,7 +6180,7 @@ document.getElementById("seDexCatchAll").addEventListener("click", () => {
     seDexDirty = true; seRefreshDirty(); seDexRender();
 });
 document.getElementById("seDexClear").addEventListener("click", () => {
-    if (!seData || !confirm("Effacer tout le Pokédex (vus et capturés) ?")) return;
+    if (!seData) return;
     seDexSeen.clear(); seDexCaught.clear();
     seDexDirty = true; seRefreshDirty(); seDexRender();
 });
@@ -6235,8 +6232,6 @@ function seWireSlotActions(m) {
     const rem = document.getElementById("seRemove");
     if (rem) rem.addEventListener("click", async () => {
         if (needClean()) return;
-        if (!confirm(seSel[0] === "party" ? "Retirer ce Pokémon de l'équipe ? (pense à l'exporter avant si tu veux le garder)"
-            : "Retirer ce Pokémon de la boîte ? (pense à l'exporter avant si tu veux le garder)")) return;
         const r = await seSlotCall("/api/save-remove-mon");
         if (r.ok) {
             await seOpen(saveFile.value);
