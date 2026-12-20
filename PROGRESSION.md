@@ -14,7 +14,7 @@ Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : 
 
 ## NON testé / à faire par l'utilisateur
 - Rien de tout cela n'a été testé en jeu ni dans un exe construit.
-- Relais IONOS : NON redéployé. Pour activer les points 4, 5 et 8 côté serveur, recopier `app/social_progress.py`, `app/social_coop.py`, `app/social_relay.py` à jour (au premier démarrage, les lignes de progression de jeux inconnus sont supprimées).
+- Relais IONOS : redéploiement annoncé par l'utilisateur le 20/12, contenu NON vérifiable d'ici (pas de point de version public). Vérifié le 20/12 : le relais répond (`401 identity` à un POST anonyme, Python 3.10.12 derrière Caddy). Fichiers à jour requis, sha256 court : `social_relay.py` `faac55c9a522`, `social_coop.py` `5fc3e20eb16a`, `social_progress.py` `558ae847347b`, `social_messages.py` `7fb9c68536aa` (ce dernier oublié dans la consigne initiale : le nouveau `social_coop.py` importe `is_blocked` qu'il contient). Les 7 modules du relais passent l'analyse syntaxique Python 3.10.
 - Échanges (point 2) : l'égalité stricte disque/état attendu peut laisser un échange en attente si le jeu modifie d'autres octets de la sauvegarde ; à observer en jeu.
 - Coop entre deux vrais PC, manette physique, tous les jeux en échange/combat : NON testés.
 
@@ -26,8 +26,8 @@ Aucune.
 
 ## Livraison
 - 1.0.4 PUBLIÉE (vérifié le 20/12) le 19/12 02:29 UTC : `PKLab.exe` sha256 `0284baf159e3…` et AppImage `819c8dfa7c51…`, identiques à `C:/pkmn/FINAL/release-1.0.4-final`. VirusTotal 0/63 (commit robot `9ac7ad3`). Elle ne contient AUCUN des correctifs ci-dessus.
-- Écart : le tag `v1.0.4` pointe sur `94413d5`, mais l'exe contient le code de `7e2b495` (vérifié dans l'exe : `social.js` ouvre les issues GitHub). Seules différences : 2 lignes (lien de signalement) + le site. Correction possible par l'utilisateur : `git tag -f v1.0.4 7e2b495` puis `git push -f origin v1.0.4`.
-- Commit robot `9ac7ad3` intégré par merge `73ca0e9` (pages recopiées dans `site_pklab`). Dépôt local en avance seulement : `git -C C:\pkmn\github log origin/main..HEAD --oneline`.
+- Tag `v1.0.4` corrigé sur `7e2b495` (code exact de l'exe), vérifié le 20/12.
+- `main` poussé jusqu'à `ac6507d` ; CI « Tests » verte sur GitHub pour ce commit (première exécution).
 - Coop GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). IPv6 annulé.
 
 ## Exe de test (20/12, merge `73ca0e9`)
@@ -41,7 +41,6 @@ Aucune.
 - NON testé : échange complet en ligne entre deux PKLab (relais + dialogue en jeu), sauvegarde disque après échange en jeu (point 2), jeux GBA/GBC dans cet exe, coop entre deux PC.
 
 ## Prochaine étape précise
-1. Utilisateur : corriger le tag (`git tag -f v1.0.4 7e2b495`, `git push -f origin v1.0.4`), puis pousser `main` et vérifier que la CI GitHub passe au vert.
-2. Utilisateur : recopier `app/social_progress.py`, `app/social_coop.py`, `app/social_relay.py` sur le relais IONOS et le redémarrer.
-3. Un vrai échange 5G entre deux PKLab (l'utilisateur et un ami, ou deux PC) avec l'exe de test, en vérifiant la sauvegarde après « Sauvegarder » en jeu.
-4. Si tout passe : monter `APP_VERSION` à 1.0.5, construire, publier.
+1. Utilisateur : sur le serveur, comparer `sha256sum social_relay.py social_coop.py social_progress.py social_messages.py` aux empreintes ci-dessus, recopier ce qui diffère, redémarrer le service et vérifier qu'il répond.
+2. Un vrai échange 5G entre deux PKLab (l'utilisateur et un ami, ou deux PC) avec l'exe de test, en vérifiant la sauvegarde après « Sauvegarder » en jeu.
+3. Si tout passe : monter `APP_VERSION` à 1.0.5, construire, publier.
