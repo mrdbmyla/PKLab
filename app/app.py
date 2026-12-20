@@ -5611,16 +5611,22 @@ def give_cheat_item_gen3(cheat_key):
 
 
 EXP_ALL_PATH = os.path.join(BASE_DIR, "multi_exp.json")
+_EXP_ALL_CACHE = None
+_EXP_ALL_LOCK = threading.RLock()
 BRIDGE_LOCK = threading.Lock()
 
 
 def _exp_all_games():
-    try:
-        with open(EXP_ALL_PATH, encoding="utf-8") as f:
-            return {k for k in json.load(f) if isinstance(k, str)}
-    except Exception:
-        _log_ignored()
-        return set()
+    global _EXP_ALL_CACHE
+    with _EXP_ALL_LOCK:
+        if _EXP_ALL_CACHE is None:
+            try:
+                with open(EXP_ALL_PATH, encoding="utf-8") as f:
+                    _EXP_ALL_CACHE = {k for k in json.load(f) if isinstance(k, str)}
+            except Exception:
+                _log_ignored()
+                _EXP_ALL_CACHE = set()
+        return set(_EXP_ALL_CACHE)
 
 
 def _exp_all_key():
@@ -5637,10 +5643,15 @@ def exp_all_on():
 
 
 def _remember_exp_all(key, on):
-    games = _exp_all_games()
-    games = games | {key} if on else games - {key}
-    with open(EXP_ALL_PATH, "w", encoding="utf-8") as f:
-        json.dump(sorted(games), f)
+    global _EXP_ALL_CACHE
+    with _EXP_ALL_LOCK:
+        games = _exp_all_games()
+        games = games | {key} if on else games - {key}
+        tmp = EXP_ALL_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sorted(games), f)
+        os.replace(tmp, EXP_ALL_PATH)
+        _EXP_ALL_CACHE = games
 
 
 def toggle_exp_all():
@@ -6400,15 +6411,21 @@ def _game_hour():
 
 
 SEASON5_PATH = os.path.join(BASE_DIR, "saison5.json")
+_SEASON5_CACHE = None
+_SEASON5_LOCK = threading.RLock()
 
 
 def _season5_choices():
-    try:
-        with open(SEASON5_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    global _SEASON5_CACHE
+    with _SEASON5_LOCK:
+        if _SEASON5_CACHE is None:
+            try:
+                with open(SEASON5_PATH, encoding="utf-8") as f:
+                    data = json.load(f)
+                _SEASON5_CACHE = data if isinstance(data, dict) else {}
+            except (OSError, ValueError):
+                _SEASON5_CACHE = {}
+        return dict(_SEASON5_CACHE)
 
 
 def _season5_choice(game_key):
@@ -6417,15 +6434,18 @@ def _season5_choice(game_key):
 
 
 def _set_season5(game_key, season):
-    data = _season5_choices()
-    if season is None:
-        data.pop(game_key, None)
-    else:
-        data[game_key] = season
-    tmp = SEASON5_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f)
-    os.replace(tmp, SEASON5_PATH)
+    global _SEASON5_CACHE
+    with _SEASON5_LOCK:
+        data = _season5_choices()
+        if season is None:
+            data.pop(game_key, None)
+        else:
+            data[game_key] = season
+        tmp = SEASON5_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, SEASON5_PATH)
+        _SEASON5_CACHE = data
 
 
 def _game_month():
