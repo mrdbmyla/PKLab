@@ -1,0 +1,53 @@
+# PKLab — règles pour tout agent (Codex, Claude…)
+Lire `PROGRESSION.md` avant tout (état du projet, ce qui est testé ou non, prochaines étapes). `HANDOFF.md` = détails anciens, seulement si nécessaire.
+
+## Règles de travail
+- Répondre en français. Ne rien inventer : marquer « NON vérifié / NON testé en jeu » ce qui n'est pas prouvé. Pas de commentaires dans le code. Jamais de secret dans les fichiers.
+- Ne pas relire tout le projet : ouvrir seulement les fichiers utiles.
+- Pour chaque demande, sélectionner et invoquer automatiquement tous les skills pertinents, sans skills sans rapport ; choisir et déléguer au modèle/agent disponible le plus adapté et optimisé pour la tâche, avec bascule vers l'autre agent si le premier est indisponible. Raisonnement exclusivement medium.
+- Une seule copie du code : `C:\pkmn\app`, `C:\pkmn\pklab.html`, `C:\pkmn\data`, les `.lua` de `C:\pkmn`. Pas de `.bak` : l'historique, ce sont les commits git de `C:\pkmn\github`.
+- Après une modification : `python C:\pkmn\github_sync.py` (recopie dans `C:\pkmn\github`), puis commit local dans `C:\pkmn\github` avec `git -c user.name=mrdbmyla -c user.email=243741079+mrdbmyla@users.noreply.github.com commit`, sans ligne Co-Authored-By. Écrire en anglais les messages de commit manuels et automatiques. Ne jamais pousser ni publier de release : l'utilisateur le fait.
+- Fins de ligne : garder celles du fichier (app.py et nds_reader.py en LF, TSV en CRLF). Jamais `sed -i` sur un fichier CRLF ; écrire les .py en binaire.
+- Fichiers du site modifiés : les recopier dans `C:\pkmn\github\docs` et `C:\pkmn\site_pklab`.
+- Règles ici, état dans `PROGRESSION.md`, sans doublon.
+- Tester un émulateur sans rien afficher chez l'utilisateur : le lancer dans un bureau Windows caché (`win32service.CreateDesktop` + `STARTUPINFO.lpDesktop`, fenêtres de test créées dans un thread après `SetThreadDesktop`), depuis une copie dans `_3dstest\exe2m\` (mGBA : `portable.ini` à côté pour ne pas toucher la config de l'utilisateur ; image du jeu via `emu:screenshot` d'un script Lua, PrintWindow donne du blanc avec OpenGL).
+- Émulateurs de test TOUJOURS muets : mGBA `mute=1` dans le config.ini portable, melonDS `Volume = 0` dans `[Instance0.Audio]` du melonDS.toml de la copie, Azahar volume à 0 dans sa config de test (demande de l'utilisateur, 2026-12-17).
+- mGBA Lua sur Cristal (GBC) : les sprites peuvent être en VRAM banque 1 (attribut OAM 0x08) ; `emu.memory.vram` ne lit que la banque courante → basculer VBK (0xFF4F) le temps de la lecture puis remettre. Dans mGBA, `emu:setKeys(k)` reste appuyé tant qu'on ne remet pas 0.
+- Coop DS (`app/coop_ds_walk.py`) : la position tuile de `read_location` change au DÉBUT du pas ; pour une caméra fluide lire la position fine (valeur (tuile*16+8)*4096 en x, z à +8) et la retarder de 40 ms. La projection est en perspective (`VIEW` par génération : X0, Y0, pas x, pas y, profondeur, décalage sprite) : ne pas revenir à un pas linéaire. Banc : `_3dstest/exe2m/ds_walk/` (flèches postées avec drapeau étendu + scan code dans lParam).
+- API Lua mGBA 0.11 : `canvas:newLayer(w,h)` (clés valides : setPosition, update, image, x, y ; cacher = position hors écran). Lire `layer.image` une seule fois et garder la référence : relire `layer.image` à chaque image fait planter mGBA. `image.load` exige un chemin Windows `C:/...`.
+- Autonomie : quand l'utilisateur donne une tâche, la faire jusqu'au bout sans demander son accord ni faire de point intermédiaire, puis un compte rendu honnête à la fin (les interdits de sécurité restent : pas de push, ne pas toucher à ses fichiers ni à ses processus).
+
+## Relais entre agents (obligatoire)
+Plusieurs agents (Codex, Claude) travaillent à tour de rôle sur ce projet : celui qui arrive ne sait que ce qui est écrit dans `PROGRESSION.md`. Donc, à la fin de CHAQUE étape (correctif, fonctionnalité, test, même partiel ou raté), sans attendre qu'on le demande :
+1. `python C:\pkmn\github_sync.py`, puis commit local dans `C:\pkmn\github` (message en anglais qui dit ce qui change).
+2. Mettre à jour `PROGRESSION.md` (une page, remplacer l'ancien, pas d'historique) : ce qui a été fait, ce qui est testé en jeu et ce qui ne l'est PAS, les commits non poussés, les exes construits (chemin + sha256 court), les problèmes ouverts, la prochaine étape précise.
+3. Si une tâche est interrompue en cours : écrire où on s'est arrêté et quoi faire ensuite, pour que l'agent suivant reprenne sans rien deviner.
+4. Si l'utilisateur donne une nouvelle règle durable : l'ajouter dans `AGENTS.md`.
+
+## Sécurité du PC de l'utilisateur
+- Ne jamais toucher à ses fichiers, sauvegardes, ROMs ni émulateurs : tests uniquement sur des copies dans `C:\pkmn\_3dstest`.
+- Ne jamais fermer son PKLab (`C:\pkmn\FINAL\PKLab.exe`, exes lancés depuis `_3dstest\exe_*`) ni ses melonDS (`%LOCALAPPDATA%\PKLab\...`). On ne ferme que : le serveur de test du port 8732 et ses émulateurs sous `C:\pkmn\melonds`, `C:\pkmn\shiny4`, et ce qui tourne depuis `C:\pkmn\_3dstest\exe2m`.
+- Avant d'ouvrir une fenêtre ou d'envoyer touches/clics : vérifier que l'utilisateur n'utilise pas le PC (`python C:\pkmn\_3dstest\shiny4\idle.py`, ou `user_idle_seconds()` de `_3dstest\banc\banc.py`, au moins 60 s) et qu'il ne joue pas (League of Legends). N'envoyer une touche que si la fenêtre de test « PKLab test 8732 » est au premier plan ; sinon arrêter.
+- Captures : seulement la fenêtre de test (`_3dstest\shiny4\capt.py`), jamais l'écran entier. Ne jamais diffuser l'e-mail de l'utilisateur.
+- Avant chaque choix en combat pendant un test : faire une capture de la fenêtre.
+- Ne rien télécharger ni installer sans son accord. Ne pas accepter de bannière de cookies.
+
+## Tests
+- Couper le son de chaque instance d’émulateur de test avant le lancement. Ne pas modifier le volume système ni les émulateurs de l’utilisateur.
+- Serveur de test : depuis `C:\pkmn\_3dstest\shiny4`, `python -u ../scripts/serve8732.py --fenetre` (port 8732, JAMAIS 8731 qui est celui de l'utilisateur). Arrêt : `powershell -File C:\pkmn\_3dstest\shiny4\restart.ps1`, puis vérifier `Get-NetTCPConnection -LocalPort 8732` (il reste parfois un python à fermer).
+- L'exe ne s'ouvre qu'une fois : impossible de tester un exe pendant que le PKLab de l'utilisateur est ouvert (`PKLAB_PORT=8732` pour un exe de test).
+- Banc automatique : `python C:\pkmn\_3dstest\banc\banc.py [morceau de nom]` (équipe de 10 jeux, attend que le PC soit libre).
+- Vérif du code : `python -m pyflakes <fichier>`. Accents en console : `PYTHONIOENCODING=utf-8`.
+
+## Architecture
+- Coop Noir 2 / Blanc 2 : le PC de l’hôte exécute la partie et doit rester en ligne. L’invitation part du volet Amis, sans compte externe, code d’hébergement ou redirection de port chez les joueurs. PKLab tente la connexion directe, puis le relais WebSocket sécurisé, et garde le relais HTTPS en secours. Le relais transporte les paquets et les jalons d’histoire ; les sauvegardes restent sur les PC.
+- DS (4G/5G) : `app/nds_reader.py` + `app/games.py` via pymem sur melonDS. 3G : `mgba_gen3_bridge.lua`, 2G : `mgba_gen2_bridge.lua` (Lua dans mGBA). 3DS : `app/azahar_reader.py` (Azahar).
+- `app/app.py` : boucle de lecture, serveur HTTP (8731), fenêtres intégrées, Chasse Shiny ×4 dans `app/shiny4.py`. `app/engine.py` : décodage et faiblesses. Cartes : `gen2_maps`, `gen3_maps`, `gen4_maps`, `gen5_maps`, `ctr_maps`.
+- Détection : lire les pointeurs/indicateurs du jeu, pas d'heuristique d'activité ; valider les données par plausibilité.
+- UI : `pklab.html` et les Lua sont lus depuis le disque. Journal : `detection.log`.
+- Traductions : lignes `FR<TAB>cible` dans `data/i18n_en_ui.tsv` / `i18n_es_ui.tsv`, puis `python app/build_i18n.py C:/pkmn/_pokeapi_csv`.
+
+## Construire et publier
+- Exe (toujours de zéro) : `cd C:\pkmn\app`, supprimer `build`, `python -m PyInstaller PKLab.spec --noconfirm` → `app\dist\PKLab.exe`. Le copier d'abord dans un dossier de test `C:\pkmn\_3dstest\exe_*` ; dans `C:\pkmn\FINAL` seulement quand le PKLab de l'utilisateur est fermé et qu'il le veut.
+- Exe à tester : construire seulement depuis le code commité dans `github`. Avant la construction, lister les fichiers de `app/`, `data/` et `pklab.html` qui diffèrent de `github` HEAD ou n'y sont pas suivis (travail en cours d'un autre agent), les copier dans `_archive/…/avant_build_<sha>`, les remplacer par la version HEAD (ou les retirer s'ils ne sont pas suivis), construire, puis les remettre et vérifier qu'ils sont identiques à la copie.
+- Publier : monter `APP_VERSION` (`app/paths.py`), reconstruire, préparer la release ; l'utilisateur pousse et publie. L'action GitHub « VirusTotal du site » met le site à jour.
