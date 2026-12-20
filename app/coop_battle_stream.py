@@ -22,6 +22,7 @@ VIDEO_LIMIT = 96 * 1024
 VIDEO_SIZE = (2560, 1440)
 VIDEO_INTERVAL = 1 / 60
 REAUTH_GRACE = 10
+BLOCK_READS = 4
 LOG = logging.getLogger("pklab.battle")
 
 
@@ -230,7 +231,17 @@ class VideoPeer:
 
     def offer_group_notice(self, message):
         if message["sender"] not in self.blocked:
-            self.offer_notice(dict(message, sender=message["sender"] if message["sender"] == self.me else None))
+            self.offer_notice(dict(message, sender=message["sender"] if message["sender"] == self.me else None),
+                              message["sender"])
+
+    def apply_blocks(self, blocked):
+        blocked = frozenset(blocked)
+        if blocked == self.blocked:
+            return
+        self.blocked = blocked
+        self.notices = deque(((origin, message) for origin, message in self.notices if origin not in blocked), maxlen=8)
+        if self.group_chat and self.chat_room is not None:
+            self.offer_chat(self.chat_room)
 
     def offer_chat(self, room):
         if room is not self.offered_room:
@@ -255,8 +266,8 @@ class VideoPeer:
         self.chat_acks.append({"battle_ack": nonce, "result": result})
         self.wake.set()
 
-    def offer_notice(self, message):
-        self.notices.append(message)
+    def offer_notice(self, message, origin=None):
+        self.notices.append((origin, message))
         self.wake.set()
 
     def notify(self, active, lossless=False):
@@ -292,7 +303,7 @@ class VideoPeer:
                 await asyncio.wait_for(self.socket.send(json.dumps(status)), 0.9)
                 last_active = state
             while self.notices:
-                await asyncio.wait_for(self.socket.send(json.dumps({"message": self.notices.popleft()})), 0.9)
+                await asyncio.wait_for(self.socket.send(json.dumps({"message": self.notices.popleft()[1]})), 0.9)
             if self.pending_team is not None:
                 team, self.pending_team = self.pending_team, None
                 await asyncio.wait_for(self.socket.send(json.dumps({"team": team})), 0.9)
@@ -334,8 +345,10 @@ class BattleRelay:
         self.publishers = {}
         self.viewers = {}
         self.rooms = {}
+        self.block_version = 0
 
     def blocks_changed(self, me, other, blocked):
+        self.block_version += 1
         for stream in (*self.publishers.values(), *self.viewers.values()):
             if stream.me not in (me, other):
                 continue
@@ -343,11 +356,18 @@ class BattleRelay:
             if blocked and stream.peer == target:
                 stream.close()
                 continue
-            if blocked and target not in stream.blocked:
-                stream.blocked = stream.blocked | {target}
-                if stream.group_chat and stream.chat_room is not None:
-                    stream.offer_chat(stream.chat_room)
+            if blocked:
+                stream.apply_blocks(stream.blocked | {target})
             stream.refresh_blocks = True
+
+    async def read_access(self, store, token, link, needs_blocks):
+        for _ in range(BLOCK_READS):
+            version = self.block_version
+            pair = await asyncio.to_thread(store.coop_pair, token, link)
+            blocked = frozenset(await asyncio.to_thread(blocked_peers, store, pair[0]) if needs_blocks else ())
+            if version == self.block_version:
+                return pair, blocked
+        return pair, None
 
     @staticmethod
     def attach_viewer(viewer, room):
@@ -385,8 +405,10 @@ class BattleRelay:
         needs_blocks = group_chat or accepts_notices
         try:
             async with admissions:
-                me, peer = await asyncio.to_thread(store.coop_pair, token, link)
-                blocked = frozenset(await asyncio.to_thread(blocked_peers, store, me) if needs_blocks else ())
+                (me, peer), blocked = await self.read_access(store, token, link, needs_blocks)
+            if blocked is None:
+                await socket.close(1013, "Battle relay busy")
+                return
         except (ValueError, OSError):
             await socket.close(1008, "Session unavailable")
             return
@@ -442,20 +464,19 @@ class BattleRelay:
                     stream.refresh_blocks = False
                     try:
                         async with admissions:
-                            if await asyncio.to_thread(store.coop_pair, token, link) != (me, peer):
-                                return
-                            current = (frozenset(await asyncio.to_thread(blocked_peers, store, me))
-                                       if needs_blocks else stream.blocked)
+                            pair, current = await self.read_access(store, token, link, needs_blocks)
+                        if pair != (me, peer):
+                            return
                     except sqlite3.Error as error:
                         LOG.warning("battle stream refresh storage error: %s", error)
                         stream.close()
                         await socket.close(1011, "Relay storage error")
                         return
                     last_auth = now
-                    if current != stream.blocked:
-                        stream.blocked = current
-                        if stream.group_chat and stream.chat_room is not None:
-                            stream.offer_chat(stream.chat_room)
+                    if current is None:
+                        stream.refresh_blocks = True
+                    elif needs_blocks:
+                        stream.apply_blocks(current)
                     check_at = now + 2
                 if message is None:
                     continue
@@ -505,7 +526,7 @@ class BattleRelay:
                                 LOG.warning("battle notice storage error: %s", error)
                                 notice = None
                             if notice and own.get(key) is stream and key in other and other[key].accepts_notices:
-                                other[key].offer_notice(notice)
+                                other[key].offer_notice(notice, me)
                                 last_notice = identifier
                     continue
                 if not publisher or not isinstance(message, bytes) or len(message) > VIDEO_LIMIT:

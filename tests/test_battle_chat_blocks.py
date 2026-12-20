@@ -67,7 +67,7 @@ class BattleChatBlockTests(unittest.TestCase):
         fighter.offer_group_notice({"sender": "B", "body": "x", "nickname": "b"})
         self.assertFalse(fighter.notices)
         fighter.offer_group_notice({"sender": "A", "body": "y", "nickname": "a"})
-        self.assertEqual(list(fighter.notices), [{"sender": None, "body": "y", "nickname": "a"}])
+        self.assertEqual(list(fighter.notices), [("A", {"sender": None, "body": "y", "nickname": "a"})])
 
     def test_filtered_snapshots_stay_accepted_by_the_existing_clients(self):
         room = BattleChatRoom("a" * 32)

@@ -77,6 +77,12 @@ LINK = "a" * 32
 ROOM = "c" * 32
 
 
+class LoopRelay(BattleRelay):
+    async def handle(self, *args):
+        self.loop = asyncio.get_running_loop()
+        return await super().handle(*args)
+
+
 def relay_with_fighter(notices=False):
     relay = BattleRelay()
     fighter = VideoPeer(Mock())
@@ -139,6 +145,51 @@ class BattleStreamLoadTests(unittest.TestCase):
         self.assertEqual(socket.closed[0], 1011)
         self.assertLess(socket.received, 6)
         self.assertFalse([data for data in socket.sent if "battle_chat" in str(data)])
+
+    def block_race(self, racing_call):
+        relay = LoopRelay()
+        state = {"calls": 0, "changed": False, "seen": []}
+        changed = relay.blocks_changed
+
+        def apply(*args):
+            state["changed"] = True
+            changed(*args)
+
+        def loader(store, me):
+            state["calls"] += 1
+            if state["calls"] == racing_call:
+                relay.loop.call_soon_threadsafe(apply, "V", "B", True)
+                return set()
+            return set() if state["calls"] < racing_call else {"B"}
+
+        async def watch(count, admissions):
+            stream = relay.viewers.get((LINK, "P"))
+            if state["changed"] and stream is not None:
+                state["seen"].append(stream.blocked)
+
+        run_handle(GROUP, 8, relay=relay, blocks=loader, on_recv=watch)
+        self.assertTrue(state["changed"])
+        return state["seen"]
+
+    def test_refresh_read_started_before_a_block_change_never_restores_the_old_list(self):
+        seen = self.block_race(2)
+        self.assertTrue(seen)
+        self.assertTrue(all(blocked == {"B"} for blocked in seen), seen)
+
+    def test_admission_read_started_before_a_block_change_is_read_again(self):
+        seen = self.block_race(1)
+        self.assertTrue(seen)
+        self.assertTrue(all(blocked == {"B"} for blocked in seen), seen)
+
+    def test_queued_notices_from_a_newly_blocked_player_are_dropped(self):
+        relay, fighter = relay_with_fighter(notices=True)
+        fighter.offer_group_notice({"sender": "B", "body": "x", "nickname": "b"})
+        fighter.offer_group_notice({"sender": "A", "body": "y", "nickname": "a"})
+        relay.blocks_changed("P", "B", True)
+        self.assertEqual([message["body"] for _, message in fighter.notices], ["y"])
+        fighter.offer_notice({"id": 3, "body": "dm", "nickname": "v"}, "V")
+        fighter.apply_blocks({"A", "B"})
+        self.assertEqual([message["body"] for _, message in fighter.notices], ["dm"])
 
     def test_storage_error_reading_the_chat_author_is_logged_and_refused(self):
         relay, fighter = relay_with_fighter()
