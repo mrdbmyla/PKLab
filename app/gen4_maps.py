@@ -865,12 +865,9 @@ def _render_zone(rom, game_key, cells_box, w, hdrs, lands, zone_id, out):
         crop = [int(cx0), int(cy0), int(cx1 - cx0), int(cy1 - cy0)]
         canvas = canvas[cy0 * TILE_PX:cy1 * TILE_PX, cx0 * TILE_PX:cx1 * TILE_PX]
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    tmp = out + ".tmp.png"
-    with open(tmp, "wb") as f:
-        f.write(to_png(np.clip(canvas, 0, 255).astype(np.uint8)))
-    with open(out + ".json", "w", encoding="utf-8") as f:
-        json.dump({"crop": crop}, f)
-    os.replace(tmp, out)
+    png = to_png(np.clip(canvas, 0, 255).astype(np.uint8))
+    _write_atomic(out + ".json", json.dumps({"crop": crop}).encode("utf-8"))
+    _write_atomic(out, png)
 
 
 def zone_plan(game_key, zone_id, scan_dirs, progress=None):

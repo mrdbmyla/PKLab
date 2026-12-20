@@ -362,12 +362,10 @@ def _render(rom, zone, month, out):
         crop = [int(cx0), int(cy0), int(cx1 - cx0), int(cy1 - cy0)]
         canvas = canvas[cy0 * TILE_PX:cy1 * TILE_PX, cx0 * TILE_PX:cx1 * TILE_PX]
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    tmp = out + ".tmp.png"
-    with open(tmp, "wb") as f:
-        f.write(to_png(np.clip(canvas, 0, 255).astype(np.uint8)))
-    with open(out + ".json", "w", encoding="utf-8") as fjs:
-        json.dump({"crop": crop, "origin": [x0 * 32, z0 * 32]}, fjs)
-    os.replace(tmp, out)
+    png = to_png(np.clip(canvas, 0, 255).astype(np.uint8))
+    meta = {"crop": crop, "origin": [x0 * 32, z0 * 32]}
+    gen4_maps._write_atomic(out + ".json", json.dumps(meta).encode("utf-8"))
+    gen4_maps._write_atomic(out, png)
     return out
 
 

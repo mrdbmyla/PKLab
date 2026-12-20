@@ -1,10 +1,14 @@
 import builtins
 import json
 import os
+import struct
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 from unittest import mock
 
@@ -12,8 +16,10 @@ APP = str(Path(__file__).resolve().parents[1] / "app")
 if APP not in sys.path:
     sys.path.insert(0, APP)
 
+import ctr_maps
 import gen3_maps
 import gen4_maps
+import gen5_maps
 
 _real_open = builtins.open
 
@@ -118,6 +124,81 @@ class MapCacheAtomicTests(unittest.TestCase):
                 self.assertEqual((w, h), (1, 1))
                 self.assertTrue(os.path.exists(path))
             self.assertFalse([p for p in leftovers(img_dir) if ".tmp" in p.name])
+
+
+class RenderedMapCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(mock.patch.object(ctr_maps, "BASE_DIR", self.root))
+
+    def cases(self):
+        gen4_out = self.root / "gen4" / "map.png"
+        gen4 = partial(gen4_maps._render_zone, {"land": []}, "unused",
+                       (0, 0, 0, 0), 1, None, [0xFFFF], 0, str(gen4_out))
+        gen5_out = self.root / "gen5" / "map.png"
+        rom = {"zones": bytes(48), "matrix": [struct.pack("<IHHI", 0, 1, 1, 0)],
+               "blocks": [], "packs_int": [], "texsets": {}}
+        gen5 = partial(gen5_maps._render, rom, 0, 1, str(gen5_out))
+        ctr_out = self.root / "map_cache" / "ctr" / f"map_{ctr_maps.TOWNMAP_VERSION}.png"
+        ctr = partial(ctr_maps._save_png, "map", 1, 1, b"\x00\x00\x00\x00\xff")
+        return [
+            (gen4_out, gen4, {"crop": [0, 0, 32, 32]}),
+            (gen5_out, gen5, {"crop": [0, 0, 32, 32], "origin": [0, 0]}),
+            (ctr_out, ctr, None),
+        ]
+
+    def assert_metadata(self, path, metadata):
+        if metadata is not None:
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), metadata)
+
+    def test_concurrent_writers_can_each_publish_the_same_map(self):
+        replace = os.replace
+        for out, render, metadata in self.cases():
+            with self.subTest(cache=out.parent.name):
+                meta = out.with_suffix(".png.json")
+                first_ready = threading.Event()
+                second_done = threading.Event()
+
+                def interleave(src, dst):
+                    if Path(dst) == out:
+                        self.assert_metadata(meta, metadata)
+                        if threading.current_thread() is not threading.main_thread():
+                            first_ready.set()
+                            self.assertTrue(second_done.wait(5))
+                    replace(src, dst)
+
+                with mock.patch("os.replace", side_effect=interleave), ThreadPoolExecutor(1) as pool:
+                    first = pool.submit(render)
+                    try:
+                        self.assertTrue(first_ready.wait(5))
+                        self.assertFalse(out.exists())
+                        render()
+                        self.assertTrue(out.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+                    finally:
+                        second_done.set()
+                    first.result(timeout=5)
+                self.assert_metadata(meta, metadata)
+                expected = {out, meta} if metadata is not None else {out}
+                self.assertEqual(set(leftovers(out.parent)), expected)
+
+    def test_failed_png_replace_cleans_temp_and_allows_retry(self):
+        replace = os.replace
+        for out, render, metadata in self.cases():
+            with self.subTest(cache=out.parent.name):
+                meta = out.with_suffix(".png.json")
+
+                def fail_png_replace(src, dst):
+                    if Path(dst) == out:
+                        self.assert_metadata(meta, metadata)
+                        raise OSError("replacement failed")
+                    replace(src, dst)
+
+                with mock.patch("os.replace", side_effect=fail_png_replace):
+                    with self.assertRaisesRegex(OSError, "replacement failed"):
+                        render()
+                self.assertEqual(set(leftovers(out.parent)), {meta} if metadata is not None else set())
+                render()
+                self.assertTrue(out.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
 
 
 if __name__ == "__main__":

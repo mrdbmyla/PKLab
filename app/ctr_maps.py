@@ -167,10 +167,17 @@ def _save_png(name, w, h, rows):
     out = os.path.join(BASE_DIR, "map_cache", "ctr", f"{name}_{TOWNMAP_VERSION}.png")
     if not os.path.exists(out):
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        tmp = out + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(ctr_rom.png(w, h, rows))
-        os.replace(tmp, out)
+        tmp = f"{out}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(ctr_rom.png(w, h, rows))
+            os.replace(tmp, out)
+        except BaseException:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+            raise
     return "/" + os.path.relpath(out, BASE_DIR).replace(os.sep, "/")
 
 
