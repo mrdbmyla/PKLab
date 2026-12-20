@@ -367,7 +367,26 @@ def _live_result(save, outgoing, incoming, evolution):
             expected[direction] = offer
     if evolution:
         expected["evolved"] = evolution["to"]
+    if "sent" in expected or "received" in expected:
+        expected["counts"] = _live_counts(save, expected)
     return expected
+
+
+def _live_counts(save, expected):
+    sent = _identity(save.gen, expected.get("sent"))
+    received = _identity(save.gen, expected.get("received"))
+    if received and "evolved" in expected:
+        received = ("pokemon", expected["evolved"], *received[2:])
+    species = {identity[1] for identity in (sent, received) if identity}
+    counts = [0, 0]
+    for slot, member in _members(save):
+        if member["species"] not in species or member.get("egg"):
+            continue
+        raw = _export(save, _where(slot))
+        identity = _raw_identity(save.gen, raw)
+        counts[0] += identity == sent
+        counts[1] += identity == received
+    return counts
 
 
 def _matches_live(save, expected):
@@ -376,24 +395,9 @@ def _matches_live(save, expected):
     for item, count in expected.get("items", {}).items():
         if _item_count(save, int(item)) != count:
             return False
-    sent = _identity(save.gen, expected.get("sent"))
-    received = _identity(save.gen, expected.get("received"))
-    if not sent and not received:
-        return "money" in expected or bool(expected.get("items"))
-    if received and "evolved" in expected:
-        received = ("pokemon", expected["evolved"], *received[2:])
-    species = {identity[1] for identity in (sent, received) if identity}
-    found = False
-    for slot, member in _members(save):
-        if member["species"] not in species or member.get("egg"):
-            continue
-        raw = _export(save, _where(slot))
-        identity = _raw_identity(save.gen, raw)
-        if identity == sent:
-            return False
-        if identity == received:
-            found = True
-    return not received or found
+    if "sent" in expected or "received" in expected:
+        return _live_counts(save, expected) == expected.get("counts")
+    return "money" in expected or bool(expected.get("items"))
 
 
 class AnyTrades:

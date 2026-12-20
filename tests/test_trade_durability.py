@@ -35,37 +35,56 @@ class TradeDurabilityTests(unittest.TestCase):
         self.assertFalse(self.trades.saved_live(self.record))
 
     def apply_trade(self, save, selection, incoming):
+        self.game_saves(save.finish(), 1_000_000_000)
         live = Mock()
         live.snapshot.return_value = save.finish()
         live.changes.return_value = [(1, b"a", b"b")]
-        outgoing = selected(save, selection)
+        outgoing = selected(save, selection) if selection else None
         record = {"save": str(self.path), "game": "CRYSTAL", "peer": "peer", "selection": selection, "offer": outgoing}
         with patch("coop_trade_any.tables", return_value=({}, {}, None)):
             self.trades.apply_live(record, {"offers": {"me": outgoing, "peer": incoming}}, "me", live)
         self.record = json.loads(json.dumps(record))
         return save_gen2.Gen2Save(live.changes.call_args.args[1], "C")
 
+    def place(self, save, slot, tid, species=25):
+        raw = bytearray(48)
+        raw[0], raw[7], raw[31] = species, tid, 10
+        save_gen2.place_mon(save, slot, raw, bytes(11), bytes(11), False, lambda: None)
+
+    def test_count_clones_and_require_an_additional_gift(self):
+        selection = {"kind": "pokemon", "slot": "p:0"}
+        for sent, received in ((1, 1), (1, 2), (None, 1)):
+            with self.subTest(sent=sent, received=received):
+                save = save_gen2.Gen2Save(bytes(0x8000), "C")
+                self.place(save, ("party", 0), received)
+                incoming = selected(save, selection)
+                self.place(save, ("party", 0), sent or 3)
+                self.place(save, ("box", 0, 0), 1)
+                updated = self.apply_trade(save, selection if sent else None, incoming)
+                updated.raw[updated.at("time") + 3] = 42
+                self.game_saves(updated.finish())
+                self.assertTrue(self.trades.saved_live(self.record))
+                if not sent:
+                    save.raw[save.at("time") + 3] = 42
+                    self.game_saves(save.finish())
+                    self.assertFalse(self.trades.saved_live(self.record))
+
     def test_disk_must_have_received_identity_and_no_sent_pokemon(self):
         save = save_gen2.Gen2Save(bytes(0x8000), "C")
         selection = {"kind": "pokemon", "slot": "p:0"}
 
-        def place(slot, tid):
-            raw = bytearray(48)
-            raw[0], raw[7], raw[31] = 25, tid, 10
-            save_gen2.place_mon(save, slot, raw, bytes(11), bytes(11), False, lambda: None)
-
-        place(("party", 0), 2)
+        self.place(save, ("party", 0), 2)
         incoming = selected(save, selection)
-        place(("party", 0), 1)
+        self.place(save, ("party", 0), 1)
         updated = self.apply_trade(save, selection, incoming)
-        place(("party", 0), 3)
+        self.place(save, ("party", 0), 3)
         self.game_saves(save.finish())
         self.assertFalse(self.trades.saved_live(self.record))
         save = updated
         save.raw[save.at("time") + 3] = 42
         self.game_saves(save.finish())
         self.assertTrue(self.trades.saved_live(self.record))
-        place(("box", 0, 0), 1)
+        self.place(save, ("box", 0, 0), 1)
         self.game_saves(save.finish())
         self.assertFalse(self.trades.saved_live(self.record))
 
