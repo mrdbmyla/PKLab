@@ -230,7 +230,7 @@
         coop_trade_busy: "Reviens sur la carte pour poursuivre l’échange.",
         coop_trade_live_field: "Reviens sur la carte, hors combat et hors sauvegarde, puis réessaie.",
         coop_trade_live_save: "Sauvegarde dans le jeu pour sécuriser ton offre, puis confirme à nouveau.",
-        coop_trade_pending: "Un échange attend l’autre joueur. Termine-le ou annule-le depuis Amis.",
+        coop_trade_pending: "Un échange est en attente. Ouvre Amis puis l’échange avec ton ami pour vérifier la sauvegarde.",
         coop_trade_save_changed: "La sauvegarde a changé après la confirmation. PKLab a conservé la copie préparée.",
         coop_game_open: "Une partie est ouverte. Sauvegarde-la avant de relancer la coop.",
         unknown_coop_session: "Cette invitation n’est plus disponible.",
@@ -899,7 +899,7 @@
         }
         const evolution = trade.evolution || panel.evolution;
         if (evolution) html += '<p>' + renderText("Ton Pokémon a évolué !") + ' ' + safe(evolution.name) + '</p>';
-        if (trade.phase === "done" || trade.phase === "cancelled") {
+        if ((trade.phase === "done" && !trade.savePending) || trade.phase === "cancelled") {
             html += '<p>' + renderText(trade.phase === "done" ? (trade.live || panel.live ? "Échange reçu. Sauvegarde dans le jeu." : "Échange terminé") : "Échange annulé") + '</p>';
             update("socialTrade", html + action("Nouvel échange", "coop_trade_begin", ""));
             return;
@@ -907,11 +907,16 @@
         const mine = trade.offers[trade.me], theirs = trade.offers[panel.peer];
         html += '<div class="social-line"><span>' + renderText("Ton offre") + '</span><b>' + tradeText(mine) +
             '</b><span>' + renderText("Offre de ton ami") + '</span><b>' + tradeText(theirs) + '</b></div>';
-        if (trade.phase === "committed" || trade.ready.includes(trade.me)) {
-            const message = trade.liveApplied ? "Échange reçu. Sauvegarde dans le jeu." :
+        if (trade.savePending || trade.phase === "committed" || trade.ready.includes(trade.me)) {
+            const message = trade.savePending || trade.liveApplied ? "Échange reçu. Sauvegarde dans le jeu." :
                 trade.done.includes(trade.me) ? "Ton échange est appliqué" :
                 trade.phase === "committed" ? "Application de l’échange" : "En attente de ton ami";
             html += '<p>' + renderText(message) + '</p>';
+            if (trade.savePending && trade.resolution) {
+                html += '<p>' + renderText("PKLab ne peut pas vérifier l’échange. Vérifie ta sauvegarde avant de confirmer.") + '</p>';
+                html += action("Je confirme que l’échange est sauvegardé", "coop_trade_confirm", trade.id);
+                if (!mine) html += action("Renoncer au don", "coop_trade_waive", trade.id);
+            }
         } else {
             if (!trade.ready.length) {
                 if (panel.inventory) {
@@ -968,6 +973,14 @@
         const args = {session, peer};
         const entry = coop.sessions.find(row => row.id === session);
         let kind = command.slice("coop_trade_".length);
+        if (kind === "confirm" || kind === "waive") {
+            const trade = panel.trade;
+            if (trade?.id !== id || !trade.savePending || !trade.resolution) return;
+            if (!confirm(tr(kind === "waive" ? "Renoncer définitivement au don ? Ton ami ne sera pas remboursé." :
+                "As-tu vérifié que ta sauvegarde contient bien l’échange ? Cette confirmation est définitive."))) return;
+            Object.assign(args, {trade: id, revision: trade.revision, proof: trade.resolution, decision: kind});
+            kind = "resolve";
+        }
         if (kind === "prepare") args.revision = panel.trade.revision;
         if (["inventory", "offer_mon", "offer_item", "offer_money"].includes(kind) ||
                 kind === "prepare" && !panel.trade.offers[panel.trade.me]) {
