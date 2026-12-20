@@ -1,7 +1,9 @@
 # PKLab — état du projet (20/12/2026)
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
-## Dernière étape : consignes des agents
+## Dernière étape : audit, correction en cours
+- Écriture et restauration atomiques des sauvegardes : `838bd75`, tests unittest RED puis GREEN (2), pyflakes OK. Aucun jeu/exe lancé. Suite sous `tests/`. Suite de l'audit 2–11 EN COURS, NON corrigée à ce stade.
+- Délégation imbriquée indisponible (limite du harnais) : exécution directe par GPT-6.1 Sol, abonnement existant, raisonnement medium. Protection explicite de `app.py`, `PKLab.spec`, `shiny4.py` pendant sync ; seuls correctifs propres reportés au dépôt.
 - Clarification de la règle durable : sélection automatique explicite de l'agent ET du meilleur modèle IA disponible/optimisé pour chaque tâche, skills pertinents, repli si indisponible, abonnements existants uniquement sans autre fournisseur ni coût API supplémentaire, raisonnement medium (`AGENTS.md`, commit local `2773403`). Aucun changement fonctionnel.
 - Vérification documentaire uniquement : diff relu et `git diff --check` sans erreur. Aucun test en jeu ni build effectué pendant cette étape ; aucun push ni publication.
 - La synchronisation générale recopie aussi du travail melonDS en cours : les versions préexistantes du dépôt de `app/PKLab.spec`, `app/app.py` et `app/shiny4.py` ont été préservées à l'identique après synchronisation, sans toucher aux sources de travail. Seuls les deux fichiers documentaires sont concernés par les commits de cette étape.
