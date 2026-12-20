@@ -221,7 +221,7 @@
         coop_soul_starter: "Choisis un Pokémon disponible dans ton équipe.",
         coop_soul_team: "Aucun Pokémon disponible à lier, ou plus de places d’équipe libres (6 maximum).",
         coop_soul_fix: "Correction impossible : le Pokémon doit être dans ton équipe et pas déjà lié ailleurs.",
-        coop_soul_area: "Tu ne fais pas partie de ce groupe.",
+        coop_soul_area: "Impossible de rejoindre ce groupe : il est perdu ou complet (4 joueurs).",
         coop_trade_changed: "L’offre a changé. Vérifie les deux propositions avant de confirmer.",
         coop_trade_not_saved: "La sauvegarde ne contient pas encore l’échange : sauvegarde à nouveau dans le jeu.",
         coop_trade_same_kind: "Proposez chacun un Pokémon ou chacun un lot d’objets.",
@@ -802,6 +802,11 @@
                 '<div class="social-soul-team-picks">' + Array.from({length: slots}, (_, index) => '<label><small>' +
                     safe(tr("Place {n}").replace("{n}", index + 1)) + '</small><select class="soul-team-pick">' + teamOptions + "</select></label>").join("") +
                 "</div>" + '<div class="social-soul-team-auto">' + button("Lier ces Pokémon", "soul_team_pick", session.id) + "</div></div>" : "";
+            const addGroup = freeMons.length ? '<details class="social-soul-add"><summary>' + renderText("Ajouter un groupe") + '</summary>' +
+                '<p class="social-muted">' + renderText("Capture non détectée ? Crée le groupe avec ton Pokémon : les autres joueurs y lieront le leur avec « Corriger ».") + '</p>' +
+                '<div class="social-line"><input id="socialSoulAddName" maxlength="60" placeholder="' + safe(tr("Nom de la zone")) + '" aria-label="' +
+                safe(tr("Nom de la zone")) + '"><select id="socialSoulAddMon" aria-label="' + safe(tr("Pokémon")) + '">' + teamOptions + '</select>' +
+                button("Ajouter", "soul_add", session.id, true) + '</div></details>' : "";
             const status = {waiting: "En attente", linked: "Lié", lost: "Perdu"};
             const order = [me, ...others];
             const chain = '<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>';
@@ -826,12 +831,12 @@
                         return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
                             '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
                     }).join(chain) + '</div>' + (pair.status === "lost" ? '<p class="soul-cause">' + soulCause(pair, nameOf) + '</p>' : "") +
-                    (roster.includes(me) ? fixer(pair) : "") + '</div>';
+                    (roster.includes(me) || (pair.status !== "lost" && roster.length < 4) ? fixer(pair) : "") + '</div>';
             };
             const tiles = pairs.filter(pair => pair.status !== "lost").map(tile).join("");
             const graves = pairs.filter(pair => pair.status === "lost");
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
-                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + warnings + starter + team +
+                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + warnings + starter + team + addGroup +
                 (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty(graves.length ? "Aucun groupe en vie" : "Aucun lien enregistré", 25)) +
                 (graves.length ? '<details class="social-soul-grave"' + (graveOpen ? " open" : "") + '><summary>' + uiIcon("balls/dusk_ball") + renderText("Cimetière") +
                     ' <span class="social-count">' + graves.length + '</span></summary><div class="soul-duos">' + graves.map(tile).join("") + '</div></details>' : "") +
@@ -2023,6 +2028,14 @@
                 for (const peer of peers) await api("send_dm", {peer, body: text, nonce: crypto.randomUUID()});
                 status("Bilan envoyé.");
             }, false);
+        } else if (command === "soul_add") {
+            const label = ($("socialSoulAddName")?.value || "").trim();
+            const identity = $("socialSoulAddMon")?.value || "";
+            if (!label || !identity) return status("Donne un nom de zone et choisis un Pokémon.");
+            const used = new Set((soulLink?.state?.pairs || []).map(pair => pair.area));
+            let area = "";
+            for (let tries = 0; tries < 50 && (!area || used.has(area)); tries++) area = "m" + (1 + Math.floor(Math.random() * 9999));
+            run(() => refreshSoulLink("soul_fix", undefined, {area, label, kind: "mon", identity}));
         } else if (command === "soul_team_auto" || command === "soul_team_pick") {
             let team = "auto";
             if (command === "soul_team_pick") {

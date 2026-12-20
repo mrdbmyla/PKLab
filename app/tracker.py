@@ -451,6 +451,11 @@ class Tracker:
                 self._soul_team(run, occupied, team)
                 occupied = {entry.get("id") for entry in run.values()}
                 changed = self.dirty = True
+            for entry in run.values():
+                species = self.soul_party.get(entry.get("id"))
+                if entry["st"] == "alive" and species and species != entry["sp"]:
+                    entry["sp"] = species
+                    self.dirty = True
             for area in kept:
                 if area in run and run[area]["st"] == "retired":
                     run[area]["st"] = "alive"

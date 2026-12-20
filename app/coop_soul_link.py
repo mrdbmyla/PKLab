@@ -5,7 +5,7 @@ import re
 ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan", "coop_soul_fix", "coop_soul_rules"})
 RULES = ("types", "dupes", "legend")
 MAX_PLAYERS = 4
-AREA = re.compile(r"starter|t[1-6]|z[0-9]{1,3}")
+AREA = re.compile(r"starter|t[1-6]|z[0-9]{1,3}|m[0-9]{1,4}")
 
 
 def install(db):
@@ -151,10 +151,9 @@ def report(db, session, me, players, encounters, error):
         db.execute("""
             INSERT INTO coop_soul_encounters(session, player, area, label, species, status)
             VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT(session, player, area) DO UPDATE SET status = excluded.status
+            ON CONFLICT(session, player, area) DO UPDATE SET status = excluded.status, species = excluded.species
             WHERE coop_soul_encounters.status = 'alive'
-              AND coop_soul_encounters.species = excluded.species
-              AND excluded.status = 'dead'
+              AND excluded.status IN ('alive', 'dead')
         """, (session, me, key, label, species, status))
 
 
@@ -164,7 +163,12 @@ def fix(db, session, me, players, data, error):
         raise error("invalid")
     roster = _rosters(db, session).get(key)
     if roster is not None and me not in roster:
-        raise error("coop_soul_area")
+        lost = db.execute("SELECT 1 FROM coop_soul_encounters WHERE session = ? AND area = ? AND status IN ('dead', 'miss')",
+                          (session, key)).fetchone()
+        if data.get("clear") is True or lost or len([p for p in roster if p in players]) >= MAX_PLAYERS:
+            raise error("coop_soul_area")
+        db.execute("UPDATE coop_soul_zones SET players = ? WHERE session = ? AND area = ?",
+                   (json.dumps(sorted(set(roster) | {me})), session, key))
     if data.get("clear") is True:
         db.execute("DELETE FROM coop_soul_encounters WHERE session = ? AND player = ? AND area = ?", (session, me, key))
         return

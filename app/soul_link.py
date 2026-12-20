@@ -145,7 +145,7 @@ class SoulLink:
 
     def _fix(self, data):
         area = data.get("area") if isinstance(data, dict) else None
-        if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|t[1-6]|z[0-9]{1,3}", area) is None:
+        if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|t[1-6]|z[0-9]{1,3}|m[0-9]{1,4}", area) is None:
             raise SocialError("coop_soul_fix")
         label = data.get("label")
         try:
