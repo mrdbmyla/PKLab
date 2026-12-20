@@ -240,6 +240,7 @@ class SocialStore:
         self.purged = now
         db.execute("DELETE FROM messages WHERE at < ?", (now - RETENTION,))
         db.execute("DELETE FROM direct_messages WHERE at < ?", (now - RETENTION,))
+        social_messages.purge_forgotten(db, now)
         db.execute("DELETE FROM reports WHERE at < ?", (now - RETENTION,))
         db.execute("DELETE FROM coop_sessions WHERE closed = 1 AND closed_at < ?", (now - 30 * 86400,))
         db.execute("DELETE FROM coop_positions WHERE received < ?", (now - 86400,))

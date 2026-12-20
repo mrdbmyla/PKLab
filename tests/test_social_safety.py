@@ -91,6 +91,22 @@ class SocialSafetyTests(unittest.TestCase):
             with self.assertRaises(social_coop.CoopError):
                 request(*args, can_trade=True)
 
+    def test_removed_friend_can_be_reported_with_the_last_messages_for_one_day(self):
+        sender, target = self.ids[1], self.ids[2]
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO friends VALUES (?, ?, 1)", (sender, target))
+        self.store.request(self.tokens[1], "send_dm",
+                           {"peer": target, "body": "preuve utile", "nonce": "message-1"})
+        self.store.request(self.tokens[1], "remove_friend", {"code": target})
+        self.store.request(self.tokens[2], "report", {"code": sender, "reason": "harassment"})
+        with closing(self.store.connect()) as db:
+            excerpt = db.execute("SELECT excerpt FROM reports WHERE reporter=?", (target,)).fetchone()[0]
+        self.assertIn("preuve utile", excerpt)
+        with closing(self.store.connect()) as db, db:
+            self.store.purged = 0
+            self.store.purge(db, time.time() + 86401)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM direct_messages").fetchone()[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

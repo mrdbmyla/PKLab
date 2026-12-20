@@ -1,3 +1,6 @@
+import time
+
+
 AVATARS = (1, 4, 7, 25, 39, 52, 54, 94, 133, 143, 147, 152, 155, 158, 196, 197, 252, 282, 448, 778)
 
 
@@ -23,6 +26,11 @@ def install(db):
             profile TEXT REFERENCES profiles(id) ON DELETE CASCADE,
             peer TEXT REFERENCES profiles(id) ON DELETE CASCADE,
             last_id INTEGER NOT NULL, PRIMARY KEY(profile, peer)
+        );
+        CREATE TABLE IF NOT EXISTS direct_forget (
+            peer_a TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            peer_b TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            after INTEGER NOT NULL, PRIMARY KEY(peer_a, peer_b), CHECK(peer_a < peer_b)
         );
     """)
 
@@ -100,9 +108,19 @@ def unread(db, me):
 
 def forget(db, me, other):
     first, second = sorted((me, other))
-    db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ?", (first, second))
+    db.execute("""
+        INSERT INTO direct_forget(peer_a, peer_b, after) VALUES (?, ?, ?)
+        ON CONFLICT(peer_a, peer_b) DO UPDATE SET after = excluded.after
+    """, (first, second, int(time.time()) + 86400))
     db.execute("DELETE FROM direct_reads WHERE (profile = ? AND peer = ?) OR (profile = ? AND peer = ?)",
                (me, other, other, me))
+
+
+def purge_forgotten(db, now):
+    pairs = db.execute("SELECT peer_a, peer_b FROM direct_forget WHERE after <= ?", (now,)).fetchall()
+    for pair in pairs:
+        db.execute("DELETE FROM direct_messages WHERE peer_a = ? AND peer_b = ?", tuple(pair))
+    db.execute("DELETE FROM direct_forget WHERE after <= ?", (now,))
 
 
 def has_thread(db, me, other):
