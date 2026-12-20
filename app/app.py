@@ -34,6 +34,7 @@ from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
 from social_client import SocialClient, coop_game_digest
+import bw2_coop_patch
 from bw2_coop_actor import BW2_REVISIONS
 import coop_collision
 import coop_talk
@@ -1812,6 +1813,9 @@ def send_save_state_hotkey(load=False, settle=None):
         if load:
             resume = _state1_for_resume("melonds", rom)
             if resume is None:
+                return False
+            patched = getattr(CURRENT_EMULATOR_PROC, "bw2_folder", None) is not None
+            if patched != bw2_coop_patch.patched_state(rom, resume, _ml1_main_ram):
                 return False
             if resume != state:
                 before = _shiny4_mtime(state)
@@ -3830,15 +3834,30 @@ def _shiny4_start():
                 _finish_coop_hunt(hunt, proc)
             return {"ok": False, "error": "Sauvegarde rapide impossible : clique dans le jeu puis réessaie"}
         _stop_emulator(keep_coop_hunt=hunt is not None)
-        _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=hunt is None)
+        folder = getattr(proc, "bw2_folder", None)
+        launch_rom = rom
+        if folder is not None:
+            launch_rom = os.path.join(folder.name, os.path.basename(rom))
+            source = Path(rom).with_suffix(".sav")
+            copy = Path(launch_rom).with_suffix(".sav")
+            if source.is_file():
+                shutil.copyfile(source, copy)
+            else:
+                copy.unlink(missing_ok=True)
+        if not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=hunt is None or folder is not None):
+            raise OSError("Impossible de préparer melonDS pour le ×4")
         load_rom_side_data(rom)
         SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
-        ok, err = shiny4.launch(rom, own, _shiny4_geom, BASE_DIR, exe, st,
+        ok, err = shiny4.launch(launch_rom, own, _shiny4_geom, BASE_DIR, exe, st,
                                mute_others=not _PYCAW_AVAILABLE,
                                input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None)
         if not ok:
             recovered, recovery_error = _shiny4_restore(rom, hunt)
             return {"ok": False, "error": err if recovered else f"{err} · {recovery_error}"}
+        if folder is not None:
+            shiny4.S["rom"] = rom
+            for child in shiny4.S["procs"]:
+                child.bw2_folder = folder
         CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = "melonds", rom
         CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
         threading.Thread(target=_shiny4_loop, args=(shiny4.S["gen"],), daemon=True).start()
@@ -3951,7 +3970,11 @@ def _toml_force(lines, section, key, value):
         lines[pos] = f"{key} = {value}\n"
 
 
-def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None):
+def _melonds_jit(direct, generic, hunt, patched):
+    return patched or (hunt is None and (direct is None or generic is not None))
+
+
+def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, save_dir=None):
     toml_path = os.path.join(melonds_dir, "melonDS.toml")
     top = {"TargetFPS": f"{MELONDS_FPS[0]:.1f}", "LimitFPS": "true", "FastForwardFPS": f"{MELONDS_FPS[1]:.1f}",
            "SlowmoFPS": f"{MELONDS_FPS[2]:.1f}"}
@@ -3994,6 +4017,19 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None):
         _toml_force(lines, "[Screen]", "UseGL", "true")
         if state_dir is not None:
             _toml_force(lines, "[Instance0]", "SavestatePath", json.dumps(state_dir.as_posix(), ensure_ascii=False))
+            import tomllib
+            instance = tomllib.loads("".join(lines)).get("Instance0", {})
+            previous = instance.get("PKLabSavePath", "")
+            current = instance.get("SaveFilePath", "")
+            if save_dir is not None or previous:
+                if current and current != previous:
+                    return False
+                directory = save_dir.as_posix() if save_dir is not None else ""
+                for key in ("SaveFilePath", "PKLabSavePath"):
+                    _toml_force(lines, "[Instance0]", key, json.dumps(directory, ensure_ascii=False))
+            parsed = tomllib.loads("".join(lines))
+            if parsed["JIT"]["Enable"] != jit:
+                return False
         os.makedirs(melonds_dir, exist_ok=True)
         _atomic_write_text(toml_path, "".join(lines))
         return True
@@ -5237,7 +5273,9 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
                     base = NdsReader.find_main_ram(mem)
                     if base is not None:
                         client = SOCIAL
-                        story = BW2LiveStory(client, session, rom_path, NdsReader(mem, *base))
+                        reader = NdsReader(mem, *base)
+                        reader.coop_static = getattr(proc, "bw2_folder", None) is not None
+                        story = BW2LiveStory(client, session, rom_path, reader)
                         if STATE is not None:
                             STATE.log("[Coop] Synchronisation des positions démarrée.")
                         if isinstance(direct, CoopPartyMovement):
@@ -5481,9 +5519,17 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         if direct is not None and not coop_host and not direct.wait_for_host():
             return False, "coop_direct_unreachable"
         cwd = AZAHAR_DIR if engine_key == "azahar" else None
+        folder = None
         rom_arg = rom_path
-        if IS_WIN and engine_key == "melonds" and not rom_path.isascii() and os.path.basename(rom_path).isascii():
-            cwd, name = os.path.split(os.path.abspath(rom_path))
+        if IS_WIN and engine_key == "melonds":
+            bw2_coop = direct is not None and coop_generic is None
+            folder = bw2_coop_patch.for_launch(rom_path, BASE_DIR, bw2_coop, state, _ml1_main_ram)
+            if folder is not None:
+                rom_arg = os.path.join(folder.name, os.path.basename(rom_path))
+            elif bw2_coop and STATE:
+                STATE.log("[Coop] ROM ou état sans crochet statique : JIT désactivé.")
+        if IS_WIN and engine_key == "melonds" and not rom_arg.isascii() and os.path.basename(rom_arg).isascii():
+            cwd, name = os.path.split(os.path.abspath(rom_arg))
             rom_arg = os.path.join(os.curdir, name)
         args = [exe, rom_arg]
         if cfg["needs_script"]:
@@ -5517,7 +5563,9 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         if engine_key == "melonds":
             state_dir = melonds_states.slot(BASE_DIR, rom_path, create=True).parent
             config = os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR
-            if not _ensure_melonds_keyboard_defaults(config, jit=direct is None and hunt is None, state_dir=state_dir):
+            jit = _melonds_jit(direct, coop_generic, hunt, folder is not None)
+            save_dir = Path(rom_path).absolute().parent if folder is not None else None
+            if not _ensure_melonds_keyboard_defaults(config, jit=jit, state_dir=state_dir, save_dir=save_dir):
                 return False, "Impossible de préparer les états rapides de melonDS"
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
@@ -5525,6 +5573,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         if engine_key == "azahar":
             _prepare_azahar_config()
         proc = osdep.popen_emulator(args, cwd=cwd)
+        if folder is not None:
+            proc.bw2_folder = folder
         global CURRENT_EMULATOR_PROC
         CURRENT_EMULATOR_PROC = proc
         _write_emulator_pid_file(proc.pid, os.path.basename(exe))

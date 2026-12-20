@@ -2,7 +2,7 @@ import struct
 from threading import RLock
 import secrets
 
-from bw2_coop_actor import PAYLOAD, BW2Partner
+from bw2_coop_actor import COMPARE_ADDRESS, COMPARE_STORE, PAYLOAD, BW2Partner
 from bw2_coop_story import (
     BW2Story, EVENT_WORK, FLAG_BASE, GYM_INTRO, GYM_TRAINERS, GYM_WORK, _read_save,
 )
@@ -22,11 +22,6 @@ CHEREN_SET_FLAGS = (0x96E, 0x2E3, 0x3F7)
 CHEREN_CLEAR_FLAG = 0x2E6
 CHEREN_MEDAL = 0x25300 + 130 * 4
 DISCOVERED_MEDAL = 0x90000
-
-COMPARE_STORE = struct.pack(
-    "<16H", 0xB5F0, 0x0003, 0x0014, 0xCBE0, 0x682F, 0x42B7, 0xD107, 0x3C01,
-    0xD1F9, 0xC8E0, 0x602F, 0x3A01, 0xD1FB, 0x2001, 0xBDF0, 0x2000,
-) + struct.pack("<2H", 0xBDF0, 0x46C0)
 
 
 def _mask(flag):
@@ -58,8 +53,12 @@ class _StoryFrame(BW2Partner):
     scratch_size = 0x800
 
     def compare_and_store(self, scene, records):
-        payload = COMPARE_STORE + b"".join(struct.pack("<III", *record) for record in records)
-        return self._call(scene, PAYLOAD | 1, PAYLOAD + len(COMPARE_STORE), payload, len(records)) == 1
+        if not records:
+            return True
+        payload = b"".join(struct.pack("<III", *record) for record in records)
+        if self.static:
+            return self._call(scene, COMPARE_ADDRESS | 1, PAYLOAD, payload, len(records)) == 1
+        return self._call(scene, PAYLOAD | 1, PAYLOAD + len(COMPARE_STORE), COMPARE_STORE + payload, len(records)) == 1
 
 
 class BW2LiveStory(BW2Story):

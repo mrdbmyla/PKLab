@@ -10,6 +10,8 @@ ROM_SHA256 = "a21dc750a0a0794d70f4298083a8359182f130bf3e20b805f21ff487f97a3498"
 FRAME_CALL = 0x02005342
 FRAME_TARGET = 0x02013424
 SCRATCH = 0x02003000
+COMPARE_ADDRESS = SCRATCH + 0x80
+SYSTEM_SLOT = SCRATCH + 0xFC
 REQUEST = SCRATCH + 0x100
 PAYLOAD = REQUEST + 0x24
 SCRATCH_SIZE = 0x160
@@ -57,6 +59,10 @@ def _thumb_bl(origin, target):
 
 ORIGINAL_FRAME_CALL = _thumb_bl(FRAME_CALL, FRAME_TARGET)
 PARTNER_FRAME_CALL = _thumb_bl(FRAME_CALL, SCRATCH)
+COMPARE_STORE = struct.pack(
+    "<18H", 0xB5F0, 0x0003, 0x0014, 0xCBE0, 0x682F, 0x42B7, 0xD107, 0x3C01,
+    0xD1F9, 0xC8E0, 0x602F, 0x3A01, 0xD1FB, 0x2001, 0xBDF0, 0x2000, 0xBDF0, 0x46C0,
+)
 
 
 def _hook_code(system_address=GAME_SYSTEM):
@@ -87,6 +93,8 @@ def _hook_code(system_address=GAME_SYSTEM):
     branch(1, "resume")
 
     literal(0, "system")
+    if system_address == SYSTEM_SLOT:
+        op(0x6800)
     op(0x6800)
     op(0x2800)
     branch(0, "reject")
@@ -142,6 +150,9 @@ def _hook_code(system_address=GAME_SYSTEM):
     return bytes(code)
 
 
+STATIC_CODE = _hook_code(SYSTEM_SLOT).ljust(COMPARE_ADDRESS - SCRATCH, b"\0") + COMPARE_STORE
+
+
 class BW2Partner:
     scratch_size = SCRATCH_SIZE
 
@@ -151,6 +162,7 @@ class BW2Partner:
             raise ValueError("The partner adapter requires a compatible Black 2 or White 2 ROM")
         reader.coop_revision = self.revision
         self.reader = reader
+        self.static = getattr(reader, "coop_static", False)
         self.partner_id = partner_id
         self.actor = None
         self.scene = None
@@ -180,10 +192,12 @@ class BW2Partner:
         system_address = self.reader.coop_system_address
         if system_address is None or self._read(FRAME_CALL, 4) != PARTNER_FRAME_CALL:
             return None
-        hook = _hook_code(system_address)
+        hook = STATIC_CODE if self.static else _hook_code(system_address)
         return hook if self._read(SCRATCH, len(hook)) == hook else None
 
     def _clear_frame(self):
+        if self.static:
+            return
         if self.installed_hook is None:
             self.installed_hook = self._resident_hook()
         if self.installed_hook is None:
@@ -213,7 +227,10 @@ class BW2Partner:
         self.queued_pose = None
         if len(payload) > self.scratch_size - (PAYLOAD - SCRATCH):
             raise ValueError("White 2 command is too large")
-        if (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
+        if self.static:
+            if self._resident_hook() is None or self._word(REQUEST) not in (0, 2, 3):
+                raise RuntimeError("The BW2 static frame hook is unavailable")
+        elif (self.installed_hook is not None or self._read(FRAME_CALL, 4) != ORIGINAL_FRAME_CALL
                 or self._read(SCRATCH, self.scratch_size) != bytes(self.scratch_size)):
             raise RuntimeError("The White 2 frame hook is unavailable")
         field, zone = scene
@@ -224,16 +241,20 @@ class BW2Partner:
         routines = {
             self.revision.spawn: SPAWN_CODE, self.revision.move: MOVE_CODE, self.revision.remove: REMOVE_CODE,
         }
-        if function != PAYLOAD | 1:
+        if function != (COMPARE_ADDRESS if self.static else PAYLOAD) | 1:
             signature = routines.get(function)
             if signature is None or self._read(function & ~1, len(signature)) != signature:
                 raise RuntimeError("The BW2 actor routine changed")
-        hook = _hook_code(system_address)
-        self._write(SCRATCH, hook)
-        self.installed_hook = hook
+        if self.static:
+            self._write(SYSTEM_SLOT, struct.pack("<I", system_address))
+        else:
+            hook = _hook_code(system_address)
+            self._write(SCRATCH, hook)
+            self.installed_hook = hook
         try:
             self._write(REQUEST, command + payload)
-            self._write(FRAME_CALL, PARTNER_FRAME_CALL)
+            if not self.static:
+                self._write(FRAME_CALL, PARTNER_FRAME_CALL)
             self._write(REQUEST, struct.pack("<I", 1))
             end = time.monotonic() + 1
             while time.monotonic() < end:
@@ -243,17 +264,13 @@ class BW2Partner:
                 if status == 3:
                     raise RuntimeError("The White 2 scene changed")
                 time.sleep(0.01)
+            if self.static and self._resident_hook() is not None and self._word(REQUEST) == 1:
+                self._write(REQUEST, bytes(4))
             raise RuntimeError("The White 2 frame hook did not finish")
         finally:
             self._clear_frame()
 
-    def _queue_move(self, scene, pose):
-        x, height, z, direction, *animation = pose
-        gait = animation[0] if animation else IDLE_ANIMATION
-        native_gait = NATIVE_ANIMATIONS[gait]
-        system_address = self.reader.coop_system_address
-        if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
-            return False
+    def _install_move_hook(self, system_address):
         hook = _hook_code(system_address)
         frame_call = self._read(FRAME_CALL, 4)
         if (self.installed_hook is None and frame_call in (ORIGINAL_FRAME_CALL, PARTNER_FRAME_CALL)
@@ -276,13 +293,29 @@ class BW2Partner:
             self._write(FRAME_CALL, PARTNER_FRAME_CALL)
         elif self._read(SCRATCH, len(hook)) != hook:
             return False
+        return True
+
+    def _queue_move(self, scene, pose):
+        x, height, z, direction, *animation = pose
+        gait = animation[0] if animation else IDLE_ANIMATION
+        native_gait = NATIVE_ANIMATIONS[gait]
+        system_address = self.reader.coop_system_address
+        if system_address is None or self._word(self._word(system_address) + 0x14) != scene[0]:
+            return False
+        if self.static:
+            if self._resident_hook() is None or self._read(self.revision.move & ~1, len(MOVE_CODE)) != MOVE_CODE:
+                return False
+        elif not self._install_move_hook(system_address):
+            return False
         status = self._word(REQUEST)
-        if status in (1, 4):
+        if status not in (0, 2, 3):
             return False
         if status == 2 and pose == self.queued_pose:
             return True
         command = struct.pack("<9I3i", 0, self.actor, PAYLOAD, direction, self.revision.move, 0, native_gait + 1, *scene,
                               x, height, z)
+        if self.static:
+            self._write(SYSTEM_SLOT, struct.pack("<I", system_address))
         self._write(REQUEST, command)
         self._write(REQUEST, struct.pack("<I", 1))
         self.queued_pose = pose
