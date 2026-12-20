@@ -61,13 +61,20 @@ class Tracker:
         return os.path.join(self.dir, _key(rom_path) + ".json")
 
     def load(self, rom_path):
+        path = self.path(rom_path)
         try:
-            with open(self.path(rom_path), encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 d = json.load(f)
-            if isinstance(d, dict):
-                return {**_blank(rom_path), **d}
-        except (OSError, ValueError):
-            pass
+        except FileNotFoundError:
+            return _blank(rom_path)
+        except ValueError:
+            d = None
+        if isinstance(d, dict):
+            return {**_blank(rom_path), **d}
+        backup = os.path.splitext(path)[0] + ".corrompu"
+        if os.path.exists(backup):
+            backup = f"{path}.{time.time_ns()}.corrompu"
+        os.replace(path, backup)
         return _blank(rom_path)
 
     def _store(self, rom_path, data):
@@ -75,6 +82,8 @@ class Tracker:
         p = self.path(rom_path)
         with open(p + ".tmp", "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(p + ".tmp", p)
 
     def save(self, force=False):
@@ -95,8 +104,8 @@ class Tracker:
         if rom_path == self.rom:
             return
         self.save(force=True)
-        self.rom = rom_path
         self.data = self.load(rom_path) if rom_path else None
+        self.rom = rom_path
         self.last_tick = None
         self.session_seeded = False
         self.battle = None
