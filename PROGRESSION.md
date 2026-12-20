@@ -1,7 +1,12 @@
 # PKLab — état du projet (20/12/2026)
 Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : `_archive/PROGRESSION_detail_2026-12-17.md`.
 
-## Dernière étape : revue du dépôt et règles d'agents (Claude Opus, documentaire)
+## Dernière étape : optimisation des règles d'agents (Claude Opus, 20/12)
+- `AGENTS.md` réécrit court (69 lignes, au lieu de 95) d'après la recherche : moins de 200 lignes, règles impératives et vérifiables, détails rares sortis dans `agents/emulateurs_tests.md` et `agents/build_publication.md`.
+- Nouvel outil `relais_commit.py` : refuse un dépôt sale, copie seulement les chemins donnés (nouveaux fichiers compris), commite avec la bonne identité. Remplace `github_sync.py` + `git add -A`, qui écrasaient le travail melonDS. Vérifié : refus sans argument et sur chemin `..`, pyflakes OK, utilisé pour ce commit.
+- Nouveau skill de projet `pklab-relais` (fin d'étape), reconnu par OpenCode. Superpowers et autres packs de méthode écartés (raisons dans `SKILLS_REGISTRE.md`).
+
+## Étape précédente : revue du dépôt et règles d'agents (Claude Opus, documentaire)
 - Revue de l'état réel : dépôt propre, suite `python -B -m unittest discover -s tests -v` = 11 tests, 9 OK, 2 RED attendus (tranche progression ci-dessous). Aucun code modifié, aucun build, aucun test en jeu.
 - `AGENTS.md` : procédure « Synchroniser et commiter sans écraser » (github_sync recopie le travail en cours et ignore les nouveaux fichiers), table tâche → skills, répartition Codex/Claude, commande de la suite de tests, invariants du code issus de l'audit, règle des tranches RED non finies.
 - Skills : aucun nouveau skill installé. Les besoins relevés (tests, sécurité, débogage, revue, CI, menace, docs) sont couverts par les skills présents ; anthropics/skills et openai/skills déjà examinés en entier (`SKILLS_REGISTRE.md`) ; aucun skill officiel pour pymem/Lua mGBA/PyInstaller. Playwright + Chromium installés avec accord (pour webapp-testing), vérifiés en headless ; jamais testés contre `pklab.html` pour l'instant. Dépendances du projet présentes sur ce PC (pymem, numpy, pywebview, pycaw, websockets, cryptography, Pillow, pyflakes) ; `cryptography`/`Pillow` toujours absents de `requirements.txt` (constat 6).
