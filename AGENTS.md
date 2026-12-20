@@ -6,7 +6,7 @@ Lire `PROGRESSION.md` avant tout (état du projet, ce qui est testé ou non, pro
 - Ne pas relire tout le projet : ouvrir seulement les fichiers utiles.
 - Pour chaque demande, sélectionner et invoquer automatiquement tous les skills pertinents, sans skills sans rapport ; sélectionner automatiquement à la fois (1) l'agent le plus adapté et (2) le meilleur modèle IA disponible et optimisé pour la tâche, puis déléguer avec ces choix. Si l'agent ou le modèle est indisponible, se replier sur l'autre agent ou le meilleur modèle autorisé disponible. Utiliser uniquement les abonnements existants, sans autre fournisseur ni coût API supplémentaire. Raisonnement exclusivement medium.
 - Une seule copie du code : `C:\pkmn\app`, `C:\pkmn\pklab.html`, `C:\pkmn\data`, les `.lua` de `C:\pkmn`. Pas de `.bak` : l'historique, ce sont les commits git de `C:\pkmn\github`.
-- Après une modification : `python C:\pkmn\github_sync.py` (recopie dans `C:\pkmn\github`), puis commit local dans `C:\pkmn\github` avec `git -c user.name=mrdbmyla -c user.email=243741079+mrdbmyla@users.noreply.github.com commit`, sans ligne Co-Authored-By. Écrire en anglais les messages de commit manuels et automatiques. Ne jamais pousser ni publier de release : l'utilisateur le fait.
+- Après une modification : synchroniser selon « Synchroniser et commiter sans écraser » ci-dessous, puis commit local dans `C:\pkmn\github` avec `git -c user.name=mrdbmyla -c user.email=243741079+mrdbmyla@users.noreply.github.com commit`, sans ligne Co-Authored-By. Écrire en anglais les messages de commit manuels et automatiques. Ne jamais pousser ni publier de release : l'utilisateur le fait.
 - Fins de ligne : garder celles du fichier (app.py et nds_reader.py en LF, TSV en CRLF). Jamais `sed -i` sur un fichier CRLF ; écrire les .py en binaire.
 - Fichiers du site modifiés : les recopier dans `C:\pkmn\github\docs` et `C:\pkmn\site_pklab`.
 - Règles ici, état dans `PROGRESSION.md`, sans doublon.
@@ -19,10 +19,30 @@ Lire `PROGRESSION.md` avant tout (état du projet, ce qui est testé ou non, pro
 
 ## Relais entre agents (obligatoire)
 Plusieurs agents (Codex, Claude) travaillent à tour de rôle sur ce projet : celui qui arrive ne sait que ce qui est écrit dans `PROGRESSION.md`. Donc, à la fin de CHAQUE étape (correctif, fonctionnalité, test, même partiel ou raté), sans attendre qu'on le demande :
-1. `python C:\pkmn\github_sync.py`, puis commit local dans `C:\pkmn\github` (message en anglais qui dit ce qui change).
+1. Synchroniser sans écraser (section suivante), puis commit local dans `C:\pkmn\github` (message en anglais qui dit ce qui change).
 2. Mettre à jour `PROGRESSION.md` (une page, remplacer l'ancien, pas d'historique) : ce qui a été fait, ce qui est testé en jeu et ce qui ne l'est PAS, les commits non poussés, les exes construits (chemin + sha256 court), les problèmes ouverts, la prochaine étape précise.
 3. Si une tâche est interrompue en cours : écrire où on s'est arrêté et quoi faire ensuite, pour que l'agent suivant reprenne sans rien deviner.
 4. Si l'utilisateur donne une nouvelle règle durable : l'ajouter dans `AGENTS.md`.
+5. Tranche commencée mais pas finie (test RED écrit, code pas encore corrigé) : la nommer dans `PROGRESSION.md` avec les fichiers concernés, pour que l'agent suivant ne la prenne pas pour une régression.
+
+## Synchroniser et commiter sans écraser
+- `github_sync.py` recopie TOUS les fichiers suivis de `C:\pkmn` vers le dépôt, y compris le travail en cours d'un autre agent, et NE copie PAS les nouveaux fichiers.
+- Procédure : (1) `git status --short` dans `C:\pkmn\github` doit être vide ; (2) lancer `python C:\pkmn\github_sync.py` ; (3) remettre à l'état HEAD les fichiers listés « travail à préserver » dans `PROGRESSION.md` (`git restore -- <fichiers>`), sauf si la tâche porte justement sur eux ; (4) nouveaux fichiers : les copier à la main dans le dépôt ; (5) `git add <chemins précis>` (jamais `git add -A` ni `git commit -a`), relire `git diff --cached --stat`, puis commit ; (6) `git status --short` final vide ou limité au travail à préserver.
+- Ne jamais modifier les sources de `C:\pkmn` pour « nettoyer » un écart avec le dépôt : c'est le travail de quelqu'un.
+
+## Choix de l'agent et des skills
+- Codex : implémentation, correctifs, tests, builds, commits. Claude (Opus medium, repli Sonnet medium) : revue, audit, analyse, rédaction, règles, plans. Un agent indisponible (quota) : l'autre reprend la tâche entière en relisant d'abord `PROGRESSION.md`, `git status` et la suite de tests. Un sous-agent ne peut pas déléguer à son tour : il exécute lui-même.
+- Skills par type de tâche (les invoquer avant de commencer) :
+  | Tâche | Skills |
+  |---|---|
+  | Bug, régression | debugging-and-error-recovery, test-driven-development, ponytail |
+  | Correctif/fonction multi-fichiers | incremental-implementation, test-driven-development, ponytail, git-workflow-and-versioning |
+  | Sauvegardes, échanges, RAM, social/relais, updater | les précédents + security-and-hardening (+ doubt-driven-development si irréversible) |
+  | Revue d'une modification / du dépôt | ponytail-review ou code-review-and-quality / ponytail-audit, graphify si `graphify-out/` existe |
+  | Modèle de menace relais/coop | security-threat-model |
+  | Build PyInstaller, CI | ci-cd-and-automation, shipping-and-launch |
+  | UI `pklab.html` | frontend-ui-engineering, accessibility-engineering (webapp-testing exige Playwright : NON installé, accord requis) |
+  | Règles, PROGRESSION, docs | context-engineering, documentation-and-adrs |
 
 ## Méthode de travail (résolution de problème)
 - Bug : (1) reproduire sur copie isolée, (2) localiser, (3) cause racine (pas le symptôme), (4) test de régression qui échoue d'abord (RED) puis passe (GREEN), (5) correctif minimal, (6) relancer pyflakes + tests voisins, (7) garde-fou (assertion, validation, journal) si pertinent. Pas de reproduction possible : le dire, ne pas « corriger à l'aveugle ».
@@ -50,6 +70,15 @@ Plusieurs agents (Codex, Claude) travaillent à tour de rôle sur ce projet : ce
 - L'exe ne s'ouvre qu'une fois : impossible de tester un exe pendant que le PKLab de l'utilisateur est ouvert (`PKLAB_PORT=8732` pour un exe de test).
 - Banc automatique : `python C:\pkmn\_3dstest\banc\banc.py [morceau de nom]` (équipe de 10 jeux, attend que le PC soit libre).
 - Vérif du code : `python -m pyflakes <fichier>`. Accents en console : `PYTHONIOENCODING=utf-8`.
+- Suite de tests (bibliothèque standard, sans jeu ni réseau) : depuis `C:\pkmn`, `python -B -m unittest discover -s tests -v`. À lancer avant et après chaque correctif ; tout doit passer sauf les tests RED d'une tranche en cours nommée dans `PROGRESSION.md`. Les tests utilisent des dossiers temporaires et SQLite `:memory:` ou temporaire, jamais une vraie sauvegarde ni la base du relais.
+
+## Invariants du code (constats de l'audit du 20/12)
+- Tout correctif dans les zones ci-dessous vient avec un test de régression dans `tests/` qui échouait avant.
+- Sauvegardes (`app/save_editor.py`, restauration dans `app/app.py`) : jamais `open(cible, "wb")` sur le fichier du joueur ; écrire un fichier temporaire voisin, `fsync`, puis `os.replace`.
+- Échanges : ne jamais envoyer `done` ni effacer le journal avant la preuve que la sauvegarde disque contient l'état attendu. Écritures RAM multi-zones : passer par le chemin validé avec rollback (`app/coop_trade_live.py`), jamais d'écritures en série sans retour arrière.
+- Social/relais : toute donnée réseau est hostile. Chaque lien, auth, réauth, chat ou flux vérifie le blocage dans les deux sens ; supprimer une identité ferme tous ses flux. Identifiants de jeu validés contre le catalogue réel (`rom_finder`), pas par une simple expression régulière ; vérifier que le module est bien présent sur le serveur avant de déployer.
+- Mise à jour (`app/updater.py`) : remplacement transactionnel (garder les originaux, tout restaurer si une étape échoue, verrou).
+- Dépendances : tout nouvel import tiers est ajouté dans `app/requirements.txt`. Build : `PKLab.spec` ne doit pas dépendre de chemins absolus `C:/pkmn` pour les ressources.
 
 ## Architecture
 - Coop Noir 2 / Blanc 2 : le PC de l’hôte exécute la partie et doit rester en ligne. L’invitation part du volet Amis, sans compte externe, code d’hébergement ou redirection de port chez les joueurs. PKLab tente la connexion directe, puis le relais WebSocket sécurisé, et garde le relais HTTPS en secours. Le relais transporte les paquets et les jalons d’histoire ; les sauvegardes restent sur les PC.
