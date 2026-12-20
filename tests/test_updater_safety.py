@@ -1,0 +1,105 @@
+import hashlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import paths
+import updater
+
+
+def build_zip(files, version="9.9.9"):
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        manifest = {"version": version, "min_exe": "0.0.1",
+                    "files": {rel: hashlib.sha256(data).hexdigest() for rel, data in files.items()}}
+        zf.writestr("manifest.json", json.dumps(manifest))
+        for rel, data in files.items():
+            zf.writestr(rel, data)
+    return buffer.getvalue()
+
+
+class LightUpdateSafetyTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.base = Path(directory.name)
+        (self.base / "data").mkdir()
+        (self.base / "pklab.html").write_bytes(b"old html")
+        (self.base / "data" / "a.json").write_bytes(b"old data")
+        (self.base / "data" / "gone.json").write_bytes(b"old removed")
+        self.maj = self.base / "maj_installee.json"
+        self.maj.write_text(json.dumps({"version": "1.0.0", "files": ["pklab.html", "data/a.json", "data/gone.json"]}))
+        for name, value in (("UPDATABLE", True), ("BASE_DIR", str(self.base)), ("MAJ_FILE", str(self.maj))):
+            patcher = mock.patch.object(paths, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_update(self, files):
+        data = build_zip(files)
+        with mock.patch.object(updater, "_download", return_value=data):
+            return updater.apply_light_update("https://example.invalid/u.zip", "", "9.9.9")
+
+    def snapshot(self):
+        return {str(p.relative_to(self.base)).replace("\\", "/"): p.read_bytes()
+                for p in self.base.rglob("*") if p.is_file()}
+
+    def test_failed_second_replacement_restores_every_original_file(self):
+        before = self.snapshot()
+        real_replace = os.replace
+        moved = []
+
+        def flaky_replace(src, dst):
+            if "_maj_tmp" in str(src):
+                moved.append(src)
+                if len(moved) == 2:
+                    raise OSError("disk full")
+            return real_replace(src, dst)
+
+        with mock.patch("os.replace", side_effect=flaky_replace):
+            result = self.run_update({"pklab.html": b"new html", "data/a.json": b"new data", "data/new.json": b"new"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(len(moved), 2)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_successful_update_replaces_files_and_removes_obsolete_ones(self):
+        result = self.run_update({"pklab.html": b"new html", "data/a.json": b"new data"})
+        self.assertTrue(result["ok"])
+        self.assertEqual((self.base / "pklab.html").read_bytes(), b"new html")
+        self.assertEqual((self.base / "data" / "a.json").read_bytes(), b"new data")
+        self.assertFalse((self.base / "data" / "gone.json").exists())
+        self.assertEqual(json.loads(self.maj.read_text())["files"], ["data/a.json", "pklab.html"])
+        self.assertEqual(sorted(p.name for p in self.base.iterdir()), ["data", "maj_installee.json", "pklab.html"])
+
+    def test_backup_left_by_interrupted_update_is_restored(self):
+        (self.base / "_maj_bak").mkdir()
+        (self.base / "_maj_bak" / "pklab.html").write_bytes(b"old html")
+        (self.base / "pklab.html").write_bytes(b"half written")
+        real_replace = os.replace
+
+        def failing_replace(src, dst):
+            if "_maj_tmp" in str(src):
+                raise OSError("disk full")
+            return real_replace(src, dst)
+
+        with mock.patch("os.replace", side_effect=failing_replace):
+            result = self.run_update({"pklab.html": b"new html"})
+        self.assertFalse(result["ok"])
+        self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
+        self.assertFalse((self.base / "_maj_bak").exists())
+
+    def test_concurrent_update_is_refused(self):
+        with updater._LOCK:
+            result = self.run_update({"pklab.html": b"new html"})
+        self.assertFalse(result["ok"])
+        self.assertEqual((self.base / "pklab.html").read_bytes(), b"old html")
+
+
+if __name__ == "__main__":
+    unittest.main()

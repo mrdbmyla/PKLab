@@ -3,6 +3,7 @@ import io
 import json
 import os
 import shutil
+import threading
 import urllib.request
 import zipfile
 
@@ -12,6 +13,7 @@ ZIP_NAME = "PKLab-maj.zip"
 MAX_ZIP = 150 * 1024 * 1024
 ALLOWED_FILES = ("pklab.html", "mgba_gen3_bridge.lua", "mgba_gen2_bridge.lua", "favicon.png")
 ALLOWED_DIRS = ("data/", "boxart/")
+_LOCK = threading.Lock()
 
 
 def allowed_path(rel):
@@ -61,15 +63,43 @@ def apply_light_update(url, digest, expected_version):
             return {"ok": False, "error": "Fichier de mise à jour refusé : " + rel}
         if hashlib.sha256(zf.read(rel)).hexdigest() != str(h).lower():
             return {"ok": False, "error": "Fichier de mise à jour corrompu : " + rel}
+    if not _LOCK.acquire(blocking=False):
+        return {"ok": False, "error": "Mise à jour déjà en cours"}
+    try:
+        return _install(zf, files, version, min_exe)
+    finally:
+        _LOCK.release()
+
+
+def _move(src, dst):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.replace(src, dst)
+
+
+def _restore(bak, base):
+    for root, _, names in os.walk(bak):
+        for name in names:
+            src = os.path.join(root, name)
+            _move(src, os.path.join(base, os.path.relpath(src, bak)))
+    shutil.rmtree(bak)
+
+
+def _install(zf, files, version, min_exe):
     base = paths.BASE_DIR
-    tmp = os.path.join(base, "_maj_tmp")
+    tmp, bak = os.path.join(base, "_maj_tmp"), os.path.join(base, "_maj_bak")
+    maj_rel = os.path.relpath(paths.MAJ_FILE, base).replace("\\", "/")
+    created = []
     shutil.rmtree(tmp, ignore_errors=True)
     try:
+        if os.path.isdir(bak):
+            _restore(bak, base)
         for rel in files:
             dst = os.path.join(tmp, *rel.split("/"))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as f:
                 f.write(zf.read(rel))
+        with open(os.path.join(tmp, "maj.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": version, "min_exe": min_exe, "files": sorted(files)}, f, ensure_ascii=False, indent=1)
         old = {}
         if os.path.isfile(paths.MAJ_FILE):
             try:
@@ -77,22 +107,35 @@ def apply_light_update(url, digest, expected_version):
                     old = json.load(f)
             except (OSError, ValueError):
                 old = {}
-        for rel in old.get("files") or []:
-            if rel not in files and allowed_path(rel):
-                try:
-                    os.remove(os.path.join(base, *rel.split("/")))
-                except OSError:
-                    pass
+        doomed = [rel for rel in old.get("files") or [] if isinstance(rel, str) and rel not in files and allowed_path(rel)]
+        for rel in [*doomed, *files, maj_rel]:
+            src = os.path.join(base, *rel.split("/"))
+            if os.path.isfile(src):
+                _move(src, os.path.join(bak, *rel.split("/")))
         for rel in files:
             dst = os.path.join(base, *rel.split("/"))
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            os.replace(os.path.join(tmp, *rel.split("/")), dst)
-        with open(paths.MAJ_FILE, "w", encoding="utf-8") as f:
-            json.dump({"version": version, "min_exe": min_exe, "files": sorted(files)}, f, ensure_ascii=False, indent=1)
+            created.append(dst)
+            _move(os.path.join(tmp, *rel.split("/")), dst)
+        created.append(paths.MAJ_FILE)
+        _move(os.path.join(tmp, "maj.json"), paths.MAJ_FILE)
     except OSError:
+        for path in created:
+            _rm(path)
+        try:
+            if os.path.isdir(bak):
+                _restore(bak, base)
+        except OSError:
+            pass
         return {"ok": False, "error": "Écriture impossible dans le dossier de PKLab"}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    done = bak + "_fini"
+    shutil.rmtree(done, ignore_errors=True)
+    try:
+        os.replace(bak, done)
+    except OSError:
+        pass
+    shutil.rmtree(done, ignore_errors=True)
     return {"ok": True, "version": version}
 
 
