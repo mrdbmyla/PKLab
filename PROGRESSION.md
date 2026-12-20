@@ -14,7 +14,7 @@ Règles et commandes : `AGENTS.md`. État courant uniquement ; anciens essais : 
 
 ## NON testé / à faire par l'utilisateur
 - Rien de tout cela n'a été testé en jeu ni dans un exe construit.
-- Relais IONOS : redéploiement annoncé par l'utilisateur le 20/12, contenu NON vérifiable d'ici (pas de point de version public). Vérifié le 20/12 : le relais répond (`401 identity` à un POST anonyme, Python 3.10.12 derrière Caddy). Fichiers à jour requis, sha256 court : `social_relay.py` `faac55c9a522`, `social_coop.py` `5fc3e20eb16a`, `social_progress.py` `558ae847347b`, `social_messages.py` `7fb9c68536aa` (ce dernier oublié dans la consigne initiale : le nouveau `social_coop.py` importe `is_blocked` qu'il contient). Les 7 modules du relais passent l'analyse syntaxique Python 3.10.
+- Relais IONOS DÉPLOYÉ par l'agent le 20/12 03:04 UTC (`_3dstest\deploy\deploy_105.sh`, accès via `ionos.sh` du pilote) : avant, le serveur avait encore les anciennes versions (= commits `1747625`, `fa63326`, `6d4efe5`, `dda1cef`, copies dans `_3dstest\deploy\serveur_avant_105\`). Essai préalable sur copie de la base (port 8799) : 0 ligne de progression purgée sur 6, 69 profils, `quick_check` ok. Après : service actif, `401 identity` en local et via `https://social.pklab.fr`, empreintes `social_relay.py` `faac55c9a522`, `social_coop.py` `5fc3e20eb16a`, `social_progress.py` `558ae847347b`, `social_messages.py` `7fb9c68536aa`. Sauvegarde base + anciens fichiers : `/root/pklab-105.YRvcd3` sur le serveur (retour arrière = réinstaller `previous/*` puis `systemctl restart pklab-social`). Deux dossiers d'essai `/root/pklab-105.*` (copies de base) laissés sur le serveur.
 - Échanges (point 2) : l'égalité stricte disque/état attendu peut laisser un échange en attente si le jeu modifie d'autres octets de la sauvegarde ; à observer en jeu.
 - Coop entre deux vrais PC, manette physique, tous les jeux en échange/combat : NON testés.
 
@@ -43,6 +43,5 @@ Aucune.
 - NON testé par un agent : jeux GBA/GBC dans ces exes, coop entre deux PC sur deux réseaux, AppImage sur un vrai bureau Linux.
 
 ## Prochaine étape précise
-1. Utilisateur : sur le serveur, comparer `sha256sum social_relay.py social_coop.py social_progress.py social_messages.py` aux empreintes ci-dessus, recopier ce qui diffère, redémarrer le service et vérifier qu'il répond.
-2. Utilisateur : publier la 1.0.5 en suivant `C:\pkmn\FINAL\release-1.0.5\PUBLIER_v1.0.5.txt` (push, tag `v1.0.5` sur `5b83b0d`, release avec les deux fichiers).
-3. Agent, après publication : vérifier la release (empreintes des fichiers en ligne = dossier local), la CI et le commit VirusTotal du robot, puis l'intégrer par merge.
+1. Utilisateur : publier la 1.0.5 en suivant `C:\pkmn\FINAL\release-1.0.5\PUBLIER_v1.0.5.txt` (push, tag `v1.0.5` sur `5b83b0d`, release avec les deux fichiers).
+2. Agent, après publication : vérifier la release (empreintes des fichiers en ligne = dossier local), la CI et le commit VirusTotal du robot, puis l'intégrer par merge.
