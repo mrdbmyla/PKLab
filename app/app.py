@@ -952,7 +952,7 @@ def check_update():
         if not dl.startswith(f"https://github.com/{UPDATE_REPO}/releases/download/"):
             continue
         info = {"url": dl, "digest": str(a.get("digest") or ""), "version": latest}
-        if a.get("name") == updater.ZIP_NAME:
+        if a.get("name") == updater.ZIP_NAME and info["digest"].startswith("sha256:"):
             UPDATE_INFO["zip"] = info
         elif a.get("name") == updater.EXE_NAME and info["digest"].startswith("sha256:"):
             UPDATE_INFO["exe"] = info

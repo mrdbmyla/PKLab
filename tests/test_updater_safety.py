@@ -212,6 +212,26 @@ class LightUpdateSafetyTests(unittest.TestCase):
         self.assertIn("recover", lines)
         self.assertLess(lines["recover"], lines["run_server"])
 
+    def test_release_zip_without_digest_is_ignored(self):
+        import ast
+        source = Path(__file__).resolve().parents[1] / "app" / "app.py"
+        tree = ast.parse(source.read_bytes())
+        node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "check_update")
+        info = {}
+        namespace = {"UPDATE_REPO": "o/r", "UPDATE_INFO": info, "APP_VERSION": "1.0.0", "json": json,
+                     "updater": updater, "paths": paths}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
+        base = "https://github.com/o/r/releases/download/v2.0.0/"
+        exe = {"name": updater.EXE_NAME, "browser_download_url": base + updater.EXE_NAME, "digest": "sha256:" + "a" * 64}
+        for assets, light in (([{"name": updater.ZIP_NAME, "browser_download_url": base + updater.ZIP_NAME}], False),
+                              ([{"name": updater.ZIP_NAME, "browser_download_url": base + updater.ZIP_NAME,
+                                 "digest": "sha1:abc"}, exe], True)):
+            body = json.dumps({"tag_name": "v2.0.0", "assets": assets}).encode()
+            with self.subTest(assets=len(assets)), mock.patch("urllib.request.urlopen", return_value=io.BytesIO(body)):
+                result = namespace["check_update"]()
+                self.assertIsNone(info["zip"])
+                self.assertEqual(result["light"], light)
+
     def test_unexpected_install_record_does_not_break_update(self):
         self.maj.write_text("[]")
         result = self.run_update({"pklab.html": b"new html"})
