@@ -434,6 +434,8 @@ def read_mon(sv, where):
 
 
 def write_mon(sv, where, raw):
+    if len(raw) != (PARTY_SIZE if where[0] == "party" else BOX_SIZE)[sv.gen]:
+        raise ValueError("Pokémon de taille invalide")
     if isinstance(sv, Gen3Save):
         if where[0] == "party":
             o, s1 = sv.sections[1]

@@ -69,6 +69,8 @@ def _where(value):
 
 
 def _valid_mon(raw):
+    if len(raw) != 136:
+        raise SocialError("coop_trade_bad_pokemon")
     mon = saves.decode_pk45(raw, 5)
     if not mon or mon.get("bad") or not 1 <= mon["species"] <= 649:
         raise SocialError("coop_trade_bad_pokemon")
