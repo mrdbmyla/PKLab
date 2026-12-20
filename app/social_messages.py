@@ -35,6 +35,24 @@ def install(db):
     """)
     if "last_id" not in {row[1] for row in db.execute("PRAGMA table_info(direct_forget)")}:
         db.execute("ALTER TABLE direct_forget ADD COLUMN last_id INTEGER")
+    db.execute("""CREATE TABLE IF NOT EXISTS direct_message_sequence (
+                      singleton INTEGER PRIMARY KEY CHECK(singleton = 1), last_id INTEGER NOT NULL
+                  )""")
+    db.execute("""INSERT OR IGNORE INTO direct_message_sequence
+                  SELECT 1, max(
+                      (SELECT coalesce(max(id), 0) FROM direct_messages),
+                      (SELECT coalesce(max(last_id), 0) FROM direct_forget),
+                      (SELECT coalesce(max(last_id), 0) FROM direct_reads)
+                  )""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS direct_messages_monotone
+                  AFTER INSERT ON direct_messages BEGIN
+                      UPDATE direct_message_sequence SET last_id = max(last_id + 1, NEW.id)
+                      WHERE singleton = 1;
+                      UPDATE direct_messages
+                      SET id = (SELECT last_id FROM direct_message_sequence WHERE singleton = 1)
+                      WHERE id = NEW.id
+                      AND id < (SELECT last_id FROM direct_message_sequence WHERE singleton = 1);
+                  END""")
 
 
 def avatar(db, profile):

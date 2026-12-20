@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import social_coop
-from social_relay import SocialStore, SocialError
+from social_relay import RETENTION, SocialStore, SocialError
 
 
 class SocialSafetyTests(unittest.TestCase):
@@ -155,6 +155,28 @@ class SocialSafetyTests(unittest.TestCase):
             self.store.purge(db, moment + 86401)
             bodies = [row[0] for row in db.execute("SELECT body FROM direct_messages")]
         self.assertEqual(bodies, ["nouveau"])
+
+    def test_removal_purge_keeps_new_dm_after_retention_deleted_the_last_id(self):
+        sender, target = self.ids[1:]
+        moment = int(time.time())
+        with closing(self.store.connect()) as db, db:
+            db.execute("INSERT INTO friends VALUES (?, ?, 1)", (sender, target))
+        with patch("time.time", return_value=moment - RETENTION + 1):
+            self.store.request(self.tokens[1], "send_dm", {"peer": target, "body": "ancien", "nonce": "old"})
+        with patch("time.time", return_value=moment):
+            self.store.request(self.tokens[1], "remove_friend", {"code": target})
+        with closing(self.store.connect()) as db, db:
+            self.store.purged = 0
+            self.store.purge(db, moment + 2)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM direct_messages").fetchone()[0], 0)
+        store = SocialStore(self.store.path)
+        with patch("time.time", return_value=moment + 3):
+            store.request(self.tokens[1], "add_friend", {"code": target})
+            store.request(self.tokens[2], "accept_friend", {"code": sender})
+            store.request(self.tokens[1], "send_dm", {"peer": target, "body": "nouveau", "nonce": "new"})
+        with closing(store.connect()) as db, db:
+            store.purge(db, moment + 86401)
+            self.assertEqual([row[0] for row in db.execute("SELECT body FROM direct_messages")], ["nouveau"])
 
     def test_https_transport_pair_lookup_is_cached_for_one_second_and_disconnect_invalidates_it(self):
         packets = social_coop.TransportPackets()
