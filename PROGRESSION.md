@@ -20,7 +20,7 @@ Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 - Release 1.0.5 prête, NON publiée (pas de tag) : `_3dstest/exe_8a8f6c8/` (clone propre de `8a8f6c8`) — `PKLab.exe` sha256 `0433e6983559…`, `PKLab-x86_64.AppImage` `c6ead5d34b6f…` (essai sans fenêtre OK, version 1.0.5), notes `notes_1.0.5.md`. Pas de zip léger : les 1.0.4 ont besoin du nouvel exe. L'utilisateur publie la release `v1.0.5` sur GitHub.
 
 - Release v1.0.5 publiée par l'utilisateur le 20/12 22:09 UTC (exe + AppImage).
-- Release 1.0.6 prête, NON publiée : assets `_3dstest/exe_106_release/` (clone propre de `4357544` avec `b771672` retiré dans le clone) — `PKLab.exe` sha256 `d9f9170e0226…`, `PKLab-x86_64.AppImage` `9b91d4a4ccd3…` (essai sans fenêtre OK, 1.0.6), notes `notes_1.0.6_en.md`. Exe de test avec crochet JIT : `_3dstest/exe_106_test/PKLab.exe` `ee3e6954620d…`. `exe_106`, `106b`, `106c`, `106d` = périmés (contiennent la correction des autres joueurs retirée), NE PAS publier. origin/main = `7805e8b` (contient encore 08e716f) : pousser `4357544`+ avant de publier.
+- Release v1.0.6 PUBLIÉE par l'utilisateur le 20/12 22:43 UTC (tag sur `7805e8b`), asset `PKLab.exe` = `_3dstest/exe_106_release/PKLab.exe` sha256 `d9f9170e0226…` (sans le crochet JIT). AppImage `exe_106_release/PKLab-x86_64.AppImage` `9b91d4a4ccd3…` pas encore jointe. Code poussé jusqu'à `fa3ed6c` (contient `b771672` crochet JIT, NON testé en jeu, et le retour arrière Soul Link). Exe de test JIT : `_3dstest/exe_106_test/PKLab.exe` `ee3e6954620d…`.
 - `131d8b9` (ex-`53ee333`) : Soul Link — tout joueur prêt peut lier son Pokémon à un groupe existant (même arrivé tard, sauf groupe perdu/complet), « Ajouter un groupe » manuel (clé `m####`), l'espèce liée suit l'évolution (K.O. après évolution compté). `tests/test_soul_fix.py` (8 tests). Relais redéployé le 20/12 (`coop_soul_link` `ac6dbddf2de6…`, 71 profils, sauvegarde `/root/pklab-relais.9sYAL2`). NON testé en jeu. À livrer en 1.0.6.
 - ROM B2 de l'utilisateur avec évolutions aléatoires (légendaires compris, sans filtre de force) : `_3dstest/evo_b2/out/` (script `run_evo.py`), copiée par l'utilisateur dans `Desktop\rom` ; fiche `.pklab.json` ajoutée à côté.
 
@@ -48,4 +48,4 @@ Relais de confiance (peut dériver les clés coop) ; rejeu possible après recon
 2. Valider ou abandonner le correctif melonDS.
 3. Sur décision de l'utilisateur : push (CI réelle), build et release 1.0.6.
 
-- `4357544` : retour arri�re de `08e716f` � la demande de l'utilisateur (chacun ne corrige que SON Pok�mon). Relais red�ploy� (`coop_soul_link` `d60c83cbcc94�`, sauvegarde `/root/pklab-relais.qkLtUV`) ; la table `coop_soul_party` et la colonne `edit` restent en base, ignor�es.
+- `4357544` : retour arri�re de `08e716f` � la demande de l'utilisateur (chacun ne corrige que SON Pok�mon). Relais red�ploy� (`coop_soul_link` `d60c83cbcc94�`, sauvegarde `/root/pklab-relais.qkLtUV`) ; la table `coop_soul_party` et la colonne `edit` restent en base, ignor�es.
