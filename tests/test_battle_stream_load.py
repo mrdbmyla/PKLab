@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 import sys
 import tempfile
 import time
@@ -103,6 +104,22 @@ class BattleStreamLoadTests(unittest.TestCase):
 
         socket, store, loader = run_handle(GROUP, 40, on_recv=hold)
         self.assertLess(socket.received, 20)
+
+
+    def test_storage_error_at_entry_is_logged_and_closes_cleanly(self):
+        failing = Mock(side_effect=sqlite3.OperationalError("database is locked"))
+        with self.assertLogs("pklab.battle", "WARNING"):
+            socket, store, loader = run_handle(GROUP, 6, blocks=failing)
+        self.assertEqual(socket.closed[0], 1011)
+        self.assertEqual(socket.received, 0)
+
+    def test_storage_error_at_refresh_is_logged_and_sends_no_stale_chat(self):
+        failing = Mock(side_effect=[set(), sqlite3.OperationalError("disk I/O error")])
+        with self.assertLogs("pklab.battle", "WARNING"):
+            socket, store, loader = run_handle(GROUP, 6, blocks=failing)
+        self.assertEqual(socket.closed[0], 1011)
+        self.assertLess(socket.received, 6)
+        self.assertFalse([data for data in socket.sent if "battle_chat" in str(data)])
 
 
 if __name__ == "__main__":

@@ -2,8 +2,10 @@ import asyncio
 from collections import deque
 from contextlib import closing
 import json
+import logging
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from urllib.parse import urlsplit, urlunsplit
@@ -20,6 +22,7 @@ VIDEO_LIMIT = 96 * 1024
 VIDEO_SIZE = (2560, 1440)
 VIDEO_INTERVAL = 1 / 60
 REAUTH_GRACE = 10
+LOG = logging.getLogger("pklab.battle")
 
 
 BATTLE_TYPES = frozenset(("Normal", "Combat", "Vol", "Poison", "Sol", "Roche", "Insecte", "Spectre",
@@ -386,6 +389,10 @@ class BattleRelay:
         except (ValueError, OSError):
             await socket.close(1008, "Session unavailable")
             return
+        except sqlite3.Error as error:
+            LOG.warning("battle stream entry storage error: %s", error)
+            await socket.close(1011, "Relay storage error")
+            return
         key = link, me if publisher else peer
         own, other = (self.publishers, self.viewers) if publisher else (self.viewers, self.publishers)
         if len(own) >= 128 and key not in own:
@@ -432,11 +439,17 @@ class BattleRelay:
                     check_at = now + 0.5
                 elif now >= check_at or stream.refresh_blocks:
                     stream.refresh_blocks = False
-                    async with admissions:
-                        if await asyncio.to_thread(store.coop_pair, token, link) != (me, peer):
-                            return
-                        current = (frozenset(await asyncio.to_thread(blocked_peers, store, me))
-                                   if needs_blocks else stream.blocked)
+                    try:
+                        async with admissions:
+                            if await asyncio.to_thread(store.coop_pair, token, link) != (me, peer):
+                                return
+                            current = (frozenset(await asyncio.to_thread(blocked_peers, store, me))
+                                       if needs_blocks else stream.blocked)
+                    except sqlite3.Error as error:
+                        LOG.warning("battle stream refresh storage error: %s", error)
+                        stream.close()
+                        await socket.close(1011, "Relay storage error")
+                        return
                     last_auth = now
                     if current != stream.blocked:
                         stream.blocked = current
