@@ -6811,10 +6811,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                              "autoReset": _take_auto_reset()})
             return
         if self.path == "/api/minimap":
-            if STATE and STATE.minimap_bundle and STATE.minimap_pos:
-                bundle = dict(STATE.minimap_bundle)
-                bundle["playerX"] = STATE.minimap_pos["x"]
-                bundle["playerY"] = STATE.minimap_pos["y"]
+            source, pos = (STATE.minimap_bundle, STATE.minimap_pos) if STATE else (None, None)
+            if source and pos:
+                bundle = dict(source)
+                bundle["playerX"] = pos["x"]
+                bundle["playerY"] = pos["y"]
                 hack_mode = STATE.hack_mode
                 partners = _generic_coop_partners()
                 if partners is not None:
