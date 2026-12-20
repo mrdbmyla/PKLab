@@ -34,7 +34,15 @@ def install(db):
             session TEXT PRIMARY KEY REFERENCES coop_sessions(id) ON DELETE CASCADE,
             rules TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS coop_soul_party (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            player TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+            species TEXT NOT NULL,
+            PRIMARY KEY(session, player)
+        );
     """)
+    if "edit" not in {row[1] for row in db.execute("PRAGMA table_info(coop_soul_encounters)")}:
+        db.execute("ALTER TABLE coop_soul_encounters ADD COLUMN edit INTEGER NOT NULL DEFAULT 0")
 
 
 def readiness(db, session):
@@ -105,13 +113,14 @@ def state(db, session, players):
     rosters = _rosters(db, session)
     pairs = {}
     for row in db.execute("""
-        SELECT player, area, label, species, status FROM coop_soul_encounters
+        SELECT player, area, label, species, status, edit FROM coop_soul_encounters
         WHERE session = ? ORDER BY area, player
     """, (session,)):
         if row["player"] not in players:
             continue
         pair = pairs.setdefault(row["area"], {"area": row["area"], "label": row["label"], "players": {}})
-        pair["players"][row["player"]] = {"species": row["species"], "status": row["status"]}
+        pair["players"][row["player"]] = {"species": row["species"], "status": row["status"],
+                                          **({"edit": row["edit"]} if row["edit"] else {})}
     for pair in pairs.values():
         roster = [player for player in rosters.get(pair["area"], ready) if player in players]
         pair["roster"] = roster
@@ -122,7 +131,11 @@ def state(db, session, players):
                               pair["players"].get(player, {}).get("status") == "alive" for player in roster)
                           else "waiting")
     planned, running = flags(db, session)
-    return {"ready": ready, "planned": planned, "started": running, "rules": rules(db, session), "pairs": list(pairs.values())}
+    parties = {row["player"]: json.loads(row["species"]) for row in db.execute(
+        "SELECT player, species FROM coop_soul_party WHERE session = ? ORDER BY player", (session,))
+        if row["player"] in players and row["player"] in ready}
+    return {"ready": ready, "planned": planned, "started": running, "rules": rules(db, session),
+            "pairs": list(pairs.values()), "parties": parties}
 
 
 def report(db, session, me, players, encounters, error):
@@ -148,40 +161,61 @@ def report(db, session, me, players, encounters, error):
             rosters[key] = roster
         if me not in rosters[key]:
             continue
+        seen = entry.get("edit", 0)
+        if type(seen) is not int or seen < 0:
+            raise error("invalid")
         db.execute("""
             INSERT INTO coop_soul_encounters(session, player, area, label, species, status)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(session, player, area) DO UPDATE SET status = excluded.status, species = excluded.species
             WHERE coop_soul_encounters.status = 'alive'
-              AND excluded.status IN ('alive', 'dead')
-        """, (session, me, key, label, species, status))
+              AND (excluded.status = 'dead' OR (excluded.status = 'alive' AND coop_soul_encounters.edit <= ?))
+        """, (session, me, key, label, species, status, seen))
 
 
 def fix(db, session, me, players, data, error):
     key = data.get("area")
     if not isinstance(key, str) or AREA.fullmatch(key) is None:
         raise error("invalid")
+    target = data.get("player", me)
+    if not isinstance(target, str) or target not in players or target not in readiness(db, session):
+        raise error("invalid")
+    if target != me and data.get("clear") is True:
+        raise error("coop_soul_area")
     roster = _rosters(db, session).get(key)
-    if roster is not None and me not in roster:
+    if roster is not None and target not in roster:
         lost = db.execute("SELECT 1 FROM coop_soul_encounters WHERE session = ? AND area = ? AND status IN ('dead', 'miss')",
                           (session, key)).fetchone()
         if data.get("clear") is True or lost or len([p for p in roster if p in players]) >= MAX_PLAYERS:
             raise error("coop_soul_area")
         db.execute("UPDATE coop_soul_zones SET players = ? WHERE session = ? AND area = ?",
-                   (json.dumps(sorted(set(roster) | {me})), session, key))
+                   (json.dumps(sorted(set(roster) | {target})), session, key))
     if data.get("clear") is True:
         db.execute("DELETE FROM coop_soul_encounters WHERE session = ? AND player = ? AND area = ?", (session, me, key))
         return
     entry = {field: data.get(field) for field in ("area", "label", "species", "status")}
-    report(db, session, me, players, [entry], error)
-    db.execute("UPDATE coop_soul_encounters SET label = ?, species = ?, status = ? WHERE session = ? AND player = ? AND area = ?",
-               (entry["label"], entry["species"], entry["status"], session, me, key))
+    report(db, session, target, players, [entry], error)
+    db.execute("UPDATE coop_soul_encounters SET label = ?, species = ?, status = ?, edit = edit + ? "
+               "WHERE session = ? AND player = ? AND area = ?",
+               (entry["label"], entry["species"], entry["status"], int(target != me), session, target, key))
+
+
+def set_party(db, session, me, party, error):
+    if (not isinstance(party, list) or len(party) > 6
+            or not all(type(species) is int and 1 <= species <= 809 for species in party)):
+        raise error("invalid")
+    db.execute("""
+        INSERT INTO coop_soul_party(session, player, species) VALUES (?, ?, ?)
+        ON CONFLICT(session, player) DO UPDATE SET species = excluded.species
+    """, (session, me, json.dumps(party)))
 
 
 def request(db, session, me, players, action, data, error):
     if not 2 <= len(players) <= MAX_PLAYERS or me not in players:
         raise error("coop_soul_duo")
     _freeze(db, session)
+    if "party" in data:
+        set_party(db, session, me, data["party"], error)
     if action == "coop_soul_join":
         db.execute("INSERT OR IGNORE INTO coop_soul_ready(session, player) VALUES (?, ?)", (session, me))
     elif action == "coop_soul_leave":

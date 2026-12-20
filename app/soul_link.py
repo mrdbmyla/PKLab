@@ -36,6 +36,12 @@ class SoulLink:
         self.tracker.soul_rules = dict(self.state.get("rules") or {})
         me = self.client.me
         mine = [pair for pair in self.state["pairs"] if me in pair.get("roster", pair["players"])]
+        edits = [(pair["area"], pair.get("label") or pair["area"], pair["players"][me]["species"], pair["players"][me]["status"],
+                  pair["players"][me]["edit"]) for pair in mine
+                 if isinstance(pair["players"].get(me, {}).get("edit"), int) and pair["players"][me]["edit"] > 0
+                 and pair["players"][me]["status"] in ("alive", "dead", "miss")]
+        if edits and active:
+            self.tracker.soul_adopt(self.rom, self.session, edits)
         lost = [pair["area"] for pair in mine if pair["status"] == "lost"]
         kept = [pair["area"] for pair in mine if pair["status"] != "lost"]
         report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept, starter=starter, team=team)
@@ -53,11 +59,12 @@ class SoulLink:
         if starter is not None or team is not None:
             changed.sort(key=lambda entry: re.fullmatch(r"starter|t[1-6]", entry["area"]) is None)
         batch = changed[:24]
+        party = list(self.tracker.soul_party.values())[:6]
         if batch:
-            self._request("sync", encounters=batch)
+            self._request("sync", encounters=batch, party=party)
             self.sent.update((entry["area"], entry) for entry in batch)
         else:
-            self._request("state")
+            self._request("state", party=party)
         self.next_sync = time.monotonic() + 1.5
 
     def _announce(self):
@@ -147,6 +154,10 @@ class SoulLink:
         area = data.get("area") if isinstance(data, dict) else None
         if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|t[1-6]|z[0-9]{1,3}|m[0-9]{1,4}", area) is None:
             raise SocialError("coop_soul_fix")
+        target = data.get("player")
+        if target not in (None, self.client.me):
+            self._fix_other(data, area, target)
+            return
         label = data.get("label")
         try:
             entry = self.tracker.soul_edit(self.rom, self.session, area, data.get("kind"), data.get("identity"),
@@ -159,6 +170,20 @@ class SoulLink:
             self.sent.pop(area, None)
         else:
             self.sent[area] = entry
+
+    def _fix_other(self, data, area, target):
+        kind, label = data.get("kind"), data.get("label")
+        pair = next((pair for pair in self.state.get("pairs", []) if pair.get("area") == area), None)
+        member = (pair or {}).get("players", {}).get(target) or {}
+        species = data.get("species") if kind == "mon" else member.get("species")
+        if pair is not None and isinstance(pair.get("label"), str):
+            label = pair["label"]
+        if (not isinstance(target, str) or kind not in ("mon", "dead", "alive", "miss") or type(species) is not int
+                or not 1 <= species <= 809 or not isinstance(label, str) or not label.strip()):
+            raise SocialError("coop_soul_fix")
+        payload = {"area": area, "label": label[:120], "species": species,
+                   "status": "alive" if kind == "mon" else kind, "player": target}
+        self.state = self.client.coop_request("coop_soul_fix", session=self.session, fix=payload)["soul"]
 
     def menu(self, action, starter=None, data=None):
         with self.lock:
@@ -197,6 +222,9 @@ class SoulLink:
                              "party": [{**mon, "name": self.tracker._name(mon["species"])}
                                        for mon in local.get("party", [])],
                              "teamFree": local.get("teamFree", 0),
+                             "parties": {peer: [{"species": species, "name": self.tracker._name(species)} for species in team]
+                                         for peer, team in (self.state.get("parties") or {}).items()
+                                         if peer != self.client.me and isinstance(team, list)},
                              "warnings": list(self.warnings)}}
 
     def close(self):
