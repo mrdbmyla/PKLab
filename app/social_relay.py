@@ -103,6 +103,7 @@ class SocialStore:
                     blocked TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
                     PRIMARY KEY(blocker, blocked)
                 );
+                CREATE INDEX IF NOT EXISTS blocks_blocked ON blocks(blocked, blocker);
                 CREATE TABLE IF NOT EXISTS reports (
                     id INTEGER PRIMARY KEY, reporter TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
                     target TEXT NOT NULL, nickname TEXT, at INTEGER NOT NULL, reason TEXT NOT NULL,

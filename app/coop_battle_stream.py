@@ -19,6 +19,7 @@ from social_relay import SocialError, pokemon, text
 VIDEO_LIMIT = 96 * 1024
 VIDEO_SIZE = (2560, 1440)
 VIDEO_INTERVAL = 1 / 60
+REAUTH_GRACE = 10
 
 
 BATTLE_TYPES = frozenset(("Normal", "Combat", "Vol", "Poison", "Sol", "Roche", "Insecte", "Spectre",
@@ -373,14 +374,18 @@ class BattleRelay:
         if role not in ("publish", "watch") or admissions.locked():
             await socket.close(1008, "Invalid battle role")
             return
+        publisher = role == "publish"
+        headers = socket.request.headers
+        group_chat = headers.get_all("X-PKLab-Battle-Chat") == ["group"]
+        accepts_notices = publisher and headers.get_all("X-PKLab-Battle-Notifications") == ["chat"]
+        needs_blocks = group_chat or accepts_notices
         try:
             async with admissions:
                 me, peer = await asyncio.to_thread(store.coop_pair, token, link)
-                blocked = frozenset(await asyncio.to_thread(blocked_peers, store, me))
+                blocked = frozenset(await asyncio.to_thread(blocked_peers, store, me) if needs_blocks else ())
         except (ValueError, OSError):
             await socket.close(1008, "Session unavailable")
             return
-        publisher = role == "publish"
         key = link, me if publisher else peer
         own, other = (self.publishers, self.viewers) if publisher else (self.viewers, self.publishers)
         if len(own) >= 128 and key not in own:
@@ -388,10 +393,10 @@ class BattleRelay:
             return
         stream = VideoPeer(socket)
         stream.me, stream.peer, stream.blocked, stream.publisher = me, peer, blocked, publisher
-        accepts_lossless = socket.request.headers.get_all("X-PKLab-Battle-Format") == ["webp"]
-        stream.group_chat = socket.request.headers.get_all("X-PKLab-Battle-Chat") == ["group"]
+        accepts_lossless = headers.get_all("X-PKLab-Battle-Format") == ["webp"]
+        stream.group_chat = group_chat
         if publisher:
-            stream.accepts_notices = socket.request.headers.get_all("X-PKLab-Battle-Notifications") == ["chat"]
+            stream.accepts_notices = accepts_notices
         else:
             stream.accepts_lossless = accepts_lossless
         if key in own:
@@ -409,6 +414,7 @@ class BattleRelay:
 
         async def receive():
             check_at = time.monotonic() + 2
+            last_auth = time.monotonic()
             credits = 6.0
             next_team = 0.0
             last_notice = 0
@@ -420,14 +426,18 @@ class BattleRelay:
                 except asyncio.TimeoutError:
                     message = None
                 now = time.monotonic()
-                if now >= check_at or stream.refresh_blocks:
-                    stream.refresh_blocks = False
-                    if admissions.locked():
+                if (now >= check_at or stream.refresh_blocks) and admissions.locked():
+                    if now - last_auth > REAUTH_GRACE:
                         return
+                    check_at = now + 0.5
+                elif now >= check_at or stream.refresh_blocks:
+                    stream.refresh_blocks = False
                     async with admissions:
                         if await asyncio.to_thread(store.coop_pair, token, link) != (me, peer):
                             return
-                        current = frozenset(await asyncio.to_thread(blocked_peers, store, me))
+                        current = (frozenset(await asyncio.to_thread(blocked_peers, store, me))
+                                   if needs_blocks else stream.blocked)
+                    last_auth = now
                     if current != stream.blocked:
                         stream.blocked = current
                         if stream.group_chat and stream.chat_room is not None:
