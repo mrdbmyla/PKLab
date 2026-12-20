@@ -32,6 +32,33 @@ class TrackerDurabilityTests(unittest.TestCase):
             self.tracker._switch(self.rom)
         self.assertEqual(self.tracker.rom, "other.nds")
 
+    def test_every_corrupt_journal_gets_its_own_backup(self):
+        contents = [b"{trunc", b"[]", b"null", b"{again"]
+        with patch("time.time_ns", return_value=1):
+            for content in contents:
+                self.path.write_bytes(content)
+                self.assertEqual(self.tracker.load(self.rom)["captures"], 0)
+        backups = sorted(p.read_bytes() for p in self.path.parent.glob("*.corrompu"))
+        self.assertEqual(backups, sorted(contents))
+        self.assertFalse(self.path.exists())
+
+    def test_locked_journal_is_reported_once_and_never_replaced(self):
+        self.path.write_bytes(b'{"captures":120}')
+        self.tracker._switch("other.nds")
+        with patch("builtins.open", side_effect=PermissionError("locked")):
+            with self.assertRaises(PermissionError):
+                self.tracker.update(self.rom, [], [], None, None)
+            for _ in range(3):
+                self.tracker.update(self.rom, [], [], None, None)
+        self.assertEqual(self.tracker.rom, "other.nds")
+        self.tracker.update(self.rom, [], [], None, None)
+        self.assertEqual(self.tracker.rom, self.rom)
+        self.assertEqual(self.tracker.data["captures"], 120)
+        self.tracker._switch("other.nds")
+        with patch("builtins.open", side_effect=PermissionError("locked")), self.assertRaises(PermissionError):
+            self.tracker.update(self.rom, [], [], None, None)
+        self.assertEqual(self.tracker.load(self.rom)["captures"], 120)
+
     def test_sync_failure_preserves_previous_journal(self):
         self.path.write_bytes(b'{"captures":120}')
         with patch("os.fsync", side_effect=OSError), self.assertRaises(OSError):

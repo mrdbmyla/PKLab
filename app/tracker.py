@@ -42,6 +42,7 @@ class Tracker:
         self.name_of = name_of
         self.lock = threading.Lock()
         self.rom = None
+        self.load_failed = None
         self.data = None
         self.dirty = False
         self.last_save = 0.0
@@ -71,10 +72,16 @@ class Tracker:
             d = None
         if isinstance(d, dict):
             return {**_blank(rom_path), **d}
-        backup = os.path.splitext(path)[0] + ".corrompu"
-        if os.path.exists(backup):
-            backup = f"{path}.{time.time_ns()}.corrompu"
-        os.replace(path, backup)
+        stem, number = os.path.splitext(path)[0], 0
+        while True:
+            backup = f"{stem}.{number}.corrompu" if number else stem + ".corrompu"
+            if not os.path.exists(backup):
+                try:
+                    os.rename(path, backup)
+                    break
+                except FileExistsError:
+                    pass
+            number += 1
         return _blank(rom_path)
 
     def _store(self, rom_path, data):
@@ -131,7 +138,14 @@ class Tracker:
     def update(self, rom_path, entries, player_entries, battle_type, area, game=None, foes=None, trainer=None,
                visible=None, *, soul_zone=None, soul_label=None, soul_field=False):
         with self.lock:
-            self._switch(rom_path)
+            try:
+                self._switch(rom_path)
+            except OSError:
+                if self.load_failed == rom_path:
+                    return
+                self.load_failed = rom_path
+                raise
+            self.load_failed = None
             self.soul_zone, self.soul_label = soul_zone, soul_label
             if game:
                 self.game = game
