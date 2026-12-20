@@ -341,8 +341,7 @@ def _ini_set(path, section, values):
         changed = True
     if changed:
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write("\n".join(lines))
+            _atomic_write_text(path, "\n".join(lines))
         except OSError:
             pass
 
@@ -3993,8 +3992,7 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None):
         if state_dir is not None:
             _toml_force(lines, "[Instance0]", "SavestatePath", json.dumps(state_dir.as_posix(), ensure_ascii=False))
         os.makedirs(melonds_dir, exist_ok=True)
-        with open(toml_path, "w", encoding="utf-8") as f:
-            f.writelines(lines)
+        _atomic_write_text(toml_path, "".join(lines))
         return True
     except Exception:
         _log_ignored()
@@ -4265,13 +4263,16 @@ def _coop_trade_resume_live(record, state):
     return {**state, "evolution": record.get("evolution"), "live": True}
 
 
-def _mgba_atomic_write(path, text):
-    temporary = path + ".tmp"
+def _atomic_write_text(path, text):
+    fd, temporary = tempfile.mkstemp(prefix=".pklab-", dir=os.path.dirname(os.path.abspath(path)))
     try:
-        with open(temporary, "w", encoding="utf-8") as file:
-            file.write(text)
-            file.flush()
-            os.fsync(file.fileno())
+        try:
+            with open(fd, "w", encoding="utf-8", closefd=False) as file:
+                file.write(text)
+                file.flush()
+                os.fsync(file.fileno())
+        finally:
+            os.close(fd)
         os.replace(temporary, path)
     finally:
         try:
@@ -4287,7 +4288,7 @@ def _mgba_bridge_call(request):
                 os.remove(path)
             except FileNotFoundError:
                 pass
-        _mgba_atomic_write(GEN3_CHEAT_REQUEST_PATH, request)
+        _atomic_write_text(GEN3_CHEAT_REQUEST_PATH, request)
         deadline = time.time() + GEN3_CHEAT_TIMEOUT
         while time.time() < deadline:
             try:
@@ -5732,7 +5733,7 @@ def _mgba_bridge_send(cheat_key):
             os.remove(path)
         except FileNotFoundError:
             pass
-    _mgba_atomic_write(GEN3_CHEAT_REQUEST_PATH, cheat_key)
+    _atomic_write_text(GEN3_CHEAT_REQUEST_PATH, cheat_key)
     deadline = time.time() + GEN3_CHEAT_TIMEOUT
     while time.time() < deadline:
         try:

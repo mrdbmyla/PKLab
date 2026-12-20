@@ -9,8 +9,8 @@ from unittest.mock import patch
 def atomic_writer():
     source = Path(__file__).resolve().parents[1] / "app" / "app.py"
     tree = ast.parse(source.read_bytes())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_mgba_atomic_write")
-    namespace = {"os": os}
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_atomic_write_text")
+    namespace = {"os": os, "tempfile": tempfile}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
     return namespace[node.name]
 
@@ -32,7 +32,7 @@ class MgbaAtomicBridgeTests(unittest.TestCase):
                 write(str(path), "cheat=apply")
             self.assertEqual(seen, [("cheat=apply", "old")])
             self.assertEqual(path.read_text(encoding="utf-8"), "cheat=apply")
-            self.assertFalse(Path(str(path) + ".tmp").exists())
+            self.assertEqual(list(Path(directory).iterdir()), [path])
 
 
 if __name__ == "__main__":
