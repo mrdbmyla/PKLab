@@ -18,6 +18,7 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Construire depuis un clone propre : `_3dstest\verif_20dec\prep_build.py <dossier>` (copie data/boxart/bundles non suivis, exclut `melonds_guard.zip`), puis PyInstaller dans `<dossier>\app` ; contrôle du contenu : `check_exe.py`. (20/12/2026)
 - AppImage sans téléchargement : extraire l'AppImage précédente (`--appimage-extract`) et la passer en `RUNTIME_APPDIR` + `EMU=<extrait>/usr/share/pklab/emulators` à `build_appimage.sh` (`TOOL_CACHE=/root/pkbuild/dl`). Script : `_3dstest\verif_20dec\appimage_105.sh` ; essai sans fenêtre : `appimage_smoke.sh` (`/api/check-update?local=1` donne la version). (20/12/2026)
 - Zip léger (`make_update.py`) : seulement pour une version plus grande que l'exe, ressources seulement, et il écrit dans `FINAL\maj` ; pour une release qui change le code Python (ex. 1.0.5 depuis 1.0.4), publier l'exe et l'AppImage sans zip. (20/12/2026)
+- Ajouter une option à une ROM déjà randomisée : relancer `randomizer.randomize` sur une copie avec toutes les options à "off"/False SAUF celle voulue (attention, `DEFAULTS["wild"]` vaut "zone" par défaut) et `out_path` au même nom de fichier dans un autre dossier, pour garder la `.sav`. Vérifié en B2 (évolutions seules) : un seul fichier FAT modifié, ARM9 et seuil Shiny conservés. Script : `_3dstest\evo_b2\run_evo.py`. (20/12/2026)
 - La version n'est que dans `app/paths.py` (`APP_VERSION`) ; les pages du site sont mises à jour par le robot VirusTotal après la release. (20/12/2026)
 
 ## Relais social (IONOS)
