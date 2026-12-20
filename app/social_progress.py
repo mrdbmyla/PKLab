@@ -7,6 +7,12 @@ import time
 COUNTERS = ("captures", "shinies", "trainers", "areas", "play")
 NUZLOCKE = ("alive", "dead", "miss", "pending")
 METRICS = ("captures", "shinies", "trainers")
+GAMES = frozenset({
+    "POKEMON D", "POKEMON P", "POKEMON PL", "POKEMON HG", "POKEMON SS",
+    "POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2",
+    "EMERALD", "FIRERED", "LEAFGREEN", "RUBY", "SAPPHIRE", "CRYSTAL", "GOLD", "SILVER",
+    "POKEMON X", "POKEMON Y", "POKEMON OR", "POKEMON AS", "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM",
+})
 
 
 def install(db):
@@ -38,10 +44,12 @@ def install(db):
             PRIMARY KEY(profile, trophy)
         );
     """)
+    marks = ",".join("?" * len(GAMES))
+    db.execute(f"DELETE FROM progress WHERE game NOT IN ({marks})", sorted(GAMES))
 
 
 def valid_game(game):
-    return isinstance(game, str) and bool(re.fullmatch(r"[A-Z0-9][A-Z0-9 _-]{0,39}", game))
+    return game in GAMES if isinstance(game, str) else False
 
 
 def counter(value):
