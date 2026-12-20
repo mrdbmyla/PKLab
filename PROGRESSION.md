@@ -22,7 +22,7 @@ Aucune ; aucun test RED restant.
 
 ## Problèmes ouverts
 - Reste ouvert depuis la revue : B12, partage de la clé hôte-invité avec les sièges 2–3.
-- Déploiement relais IONOS NON effectué. Ancien état : serveur sans `4f88559`/`f99d3e3` ; empreinte actuelle NON vérifiée. Publication/déploiement exige autorisation et comparaison des modules relais à jour.
+- Relais IONOS à jour (vérifié le 20/12 par `_3dstest/deploy/check_105.sh`, via `wsl -d Ubuntu-24.04`) : les 7 modules relais du dépôt et du serveur ont la même empreinte (`social_relay` `9ad446bc…`), service actif depuis le 20/12 10:58 UTC, `POST {}` public → 401. Sauvegarde du déploiement : `/root/pklab-relais.ZZxHZF`. Redéployer seulement si un des 7 modules change (`deploy_relais.sh check` puis `deploy`).
 - Livraison 1.0.5 et correctif natif melonDS restent à décider/valider ; ne pas construire ni publier sans demande.
 
 ## Prochaine étape précise

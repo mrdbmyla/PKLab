@@ -15,6 +15,7 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 
 ## Relais social (IONOS)
 - Accès : `ionos.sh` du pilote (`C:\Users\xKiiN\Documents\Codex\2026-12-13\c-pkmn\work\pklab-social-pilot\`), service `pklab-social`, code `/opt/pklab-social`, base `/var/lib/pklab-social/social.sqlite3`, Python 3.10 (vérifier la syntaxe avec `ast.parse(..., feature_version=(3, 10))`). Lecture des empreintes : `_3dstest\deploy\check_105.sh` ; déploiement avec essai et retour arrière : `deploy_105.sh check|deploy`. (20/12/2026)
+- Lancer les scripts de déploiement par `wsl -d Ubuntu-24.04 bash <script>` : la distribution WSL par défaut est `docker-desktop`, sans bash (`bash: not found`). (20/12/2026)
 - Fichiers du relais : `social_relay`, `social_coop`, `social_progress`, `social_messages`, `coop_spectate_store`, `coop_soul_link`, `coop_trade_store`. Un changement dans l'un exige souvent les autres (`social_coop` importe `is_blocked` de `social_messages`) : toujours comparer les 7 empreintes. Santé : `POST {}` anonyme → `401 identity`. (20/12/2026)
 
 ## Revue de code (20/12/2026)
