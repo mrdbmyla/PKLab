@@ -31,14 +31,14 @@ class SoulLink:
     def _active(self):
         return bool(self.state.get("started")) and self.client.me in self.state["ready"]
 
-    def _local(self, starter=None):
+    def _local(self, starter=None, team=None):
         active = self._active()
         self.tracker.soul_rules = dict(self.state.get("rules") or {})
         me = self.client.me
         mine = [pair for pair in self.state["pairs"] if me in pair.get("roster", pair["players"])]
         lost = [pair["area"] for pair in mine if pair["status"] == "lost"]
         kept = [pair["area"] for pair in mine if pair["status"] != "lost"]
-        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept, starter=starter)
+        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept, starter=starter, team=team)
         if self.faint is not None and report.get("faint"):
             self.faint(set(report["faint"]))
         return report
@@ -47,11 +47,11 @@ class SoulLink:
         result = self.client.coop_request("coop_soul_" + action, session=self.session, **data)
         self.state = result["soul"]
 
-    def _sync(self, starter=None):
-        report = self._local(starter)
+    def _sync(self, starter=None, team=None):
+        report = self._local(starter, team)
         changed = [entry for entry in report["encounters"] if self.sent.get(entry["area"]) != entry]
-        if starter is not None:
-            changed.sort(key=lambda entry: entry["area"] != "starter")
+        if starter is not None or team is not None:
+            changed.sort(key=lambda entry: re.fullmatch(r"starter|t[1-6]", entry["area"]) is None)
         batch = changed[:24]
         if batch:
             self._request("sync", encounters=batch)
@@ -145,7 +145,7 @@ class SoulLink:
 
     def _fix(self, data):
         area = data.get("area") if isinstance(data, dict) else None
-        if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|z[0-9]{1,3}", area) is None:
+        if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|t[1-6]|z[0-9]{1,3}", area) is None:
             raise SocialError("coop_soul_fix")
         label = data.get("label")
         try:
@@ -175,6 +175,14 @@ class SoulLink:
                     self._sync(starter)
                 except ValueError as error:
                     raise SocialError(str(error)) from error
+            elif action == "team":
+                team = data.get("team") if isinstance(data, dict) else None
+                if not self._active() or not (team == "auto" or isinstance(team, list)):
+                    raise SocialError("coop_soul_team")
+                try:
+                    self._sync(team=team)
+                except ValueError as error:
+                    raise SocialError(str(error)) from error
             elif action == "fix":
                 self._fix(data)
             local = self._local()
@@ -188,6 +196,7 @@ class SoulLink:
                                           for mon in local["starters"]],
                              "party": [{**mon, "name": self.tracker._name(mon["species"])}
                                        for mon in local.get("party", [])],
+                             "teamFree": local.get("teamFree", 0),
                              "warnings": list(self.warnings)}}
 
     def close(self):

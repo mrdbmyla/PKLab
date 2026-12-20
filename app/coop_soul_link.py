@@ -5,6 +5,7 @@ import re
 ACTIONS = frozenset({"coop_soul_state", "coop_soul_join", "coop_soul_leave", "coop_soul_sync", "coop_soul_plan", "coop_soul_fix", "coop_soul_rules"})
 RULES = ("types", "dupes", "legend")
 MAX_PLAYERS = 4
+AREA = re.compile(r"starter|t[1-6]|z[0-9]{1,3}")
 
 
 def install(db):
@@ -133,7 +134,7 @@ def report(db, session, me, players, encounters, error):
         if not isinstance(entry, dict):
             raise error("invalid")
         key, label, species, status = (entry.get(field) for field in ("area", "label", "species", "status"))
-        if (not isinstance(key, str) or re.fullmatch(r"starter|z[0-9]{1,3}", key) is None
+        if (not isinstance(key, str) or AREA.fullmatch(key) is None
                 or not isinstance(label, str) or not 1 <= len(label) <= 120
                 or type(species) is not int or not 1 <= species <= 809
                 or status not in ("alive", "dead", "miss")):
@@ -159,7 +160,7 @@ def report(db, session, me, players, encounters, error):
 
 def fix(db, session, me, players, data, error):
     key = data.get("area")
-    if not isinstance(key, str) or re.fullmatch(r"starter|z[0-9]{1,3}", key) is None:
+    if not isinstance(key, str) or AREA.fullmatch(key) is None:
         raise error("invalid")
     roster = _rosters(db, session).get(key)
     if roster is not None and me not in roster:

@@ -414,11 +414,25 @@ class Tracker:
     def _soul_run(self):
         return self.data.setdefault("soul_runs", {}).setdefault(self.soul_session, {})
 
-    def soul_status(self, rom, session, *, active, lost=(), kept=(), starter=None):
+    def _soul_team(self, run, occupied, team):
+        free = [f"t{slot}" for slot in range(1, 7) if f"t{slot}" not in run]
+        if team == "auto":
+            chosen = [key for key in self.soul_party if key not in occupied][:len(free)]
+        elif (isinstance(team, list) and 1 <= len(team) <= len(free) and len(set(team)) == len(team)
+              and all(isinstance(key, str) and key in self.soul_party and key not in occupied for key in team)):
+            chosen = team
+        else:
+            chosen = []
+        if not chosen:
+            raise ValueError("coop_soul_team")
+        for area, key in zip(free, chosen):
+            run[area] = {"sp": self.soul_party[key], "label": f"Équipe {area[1]}", "st": "alive", "id": key}
+
+    def soul_status(self, rom, session, *, active, lost=(), kept=(), starter=None, team=None):
         with self.lock:
             if self.rom != rom or self.data is None:
-                if starter is not None:
-                    raise ValueError("coop_soul_starter")
+                if starter is not None or team is not None:
+                    raise ValueError("coop_soul_team" if team is not None else "coop_soul_starter")
                 return {"encounters": [], "starters": [], "starter": None}
             if not active:
                 if self.soul_session == session:
@@ -433,6 +447,10 @@ class Tracker:
                     raise ValueError("coop_soul_starter")
                 run["starter"] = {"sp": self.soul_party[starter], "label": "Starter", "st": "alive", "id": starter}
                 self.dirty = True
+            if team is not None:
+                self._soul_team(run, occupied, team)
+                occupied = {entry.get("id") for entry in run.values()}
+                changed = self.dirty = True
             for area in kept:
                 if area in run and run[area]["st"] == "retired":
                     run[area]["st"] = "alive"
@@ -454,6 +472,7 @@ class Tracker:
                         if key not in occupied] if "starter" not in run else []
             faint = [entry["id"] for entry in run.values() if entry["st"] == "retired" and entry.get("id")]
             return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint,
+                    "teamFree": sum(f"t{slot}" not in run for slot in range(1, 7)),
                     "party": [{"id": key, "species": species, "used": key in occupied} for key, species in self.soul_party.items()]}
 
     def soul_edit(self, rom, session, area, kind, identity=None, label=None):
