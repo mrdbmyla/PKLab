@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import coop_battle_stream
-from coop_battle_stream import BattleRelay
+from coop_battle_stream import BattleRelay, VideoPeer
 from social_relay import SocialStore
 
 
@@ -24,9 +24,10 @@ class Headers:
 
 
 class FakeSocket:
-    def __init__(self, headers, clock, limit, on_recv=None):
+    def __init__(self, headers, clock, limit, on_recv=None, messages=()):
         self.request = SimpleNamespace(headers=Headers(headers))
         self.clock, self.limit, self.on_recv = clock, limit, on_recv
+        self.messages = list(messages)
         self.received = 0
         self.closed = None
         self.sent = []
@@ -38,7 +39,8 @@ class FakeSocket:
             await self.on_recv(self.received)
         if self.received > self.limit:
             raise OSError("end")
-        return '{"chat": 0}'
+        await asyncio.sleep(0)
+        return self.messages.pop(0) if self.messages else '{"chat": 0}'
 
     async def send(self, data):
         self.sent.append(data)
@@ -50,22 +52,39 @@ class FakeSocket:
 GROUP = {"X-PKLab-Battle-Chat": ["group"]}
 
 
-def run_handle(headers, limit, role="watch", on_recv=None, blocks=None, admissions_size=1):
+def run_handle(headers, limit, role="watch", on_recv=None, blocks=None, admissions_size=1, relay=None,
+               messages=(), store=None):
     clock = [0.0]
     fake_time = SimpleNamespace(monotonic=lambda: clock[0], time=time.time)
-    store = Mock()
-    store.coop_pair.return_value = ("V", "P")
+    if store is None:
+        store = Mock()
+        store.coop_pair.return_value = ("V", "P")
     loader = Mock(return_value=set()) if blocks is None else blocks
+    relay = relay or BattleRelay()
 
     async def main():
         admissions = asyncio.Semaphore(admissions_size)
-        socket = FakeSocket(headers, clock, limit, on_recv and (lambda n: on_recv(n, admissions)))
+        socket = FakeSocket(headers, clock, limit, on_recv and (lambda n: on_recv(n, admissions)), messages)
         with patch.object(coop_battle_stream, "time", fake_time), \
                 patch.object(coop_battle_stream, "blocked_peers", loader):
-            await BattleRelay().handle(socket, store, admissions, "t" * 43, "a" * 32, role)
+            await relay.handle(socket, store, admissions, "t" * 43, LINK, role)
         return socket
 
     return asyncio.run(main()), store, loader
+
+
+LINK = "a" * 32
+ROOM = "c" * 32
+
+
+def relay_with_fighter(notices=False):
+    relay = BattleRelay()
+    fighter = VideoPeer(Mock())
+    fighter.me, fighter.peer, fighter.publisher, fighter.group_chat = "P", "V", True, True
+    fighter.accepts_notices, fighter.accepts_lossless = notices, False
+    relay.publishers[(LINK, "P")] = fighter
+    relay.announce_room("P", fighter, None, ROOM)
+    return relay, fighter
 
 
 class BattleStreamLoadTests(unittest.TestCase):
@@ -120,6 +139,28 @@ class BattleStreamLoadTests(unittest.TestCase):
         self.assertEqual(socket.closed[0], 1011)
         self.assertLess(socket.received, 6)
         self.assertFalse([data for data in socket.sent if "battle_chat" in str(data)])
+
+    def test_storage_error_reading_the_chat_author_is_logged_and_refused(self):
+        relay, fighter = relay_with_fighter()
+        store = Mock()
+        store.coop_pair.return_value = ("V", "P")
+        store.battle_chat_author.side_effect = sqlite3.OperationalError("database is locked")
+        group = '{"group": "salut", "room": "%s", "nonce": "0123456789abcdef"}' % ROOM
+        with self.assertLogs("pklab.battle", "WARNING"):
+            socket, store, loader = run_handle(GROUP, 4, relay=relay, messages=[group], store=store)
+        self.assertIn('{"battle_ack": "0123456789abcdef", "result": "battle_group_unavailable"}', socket.sent)
+        self.assertEqual(socket.received, 5)
+        self.assertFalse(fighter.chat_room.messages)
+
+    def test_storage_error_reading_a_battle_notice_is_logged_and_skipped(self):
+        relay, fighter = relay_with_fighter(notices=True)
+        store = Mock()
+        store.coop_pair.return_value = ("V", "P")
+        store.battle_notice.side_effect = sqlite3.OperationalError("disk I/O error")
+        with self.assertLogs("pklab.battle", "WARNING"):
+            socket, store, loader = run_handle(GROUP, 4, relay=relay, messages=['{"chat": 7}'], store=store)
+        self.assertEqual(socket.received, 5)
+        self.assertFalse(fighter.notices)
 
 
 if __name__ == "__main__":

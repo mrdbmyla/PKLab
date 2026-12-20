@@ -469,7 +469,11 @@ class BattleRelay:
                                 raise SocialError("battle_group_unavailable")
                             body = text(payload["group"], 500)
                             if author is None:
-                                author = await asyncio.to_thread(store.battle_chat_author, me)
+                                try:
+                                    author = await asyncio.to_thread(store.battle_chat_author, me)
+                                except sqlite3.Error as error:
+                                    LOG.warning("battle chat author storage error: %s", error)
+                                    raise SocialError("battle_group_unavailable")
                             fighter = stream if publisher else other.get(key)
                             if own.get(key) is not stream or fighter is None or fighter.chat_room is not room:
                                 raise SocialError("battle_group_unavailable")
@@ -495,7 +499,11 @@ class BattleRelay:
                         identifier = payload.get("chat")
                         if (type(identifier) is int and last_notice < identifier < 2**63
                                 and key in other and other[key].accepts_notices):
-                            notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
+                            try:
+                                notice = await asyncio.to_thread(store.battle_notice, me, peer, identifier)
+                            except sqlite3.Error as error:
+                                LOG.warning("battle notice storage error: %s", error)
+                                notice = None
                             if notice and own.get(key) is stream and key in other and other[key].accepts_notices:
                                 other[key].offer_notice(notice)
                                 last_notice = identifier
