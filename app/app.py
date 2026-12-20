@@ -3334,6 +3334,7 @@ def _stop_emulator(*, keep_coop_hunt=False):
 
 
 SHINY4_READERS = {}
+SHINY4_RETRY = {}
 
 
 def _shiny4_geom():
@@ -3349,21 +3350,38 @@ def _shiny4_mon(m):
             "pid": m.get("pid")}
 
 
+def _shiny4_forget(pid=None):
+    for key in [pid] if pid is not None else list(SHINY4_READERS):
+        r = SHINY4_READERS.pop(key, None)
+        if r is not None:
+            r.mem.close()
+
+
 def _shiny4_read(pid):
     r = SHINY4_READERS.get(pid)
     if r is None:
+        now = time.time()
+        if now < SHINY4_RETRY.get(pid, 0):
+            return {"party": [], "foes": [], "ready": False}
+        SHINY4_RETRY[pid] = now + 1.0
         mem = NdsMemory("melonDS.exe", pid)
-        mem.attach()
-        if mem.pid != pid:
-            return None
-        found = NdsReader.find_main_ram(mem)
-        r = NdsReader.locate(mem, found) if found else None
+        try:
+            mem.attach()
+            if mem.pid != pid:
+                mem.close()
+                return None
+            found = NdsReader.find_main_ram(mem)
+            r = NdsReader.locate(mem, found) if found else None
+        except Exception:
+            mem.close()
+            raise
         if r is None:
+            mem.close()
             return {"party": [], "foes": [], "ready": False}
         SHINY4_READERS[pid] = r
     snap = r.snapshot()
     if not snap:
-        SHINY4_READERS.pop(pid, None)
+        _shiny4_forget(pid)
         return {"party": [], "foes": [], "ready": False}
     return {"party": [_shiny4_mon(m) for m in snap[1] or []], "foes": [_shiny4_mon(m) for m in (snap[2] or [])],
             "ready": True}
@@ -3537,7 +3555,7 @@ def _shiny4_promote_locked(i):
     resize_embedded_canvas()
     threading.Thread(target=_shiny4_vertical, args=(k["hwnd"],), daemon=True).start()
     _set_emulator_priority(False)
-    SHINY4_READERS.clear()
+    _shiny4_forget()
     threading.Thread(target=_shiny4_sync_loop, args=(k,), daemon=True).start()
     if STATE:
         STATE.log(f"[Shiny x4] shiny dans la fenêtre {i + 1} : les 3 autres sont fermées")
@@ -3738,7 +3756,7 @@ def _shiny4_loop(gen):
             if STATE:
                 STATE.log(f"[Shiny x4] erreur dans la surveillance : {e!r}")
         time.sleep(0.25)
-    SHINY4_READERS.clear()
+    _shiny4_forget()
 
 
 def _wait_new_file(path, before, timeout=8.0):

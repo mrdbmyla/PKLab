@@ -45,6 +45,14 @@ class NdsMemory:
         self.pm = pm
         self.pid = pid
 
+    def close(self):
+        pm, self.pm = self.pm, None
+        if pm is not None:
+            try:
+                pm.close_process()
+            except Exception:
+                pass
+
     def candidates(self):
         name = self.proc_name.lower().encode()
         return [p.th32ProcessID for p in pymem.process.list_processes() if p.szExeFile.lower() == name]
