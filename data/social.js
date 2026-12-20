@@ -818,17 +818,6 @@
                 if (mine && mine.status !== "alive") options.push('<option value="alive">' + renderText("Remettre en vie") + '</option>');
                 if (mine && mine.status !== "miss") options.push('<option value="miss">' + renderText("Capture ratée") + '</option>');
                 if (mine) options.push('<option value="clear">' + renderText("Effacer ma ligne") + '</option>');
-                if (options.length) options.unshift('<optgroup label="' + safe(tr("Mon Pokémon")) + '">'), options.push("</optgroup>");
-                for (const id of others) {
-                    const theirs = pair.players[id];
-                    const own = [];
-                    const opt = (value, text) => own.push('<option value="o:' + safe(id) + ":" + value + '">' + text + "</option>");
-                    for (const mon of view?.parties?.[id] || []) opt("mon:" + Number(mon.species), renderText("Lier") + " " + safe(I18N?.names[mon.name] || tr(mon.name)));
-                    if (theirs?.status === "alive") opt("dead", renderText("Marquer K.O."));
-                    if (theirs && theirs.status !== "alive") opt("alive", renderText("Remettre en vie"));
-                    if (theirs && theirs.status !== "miss") opt("miss", renderText("Capture ratée"));
-                    if (own.length) options.push('<optgroup label="' + safe(nameOf(id)) + '">' + own.join("") + "</optgroup>");
-                }
                 return options.length ? '<select class="soul-fix" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '" aria-label="' +
                     renderText("Corriger") + '"><option value="">' + renderText("Corriger") + '</option>' + options.join("") + '</select>' : "";
             };
@@ -893,15 +882,8 @@
     $("socialHomeSoulBody").addEventListener("change", event => {
         const select = event.target.closest?.(".soul-fix");
         if (!select?.value) return;
-        let [kind, identity] = select.value.split(":");
-        let extra = {};
-        if (kind === "o") {
-            const [, player, otherKind, species] = select.value.split(":");
-            kind = otherKind;
-            identity = undefined;
-            extra = {player, species: species === undefined ? undefined : Number(species)};
-        }
-        run(() => refreshSoulLink("soul_fix", undefined, {area: select.dataset.area, label: select.dataset.label, kind, identity, ...extra}));
+        const [kind, identity] = select.value.split(":");
+        run(() => refreshSoulLink("soul_fix", undefined, {area: select.dataset.area, label: select.dataset.label, kind, identity}));
     });
 
     setInterval(() => {

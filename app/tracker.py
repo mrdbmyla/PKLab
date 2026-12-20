@@ -470,8 +470,7 @@ class Tracker:
                 self.save(force=True)
             encounters = [
                 {"area": key, "label": entry["label"][:120], "species": entry["sp"],
-                 "status": "alive" if entry["st"] == "retired" else entry["st"],
-                 **({"edit": entry["edit"]} if entry.get("edit") else {})}
+                 "status": "alive" if entry["st"] == "retired" else entry["st"]}
                 for key, entry in run.items() if entry["st"] != "pending"
             ]
             starters = [{"id": key, "species": species} for key, species in self.soul_party.items()
@@ -480,26 +479,6 @@ class Tracker:
             return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint,
                     "teamFree": sum(f"t{slot}" not in run for slot in range(1, 7)),
                     "party": [{"id": key, "species": species, "used": key in occupied} for key, species in self.soul_party.items()]}
-
-    def soul_adopt(self, rom, session, edits):
-        with self.lock:
-            if self.rom != rom or self.data is None or self.soul_session != session:
-                return
-            run = self._soul_run()
-            changed = False
-            for area, label, species, status, edit in edits:
-                entry = run.get(area)
-                if entry is not None and entry.get("edit", 0) >= edit:
-                    continue
-                taken = {row.get("id") for key, row in run.items() if key != area}
-                ident = entry.get("id") if entry and self.soul_party.get(entry.get("id")) == species else None
-                if ident is None:
-                    ident = next((key for key, sp in self.soul_party.items() if sp == species and key not in taken), None)
-                run[area] = {"sp": species, "label": label[:120], "st": status, "id": ident, "edit": edit}
-                changed = True
-            if changed:
-                self.dirty = True
-                self.save(force=True)
 
     def soul_edit(self, rom, session, area, kind, identity=None, label=None):
         with self.lock:
@@ -514,8 +493,7 @@ class Tracker:
                 name = entry["label"] if entry else "Starter" if area == "starter" else label
                 if not isinstance(name, str) or not name.strip():
                     raise ValueError("coop_soul_fix")
-                run[area] = {"sp": self.soul_party[identity], "label": name[:120], "st": "alive", "id": identity,
-                             **({"edit": entry["edit"]} if entry and entry.get("edit") else {})}
+                run[area] = {"sp": self.soul_party[identity], "label": name[:120], "st": "alive", "id": identity}
             elif kind in ("dead", "alive") and entry is not None and entry.get("id"):
                 entry["st"] = kind
             elif kind == "miss" and entry is not None:
