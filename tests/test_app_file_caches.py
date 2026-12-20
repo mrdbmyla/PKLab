@@ -2,7 +2,6 @@ import ast
 import builtins
 import json
 import os
-import sys
 import tempfile
 import threading
 import unittest
