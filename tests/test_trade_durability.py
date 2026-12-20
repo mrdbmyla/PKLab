@@ -171,21 +171,47 @@ class TradeDurabilityTests(unittest.TestCase):
             self.trades.apply_live(record, {}, "me", live)
         self.trades._live_exchange.assert_not_called()
 
+    def test_reset_replays_only_complete_before_image_once(self):
+        live = Mock()
+        live.snapshot.return_value = b"before"
+        live.changes.return_value = [(1, b"a", b"b"), (2, b"c", b"d")]
+        expected = {"gen": 2, "money": 25, "ram_before": hashlib.sha256(b"before").hexdigest()}
+        self.trades._live_exchange = Mock(return_value=(None, live.changes.return_value, expected))
+        record = {"save": str(self.path)}
+        self.trades.apply_live(record, {}, "me", live)
+        live.apply.reset_mock()
+        ram = {1: b"a", 2: b"d"}
+        live.read.side_effect = lambda addr, length: ram[addr]
+        self.trades.apply_live(record, {}, "me", live)
+        live.apply.assert_not_called()
+        ram[2] = b"c"
+        live.snapshot.return_value = b"spent"
+        self.trades.apply_live(record, {}, "me", live)
+        live.apply.assert_not_called()
+        live.snapshot.return_value = b"before"
+        self.trades.apply_live(record, {}, "me", live)
+        ram.update({1: b"b", 2: b"d"})
+        self.trades.apply_live(record, {}, "me", live)
+        live.apply.assert_called_once_with(live.changes.return_value)
+
     def test_live_trade_keeps_journal_until_saved(self):
         source = Path(__file__).resolve().parents[1] / "app" / "app.py"
         tree = ast.parse(source.read_bytes())
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_coop_trade_resume_live")
         files, trades, social = Mock(), Mock(), Mock()
         trades.saved_live.return_value = False
-        namespace = {"_TRADE_FILES": files, "_ANY_TRADES": trades, "SOCIAL": social, "SocialError": SocialError}
+        namespace = {"_TRADE_FILES": files, "_ANY_TRADES": trades, "SOCIAL": social, "SocialError": SocialError,
+                     "_generic_trade_live": Mock(return_value=Mock())}
         exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), "exec"), namespace)
-        record = {"session": "s", "peer": "p", "trade": "t", "applied": True, "revision": 1}
+        record = {"session": "s", "peer": "p", "trade": "t", "applied": True, "revision": 1,
+                  "game": "CRYSTAL", "save": str(self.path), "changes": [(1, "61", "62")]}
         state = {"phase": "committed", "me": "m"}
         social.coop_trade.return_value = state
         result = namespace[node.name](record, state)
         social.coop_trade.assert_not_called()
         files.finish.assert_not_called()
         self.assertTrue(result["savePending"])
+        trades.apply_live.assert_called_once()
 
     def test_trade_files_saved_rejects_the_unchanged_before_state_at_the_same_mtime(self):
         with tempfile.TemporaryDirectory() as directory:

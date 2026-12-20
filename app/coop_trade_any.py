@@ -430,7 +430,9 @@ class AnyTrades:
             raise SocialError("coop_trade_empty")
         result = exchange(save, selection, incoming, record.get("rom"), party_only=True)
         updated = saves.save_bytes(save, current)
-        return result, live.changes(current, updated), _live_result(save, outgoing, incoming)
+        expected = _live_result(save, outgoing, incoming)
+        expected["ram_before"] = _digest(current)
+        return result, live.changes(current, updated), expected
 
     def prepare(self, record, state, me, live=None):
         if record.get("prepared"):
@@ -464,9 +466,9 @@ class AnyTrades:
         self.files._write(record)
 
     def apply_live(self, record, state, me, live):
-        if record.get("applied"):
-            return
         pending = record.get("changes")
+        if record.get("applied") and not pending:
+            return
         if pending:
             changes = [(address, bytes.fromhex(before), bytes.fromhex(after)) for address, before, after in pending]
             remaining = []
@@ -474,8 +476,20 @@ class AnyTrades:
                 current = live.read(address, len(after))
                 if current == before:
                     remaining.append((address, before, after))
+                elif record.get("applied"):
+                    return
                 elif current != after:
                     raise SocialError("coop_trade_changed")
+            if record.get("applied"):
+                expected = record.get("expected") or {}
+                if "counts" in expected:
+                    _, fresh, result = self._live_exchange(record, state, me, live)
+                    if fresh != changes or result["counts"] != expected["counts"]:
+                        return
+                elif expected.get("ram_before") != _digest(live.snapshot()):
+                    return
+                live.apply(remaining)
+                return
             if remaining:
                 live.apply(remaining)
             record["applied"] = True

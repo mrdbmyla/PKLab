@@ -4250,7 +4250,8 @@ def _coop_trade_resume_live(record, state):
         state = SOCIAL.coop_trade("prepare", session, peer, trade=trade, revision=record["revision"])
     if state["phase"] not in ("committed", "done"):
         return state
-    if not record.get("applied"):
+    already_applied = record.get("applied")
+    if not already_applied:
         try:
             live = _generic_trade_live(record["game"], record["save"])
         except SocialError:
@@ -4259,6 +4260,13 @@ def _coop_trade_resume_live(record, state):
             return state
         _ANY_TRADES.apply_live(record, state, state["me"], live)
     if not _ANY_TRADES.saved_live(record):
+        if already_applied and record.get("changes") and state["me"] not in state.get("done", ()):
+            try:
+                live = _generic_trade_live(record["game"], record["save"])
+                if live is not None:
+                    _ANY_TRADES.apply_live(record, state, state["me"], live)
+            except (SocialError, OSError):
+                _log_ignored()
         return {**state, "evolution": record.get("evolution"), "live": True, "savePending": True}
     if state["phase"] != "done" or state["me"] not in state.get("done", ()):
         state = SOCIAL.coop_trade("done", session, peer, trade=trade, revision=record["revision"])
