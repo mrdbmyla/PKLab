@@ -2037,10 +2037,17 @@ def _load_state1_when_ready(proc):
             break
         time.sleep(0.3)
     else:
+        if STATE:
+            if proc.poll() is not None:
+                STATE.log("[State 1] abandon : émulateur fermé pendant l’attente de la fenêtre")
+            else:
+                STATE.log("[State 1] abandon : fenêtre de l’émulateur non détectée après 40 s")
         return
     engine_key, rom = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
     st = _state1_for_resume(engine_key, rom)
     if not st:
+        if STATE:
+            STATE.log("[State 1] abandon : aucun état 1 utilisable")
         return
     end = time.time() + (60 if engine_key == "azahar" else 25)
     ready = False
@@ -2069,8 +2076,12 @@ def _load_state1_when_ready(proc):
     for attempt in range(1, 5):
         with _SAVE_LAUNCH_LOCK:
             if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None:
+                if STATE:
+                    STATE.log("[State 1] abandon : émulateur fermé ou remplacé avant l’envoi")
                 return
             if not _state1_for_resume(engine_key, rom):
+                if STATE:
+                    STATE.log("[State 1] abandon : état 1 devenu inutilisable avant l’envoi")
                 return
             if not _send_load_state1(None if attempt == 1 else 1.0) and engine_key == "melonds":
                 if STATE:
