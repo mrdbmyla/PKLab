@@ -25,8 +25,9 @@ Aucune.
 - Correctif natif melonDS NON validé : `app/app.py` (13 lignes), `app/shiny4.py` (2), `app/PKLab.spec` (3 lignes `melonds_guard.zip`) diffèrent du dépôt ; `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` non suivis. Exe expérimental `work/native-melonds-guard/pklab-dist/PKLab.exe` (sha256 `da8f5be58a36…`), F1/menu avec ancien state NON démontrés.
 
 ## Livraison
-- Version préparée 1.0.4 (`C:/pkmn/FINAL/release-1.0.4-final`, code `7e2b495`) ; elle ne contient AUCUN des correctifs ci-dessus. Publication et SHA-256 NON revérifiés.
-- Commits locaux non poussés : de `a63cf7f` au HEAD (`git -C C:\pkmn\github log origin/main..HEAD --oneline`).
+- 1.0.4 PUBLIÉE (vérifié le 20/12) le 19/12 02:29 UTC : `PKLab.exe` sha256 `0284baf159e3…` et AppImage `819c8dfa7c51…`, identiques à `C:/pkmn/FINAL/release-1.0.4-final`. VirusTotal 0/63 (commit robot `9ac7ad3`). Elle ne contient AUCUN des correctifs ci-dessus.
+- Écart : le tag `v1.0.4` pointe sur `94413d5`, mais l'exe contient le code de `7e2b495` (vérifié dans l'exe : `social.js` ouvre les issues GitHub). Seules différences : 2 lignes (lien de signalement) + le site. Correction possible par l'utilisateur : `git tag -f v1.0.4 7e2b495` puis `git push -f origin v1.0.4`.
+- Dépôt local : 27 commits en avance et 1 en retard sur `origin/main` (commit robot `9ac7ad3`, qui ne touche que `docs/*index.html`). L'intégrer (`git pull --rebase` ou merge) avant le prochain push.
 - Coop GB/GBA/DS ; 3DS en pause (`COOP_PAUSED_GENS = 6, 7`). IPv6 annulé.
 
 ## Prochaine étape précise
