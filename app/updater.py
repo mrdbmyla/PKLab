@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import threading
 import urllib.request
@@ -31,15 +32,16 @@ def _download(url, digest):
         data = r.read(MAX_ZIP + 1)
     if len(data) > MAX_ZIP:
         raise ValueError("Fichier de mise à jour trop gros")
-    if digest and digest.startswith("sha256:"):
-        if hashlib.sha256(data).hexdigest() != digest[7:].lower():
-            raise ValueError("Fichier de mise à jour corrompu (empreinte différente)")
+    if hashlib.sha256(data).hexdigest() != digest[7:].lower():
+        raise ValueError("Fichier de mise à jour corrompu (empreinte différente)")
     return data
 
 
 def apply_light_update(url, digest, expected_version):
     if not paths.UPDATABLE:
         return {"ok": False, "needExe": True, "error": "Mise à jour légère impossible avec cette installation"}
+    if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+        return {"ok": False, "error": "Empreinte de la mise à jour absente ou invalide"}
     try:
         data = _download(url, digest)
     except Exception as e:

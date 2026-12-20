@@ -43,8 +43,25 @@ class LightUpdateSafetyTests(unittest.TestCase):
 
     def run_update(self, files):
         data = build_zip(files)
-        with mock.patch.object(updater, "_download", return_value=data):
-            return updater.apply_light_update("https://example.invalid/u.zip", "", "9.9.9")
+        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(data)):
+            return updater.apply_light_update("https://example.invalid/u.zip", "sha256:" + hashlib.sha256(data).hexdigest(), "9.9.9")
+
+    def test_missing_or_invalid_digest_stops_before_download(self):
+        before = self.snapshot()
+        for digest in ("", None, "sha1:abc", "sha256:", "sha256:" + "x" * 64):
+            with self.subTest(digest=digest), mock.patch("urllib.request.urlopen") as download:
+                result = updater.apply_light_update("https://example.invalid/u.zip", digest, "9.9.9")
+                download.assert_not_called()
+                self.assertFalse(result["ok"])
+                self.assertIn("empreinte", result["error"].lower())
+                self.assertEqual(self.snapshot(), before)
+
+    def test_wrong_digest_prevents_install(self):
+        before = self.snapshot()
+        with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(build_zip({"pklab.html": b"new"}))):
+            result = updater.apply_light_update("https://example.invalid/u.zip", "sha256:" + "0" * 64, "9.9.9")
+        self.assertFalse(result["ok"])
+        self.assertEqual(self.snapshot(), before)
 
     def snapshot(self):
         return {str(p.relative_to(self.base)).replace("\\", "/"): p.read_bytes()
