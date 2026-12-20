@@ -9075,7 +9075,7 @@ document.addEventListener("keydown", e => {
     };
     let pending = false;
     const soon = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; check(); }); };
-    setInterval(check, 150);
+    setInterval(check, 1000);
     for (const type of ["click", "keyup", "transitionend", "animationend"]) document.addEventListener(type, soon, true);
     new MutationObserver(soon).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden", "open", "class", "style"], childList: true });
 })();
