@@ -16,6 +16,9 @@ Source : `C:\pkmn` ; historique local : `C:\pkmn\github`. Lire `AGENTS.md`.
 
 - Exe de test pour l'utilisateur (20/12 22:57), construit depuis un clone propre de `c662e67` (`prep_build.py`, sans le correctif melonDS) : `_3dstest/exe_c662e67/PKLab.exe` sha256 `b1ee12cd7615…`, version affichée 1.0.5 (non montée). `check_exe.py` OK, `social.js` avec le Soul Link d'équipe embarqué.
 
+- `8a8f6c8` : grille « Place 1..6 » du Soul Link d'équipe ; `autoUpdate()` installe au démarrage une mise à jour légère vérifiée (sha256), une seule tentative par version (`pklab.majAutoTried`). Poussé sur `origin/main` le 20/12 (`ac6507d..8a8f6c8`), CI « Tests » n°2 verte.
+- Release 1.0.5 prête, NON publiée (pas de tag) : `_3dstest/exe_8a8f6c8/` (clone propre de `8a8f6c8`) — `PKLab.exe` sha256 `0433e6983559…`, `PKLab-x86_64.AppImage` `c6ead5d34b6f…` (essai sans fenêtre OK, version 1.0.5), notes `notes_1.0.5.md`. Pas de zip léger : les 1.0.4 ont besoin du nouvel exe. L'utilisateur publie la release `v1.0.5` sur GitHub.
+
 ## Testé / NON testé
 - `Ran 151 tests in 12.340s — OK` ; pyflakes `app tests` sans sortie ; dépôt propre ; écart `app.py` `1	13`.
 - Test en émulateur du 20/12 (avant ces correctifs) : pont mGBA, cartes 3G/4G, détection DS, saison/Multi Exp, embed validés (`_3dstest/exe2m/valid_20dec/`).
