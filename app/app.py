@@ -33,6 +33,7 @@ from coop_spectator import BattleSpectator, BattleWindowCapture, capture_battle_
 from collections import deque
 from pathlib import Path
 from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_description, inventory as _trade_inventory
+import crash_report
 from social_client import SocialClient, coop_game_digest
 import bw2_coop_patch
 from bw2_coop_actor import BW2_REVISIONS
@@ -6788,6 +6789,7 @@ def poll_loop(state):
 
 STATE = None
 SOCIAL = SocialClient()
+CRASHES = crash_report.Reporter(BASE_DIR, SOCIAL, lambda: APP_VERSION)
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -6865,6 +6867,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self._guarded(self._get)
 
     def _get(self):
+        if self.path == "/api/crash-setting":
+            self._send_json({"ok": True, "enabled": CRASHES.enabled})
+            return
         if self.path.split("?")[0] == "/pokemon_battle_data.json":
             body = (STATE.last_output_json if STATE and STATE.last_output_json is not None
                     else b'{"game":null,"tick":0,"battleType":null,"mons":[],"playerMons":[]}')
@@ -7150,6 +7155,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             viewer.close()
 
     def _post(self):
+        if self.path in ("/api/crash-setting", "/api/crash"):
+            setting = self.path == "/api/crash-setting"
+            if (self.headers.get_content_type() != "application/json"
+                    or not 0 < int(self.headers.get("Content-Length", 0)) <= (128 if setting else 65536)):
+                self.send_error(400)
+                return
+            data = self._read_json_body()
+            if setting:
+                try:
+                    CRASHES.set_enabled(data.get("enabled"))
+                except (ValueError, OSError):
+                    self._send_json({"ok": False, "enabled": CRASHES.enabled})
+                    return
+                self._send_json({"ok": True, "enabled": CRASHES.enabled})
+            elif data.get("kind") == "js" and all(isinstance(data.get(k), str) for k in ("message", "stack")):
+                CRASHES.submit("js", data["message"], data["stack"])
+                self._send_json({"ok": True})
+            else:
+                self.send_error(400)
+            return
         if self.path == "/api/season5":
             data = self._read_json_body()
             season = data.get("season") if isinstance(data, dict) else None
@@ -7559,6 +7584,7 @@ def main():
         if len(args) == 2 and args[0].isdigit():
             updater.run_guard(int(args[0]), args[1])
         return
+    CRASHES.install()
     if not IS_WIN:
         _watch_exit_signals()
     if "--wait-pid" in sys.argv:

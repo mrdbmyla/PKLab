@@ -99,6 +99,14 @@ class SocialClient:
         finally:
             staging.unlink(missing_ok=True)
 
+    def crash_profile(self):
+        with self.lock:
+            cfg = self.load()
+        if (cfg.get("registered") is True and isinstance(cfg.get("token"), str)
+                and re.fullmatch(r"[A-Za-z0-9_-]{43}", cfg["token"]) and relay_url(cfg.get("relay")) == cfg["relay"]):
+            return cfg
+        return None
+
     def send(self, cfg, action, **data):
         req = Request(cfg["relay"] + "/v1/social",
                       data=json.dumps({**data, "action": action}).encode("utf-8"),

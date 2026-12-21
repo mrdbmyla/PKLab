@@ -10,6 +10,7 @@ import threading
 import time
 
 import social_coop
+import social_crash
 import social_messages
 import social_progress
 from coop_spectate_store import BattleStreams, MAX_SPECTATE_BODY
@@ -118,6 +119,7 @@ class SocialStore:
             social_progress.install(db)
             social_messages.install(db)
             social_coop.install(db)
+            social_crash.install(db)
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=5)
@@ -249,6 +251,7 @@ class SocialStore:
         if now - self.purged < 3600:
             return
         self.purged = now
+        social_crash.purge(db, now)
         db.execute("DELETE FROM messages WHERE at < ?", (now - RETENTION,))
         db.execute("DELETE FROM direct_messages WHERE at < ?", (now - RETENTION,))
         social_messages.purge_forgotten(db, now)
@@ -285,6 +288,8 @@ class SocialStore:
             if profile is None:
                 raise SocialError("identity")
             me = profile["id"]
+            if action == "crash_report":
+                return social_crash.request(db, me, data, SocialError)
             if action == "sync":
                 self.purge(db, time.time())
                 return {**self.sync(db, me, data), "watchers": self.watchers(db, me)}
@@ -614,6 +619,9 @@ def read_body(stream, length, deadline, clock=time.monotonic):
     return b"".join(chunks)
 
 
+MAX_CRASH_BODY = 53248
+
+
 class RelayHandler(BaseHTTPRequestHandler):
     def setup(self):
         self.request.settimeout(8)
@@ -629,11 +637,13 @@ class RelayHandler(BaseHTTPRequestHandler):
                 self.send_error(404)
                 return
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= MAX_SPECTATE_BODY or self.headers.get_content_type() != "application/json":
+            if not 0 < length <= max(MAX_SPECTATE_BODY, MAX_CRASH_BODY) or self.headers.get_content_type() != "application/json":
                 raise SocialError("invalid")
             data = json.loads(read_body(self.rfile, length, time.monotonic() + BODY_SECONDS))
-            if not isinstance(data, dict) or (length > 8192 and (
-                    data.get("action") != "coop_spectate" or data.get("op") != "frame")):
+            if not isinstance(data, dict) or (length > 8192
+                    and not (data.get("action") == "crash_report" and length <= MAX_CRASH_BODY)
+                    and not (data.get("action") == "coop_spectate" and data.get("op") == "frame"
+                             and length <= MAX_SPECTATE_BODY)):
                 raise SocialError("invalid")
             scheme, _, token = self.headers.get("Authorization", "").partition(" ")
             if scheme != "Bearer":

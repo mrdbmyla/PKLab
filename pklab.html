@@ -6,6 +6,29 @@
 <title>PKLab</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <script>
+let crashEnabled = false;
+const crashSettingReady = fetch("/api/crash-setting", {cache: "no-store"})
+    .then(r => r.json()).then(data => {
+        if (!data.ok || typeof data.enabled !== "boolean") return false;
+        crashEnabled = data.enabled;
+        return true;
+    }).catch(() => false);
+function reportJsError(message, stack) {
+    crashSettingReady.then(() => {
+        if (!crashEnabled) return;
+        return fetch("/api/crash", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({kind: "js", message: String(message || "Error").slice(0, 2048),
+                                  stack: String(stack || "").slice(0, 8192)})});
+    }).catch(() => {});
+}
+window.onerror = (message, source, line, column, error) => {
+    reportJsError(message, error?.stack || `${source}:${line}:${column}`);
+};
+window.addEventListener("unhandledrejection", event => {
+    const reason = event.reason;
+    reportJsError(reason?.message || reason, reason?.stack);
+});
+
 try {
     for (const k of Object.keys(localStorage)) {
         if (/^pwh[._]/.test(k)) {
@@ -7950,9 +7973,9 @@ try {
 })();
 
 (() => {
-    const T = { fr: ["Langue", "Fond", "Langue, fond"],
-                en: ["Language", "Background", "Language, background"],
-                es: ["Idioma", "Fondo", "Idioma, fondo"] };
+    const T = { fr: ["Langue", "Fond", "Réglages"],
+                en: ["Language", "Background", "Settings"],
+                es: ["Idioma", "Fondo", "Ajustes"] };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("setBtn");
     btn.title = t[2];
@@ -7965,8 +7988,37 @@ try {
         <span class="tm-ic">${btn.innerHTML}</span><span style="flex:1"></span><button type="button" class="tm-close" aria-label="×">×</button></div>
       <div class="st-body"><div class="st-h">${t[0]}</div><div class="st-langs">${Object.keys(LANGS).map(l =>
           `<button type="button" data-lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div>
-        <div class="st-h">${t[1]}</div><div class="st-fond"></div></div></div>`;
+        <div class="st-h">${t[1]}</div><div class="st-fond"></div>
+        <div class="st-h">${tr("Rapports d'erreur")}</div>
+        <label class="st-auto"><input type="checkbox" id="crashEnabled" aria-describedby="crashHelp" disabled>
+          ${tr("Envoyer les rapports d'erreur anonymes")}</label>
+        <p id="crashHelp">${tr("Avec un profil social, le relais reçoit l’erreur, la pile d’appels, la version et le système. Il relie le rapport au profil pendant 30 jours pour compter les joueurs concernés.")}</p>
+        <div role="status" id="crashStatus"></div></div></div>`;
     document.body.appendChild(modal);
+    const checkbox = modal.querySelector("#crashEnabled");
+    const crashStatus = modal.querySelector("#crashStatus");
+    const settingError = tr("Impossible de lire ou d’enregistrer ce réglage.");
+    crashSettingReady.then(ok => {
+        checkbox.checked = crashEnabled;
+        checkbox.disabled = !ok;
+        if (!ok) crashStatus.textContent = settingError;
+    });
+    checkbox.addEventListener("change", async () => {
+        checkbox.disabled = true;
+        crashStatus.textContent = "";
+        try {
+            const r = await fetch("/api/crash-setting", {method: "POST", headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({enabled: checkbox.checked})});
+            const data = await r.json();
+            if (!data.ok || typeof data.enabled !== "boolean") throw new Error();
+            crashEnabled = data.enabled;
+        } catch {
+            crashStatus.textContent = settingError;
+        } finally {
+            checkbox.checked = crashEnabled;
+            checkbox.disabled = false;
+        }
+    });
 
     const pick = document.querySelector("#libraryHeader .fond-pick, .lib-right .fond-pick");
     if (pick) modal.querySelector(".st-fond").appendChild(pick);

@@ -1655,3 +1655,7 @@ Ferme et relance PKLab pour l'utiliser.	Close and restart PKLab to use it.
 La mise à jour n'a pas pu s'installer	The update could not be installed
 Nouvelle tentative automatique dans quelques secondes...	Trying again automatically in a few seconds...
 Quoi de neuf dans PKLab	What's new in PKLab
+Rapports d'erreur	Error reports
+Envoyer les rapports d'erreur anonymes	Send anonymous error reports
+Avec un profil social, le relais reçoit l’erreur, la pile d’appels, la version et le système. Il relie le rapport au profil pendant 30 jours pour compter les joueurs concernés.	With a social profile, the relay receives the error, call stack, version and operating system. It links the report to your profile for 30 days to count affected players.
+Impossible de lire ou d’enregistrer ce réglage.	Could not read or save this setting.
