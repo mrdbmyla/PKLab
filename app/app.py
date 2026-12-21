@@ -5559,6 +5559,13 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     return None, None
 
 
+def _melonds_running():
+    if IS_WIN:
+        import win32ts
+        return any((proc[2] or "").lower() == "melonds.exe" for proc in win32ts.WTSEnumerateProcesses())
+    return osdep.find_process(osdep.LINUX_EMU_NAMES["melonds"]) is not None
+
+
 def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None):
     with _SAVE_LAUNCH_LOCK:
         return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
@@ -5582,12 +5589,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             return False, str(error)
         if _TRADE_FILES.pending(path):
             return False, "coop_trade_pending"
-    if engine_key == "melonds" and path:
-        try:
-            if melonds_states.adopt_relocated_save(path) and STATE:
-                STATE.log("[Sauvegarde] sauvegarde .mlN.sav récupérée dans " + os.path.basename(path))
-        except OSError:
-            _log_ignored()
     coop_host = None
     coop_party = None
     coop_generic = None
@@ -5714,6 +5715,19 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             save_dir = Path(rom_path).absolute().parent if folder is not None else None
             if not _ensure_melonds_keyboard_defaults(config, jit=jit, state_dir=state_dir, save_dir=save_dir):
                 return False, "Impossible de préparer les états rapides de melonDS"
+            path = _battery_save_path(engine_key, rom_path)
+            if path:
+                if _TRADE_FILES.pending(path):
+                    return False, "coop_trade_pending"
+                try:
+                    report = STATE.log if STATE else print
+                    if melonds_states.adopt_relocated_save(path, log=report, busy=_melonds_running):
+                        report("[Sauvegarde] sauvegarde .mlN.sav récupérée dans " + os.path.basename(path))
+                except OSError as error:
+                    message = f"[Sauvegarde] Récupération interrompue : {error}"
+                    if STATE:
+                        STATE.log(message)
+                    return False, message
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
             _prepare_mgba_config()
