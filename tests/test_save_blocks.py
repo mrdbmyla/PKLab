@@ -138,5 +138,46 @@ class Gen5BackupTests(unittest.TestCase):
         self.assertTrue(all(SE.gen5_block_ok(out, d, b) for b in SE.gen5_blocks("BW")))
 
 
+class EditorIdentityTests(unittest.TestCase):
+    def test_ds_family_comes_from_the_save_not_the_rom(self):
+        raw = bytes(F.make_gen5("B2W2", party=[F.make_pk45(5)]))
+        sv = SE.open_save_bytes(raw, "POKEMON B")
+        self.assertEqual((sv.gen, sv.family), (5, "B2W2"))
+        self.assertTrue(sv.read_only)
+        self.assertIn(SE.ROM_MISMATCH, sv.problems)
+        SE.set_money(sv, 1234)
+        with self.assertRaises(ValueError):
+            SE.save_bytes(sv, raw)
+
+    def test_gen4_save_with_gen5_rom_is_read_only(self):
+        raw = bytes(F.make_gen4("PT"))
+        sv = SE.open_save_bytes(raw, "POKEMON B")
+        self.assertEqual((sv.gen, sv.family), (4, "PT"))
+        self.assertTrue(sv.read_only)
+
+    def test_matching_rom_stays_writable(self):
+        for fam, key in (("BW", "POKEMON B"), ("B2W2", "POKEMON W2"), ("B2W2", None)):
+            raw = bytes(F.make_gen5(fam, party=[F.make_pk45(5)]))
+            sv = SE.open_save_bytes(raw, key)
+            self.assertEqual((sv.family, sv.read_only, sv.problems), (fam, None, []), key)
+            SE.set_money(sv, 1234)
+            SE.save_bytes(sv, raw)
+        sv = SE.open_save_bytes(bytes(F.make_gen4("PT")), "POKEMON PL")
+        self.assertEqual((sv.family, sv.read_only), ("PT", None))
+
+    def test_write_save_leaves_file_untouched_on_mismatch(self):
+        import tempfile
+        raw = bytes(F.make_gen5("B2W2"))
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "s.sav"
+            p.write_bytes(raw)
+            sv = SE.open_save(str(p), "POKEMON B")
+            SE.set_money(sv, 99)
+            with self.assertRaises(ValueError):
+                SE.write_save(sv, str(p))
+            self.assertEqual(p.read_bytes(), raw)
+            self.assertEqual(sorted(x.name for x in Path(d).iterdir()), ["s.sav"])
+
+
 if __name__ == "__main__":
     unittest.main()

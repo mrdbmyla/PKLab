@@ -399,26 +399,64 @@ def open_save(path, game_key=None):
 
 def open_save_bytes(raw, game_key=None):
     if len(raw) in G6.FAMILIES:
-        return G6.open_save(raw, game_key)
+        return _opened(G6.open_save(raw, game_key))
     if len(raw) in G7.FAMILIES:
-        return G7.open_save(raw, game_key)
+        return _opened(G7.open_save(raw, game_key))
     if G2.SAVE_SIZE <= len(raw) <= G2.SAVE_SIZE + 0x40:
-        return G2.open_save(raw, game_key)
+        return _opened(G2.open_save(raw, game_key))
     if len(raw) in (0x20000, 0x20010):
-        return Gen3Save(raw[:0x20000])
+        return _opened(Gen3Save(raw[:0x20000]))
     if len(raw) == 0x80000:
-        fams = [GEN4_FAMILY[game_key]] if game_key in GEN4_FAMILY else ["PT", "HGSS", "DP"]
-        if game_key not in GEN5_FAMILY:
-            for fam in fams:
-                sv = Gen4Save(raw, fam)
+        found = nds_identify(raw)
+        expected = ((4, GEN4_FAMILY[game_key]) if game_key in GEN4_FAMILY else
+                    (5, GEN5_FAMILY[game_key]) if game_key in GEN5_FAMILY else None)
+        if found is not None:
+            sv = (Gen4Save if found[0] == 4 else Gen5Save)(raw, found[1])
+            if not sv.problems:
+                return _opened(sv, ROM_MISMATCH if expected and expected != found else None)
+        else:
+            for gen, fam in ([expected] if expected else []) + [(4, "PT"), (4, "HGSS"), (4, "DP"), (5, "BW"), (5, "B2W2")]:
+                sv = (Gen4Save if gen == 4 else Gen5Save)(raw, fam)
                 if not sv.problems:
-                    return sv
-        fam = GEN5_FAMILY.get(game_key) or ("B2W2" if raw[0x3EE04:0x3EE08] == raw[0x18E04:0x18E08] and
-                                             raw[0x3CE04:0x3CE08] != raw[0x18E04:0x18E08] else "BW")
-        sv = Gen5Save(raw, fam)
-        if not sv.problems:
-            return sv
+                    return _opened(sv, NDS_UNKNOWN)
     raise ValueError(f"Format de sauvegarde pas encore pris en charge ({len(raw)} octets)")
+
+
+ROM_MISMATCH = "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié."
+NDS_UNKNOWN = "Sauvegarde DS non reconnue avec certitude : lecture seule."
+
+
+def _opened(sv, read_only=None):
+    sv.read_only = read_only
+    if read_only:
+        sv.problems.append(read_only)
+    return sv
+
+
+def gen4_raw_footer(raw, fam, name, copy):
+    start, size = GEN4_LAYOUT[fam][name]
+    o = copy * 0x40000 + start
+    if fam == "HGSS":
+        count, fsize, magic, bid, _ = struct.unpack_from("<IIIHH", raw, o + size - 0x10)
+        return count, 0, fsize == size and magic in GEN4_MAGICS and bid == GEN4_BLOCK_ID[name]
+    count, block, fsize, magic, bid, _, _ = struct.unpack_from("<IIIIBBH", raw, o + size - 0x14)
+    return count, block, fsize == size and magic in GEN4_MAGICS and bid == GEN4_BLOCK_ID[name]
+
+
+def gen5_identified(raw, fam):
+    blocks = gen5_blocks(fam)
+    d = GEN5_BLOCKS[fam]["backup"]
+    if not any(gen5_block_ok(raw, base, blocks[-1]) for base in (0, d)):
+        return False
+    good = sum(1 for b in blocks[:-1] if gen5_block_ok(raw, 0, b) or gen5_block_ok(raw, d, b))
+    return 2 * good >= len(blocks) - 1
+
+
+def nds_identify(raw):
+    found = [(4, f) for f in ("DP", "PT", "HGSS")
+             if any(gen4_raw_footer(raw, f, n, c)[2] for n in ("general", "storage") for c in (0, 1))]
+    found += [(5, f) for f in ("BW", "B2W2") if gen5_identified(raw, f)]
+    return found[0] if len(found) == 1 else None
 
 
 if __name__ == "__main__":
@@ -1644,6 +1682,8 @@ def place_mon(sv, where, raw, table=None):
 
 
 def save_bytes(sv, old):
+    if getattr(sv, "read_only", None):
+        raise ValueError(sv.read_only)
     if sv.gen in (2, 6, 7):
         return bytes(sv.finish())
     if isinstance(sv, Gen5Save):

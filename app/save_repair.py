@@ -687,14 +687,7 @@ def _g4_magic(raw, fam):
     return None
 
 
-def _g4_raw_footer(raw, fam, name, copy):
-    start, size = SE.GEN4_LAYOUT[fam][name]
-    o = copy * 0x40000 + start
-    if fam == "HGSS":
-        count, fsize, magic, bid, _ = struct.unpack_from("<IIIHH", raw, o + size - 0x10)
-        return count, 0, fsize == size and magic in SE.GEN4_MAGICS and bid == SE.GEN4_BLOCK_ID[name]
-    count, block, fsize, magic, bid, _, _ = struct.unpack_from("<IIIIBBH", raw, o + size - 0x14)
-    return count, block, fsize == size and magic in SE.GEN4_MAGICS and bid == SE.GEN4_BLOCK_ID[name]
+_g4_raw_footer = SE.gen4_raw_footer
 
 
 def _g4_crc_only(raw, fam, name, copy):
@@ -707,23 +700,8 @@ def _g4_order(raw, fam, name, a, b):
     return SE.counter_cmp(ca[0], cb[0]) or SE.counter_cmp(ca[1], cb[1])
 
 
-def _g5_identified(raw, fam):
-    blocks = SE.gen5_blocks(fam)
-    d = SE.GEN5_BLOCKS[fam]["backup"]
-    if not any(SE.gen5_block_ok(raw, base, blocks[-1]) for base in (0, d)):
-        return False
-    good = sum(1 for b in blocks[:-1] if SE.gen5_block_ok(raw, 0, b) or SE.gen5_block_ok(raw, d, b))
-    return 2 * good >= len(blocks) - 1
-
-
-def nds_identify(raw):
-    found = [(4, f) for f in ("DP", "PT", "HGSS")
-             if any(_g4_raw_footer(raw, f, n, c)[2] for n in ("general", "storage") for c in (0, 1))]
-    found += [(5, f) for f in ("BW", "B2W2") if _g5_identified(raw, f)]
-    return found[0] if len(found) == 1 else None
-
-
-ROM_MISMATCH = "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié."
+nds_identify = SE.nds_identify
+ROM_MISMATCH = SE.ROM_MISMATCH
 
 
 def _nds(rep, raw, game_key, table, pockets):
