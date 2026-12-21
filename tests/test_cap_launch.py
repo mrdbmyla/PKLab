@@ -55,6 +55,7 @@ class LaunchTests(unittest.TestCase):
         env["bw2_coop_patch"].for_launch.return_value = None
         env["_ensure_bundled_extracted"].return_value = "exe"
         env["_bridge_script"].return_value = "bridge"
+        env.setdefault("_melonds_custom_save_path", Mock()).return_value = False
         if setup:
             setup(env)
         exec(self.code, env)
@@ -73,12 +74,37 @@ class LaunchTests(unittest.TestCase):
             self.assertNotIn("--patch", args)
             self.assertNotIn("cap_folder", vars(env["CURRENT_EMULATOR_PROC"]))
 
+    def test_custom_save_path_launches_without_cap(self):
+        def custom(env):
+            env["_melonds_custom_save_path"].return_value = True
+        env, args, path, _ = self.launch("melonds", "blue", custom)
+        self.assertEqual(args, ["exe", str(path)])
+        env["cap_color"].prepare.assert_not_called()
+        self.assertIsNone(env["_ensure_melonds_keyboard_defaults"].call_args.kwargs["save_dir"])
+
     def test_config_failure_removes_the_prepared_copy(self):
         def refuse(env):
             env["_ensure_melonds_keyboard_defaults"].return_value = False
         env, _, _, _ = self.launch("melonds", "blue", refuse, (False, "Impossible de préparer les états rapides de melonDS"))
         env["cap_color"].prepare.return_value.cleanup.assert_called_once()
         env["osdep"].popen_emulator.assert_not_called()
+
+    def test_custom_save_path_detection(self):
+        source = ast.parse((ROOT / "app/app.py").read_bytes())
+        node = next(n for n in source.body if getattr(n, "name", "") == "_melonds_custom_save_path")
+        env = {"os": os}
+        exec(compile(ast.Module([node], []), "app.py", "exec"), env)
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, folder)
+        config = folder / "melonDS.toml"
+        self.assertFalse(env["_melonds_custom_save_path"](str(folder)))
+        for text, custom in (('[Instance0]\nSaveFilePath = ""\n', False),
+                             ('[Instance0]\nSaveFilePath = "D:/a"\nPKLabSavePath = "D:/a"\n', False),
+                             ('[Instance0]\nSaveFilePath = "D:/mine"\n', True),
+                             ('[Instance0]\nSaveFilePath = "D:/mine"\nPKLabSavePath = "D:/a"\n', True),
+                             ('[Instance0\n', False)):
+            config.write_text(text, encoding="utf-8")
+            self.assertEqual(env["_melonds_custom_save_path"](str(folder)), custom, text)
 
     def test_ds_redirects_battery_to_original_only(self):
         env, args, path, temp = self.launch("melonds", "blue")

@@ -4101,6 +4101,17 @@ def _melonds_jit(direct, generic, hunt, patched):
     return patched or (hunt is None and (direct is None or generic is not None))
 
 
+def _melonds_custom_save_path(melonds_dir):
+    import tomllib
+    try:
+        with open(os.path.join(melonds_dir, "melonDS.toml"), "rb") as f:
+            instance = tomllib.load(f).get("Instance0", {})
+    except (OSError, ValueError):
+        return False
+    current = instance.get("SaveFilePath", "")
+    return bool(current) and current != instance.get("PKLabSavePath", "")
+
+
 def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, save_dir=None):
     toml_path = os.path.join(melonds_dir, "melonDS.toml")
     top = {"TargetFPS": f"{MELONDS_FPS[0]:.1f}", "LimitFPS": "true", "FastForwardFPS": f"{MELONDS_FPS[1]:.1f}",
@@ -5693,7 +5704,9 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             elif bw2_coop and STATE:
                 STATE.log("[Coop] ROM ou état sans crochet statique : JIT désactivé.")
         if (cap and not load_state and coop_session is None and hunt is None and folder is None
-                and engine_key in ("mgba", "melonds")):
+                and engine_key in ("mgba", "melonds")
+                and not (engine_key == "melonds"
+                         and _melonds_custom_save_path(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR))):
             try:
                 cap_folder = cap_color.prepare(rom_path, BASE_DIR, engine_key, cap)
                 if engine_key == "melonds":
