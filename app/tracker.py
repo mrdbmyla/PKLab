@@ -432,7 +432,7 @@ class Tracker:
         for area, key in zip(free, chosen):
             run[area] = {"sp": self.soul_party[key], "label": f"Équipe {area[1]}", "st": "alive", "id": key}
 
-    def soul_status(self, rom, session, *, active, lost=(), kept=(), starter=None, team=None):
+    def soul_status(self, rom, session, *, active, lost=(), kept=(), buried=(), starter=None, team=None):
         with self.lock:
             if self.rom != rom or self.data is None:
                 if starter is not None or team is not None:
@@ -470,12 +470,17 @@ class Tracker:
                     run[area]["st"] = "retired"
                     self.dirty = True
                     changed = True
+            for area in buried:
+                if area in run and run[area]["st"] != "buried":
+                    run[area] = {"sp": run[area]["sp"], "label": run[area]["label"], "st": "buried"}
+                    changed = self.dirty = True
+            occupied = {entry.get("id") for entry in run.values()}
             if changed:
                 self.save(force=True)
             encounters = [
                 {"area": key, "label": entry["label"][:120], "species": entry["sp"],
                  "status": "alive" if entry["st"] == "retired" else entry["st"]}
-                for key, entry in run.items() if entry["st"] != "pending"
+                for key, entry in run.items() if entry["st"] not in ("pending", "buried")
             ]
             starters = [{"id": key, "species": species} for key, species in self.soul_party.items()
                         if key not in occupied] if "starter" not in run else []

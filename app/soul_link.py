@@ -38,7 +38,8 @@ class SoulLink:
         mine = [pair for pair in self.state["pairs"] if me in pair.get("roster", pair["players"])]
         lost = [pair["area"] for pair in mine if pair["status"] == "lost"]
         kept = [pair["area"] for pair in mine if pair["status"] != "lost"]
-        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept, starter=starter, team=team)
+        report = self.tracker.soul_status(self.rom, self.session, active=active, lost=lost, kept=kept,
+                                          buried=self.state.get("buried") or (), starter=starter, team=team)
         if self.faint is not None and report.get("faint"):
             self.faint(set(report["faint"]))
         return report
@@ -147,6 +148,10 @@ class SoulLink:
         area = data.get("area") if isinstance(data, dict) else None
         if not self._active() or not isinstance(area, str) or re.fullmatch(r"starter|t[1-6]|z[0-9]{1,3}|m[0-9]{1,4}", area) is None:
             raise SocialError("coop_soul_fix")
+        if data.get("kind") == "bury":
+            self.state = self.client.coop_request("coop_soul_fix", session=self.session, fix={"area": area, "bury": True})["soul"]
+            self.sent.pop(area, None)
+            return
         label = data.get("label")
         try:
             entry = self.tracker.soul_edit(self.rom, self.session, area, data.get("kind"), data.get("identity"),

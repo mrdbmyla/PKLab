@@ -824,9 +824,9 @@
                         return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
                             '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
                     }).join(chain) + '</div>' + (pair.status === "lost" ? '<p class="soul-cause">' + soulCause(pair, nameOf) + '</p>' : "") +
-                    (pair.status === "lost" && pair.players[me] ? '<div class="social-line soul-grave-actions">' +
-                        (pair.players[me].status === "dead" ? button("Faire revivre", "soul_grave_alive", pair.area, true) : "") +
-                        button("Supprimer", "soul_grave_clear", pair.area) + '</div>' : "") +
+                    (pair.status === "lost" ? '<div class="social-line soul-grave-actions">' +
+                        (pair.players[me]?.status === "dead" ? button("Faire revivre", "soul_grave_alive", pair.area, true) : "") +
+                        button("Supprimer", "soul_grave_bury", pair.area) + '</div>' : "") +
                     (roster.includes(me) || (pair.status !== "lost" && roster.length < 4) ? fixer(pair) : "") + '</div>';
             };
             const tiles = pairs.filter(pair => pair.status !== "lost").map(tile).join("");
@@ -2036,10 +2036,10 @@
             let area = "";
             for (let tries = 0; tries < 50 && (!area || used.has(area)); tries++) area = "m" + (1 + Math.floor(Math.random() * 9999));
             run(() => refreshSoulLink("soul_fix", undefined, {area, label, kind: "mon", identity}));
-        } else if (command === "soul_grave_alive" || command === "soul_grave_clear") {
+        } else if (command === "soul_grave_alive" || command === "soul_grave_bury") {
             const pair = (soulLink?.state?.pairs || []).find(row => row.area === id);
             if (!pair) return;
-            const kind = command === "soul_grave_alive" ? "alive" : "clear";
+            const kind = command === "soul_grave_alive" ? "alive" : "bury";
             run(() => refreshSoulLink("soul_fix", undefined, {area: pair.area, label: pair.label, kind}));
         } else if (command.startsWith("soul_")) {
             const starter = command === "soul_starter" ? $("socialSoulStarter")?.value : undefined;

@@ -34,7 +34,16 @@ def install(db):
             session TEXT PRIMARY KEY REFERENCES coop_sessions(id) ON DELETE CASCADE,
             rules TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS coop_soul_buried (
+            session TEXT NOT NULL REFERENCES coop_sessions(id) ON DELETE CASCADE,
+            area TEXT NOT NULL,
+            PRIMARY KEY(session, area)
+        );
     """)
+
+
+def buried(db, session):
+    return {row["area"] for row in db.execute("SELECT area FROM coop_soul_buried WHERE session = ?", (session,))}
 
 
 def readiness(db, session):
@@ -103,12 +112,13 @@ def _freeze(db, session):
 def state(db, session, players):
     ready = readiness(db, session)
     rosters = _rosters(db, session)
+    gone = buried(db, session)
     pairs = {}
     for row in db.execute("""
         SELECT player, area, label, species, status FROM coop_soul_encounters
         WHERE session = ? ORDER BY area, player
     """, (session,)):
-        if row["player"] not in players:
+        if row["player"] not in players or row["area"] in gone:
             continue
         pair = pairs.setdefault(row["area"], {"area": row["area"], "label": row["label"], "players": {}})
         pair["players"][row["player"]] = {"species": row["species"], "status": row["status"]}
@@ -122,7 +132,8 @@ def state(db, session, players):
                               pair["players"].get(player, {}).get("status") == "alive" for player in roster)
                           else "waiting")
     planned, running = flags(db, session)
-    return {"ready": ready, "planned": planned, "started": running, "rules": rules(db, session), "pairs": list(pairs.values())}
+    return {"ready": ready, "planned": planned, "started": running, "rules": rules(db, session), "pairs": list(pairs.values()),
+            "buried": sorted(gone)}
 
 
 def report(db, session, me, players, encounters, error):
@@ -130,6 +141,7 @@ def report(db, session, me, players, encounters, error):
         raise error("invalid")
     ready = [player for player in readiness(db, session) if player in players]
     rosters = _rosters(db, session)
+    gone = buried(db, session)
     for entry in encounters:
         if not isinstance(entry, dict):
             raise error("invalid")
@@ -139,6 +151,8 @@ def report(db, session, me, players, encounters, error):
                 or type(species) is not int or not 1 <= species <= 809
                 or status not in ("alive", "dead", "miss")):
             raise error("invalid")
+        if key in gone:
+            continue
         if key not in rosters:
             known = db.execute("SELECT DISTINCT player FROM coop_soul_encounters WHERE session = ? AND area = ?",
                                (session, key)).fetchall()
@@ -161,6 +175,16 @@ def fix(db, session, me, players, data, error):
     key = data.get("area")
     if not isinstance(key, str) or AREA.fullmatch(key) is None:
         raise error("invalid")
+    if key in buried(db, session):
+        raise error("coop_soul_area")
+    if data.get("bury") is True:
+        lost = db.execute("SELECT 1 FROM coop_soul_encounters WHERE session = ? AND area = ? AND status IN ('dead', 'miss')",
+                          (session, key)).fetchone()
+        if not lost:
+            raise error("coop_soul_area")
+        db.execute("INSERT INTO coop_soul_buried(session, area) VALUES (?, ?)", (session, key))
+        db.execute("DELETE FROM coop_soul_encounters WHERE session = ? AND area = ?", (session, key))
+        return
     roster = _rosters(db, session).get(key)
     if roster is not None and me not in roster:
         lost = db.execute("SELECT 1 FROM coop_soul_encounters WHERE session = ? AND area = ? AND status IN ('dead', 'miss')",
