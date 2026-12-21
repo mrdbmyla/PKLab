@@ -1637,7 +1637,7 @@
             $("socialSetup").hidden = false;
             return;
         }
-        if (viewChat && activePeer && data.peer !== activePeer) selectConversation(null, null);
+        if (viewChat && activePeer && data.peer !== activePeer && tradePanel?.peer !== activePeer) selectConversation(null, null);
         if (viewChat && !activePeer && !data.rooms.some(room => room.id === activeRoom)) {
             activeRoom = $("socialMainView").dataset.list === "groups" ? data.rooms[0]?.id || null : null;
             const currentRevision = conversationRevision;
@@ -1787,6 +1787,7 @@
             const party = peer && !watch && coop.sessions.find(row =>
                 row.id === coop.active && (row.members ? row.members[peer]?.joined : row.joined));
             if (peer && !dialog.open && (watch || party || friend?.state === "friend")) {
+                if (party && ($("socialMainView").hidden || $("socialMainView").dataset.list !== "friends")) showView("friends");
                 selectConversation(null, friend?.state === "friend" || party ? peer : null);
                 if (party) tradePanel = {session: party.id, peer, trade: null, inventory: null};
                 $("socialPlay").click();
