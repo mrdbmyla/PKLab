@@ -532,6 +532,22 @@ class RepairTests(unittest.TestCase):
         out, after = self.repair(raw, ["g2_box_count_1"])
         self.assertEqual((after["state"], out[0x4450]), ("ok", 0))
 
+    def test_gen7_recalc_may_rewrite_the_signature_only(self):
+        import memecrypto
+        for fam in ("SM", "USUM"):
+            good = F.make_gen7(fam)
+            self.assertEqual(R.diagnose_bytes(bytes(good))["state"], "ok", fam)
+            raw = bytearray(good)
+            raw[0x10] ^= 0xFF
+            rep = R.diagnose_bytes(bytes(raw))
+            self.assertEqual(set(fix_ids(rep)), {"ctr_recalc"}, fam)
+            out, after = self.repair(raw, ["ctr_recalc"])
+            self.assertEqual(after["state"], "ok", fam)
+            self.assertTrue(memecrypto.check_save(out))
+            at = memecrypto.SIZES[len(out)][0]
+            diff = [i for i in range(len(out)) if out[i] != raw[i]]
+            self.assertTrue(all(at <= i < at + 0x80 or i >= len(out) - 0x200 for i in diff), fam)
+
     def test_ctr_recalc_only_when_chosen(self):
         raw = F.make_gen6()
         raw[0x10] ^= 0xFF

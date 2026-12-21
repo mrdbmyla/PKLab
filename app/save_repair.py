@@ -5,6 +5,7 @@ import tempfile
 import time
 from collections import Counter
 
+import memecrypto
 import save_editor as SE
 import save_gen2 as G2
 import save_gen6 as G6
@@ -368,6 +369,9 @@ def _zones(raw, rep, chosen):
               for f in chosen if f.startswith("g2_box_count_")]
     elif gen in (6, 7):
         z.append((len(raw) - 0x200, len(raw)))
+        if gen == 7:
+            at = memecrypto.SIZES[len(raw)][0]
+            z.append((at, at + 0x80))
     return z
 
 

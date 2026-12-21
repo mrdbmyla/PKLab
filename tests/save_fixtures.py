@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import save_editor as SE
 import save_gen2 as G2
 import save_gen6 as G6
+import save_gen7 as G7
 
 GEN4_MAGIC = 0x20060623
 
@@ -110,6 +111,17 @@ def make_gen6():
         struct.pack_into("<IHH", raw, mo + 4 + 8 * i, ln, bid, 0)
     sv = G6.Gen6Save(raw, "XY")
     return bytearray(sv.finish())
+
+
+def make_gen7(family="SM"):
+    size = {v: k for k, v in G7.FAMILIES.items()}[family]
+    raw = bytearray(size)
+    mo = size - 0x1F0
+    struct.pack_into("<I", raw, mo, 0x42454546)
+    raw[0x10] = 7
+    for i in range(40):
+        struct.pack_into("<IHH", raw, mo + 4 + 8 * i, 0x200, i, 0)
+    return bytearray(G7.Gen7Save(raw, family).finish())
 
 
 def gen5_seal(raw, family, base=0):
