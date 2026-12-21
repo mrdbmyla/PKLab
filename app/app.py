@@ -5679,8 +5679,11 @@ def _emulators_running():
         if IS_WIN:
             import win32ts
             names = {cfg["exe_name"].lower() for cfg in EMULATOR_BUNDLES.values() if cfg.get("exe_name")}
-            return any((proc[2] or "").lower() in names for proc in win32ts.WTSEnumerateProcesses())
-        return any(osdep.find_process(names) is not None for names in osdep.LINUX_EMU_NAMES.values())
+            names |= {"retroarch.exe", "no$gba.exe"}
+            running = [(proc[2] or "").lower() for proc in win32ts.WTSEnumerateProcesses()]
+            return any(n in names or (n.startswith("desmume") and n.endswith(".exe")) for n in running)
+        others = ("retroarch", "desmume", "desmume-gtk", "desmume-cli")
+        return any(osdep.find_process(names) is not None for names in (*osdep.LINUX_EMU_NAMES.values(), others))
     except Exception:
         return True
 

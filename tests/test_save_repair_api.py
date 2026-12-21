@@ -206,6 +206,22 @@ class AppRepairApiTests(unittest.TestCase):
             with patch.dict(sys.modules, {"win32ts": SimpleNamespace(WTSEnumerateProcesses=lambda: procs[:1])}):
                 ns["osdep"] = SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)}, find_process=lambda names: None)
                 self.assertFalse(ns["_emulators_running"]())
+                for name, found in (("RetroArch.exe", True), ("DeSmuME_0.9.13_x64.exe", True), ("desmume.exe", True),
+                                    ("NO$GBA.EXE", True), ("retroarch-setup.txt", False), ("notepad.exe", False)):
+                    ns["IS_WIN"] = True
+                    listed = SimpleNamespace(WTSEnumerateProcesses=lambda: procs[:1] + [(0, 3, name, None)])
+                    with patch.dict(sys.modules, {"win32ts": listed}):
+                        self.assertEqual(ns["_emulators_running"](), found, name)
+                for name, found in (("retroarch", True), ("desmume", True), ("bash", False)):
+                    ns["IS_WIN"] = False
+                    ns["osdep"] = SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)},
+                                                  find_process=lambda names: 7 if name in names else None)
+                    self.assertEqual(ns["_emulators_running"](), found, name)
+
+    def test_normal_editing_does_not_look_for_other_emulators(self):
+        for node in ast.parse(APP.read_bytes()).body:
+            if isinstance(node, ast.FunctionDef) and node.name in ("save_write", "_save_editor_mutation", "save_load"):
+                self.assertFalse(any(isinstance(n, ast.Name) and n.id == "_emulators_running" for n in ast.walk(node)))
 
     def test_gba_rom_title_reaches_editor_and_repairer(self):
         node = next(n for n in ast.parse(APP.read_bytes()).body
