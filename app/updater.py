@@ -244,17 +244,23 @@ def _install(zf, files, version, min_exe):
 
 
 EXE_NAME = "PKLab.exe"
+APPIMAGE_NAME = "PKLab-x86_64.AppImage"
 MIN_EXE_SIZE = 20 * 1024 * 1024
 MAX_EXE_SIZE = 400 * 1024 * 1024
 
 
-def apply_exe_update(url, digest):
+def _self_file():
     import sys
-    if not paths.UPDATABLE:
+    return paths.APPIMAGE or sys.executable
+
+
+def apply_exe_update(url, digest):
+    if not (paths.UPDATABLE or paths.APPIMAGE):
         return {"ok": False, "needPage": True, "error": "Mise à jour automatique impossible avec cette installation"}
     if not (digest or "").startswith("sha256:"):
         return {"ok": False, "needPage": True, "error": "Empreinte du nouvel exe absente"}
-    exe = sys.executable
+    exe = _self_file()
+    magic = b"\x7fELF" if paths.APPIMAGE else b"MZ"
     new, old = exe + ".new", exe + ".old"
     h = hashlib.sha256()
     size = 0
@@ -266,8 +272,8 @@ def apply_exe_update(url, digest):
                 chunk = r.read(1024 * 1024)
                 if not chunk:
                     break
-                if not first:
-                    first = chunk[:2]
+                if len(first) < len(magic):
+                    first = (first + chunk)[:len(magic)]
                 size += len(chunk)
                 if size > MAX_EXE_SIZE:
                     raise ValueError("Fichier de mise à jour trop gros")
@@ -281,9 +287,15 @@ def apply_exe_update(url, digest):
     except Exception as e:
         _rm(new)
         return {"ok": False, "error": str(e) if isinstance(e, ValueError) else "Téléchargement impossible"}
-    if h.hexdigest() != digest[7:].lower() or first != b"MZ" or size < MIN_EXE_SIZE:
+    if h.hexdigest() != digest[7:].lower() or first != magic or size < MIN_EXE_SIZE:
         _rm(new)
         return {"ok": False, "error": "Fichier de mise à jour corrompu (empreinte différente)"}
+    if paths.APPIMAGE:
+        try:
+            os.chmod(new, 0o755)
+        except OSError:
+            _rm(new)
+            return {"ok": False, "needPage": True, "error": "Écriture impossible dans le dossier de PKLab"}
     _rm(old)
     try:
         os.replace(exe, old)
@@ -307,24 +319,27 @@ def _rm(p):
 
 
 def cleanup_old_exe(wait_pid=None):
-    import sys
     import time
     if wait_pid:
         import osdep
         osdep.wait_pid(wait_pid)
-    if not paths.FROZEN:
+    if not (paths.FROZEN or paths.APPIMAGE):
         return
-    old = sys.executable + ".old"
+    exe = _self_file()
+    old = exe + ".old"
     for _ in range(20):
         if not os.path.exists(old):
             break
         _rm(old)
         time.sleep(0.25)
-    _rm(sys.executable + ".new")
+    _rm(exe + ".new")
 
 
 def restart_command():
     import sys
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS")) and k != "PKLAB_BASE_DIR"}
+    drop = ("PKLAB_BASE_DIR", "PKLAB_RES_DIR", "APPIMAGE", "APPDIR", "ARGV0", "OWD") if paths.APPIMAGE else ("PKLAB_BASE_DIR",)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS")) and k not in drop}
+    if paths.APPIMAGE:
+        return [paths.APPIMAGE, "--wait-pid", str(os.getpid())], env
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     return [sys.executable, "--wait-pid", str(os.getpid())], env

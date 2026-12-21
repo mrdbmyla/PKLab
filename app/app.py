@@ -948,7 +948,7 @@ def check_update():
     notes = [ln.strip()[2:].strip() for ln in str(rel.get("body") or "").splitlines() if ln.strip().startswith(("- ", "* "))][:6]
     url = str(rel.get("html_url") or "")
     UPDATE_INFO["url"] = url if url.startswith(f"https://github.com/{UPDATE_REPO}/") else ""
-    UPDATE_INFO["zip"] = UPDATE_INFO["exe"] = None
+    UPDATE_INFO["zip"] = UPDATE_INFO["exe"] = UPDATE_INFO["appimage"] = None
     for a in rel.get("assets") or []:
         dl = str(a.get("browser_download_url") or "")
         if not dl.startswith(f"https://github.com/{UPDATE_REPO}/releases/download/"):
@@ -958,9 +958,12 @@ def check_update():
             UPDATE_INFO["zip"] = info
         elif a.get("name") == updater.EXE_NAME and info["digest"].startswith("sha256:"):
             UPDATE_INFO["exe"] = info
-    auto = paths.UPDATABLE and bool(UPDATE_INFO["zip"] or UPDATE_INFO["exe"])
+        elif a.get("name") == updater.APPIMAGE_NAME and info["digest"].startswith("sha256:"):
+            UPDATE_INFO["appimage"] = info
+    auto = (paths.UPDATABLE and bool(UPDATE_INFO["zip"] or UPDATE_INFO["exe"])) or bool(paths.APPIMAGE and UPDATE_INFO["appimage"])
     return {"ok": True, "version": APP_VERSION, "configured": True, "latest": latest,
-            "newer": paths.ver_tuple(latest) > paths.ver_tuple(APP_VERSION), "notes": notes, "light": auto}
+            "newer": paths.ver_tuple(latest) > paths.ver_tuple(APP_VERSION), "notes": notes, "light": auto,
+            "canUpdate": bool(paths.UPDATABLE or paths.APPIMAGE)}
 
 
 def _game_busy():
@@ -970,7 +973,7 @@ def _game_busy():
 
 def apply_update():
     global APP_VERSION
-    z, e = UPDATE_INFO.get("zip"), UPDATE_INFO.get("exe")
+    z, e = UPDATE_INFO.get("zip"), UPDATE_INFO.get("appimage" if paths.APPIMAGE else "exe")
     r = {"ok": False, "needExe": True, "error": "Aucune mise à jour automatique disponible"}
     if z:
         r = updater.apply_light_update(z["url"], z["digest"], z["version"])

@@ -43,6 +43,9 @@ def res(*parts):
 APP_VERSION = "1.0.7"
 EXE_DIR = os.path.dirname(sys.executable).replace("\\", "/") if FROZEN else ""
 UPDATABLE = FROZEN and not TEST_DATA_DIR and sys.platform == "win32" and os.path.normcase(BASE_DIR) != os.path.normcase(EXE_DIR)
+_IMG = os.environ.get("APPIMAGE") or ""
+APPIMAGE = (_IMG if _APP_RES and not FROZEN and not TEST_DATA_DIR and sys.platform.startswith("linux")
+            and os.path.isabs(_IMG) and os.path.isfile(_IMG) else "")
 MAJ_FILE = os.path.join(BASE_DIR, "maj_installee.json")
 
 

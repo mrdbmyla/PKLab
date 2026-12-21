@@ -20,7 +20,7 @@ def load(**extra):
     events = []
     ns = {
         "APP_VERSION": "1.0.6", "UPDATE_INFO": {}, "STATE": None, "CURRENT_EMULATOR_PROC": None, "_COOP_HUNT": None,
-        "shiny4": SimpleNamespace(active=lambda: False),
+        "shiny4": SimpleNamespace(active=lambda: False), "paths": SimpleNamespace(APPIMAGE=""),
         "threading": SimpleNamespace(Thread=lambda target, daemon: SimpleNamespace(start=lambda: events.append("thread"))),
         "events": events,
     }
@@ -48,6 +48,17 @@ class UpdateRestartTests(unittest.TestCase):
         r = ns["apply_update"]()
         self.assertTrue(r["restart"] and r["deferred"])
         self.assertEqual(ns["events"], ["thread"])
+
+    def test_appimage_install_downloads_the_appimage_asset(self):
+        got = []
+        updater = SimpleNamespace(apply_light_update=lambda *a: {"ok": False, "needExe": True},
+                                  apply_exe_update=lambda url, digest: got.append(url) or {"ok": True, "exe": True})
+        ns = load(updater=updater, paths=SimpleNamespace(APPIMAGE="/home/a/PKLab-x86_64.AppImage"))
+        ns["UPDATE_INFO"].update(zip={"url": "z", "digest": "d", "version": "1.0.8"}, exe={"url": "e", "digest": "d", "version": "1.0.8"},
+                                 appimage={"url": "a", "digest": "d", "version": "1.0.8"})
+        r = ns["apply_update"]()
+        self.assertTrue(r["ok"] and r["restart"])
+        self.assertEqual(got, ["a"])
 
     def test_restart_starts_only_once_no_game_is_running(self):
         proc = Proc(True)

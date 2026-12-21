@@ -423,6 +423,39 @@ class ExeUpdateSafetyTests(unittest.TestCase):
             self.assertIn("fsync", events)
             self.assertLess(events.index("fsync"), events.index(("replace", "PKLab.exe.new", "PKLab.exe")))
 
+    def appimage_update(self, body):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        image = Path(directory.name) / "PKLab-x86_64.AppImage"
+        image.write_bytes(b"\x7fELF old")
+        with mock.patch.object(paths, "UPDATABLE", False), mock.patch.object(paths, "APPIMAGE", str(image)), \
+                mock.patch.object(updater, "MIN_EXE_SIZE", 1), mock.patch("urllib.request.urlopen", return_value=io.BytesIO(body)):
+            result = updater.apply_exe_update("https://example.invalid/PKLab-x86_64.AppImage", "sha256:" + hashlib.sha256(body).hexdigest())
+        return image, result
+
+    def test_appimage_replaces_itself_and_stays_executable(self):
+        body = b"\x7fELF" + bytes(4096)
+        image, result = self.appimage_update(body)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(image.read_bytes(), body)
+        self.assertFalse(Path(str(image) + ".new").exists())
+        if os.name != "nt":
+            self.assertTrue(os.stat(image).st_mode & 0o111)
+
+    def test_appimage_refuses_a_windows_exe(self):
+        image, result = self.appimage_update(b"MZ" + bytes(4096))
+        self.assertFalse(result["ok"])
+        self.assertEqual(image.read_bytes(), b"\x7fELF old")
+
+    def test_appimage_restart_relaunches_the_appimage_with_a_clean_environment(self):
+        env = {"APPIMAGE": "/x/P.AppImage", "APPDIR": "/tmp/.mount_x", "PKLAB_RES_DIR": "/tmp/.mount_x/usr/share/pklab", "HOME": "/h"}
+        with mock.patch.object(paths, "APPIMAGE", "/x/P.AppImage"), mock.patch.dict(os.environ, env, clear=True):
+            cmd, new_env = updater.restart_command()
+        self.assertEqual(cmd, ["/x/P.AppImage", "--wait-pid", str(os.getpid())])
+        self.assertEqual(new_env.get("HOME"), "/h")
+        for key in ("APPIMAGE", "APPDIR", "PKLAB_RES_DIR"):
+            self.assertNotIn(key, new_env)
+
 
 if __name__ == "__main__":
     unittest.main()

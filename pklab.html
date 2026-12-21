@@ -2160,9 +2160,6 @@ if (I18N) {
     #majGate .mg-bar[hidden] { display: none; }
     #majGate .mg-state { margin: 0; min-height: 1.4em; font-size: 13.5px; color: var(--text-dim); }
     #majGate .mg-state:empty { display: none; }
-    #majGate .mg-go { padding: 10px 28px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-tx); font: 700 15px var(--cond); cursor: pointer; }
-    #majGate .mg-go:is(:hover, :focus-visible) { filter: brightness(1.1); outline: 2px solid var(--accent); outline-offset: 3px; }
-    #majGate .mg-go[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { #majGate .mg-card, #majGate .mg-logo, #majGate .mg-bar span { animation: none; } #majGate .mg-bar span { background-size: 100% 100%; opacity: .6; } }
 </style>
 
@@ -3072,7 +3069,6 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <div class="mg-vers" id="majGateVers" translate="no" hidden></div>
             <div class="mg-bar" id="majGateBar"><span></span></div>
             <p class="mg-state" id="majGateState" aria-live="polite"></p>
-            <button type="button" class="mg-go" id="majGateGo" hidden>Télécharger</button>
         </div>
     </div>
     <div id="topbar">
@@ -5263,36 +5259,36 @@ maj("majGo").addEventListener("click", () => {
 const majGate = maj("majGate");
 const majGateLock = on => document.querySelectorAll("body > *:not(#majGate)").forEach(el => { el.inert = on; });
 majGateLock(true);
-maj("majGateGo").addEventListener("click", () => fetch("/api/open-update", { method: "POST" }));
 function majGateSay(title, state, done) {
     maj("majGateTitle").textContent = tr(title);
     maj("majGateState").textContent = state ? tr(state) : "";
     maj("majGateBar").hidden = !!done;
 }
-function majGateBlock(state) {
-    majGateSay("Mise à jour obligatoire", state || "Une nouvelle version de PKLab est disponible. Télécharge-la pour continuer.", true);
-    maj("majGateGo").hidden = false;
-    maj("majGateGo").focus();
-}
+const majTries = n => { try { if (n === undefined) return Number(sessionStorage.getItem("pklab.majTries")) || 0; sessionStorage.setItem("pklab.majTries", String(n)); } catch (e) {  } return 0; };
 async function autoUpdate() {
-    const d = await checkUpdate(false);
-    if (!d || !d.ok || !d.newer || !d.latest) {
-        majGateLock(false);
-        majGate.classList.add("mg-out");
-        setTimeout(() => { majGate.hidden = true; }, 400);
-        return;
+    for (;;) {
+        const d = await checkUpdate(false);
+        if (!d || !d.ok || !d.newer || !d.latest || !d.canUpdate) {
+            majTries(0);
+            majGateLock(false);
+            majGate.classList.add("mg-out");
+            setTimeout(() => { majGate.hidden = true; }, 400);
+            return;
+        }
+        const vers = maj("majGateVers");
+        vers.innerHTML = `${escapeAttr(d.version)} &rarr; <b>${escapeAttr(d.latest)}</b>`;
+        vers.hidden = false;
+        const n = majTries();
+        if (n) await new Promise(ok => setTimeout(ok, Math.min(60, 5 * 2 ** (n - 1)) * 1000));
+        majTries(n + 1);
+        majGateSay("Installation de la mise à jour...", "Ne ferme pas PKLab.");
+        const r = d.light ? await installUpdate() : { ok: false };
+        if (r.ok) {
+            majGateSay("Mise à jour installée", r.reload ? "La page se recharge..." : "PKLab redémarre...", true);
+            return;
+        }
+        majGateSay("La mise à jour n'a pas pu s'installer", "Nouvelle tentative automatique dans quelques secondes...");
     }
-    const vers = maj("majGateVers");
-    vers.innerHTML = `${escapeAttr(d.version)} &rarr; <b>${escapeAttr(d.latest)}</b>`;
-    vers.hidden = false;
-    let tried = "";
-    try { tried = sessionStorage.getItem("pklab.majForced") || ""; } catch (e) {  }
-    if (!d.light || tried === d.latest) return majGateBlock();
-    try { sessionStorage.setItem("pklab.majForced", d.latest); } catch (e) {  }
-    majGateSay("Installation de la mise à jour...", "Ne ferme pas PKLab.");
-    const r = await installUpdate();
-    if (!r.ok) return majGateBlock(r.error);
-    majGateSay("Mise à jour installée", r.reload ? "La page se recharge..." : r.restart ? "PKLab redémarre..." : "Ferme et relance PKLab pour l'utiliser.", true);
 }
 function reloadInLibrary() {
     const screen = document.getElementById("libraryScreen");
