@@ -21,10 +21,10 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 ## Commits et exécutables
 - Poussés le 21/12 (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44`, `6c07961`, `bed2656` et ce commit de notes.
 - Tout est poussé : `origin/main` = `bc872c8`, CI verte.
-- Livrables 1.0.7 NON publiés : `_3dstest/exe_107n/` — HEAD `53069d3` (en plus de 9430b16 : EV + Puissance Cachée, navigation manette, réparateur de save relu 2× par Codex Astra = publiable, éditeur en lecture seule si save/ROM contradictoires), `PKLab.exe` `139763e8a527…`, `PKLab-x86_64.AppImage` `3550479191eb…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, 480 tests + 3 Playwright OK. Tout est poussé jusqu'à `53069d3`, CI verte. `exe_107l` et `exe_107m` supprimés.
+- Livrables 1.0.7 NON publiés : `_3dstest/exe_107o/` — HEAD `7e01f88` (carte « Réparateur de sauvegarde » dans Outils) (en plus de 9430b16 : EV + Puissance Cachée, navigation manette, réparateur de save relu 2× par Codex Astra = publiable, éditeur en lecture seule si save/ROM contradictoires), `PKLab.exe` `ada5691f4cf3…`, `PKLab-x86_64.AppImage` `b72986800aa5…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, 480 tests + 3 Playwright OK. Poussé jusqu'à `53069d3`, CI verte ; `9abd7b0`, `7e01f88` et ce commit de notes NON poussés. `exe_107l`..`exe_107n` supprimés.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : à tester en vrai (save réellement abîmée, réparée par l'interface puis chargée en jeu). Émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publie la 1.0.7 depuis `exe_107n` puis `check_release.py --online`. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai `.mlN.sav` sur copie isolée, exe lui-même.
+- L'utilisateur publie la 1.0.7 depuis `exe_107o` puis `check_release.py --online`. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai `.mlN.sav` sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` requise.
