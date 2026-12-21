@@ -21,10 +21,10 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 ## Commits et exécutables
 - Non poussés (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44`, `6c07961`, `bed2656` et ce commit de notes.
 - Tout est poussé : `origin/main` = `bc872c8`, CI verte.
-- Livrables 1.0.7 NON publiés : `_3dstest/exe_107l/` — HEAD `9430b16` (bouton Amis, pseudo coop Jersey 10, récupération .mlN.sav durcie + lecture seule), `PKLab.exe` `70ee7b16c633…`, `PKLab-x86_64.AppImage` `a776da25b4e4…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, CI verte. Anciens exe_107b..k supprimés.
+- Livrables 1.0.7 NON publiés : `_3dstest/exe_107m/` — HEAD `bdd8d33` (en plus de 9430b16 : EV + Puissance Cachée, navigation manette, réparateur de save relu 2× par Codex Astra = publiable, éditeur en lecture seule si save/ROM contradictoires), `PKLab.exe` `95618eee0a3c…`, `PKLab-x86_64.AppImage` `462a58479c91…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, 480 tests + 3 Playwright OK. 35 commits locaux NON poussés (CI non lancée). `exe_107l` supprimé.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : à tester en vrai (save réellement abîmée, réparée par l'interface puis chargée en jeu). Émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publie la 1.0.7 depuis `exe_107l` puis `check_release.py --online`. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai `.mlN.sav` sur copie isolée, exe lui-même.
+- Push des 35 commits sur accord de l'utilisateur, CI verte, puis l'utilisateur publie la 1.0.7 depuis `exe_107m` puis `check_release.py --online`. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai `.mlN.sav` sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` requise.
