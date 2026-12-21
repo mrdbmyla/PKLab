@@ -4177,6 +4177,7 @@ function guardedRefresh(read) {
 
 let shiny4Busy = false;
 let shiny4SeenAt = 0;
+let shiny4Active = false, shiny4Next = 0;
 function s4esc(t) {
     return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
@@ -4193,6 +4194,21 @@ const shiny4Refresh = guardedRefresh(async (current, signal) => {
     let d;
     try { d = await (await fetch("/api/shiny4-status", { signal })).json(); } catch (e) { return; }
     if (!current()) return;
+    shiny4Active = !!d.active;
+    shiny4Next = d.available || shiny4Active ? 0 : Date.now() + 4200;
+    if (!document.hidden) renderShiny4(d);
+    if (!shiny4Active) { shiny4SeenAt = 0; return; }
+    const sh = (d.slots || []).findIndex(sl => sl.shiny);
+    if (sh < 0) { shiny4SeenAt = 0; return; }
+    if (!shiny4SeenAt) shiny4SeenAt = Date.now();
+    if (Date.now() - shiny4SeenAt > 2000 && !shiny4Busy) {
+        shiny4SeenAt = 0;
+        shiny4Busy = true;
+        await shiny4Post("/api/shiny4-keep", { i: sh });
+        shiny4Busy = false;
+    }
+});
+function renderShiny4(d) {
     shiny4Btn.hidden = !d.available || d.active;
     ndsStateButtons.forEach(button => { button.hidden = !d.quickState; });
     shiny4Bar.hidden = !d.active;
@@ -4205,16 +4221,7 @@ const shiny4Refresh = guardedRefresh(async (current, signal) => {
         return `<button type="button" class="s4-slot${sl.shiny ? " shiny" : ""}" data-i="${i}" title="${s4esc(tip)}">${i + 1} · ${s4esc(label)}</button>`;
     }).join("");
     if (shiny4Slots.innerHTML !== html) shiny4Slots.innerHTML = html;
-    const sh = (d.slots || []).findIndex(sl => sl.shiny);
-    if (sh < 0) { shiny4SeenAt = 0; return; }
-    if (!shiny4SeenAt) shiny4SeenAt = Date.now();
-    if (Date.now() - shiny4SeenAt > 2000 && !shiny4Busy) {
-        shiny4SeenAt = 0;
-        shiny4Busy = true;
-        await shiny4Post("/api/shiny4-keep", { i: sh });
-        shiny4Busy = false;
-    }
-});
+}
 const s4Info = document.getElementById("s4Info");
 const s4InfoHide = document.getElementById("s4InfoHide");
 let s4InfoDone = null;
@@ -4254,6 +4261,7 @@ shiny4Btn.addEventListener("click", async () => {
     shiny4Btn.disabled = true;
     shiny4Btn.querySelector(".s4-txt").textContent = tr("Ouverture des 4 fenêtres...");
     const d = await shiny4Post("/api/shiny4-start");
+    if (d.ok) { shiny4Active = true; shiny4Next = 0; }
     shiny4Btn.disabled = false;
     shiny4Btn.querySelector(".s4-txt").textContent = tr("Chasse");
     shiny4Busy = false;
@@ -4280,7 +4288,11 @@ shiny4Slots.addEventListener("click", async e => {
     if (!d.ok) alert(tr(d.error || "Impossible de garder cette partie"));
     shiny4Refresh();
 });
-setInterval(shiny4Refresh, 700);
+function shiny4Tick() {
+    if (!shiny4Active && (document.hidden || Date.now() < shiny4Next)) return;
+    shiny4Refresh();
+}
+setInterval(shiny4Tick, 700);
 shiny4Refresh();
 const redetectBtn = document.getElementById("redetectBtn");
 redetectBtn.addEventListener("click", async () => {
@@ -4733,6 +4745,7 @@ let lastLaunchNewGame = false;
 const NEW_GAME_CONTINUE_MS = 3000;
 async function waitForDetection() {
     const myGen = ++detectGeneration;
+    shiny4Next = 0;
     const newGame = lastLaunchNewGame;
     lastLaunchNewGame = false;
     detectTitle.textContent = newGame ? "Nouvelle partie" : "Détection en cours...";
@@ -6801,7 +6814,7 @@ const refreshSpeed = guardedRefresh(async (current, signal) => {
     if (speedDrag || speedSending !== null || document.hidden) return;
     try {
         const d = await (await fetch("/api/fast-forward", { cache: "no-store", signal })).json();
-        if (!current() || speedDrag || speedSending !== null) return;
+        if (!current() || document.hidden || speedDrag || speedSending !== null) return;
         if (!d.available) { if (speedAvailable) renderSpeedUI(d.speed, false); return; }
         if (!speedAvailable) { renderSpeedUI(d.speed, true); return true; }
         if (d.speed !== currentSpeed) {
@@ -6934,12 +6947,13 @@ document.getElementById("nuzList").addEventListener("click", async e => {
     if (d.ok) renderNuzlocke(d.journal);
 });
 async function refreshJournal(force) {
+    if (document.hidden && !force) return;
     if (journalBusy || (!force && Date.now() - journalLastFetch < 4000)) return;
     journalBusy = true;
     journalLastFetch = Date.now();
     try {
         const d = await (await fetch("/api/journal", { cache: "no-store" })).json();
-        renderNuzlocke(d.journal);
+        if (!document.hidden) renderNuzlocke(d.journal);
     } catch (e) {}
     journalBusy = false;
 }
@@ -7014,6 +7028,13 @@ const poll = guardedRefresh(async (current, signal) => {
             lastTickSeenAt = now;
         }
         const ageSec = lastTickSeenAt === null ? 0 : Math.floor((now - lastTickSeenAt) / 1000);
+        if (document.hidden) {
+            if (data.game && ageSec <= STALE_AFTER_SEC) {
+                checkForShinyAlert(data.mons);
+                saveLeadMon(data.playerMons);
+            }
+            return;
+        }
 
         if (!data.game) {
             statusText.textContent = "En attente d'un jeu";
@@ -7054,7 +7075,7 @@ const poll = guardedRefresh(async (current, signal) => {
         refreshCheats();
         refreshMinimap();
     } catch (e) {
-        if (!current()) return;
+        if (!current() || document.hidden) return;
         statusText.textContent = "Pas de données (le script Lua tourne-t-il ? un combat a-t-il eu lieu ?)";
         statusEl.classList.remove("live");
         statusEl.classList.add("stale");
@@ -7076,10 +7097,11 @@ function hideCheats() {
 }
 
 const refreshCheats = guardedRefresh(async (current, signal) => {
+    if (document.hidden) return;
     try {
         const res = await fetch("/api/cheats", { cache: "no-store", signal });
         const data = await res.json();
-        if (!current()) return;
+        if (!current() || document.hidden) return;
         const cheats = data.cheats || [];
         const key = cheats.map(c => c.key + (c.off ? "-" : "") + (c.on ? "+" : "")).join(",");
         if (key === lastCheatsKey) return;
@@ -7230,10 +7252,11 @@ function renderMinimapPartners(data, noImage) {
 }
 
 const refreshMinimap = guardedRefresh(async (current, signal) => {
+    if (document.hidden) return;
     try {
         const res = await fetch("/api/minimap", { cache: "no-store", signal });
         const data = await res.json();
-        if (!current()) return;
+        if (!current() || document.hidden) return;
         if (!data || !data.name) {
             hideMinimap();
             return;
@@ -7265,7 +7288,7 @@ const refreshMinimap = guardedRefresh(async (current, signal) => {
             sizeModalImage(data);
             positionDot(document.getElementById("mapModalDot"), data);
         }
-    } catch (e) { if (current()) hideMinimap(); }
+    } catch (e) { if (current() && !document.hidden) hideMinimap(); }
 });
 
 const ENCOUNTER_SECTION_LABELS = {
@@ -8214,6 +8237,16 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
 
 poll();
 setInterval(poll, 1000);
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        refreshCheats.invalidate();
+        refreshMinimap.invalidate();
+        return;
+    }
+    poll();
+    refreshSpeed();
+    shiny4Refresh();
+});
 </script>
 <script>
 (() => {
