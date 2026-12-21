@@ -337,6 +337,35 @@ class RubySapphireTests(unittest.TestCase):
                 self.assertEqual(F.SE.open_save_bytes(F.SE.save_bytes(sv, raw)).trainer()["money"], 4321)
 
 
+class RubyOrEmeraldEditorTests(unittest.TestCase):
+    def opened(self, raw, key=None):
+        return F.SE.open_save_bytes(bytes(raw), key)
+
+    def test_rom_of_the_other_game_opens_read_only(self):
+        for emerald, wrong in ((True, "POKEMON RUBY"), (True, "POKEMON SAPP"), (False, "POKEMON EMER")):
+            with self.subTest(emerald=emerald, wrong=wrong):
+                self.assertEqual(self.opened(F.make_gen3_rse(emerald, 5), wrong).read_only, F.SE.ROM_MISMATCH)
+
+    def test_matching_rom_or_no_rom_stays_editable(self):
+        for emerald, keys in ((True, (None, "POKEMON EMER")), (False, (None, "POKEMON RUBY", "POKEMON SAPP"))):
+            for key in keys:
+                for word in (0, 5, 0x89ABCDEF):
+                    with self.subTest(emerald=emerald, key=key, word=word):
+                        self.assertIsNone(self.opened(F.make_gen3_rse(emerald, word), key).read_only)
+
+    def test_impossible_money_opens_read_only(self):
+        for money, expected in ((999999, None), (1000000, F.SE.GEN3_UNSURE)):
+            for emerald in (True, False):
+                with self.subTest(money=money, emerald=emerald):
+                    self.assertEqual(self.opened(F.make_gen3_rse(emerald, 5, money)).read_only, expected)
+
+    def test_emerald_hack_without_its_marker_is_not_written(self):
+        raw = F.make_gen3_rse(False, 0x5A17B0C1, 3000 ^ 0x5A17B0C1)
+        for key in (None, "POKEMON EMER"):
+            with self.subTest(key=key):
+                self.assertTrue(self.opened(raw, key).read_only)
+
+
 class RubyOrEmeraldCopyTests(unittest.TestCase):
     def verdict(self, current, copy, key=None):
         with tempfile.TemporaryDirectory() as d:

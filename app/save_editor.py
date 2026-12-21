@@ -455,6 +455,11 @@ def gen3_identity_problem(sv, game_key=None):
     if expected and expected != sv.family:
         return ROM_MISMATCH
     s1 = sv.sections[1][1]
+    if sv.family == "RSE":
+        if expected and game_key.startswith("POKEMON EMER") != sv.is_emerald():
+            return ROM_MISMATCH
+        if struct.unpack_from("<I", s1, 0x490)[0] ^ sv.key > 999999:
+            return GEN3_UNSURE
     if sv.family == "FRLG" and struct.unpack_from("<I", s1, 0x234)[0] and _g3_party_plausible(s1, 0x234) and not (
             struct.unpack_from("<I", s1, 0x34)[0] and _g3_party_plausible(s1, 0x34)):
         return GEN3_UNSURE
