@@ -19,6 +19,26 @@ def gen4_block(raw, family, name, copy, counters, marker=0):
     return o
 
 
+def gen5_seal(raw, family, base=0):
+    blocks = SE.gen5_blocks(family)
+    for o, ln, chk, mirror in blocks[:-1]:
+        c = SE._crc16_ccitt(bytes(raw[base + o:base + o + ln]))
+        struct.pack_into("<H", raw, base + chk, c)
+        struct.pack_into("<H", raw, base + mirror, c)
+    t0, tlen, tchk, _ = blocks[-1]
+    struct.pack_into("<H", raw, base + tchk, SE._crc16_ccitt(bytes(raw[base + t0:base + t0 + tlen])))
+
+
+def make_gen5(family="BW"):
+    raw = bytearray(0x80000)
+    d = SE.GEN5_BLOCKS[family]["backup"]
+    for b in range(24):
+        raw[0x400 + b * 0x1000 + 0x10] = b + 1
+    gen5_seal(raw, family)
+    raw[d:2 * d] = raw[0:d]
+    return raw
+
+
 def make_gen4(family="PT", general=((1, 3), (1, 2)), storage=((1, 1), None)):
     raw = bytearray(b"\xFF" * 0x80000)
     for name, copies in (("general", general), ("storage", storage)):

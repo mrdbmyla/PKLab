@@ -30,5 +30,29 @@ class Gen4ActiveBlockTests(unittest.TestCase):
         self.assertEqual(sv.blocks["general"], 0x40000)
 
 
+class Gen5BackupTests(unittest.TestCase):
+    def test_corrupt_main_block_does_not_overwrite_sane_backup(self):
+        for family in ("BW", "B2W2"):
+            raw = F.make_gen5(family)
+            d = SE.GEN5_BLOCKS[family]["backup"]
+            good = bytes(raw[d + 0x3400:d + 0x4400])
+            raw[0x3400 + 0x20] ^= 0xFF
+            sv = SE.Gen5Save(raw, family)
+            out = SE.save_bytes(sv, bytes(raw))
+            self.assertEqual(out[d + 0x3400:d + 0x4400], good, family)
+            self.assertTrue(all(SE.gen5_block_ok(out, d, b) for b in SE.gen5_blocks(family)), family)
+            t0, tlen, tchk, _ = SE.gen5_blocks(family)[-1]
+            self.assertEqual(out[d + t0 + 8:d + t0 + 10], out[d + 0x43F2:d + 0x43F4], family)
+
+    def test_valid_main_changes_reach_backup(self):
+        raw = F.make_gen5("BW")
+        d = SE.GEN5_BLOCKS["BW"]["backup"]
+        sv = SE.Gen5Save(raw, "BW")
+        SE.write_mon(sv, ("box", 0, 1), b"\x01" * 136)
+        out = SE.save_bytes(sv, bytes(raw))
+        self.assertEqual(out[d + 0x400 + 136:d + 0x400 + 272], b"\x01" * 136)
+        self.assertTrue(all(SE.gen5_block_ok(out, d, b) for b in SE.gen5_blocks("BW")))
+
+
 if __name__ == "__main__":
     unittest.main()
