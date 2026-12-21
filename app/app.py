@@ -963,31 +963,39 @@ def check_update():
             "newer": paths.ver_tuple(latest) > paths.ver_tuple(APP_VERSION), "notes": notes, "light": auto}
 
 
+def _game_busy():
+    proc = CURRENT_EMULATOR_PROC
+    return (proc is not None and proc.poll() is None) or shiny4.active() or _COOP_HUNT is not None
+
+
 def apply_update():
+    global APP_VERSION
     z, e = UPDATE_INFO.get("zip"), UPDATE_INFO.get("exe")
     r = {"ok": False, "needExe": True, "error": "Aucune mise à jour automatique disponible"}
     if z:
         r = updater.apply_light_update(z["url"], z["digest"], z["version"])
-    if not r.get("ok") and r.get("needExe") and e:
+    light = bool(r.get("ok"))
+    if not light and r.get("needExe") and e:
         r = updater.apply_exe_update(e["url"], e["digest"])
         if r.get("needPage"):
             r["needExe"] = True
     if r.get("ok"):
         if STATE:
-            STATE.log(f"Mise à jour installée : {z['version'] if z else e['version']}")
-        r["restart"] = True
-        threading.Thread(target=_restart_after_update, daemon=True).start()
+            STATE.log(f"Mise à jour installée : {z['version'] if light else e['version']}")
+        if light:
+            APP_VERSION = r.get("version") or z["version"]
+            r["reload"] = True
+        else:
+            r["restart"] = True
+            r["deferred"] = _game_busy()
+            threading.Thread(target=_restart_after_update, daemon=True).start()
     return r
 
 
 def _restart_after_update():
     time.sleep(1.0)
-    choice = ask_save_state_choice()
-    if choice == "cancel":
-        return
-    if choice == "save":
-        send_save_state_hotkey()
-        time.sleep(1.5)
+    while _game_busy():
+        time.sleep(2.0)
     cmd, env = updater.restart_command()
     try:
         subprocess.Popen(cmd, env=env, close_fds=True, creationflags=osdep.DETACHED,

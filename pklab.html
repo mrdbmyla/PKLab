@@ -5245,6 +5245,15 @@ async function autoUpdate() {
     const r = await installUpdate();
     if (!r.ok && !r.needExe) { try { localStorage.removeItem("pklab.majAutoTried"); } catch (e) {  } }
 }
+function reloadInLibrary() {
+    const screen = document.getElementById("libraryScreen");
+    if (!screen.hidden) return setTimeout(() => location.reload(), 1200);
+    new MutationObserver((_, obs) => {
+        if (screen.hidden) return;
+        obs.disconnect();
+        location.reload();
+    }).observe(screen, { attributes: true, attributeFilter: ["hidden"] });
+}
 async function installUpdate() {
     const st = maj("majState"), go = maj("majGo");
     go.disabled = true;
@@ -5252,8 +5261,12 @@ async function installUpdate() {
     let r;
     try { r = await (await fetch("/api/apply-update", { method: "POST" })).json(); } catch (e) { r = { ok: false, error: "erreur" }; }
     if (r.ok) {
-        st.className = "maj-state ok"; st.textContent = tr(r.restart ? "Mise à jour installée. PKLab redémarre..." : "Mise à jour installée. Ferme et relance PKLab pour l'utiliser.");
+        st.className = "maj-state ok";
+        st.textContent = tr(r.reload ? "Mise à jour installée. La page se recharge..." :
+            r.deferred ? "Mise à jour installée. PKLab redémarrera tout seul quand tu quitteras le jeu." :
+            r.restart ? "Mise à jour installée. PKLab redémarre..." : "Mise à jour installée. Ferme et relance PKLab pour l'utiliser.");
         go.hidden = maj("majLater").hidden = true;
+        if (r.reload) reloadInLibrary();
         return r;
     }
     st.textContent = tr(r.error || "erreur");
