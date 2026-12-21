@@ -2,14 +2,14 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
-- Réserve Astra (verdict PUBLIABLE) : `bed2656` — save en lecture seule → toutes les commandes d'écriture de l'éditeur désactivées (disabled + aria-disabled, grisées, hors Tab/manette), Exporter/Diagnostiquer/Restaurer actifs ; `save_load` renvoie `readOnly`. 480 tests, 3 Playwright OK (dont `test_read_only_save_disables_every_write_control`, capture `_3dstest/ui_fix/editor_read_only.png` vue). NON testé dans WebView2 ni avec une vraie manette.
-- Contre-revue Astra (5 constats), un commit chacun, poussés : `00349e0` (éditeur : save DS identifiée par sa structure, ROM contraire → lecture seule), `0be980a` (3G : famille croisée avec le titre de ROM GBA désormais transmis par `_save_rom` + disposition de l'équipe ; doute → lecture seule, réparateur refuse ; app.py deux copies), `931207c` (5G : table principale incohérente → édition refusée, table du secours reconstruite), `d1e77d7` (7G : signature memecrypto autorisée dans le contrôle d'intégrité), `75e5e86` (retrait d'objet inconnu jamais coché, moteur + UI), `b41dd44` (2 traductions).
-- Avant : revue 1 (`92464fa`…`6148757`, `27bf2fe`), réparateur T0–T8, manette `04277f8`, EV/Puissance Cachée.
+- Carte « Réparateur de sauvegarde », trois fonctions, un commit chacune, NON poussés : `5e8c65d` (Tout vérifier : problèmes d'abord, lecture seule), `040b043` (Anciennes copies : revenir à une copie faite par PKLab, copie datée `.avant_retour-` d'abord), `682f47f` (Vérifier la taille : copie convertie `.converti-date.sav` à côté, original intact).
+- Avant : éditeur en lecture seule si save et ROM se contredisent (`bed2656`), réparateur T0-T8 et ses deux revues, manette, EV/Puissance Cachée.
 
 ## Testé / NON testé
-- 479 tests OK, pyflakes propre, jscheck 7 blocs OK, Playwright bibliothèque 2, manette 5, réparateur 2 OK ; écart `app.py` 13/1.
-- Copies réelles : 45 saves ok/vierges sans correction ; 39 DS et 5 GBA modifiables avec la bonne ROM, lecture seule avec une ROM contraire ; 26 saves 5G : argent modifié → table du secours cohérente, table principale altérée → refus ; 3 vraies SM/USUM (`_3dstest/azahar`, copies) : octet 0x10 abîmé → `ctr_recalc` accepté, signature valide.
-- NON testé : save modifiée ou réparée chargée en jeu/émulateur ; aucune vraie Émeraude dont la clé vaut 1 (cas synthétique seulement) ; Émeraude sans Pokémon dont la clé vaut 1 reste indiscernable d'un FRLG ; détection d'émulateur (exe renommé non détecté) ; UI avec /api simulée seulement.
+- 527 tests OK (1 ignoré : lien symbolique, droits Windows), pyflakes propre, jscheck 7 blocs OK, Playwright bibliothèque 2, manette 5, réparateur 21 OK ; écart `app.py` 13/1. Captures vues : `_3dstest/ui_fix/repair_all.png`, `repair_copies.png`, `repair_copies_confirm.png`, `repair_size.png`, `repair_size_done.png`.
+- Copies réelles 2G à 7G (63 contenus distincts) : aucune taille saine signalée ; 74 mises en conteneur puis conversions identiques à l'original ; 98 surplus retirés à l'identique.
+- NON testé : vrai fichier `.dsv`/`.duc`/`.sps`/`.gsv` (conteneurs fabriqués d'après les sources) ; save restaurée, convertie ou réparée chargée en jeu ; WebView2 et sa fenêtre de choix de fichier ; vraie manette ; vrai émulateur ouvert pendant un retour ; aucune revue indépendante de ces trois commits.
+- Limites : les fichiers choisis à la main et les copies converties sortent de la liste à la fermeture de PKLab ; `.avant_restauration` reste écrasée à chaque « Restaurer l'original ».
 
 ## Tranche en cours
 Aucune, aucun test RED.
@@ -22,6 +22,7 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 - Poussés le 21/12 (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44`, `6c07961`, `bed2656` et ce commit de notes.
 - Tout est poussé : `origin/main` = `bc872c8`, CI verte.
 - Livrables 1.0.7 NON publiés : `_3dstest/exe_107o/` — HEAD `7e01f88` (carte « Réparateur de sauvegarde » dans Outils) (en plus de 9430b16 : EV + Puissance Cachée, navigation manette, réparateur de save relu 2× par Codex Astra = publiable, éditeur en lecture seule si save/ROM contradictoires), `PKLab.exe` `ada5691f4cf3…`, `PKLab-x86_64.AppImage` `b72986800aa5…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, 480 tests + 3 Playwright OK. Poussé jusqu'à `53069d3`, CI verte ; `9abd7b0`, `7e01f88` et ce commit de notes NON poussés. `exe_107l`..`exe_107n` supprimés.
+- L'exe 107o ne contient PAS `5e8c65d`, `040b043`, `682f47f` : refaire un build pour les inclure.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
