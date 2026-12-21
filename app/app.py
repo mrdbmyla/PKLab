@@ -3460,6 +3460,8 @@ def _stop_emulator(*, keep_coop_hunt=False):
     try:
         if proc.poll() is None or not IS_WIN:
             osdep.stop_tree(proc)
+        if getattr(proc, "cap_folder", None) and proc.poll() is not None:
+            proc.cap_folder.cleanup()
     except Exception:
         _log_ignored()
     if kept_x4:
