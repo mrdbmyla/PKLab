@@ -756,6 +756,7 @@
             safe(nameOf(id)) + '</span>').join("");
         const selected = $("socialSoulStarter")?.value;
         const graveOpen = !!document.querySelector("#socialHomeSoulBody .social-soul-grave")?.open;
+        const fixOpen = document.querySelector("#socialHomeSoulBody .soul-fix-menu[open]")?.dataset.area;
         const rules = view?.rules || session.soulRules || {};
         const host = session.host === me || (!!session.hostAway && !!session.members?.[me]?.joined);
         const rulesLine = '<div class="social-soul-rules"><span class="social-label">' + renderText("Règles") + '</span>' + (host ?
@@ -805,14 +806,24 @@
             const chain = '<span class="soul-chain" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span>';
             const fixer = pair => {
                 const mine = pair.players[me];
-                const options = (view?.party || []).filter(mon => !mon.used).map(mon =>
-                    '<option value="mon:' + safe(mon.id) + '">' + renderText("Lier") + " " + safe(I18N?.names[mon.name] || tr(mon.name)) + '</option>');
-                if (mine?.status === "alive") options.push('<option value="dead">' + renderText("Marquer K.O.") + '</option>');
-                if (mine && mine.status !== "alive") options.push('<option value="alive">' + renderText("Remettre en vie") + '</option>');
-                if (mine && mine.status !== "miss") options.push('<option value="miss">' + renderText("Capture ratée") + '</option>');
-                if (mine) options.push('<option value="clear">' + renderText("Effacer ma ligne") + '</option>');
-                return options.length ? '<select class="soul-fix" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '" aria-label="' +
-                    renderText("Corriger") + '"><option value="">' + renderText("Corriger") + '</option>' + options.join("") + '</select>' : "";
+                const act = (kind, label, extra = "") => '<button type="button" class="soul-fix-act' + extra + '" data-kind="' + kind + '">' +
+                    renderText(label) + '</button>';
+                const acts = [];
+                if (mine?.status === "alive") acts.push(act("dead", "Marquer K.O."));
+                if (mine && mine.status !== "alive") acts.push(act("alive", "Remettre en vie"));
+                if (mine && mine.status !== "miss") acts.push(act("miss", "Capture ratée"));
+                if (mine) acts.push(act("clear", "Effacer ma ligne", " soul-fix-danger"));
+                const mons = (view?.party || []).filter(mon => !mon.used).map(mon => {
+                    const name = safe(I18N?.names[mon.name] || tr(mon.name));
+                    return '<button type="button" class="soul-fix-mon" data-kind="mon" data-identity="' + safe(mon.id) + '" title="' + name + '">' +
+                        '<img src="/data/sprites/' + Number(mon.species) + '.png" alt="" draggable="false"><small>' + name + '</small></button>';
+                });
+                if (!acts.length && !mons.length) return "";
+                return '<details class="soul-fix-menu" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '"' +
+                    (fixOpen === pair.area ? " open" : "") + '><summary>' + renderText(mine ? "Corriger" : "Lier un Pokémon") + '</summary>' +
+                    (mons.length ? '<p class="soul-fix-title">' + renderText(mine ? "Remplacer par" : "Lier") + '</p><div class="soul-fix-mons">' +
+                        mons.join("") + '</div>' : "") +
+                    (acts.length ? '<div class="soul-fix-acts">' + acts.join("") + '</div>' : "") + '</details>';
             };
             const tile = pair => {
                 const roster = order.filter(id => (pair.roster || order).includes(id));
@@ -875,12 +886,19 @@
         }
     }
 
-    $("socialHomeSoulBody").addEventListener("change", event => {
-        const select = event.target.closest?.(".soul-fix");
-        if (!select?.value) return;
-        const [kind, identity] = select.value.split(":");
-        run(() => refreshSoulLink("soul_fix", undefined, {area: select.dataset.area, label: select.dataset.label, kind, identity}));
+    $("socialHomeSoulBody").addEventListener("click", event => {
+        const choice = event.target.closest?.(".soul-fix-act, .soul-fix-mon");
+        const menu = choice?.closest(".soul-fix-menu");
+        if (!menu) return;
+        menu.open = false;
+        const {kind, identity} = choice.dataset;
+        run(() => refreshSoulLink("soul_fix", undefined, {area: menu.dataset.area, label: menu.dataset.label, kind, identity}));
     });
+    $("socialHomeSoulBody").addEventListener("toggle", event => {
+        const menu = event.target;
+        if (!menu.matches?.(".soul-fix-menu") || !menu.open) return;
+        for (const other of document.querySelectorAll("#socialHomeSoulBody .soul-fix-menu[open]")) if (other !== menu) other.open = false;
+    }, true);
 
     setInterval(() => {
         if (dialog.open && !document.hidden && soulSession()) refreshSoulLink().catch(() => {});

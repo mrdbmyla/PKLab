@@ -1303,8 +1303,22 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .soul-duo:is(.soul-size-3, .soul-size-4) { grid-column: 1 / -1; }
 #socialDialog:not(.social-battle-live) .soul-duo:is(.soul-size-3, .soul-size-4) .soul-duo-mons { justify-content: space-around; }
 #socialDialog:not(.social-battle-live) .social-soul-ready .social-soul-check + .bar-btn { margin-left: auto; }
-#socialDialog:not(.social-battle-live) .soul-duo .soul-fix { display: block; margin: 8px auto 0; width: 100%; max-width: 220px; height: 26px; padding: 0 6px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.28); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
-#socialDialog:not(.social-battle-live) .soul-duo .soul-fix:hover { border-color: rgba(255,203,5,.6); }
+#socialDialog:not(.social-battle-live) .soul-fix-menu { margin: 8px auto 0; width: 100%; max-width: 260px; font-size: 11px; }
+#socialDialog:not(.social-battle-live) .soul-fix-menu > summary { list-style: none; display: flex; align-items: center; justify-content: center; gap: 6px; height: 26px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.28); cursor: pointer; user-select: none; }
+#socialDialog:not(.social-battle-live) .soul-fix-menu > summary::-webkit-details-marker { display: none; }
+#socialDialog:not(.social-battle-live) .soul-fix-menu > summary::before { content: "\270E"; opacity: .8; }
+#socialDialog:not(.social-battle-live) .soul-fix-menu > summary:hover, #socialDialog:not(.social-battle-live) .soul-fix-menu > summary:focus-visible, #socialDialog:not(.social-battle-live) .soul-fix-menu[open] > summary { border-color: rgba(255,203,5,.6); outline: none; }
+#socialDialog:not(.social-battle-live) .soul-fix-menu[open] { padding: 0 0 8px; border-radius: 9px; background: rgba(0,0,0,.22); }
+#socialDialog:not(.social-battle-live) .soul-fix-title { margin: 8px 8px 4px; color: var(--sx-dim); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; text-align: left; }
+#socialDialog:not(.social-battle-live) .soul-fix-mons { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 4px; padding: 0 8px; }
+#socialDialog:not(.social-battle-live) .soul-fix-mon { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 4px 2px; border-radius: 7px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; }
+#socialDialog:not(.social-battle-live) .soul-fix-mon img { width: 36px; height: 36px; image-rendering: pixelated; }
+#socialDialog:not(.social-battle-live) .soul-fix-mon small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+#socialDialog:not(.social-battle-live) .soul-fix-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 8px 8px 0; }
+#socialDialog:not(.social-battle-live) .soul-fix-act { padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.06); color: inherit; font: inherit; font-size: 11px; cursor: pointer; }
+#socialDialog:not(.social-battle-live) .soul-fix-mon:hover, #socialDialog:not(.social-battle-live) .soul-fix-mon:focus-visible, #socialDialog:not(.social-battle-live) .soul-fix-act:hover, #socialDialog:not(.social-battle-live) .soul-fix-act:focus-visible { border-color: rgba(255,203,5,.7); background: rgba(255,203,5,.12); outline: none; }
+#socialDialog:not(.social-battle-live) .soul-fix-act.soul-fix-danger { color: #ff8a80; border-color: rgba(255,138,128,.35); }
+#socialDialog:not(.social-battle-live) .soul-fix-act.soul-fix-danger:hover, #socialDialog:not(.social-battle-live) .soul-fix-act.soul-fix-danger:focus-visible { background: rgba(255,82,82,.14); border-color: rgba(255,138,128,.8); }
 .social-game-live #socialDialog .social-home-side,
 .social-game-live #socialDialog .social-home-section:has(#socialHomeGame) { display: none; }
 #socialDialog:not(.social-battle-live) .social-soul-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
