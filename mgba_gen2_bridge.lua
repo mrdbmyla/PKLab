@@ -236,6 +236,7 @@ local function liveRequest(cheatKey)
     local b, old, new = cheatKey:match("^swap:(%x+):(%x+):(%x+)$")
     if b then
         b = tonumber(b, 16)
+        if inBattle() then return false, "combat" end
         if #old ~= #new or b < 0xC000 or b + #new / 2 > 0xE000 or not liveSame(b, old) then return false, "changé" end
         for i = 0, #new / 2 - 1 do w8(b + i, tonumber(new:sub(2 * i + 1, 2 * i + 2), 16)) end
         return liveSame(b, new), ""

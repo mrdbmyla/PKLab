@@ -24,8 +24,15 @@ class LiveBoundsTests(unittest.TestCase):
         heal = text[text.index("local function healParty"):]
         heal = heal[:heal.index("\nend")]
         live = text[text.index('cheatKey == "livelayout"'):text.index('"^peek:')]
-        self.assertIn("inBattle(cfg) ~= false", heal)
+        self.assertIn("inBattle(cfg) == true", heal)
+        self.assertNotIn("inBattle(cfg) ~= false", heal)
         self.assertIn("inBattle(cfg) ~= false", live)
+        swap3 = text[text.index('"^swap:'):text.index("local function runCheat")]
+        self.assertIn("inBattle(cfg) == true", swap3)
+        gen2 = (ROOT / "mgba_gen2_bridge.lua").read_text(encoding="utf-8")
+        swap2 = gen2[gen2.index('"^swap:'):]
+        swap2 = swap2[:swap2.index("return nil")]
+        self.assertIn("inBattle()", swap2)
 
 
 if __name__ == "__main__":
