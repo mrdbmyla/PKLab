@@ -941,11 +941,14 @@ callbacks:add("frame", function()
     socialFrameCount = socialFrameCount + 1
     if socialFrameCount % 4 == 0 then
         local lock = io.open("C:/pkmn/mgba_social_input.lock", "r")
-        socialInputLocked = lock ~= nil
         if lock then
+            local stamp = tonumber(lock:read("a"))
             lock:close()
-            emu:setKeys(0)
+            if stamp then socialInputLocked = math.abs(os.time() - stamp) <= 5 end
+        else
+            socialInputLocked = false
         end
+        if socialInputLocked then emu:setKeys(0) end
     end
 end)
 callbacks:add("keysRead", function()

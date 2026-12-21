@@ -2279,15 +2279,35 @@ def set_embed_visibility(visible=None, overlay=None):
             ok = True
         return ok
 
+_MGBA_LOCK_STAMP = 0.0
+
+
 def _set_mgba_input_lock(locked):
+    global _MGBA_LOCK_STAMP
     if locked:
-        with open(_MGBA_SOCIAL_INPUT_LOCK, "wb"):
-            pass
+        with open(_MGBA_SOCIAL_INPUT_LOCK, "w", encoding="ascii") as f:
+            f.write(str(int(time.time())))
+        _MGBA_LOCK_STAMP = time.time()
     else:
+        _MGBA_LOCK_STAMP = 0.0
         try:
             os.remove(_MGBA_SOCIAL_INPUT_LOCK)
         except FileNotFoundError:
             pass
+
+
+def _refresh_mgba_input_lock():
+    if not _MGBA_LOCK_STAMP or time.time() - _MGBA_LOCK_STAMP < 1:
+        return
+    if not _EMBED_LAYOUT_LOCK.acquire(blocking=False):
+        return
+    try:
+        if _MGBA_LOCK_STAMP and _SOCIAL_GAME_LAYOUT is not None:
+            _set_mgba_input_lock(True)
+    except OSError:
+        _log_ignored()
+    finally:
+        _EMBED_LAYOUT_LOCK.release()
 
 
 def resize_embedded_canvas():
@@ -6781,6 +6801,7 @@ def poll_loop(state):
             if not alive:
                 state.mem = None
             delay = POLL_INTERVAL if alive else 2
+        _refresh_mgba_input_lock()
         took = time.time() - t_iter
         if took > 3:
             state.log(f"Boucle principale lente : {took:.1f} s (vitesse x{CURRENT_SPEED})")
@@ -7599,6 +7620,10 @@ def main():
         return
     updater.recover()
     _kill_stale_emulator()
+    try:
+        _set_mgba_input_lock(False)
+    except OSError:
+        _log_ignored()
     state = State()
     STATE = state
     threading.Thread(target=poll_loop, args=(state,), daemon=True).start()
