@@ -631,6 +631,11 @@ end
 
 local LIVE_COUNT = {EMERALD = -3, FIRERED = -0x25B, LEAFGREEN = -0x25B, RUBY = -0x10, SAPPHIRE = -0x10}
 
+local function liveRange(addr, len)
+    if not addr or not len or len < 1 then return false end
+    return (addr >= 0x02000000 and addr + len <= 0x02040000) or (addr >= 0x03000000 and addr + len <= 0x03008000)
+end
+
 local function livePeek(addr, len)
     local out = {}
     for i = 0, len - 1 do out[#out + 1] = string.format("%02x", emu:read8(addr + i)) end
@@ -668,10 +673,15 @@ local function liveRequest(cfg, cheatKey)
         return true, string.format("%x,%x,%x,%x,%x", sb1, sb2, party, count, cfg.partyOffset)
     end
     local a, n = cheatKey:match("^peek:(%x+):(%x+)$")
-    if a then return true, livePeek(tonumber(a, 16), tonumber(n, 16)) end
+    if a then
+        a, n = tonumber(a, 16), tonumber(n, 16)
+        if n > 0x1000 or not liveRange(a, n) then return false, "hors mémoire" end
+        return true, livePeek(a, n)
+    end
     local b, old, new = cheatKey:match("^swap:(%x+):(%x+):(%x+)$")
     if b then
         b = tonumber(b, 16)
+        if #new % 2 ~= 0 or not liveRange(b, #new // 2) then return false, "hors mémoire" end
         if #old ~= #new or not liveSame(b, old) then return false, "changé" end
         livePoke(b, new)
         return liveSame(b, new), ""
