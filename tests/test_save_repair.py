@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import save_fixtures as F
+from save_fixtures import SE
 import save_repair as R
 
 
@@ -206,6 +207,90 @@ class CtrDiagnoseTests(unittest.TestCase):
     def test_never_saved_is_blank(self):
         self.assertEqual(R.diagnose_bytes(bytes(0x65600))["state"], "vierge")
         self.assertEqual(R.diagnose_bytes(bytes(0x6BE00))["state"], "vierge")
+
+
+def mon_fixes(rep, where):
+    key = "mon:" + ".".join(map(str, where)) + ":"
+    return {f["id"][len(key):]: f for f in rep["fixes"] if f["id"].startswith(key)}
+
+
+def mon_entry(rep, where):
+    return next(m for m in rep["mons"] if m["where"] == list(where))
+
+
+class MonScanTests(unittest.TestCase):
+    def test_clean_save_has_no_mon_issue(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen3(boxes={(0, 0): F.make_pk3(party=False)})), table=SE.base_table(3))
+        self.assertEqual((rep["state"], rep["mons"], rep["fixes"]), ("ok", [], []))
+
+    def test_wrong_checksum_with_plausible_data(self):
+        pk = bytearray(F.make_pk3(party=False))
+        pk[0x1C] ^= 1
+        rep = R.diagnose_bytes(bytes(F.make_gen3(boxes={(2, 5): bytes(pk)})))
+        self.assertEqual(mon_entry(rep, ("box", 2, 5))["issues"][0]["level"], "error")
+        fixes = mon_fixes(rep, ("box", 2, 5))
+        self.assertEqual(set(fixes), {"checksum", "remove"})
+        self.assertFalse(fixes["checksum"]["default"] or fixes["remove"]["default"])
+        self.assertEqual(rep["state"], "reparable")
+
+    def test_game_flagged_bad_egg_can_only_be_removed(self):
+        pk = bytearray(F.make_pk3(party=False))
+        pk[0x13] |= 1
+        rep = R.diagnose_bytes(bytes(F.make_gen3(boxes={(0, 1): bytes(pk)})))
+        self.assertEqual(set(mon_fixes(rep, ("box", 0, 1))), {"remove"})
+
+    def test_gen5_sanity_bad_egg_flag(self):
+        pk = bytearray(F.make_pk45(5))
+        pk[4] |= 4
+        rep = R.diagnose_bytes(bytes(F.make_gen5("BW", party=[bytes(pk)])), "POKEMON B")
+        self.assertEqual(set(mon_fixes(rep, ("party", 0))), {"remove"})
+
+    def test_unknown_move_is_safe_default_fix(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen3(party=[F.make_pk3(moves=(33, 999))])))
+        fixes = mon_fixes(rep, ("party", 0))
+        self.assertTrue(fixes["moves"]["default"])
+        self.assertNotIn("remove", fixes)
+
+    def test_unknown_item_only_checked_against_rom_pockets(self):
+        raw = bytes(F.make_gen3(party=[F.make_pk3(item=500)]))
+        self.assertEqual(R.diagnose_bytes(raw)["mons"], [])
+        rep = R.diagnose_bytes(raw, pockets={1: 1, 13: 2})
+        self.assertTrue(mon_fixes(rep, ("party", 0))["item"]["default"])
+
+    def test_level_checks_need_rom_table(self):
+        pk = bytearray(F.make_pk3(level=5))
+        pk[0x54] = 50
+        raw = bytes(F.make_gen3(party=[bytes(pk)]))
+        self.assertEqual(R.diagnose_bytes(raw)["mons"], [])
+        rep = R.diagnose_bytes(raw, table=SE.base_table(3))
+        self.assertTrue(mon_fixes(rep, ("party", 0))["level"]["default"])
+
+    def test_species_outside_rom_table_proposes_removal_only(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen5("BW", party=[F.make_pk45(5, nat=600)])), "POKEMON B",
+                               table={1: SE.base_table(5)[1]})
+        fixes = mon_fixes(rep, ("party", 0))
+        self.assertEqual(set(fixes), {"remove"})
+        self.assertFalse(fixes["remove"]["default"])
+
+    def test_randomized_but_valid_mon_is_not_flagged(self):
+        pk = F.make_pk45(5, nat=150, moves=(1, 2, 3, 4), level=3, pid=0xABCD0001)
+        rep = R.diagnose_bytes(bytes(F.make_gen5("BW", party=[pk])), "POKEMON B", table=SE.base_table(5))
+        self.assertEqual(rep["mons"], [])
+
+    def test_party_count_overflow(self):
+        raw = F.make_gen5("BW", party=[F.make_pk45(5)])
+        raw[0x18E04] = 9
+        F.gen5_seal(raw, "BW")
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        self.assertIn("party_count", fix_ids(rep))
+
+    def test_removal_is_never_default(self):
+        pk = bytearray(F.make_pk45(5))
+        pk[6] ^= 1
+        rep = R.diagnose_bytes(bytes(F.make_gen5("BW", party=[bytes(pk)])), "POKEMON B")
+        removes = [f for f in rep["fixes"] if f["id"].endswith(":remove")]
+        self.assertTrue(removes)
+        self.assertFalse(any(f["default"] for f in removes))
 
 
 if __name__ == "__main__":

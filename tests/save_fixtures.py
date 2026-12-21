@@ -115,11 +115,35 @@ def gen5_seal(raw, family, base=0):
     struct.pack_into("<H", raw, base + tchk, SE._crc16_ccitt(bytes(raw[base + t0:base + t0 + tlen])))
 
 
-def make_gen5(family="BW"):
+def make_pk45(gen=5, nat=1, moves=(33,), level=5, pid=0x12345678, item=0, party=True):
+    growth = SE.base_table(gen)[nat][6]
+    head = bytearray(8)
+    struct.pack_into("<I", head, 0, pid)
+    blk = {c: bytearray(32) for c in "ABCD"}
+    struct.pack_into("<HHHHIBB", blk["A"], 0, nat, item, 0xABCD, 0x0001, SE.exp_for_level(growth, level), 70, 65)
+    mv = list(moves) + [0] * (4 - len(moves))
+    struct.pack_into("<4H", blk["B"], 0, *mv)
+    blk["B"][8:12] = bytes(SE._move_pp(gen, m) if m else 0 for m in mv)
+    if gen == 5:
+        blk["B"][0x19] = 3
+    blk["C"][0:22] = b"\xFF" * 22
+    blk["D"][0:16] = b"\xFF" * 16
+    extra = bytearray(SE.PARTY_SIZE[gen] - 136) if party else b""
+    if party:
+        extra[4] = level
+        struct.pack_into("<6H", extra, 6, 20, 20, 10, 10, 10, 10)
+    return SE.pk45_pack(bytes(head), blk, extra)
+
+
+def make_gen5(family="BW", party=None):
     raw = bytearray(0x80000)
     d = SE.GEN5_BLOCKS[family]["backup"]
     for b in range(24):
         raw[0x400 + b * 0x1000 + 0x10] = b + 1
+    if party:
+        struct.pack_into("<I", raw, 0x18E04, len(party))
+        for i, m in enumerate(party):
+            raw[0x18E08 + 220 * i:0x18E08 + 220 * (i + 1)] = m
     gen5_seal(raw, family)
     raw[d:2 * d] = raw[0:d]
     return raw

@@ -59,7 +59,7 @@ def _dispatch(rep, raw, game_key, table, pockets):
     if n == 0x80000:
         return _nds(rep, raw, game_key, table, pockets)
     if n in G6.FAMILIES or n in G7.FAMILIES:
-        return _ctr(rep, raw, game_key)
+        return _ctr(rep, raw, game_key, table, pockets)
     if G2.SAVE_SIZE <= n <= G2.SAVE_SIZE + 0x40:
         return _gen2(rep, raw[:G2.SAVE_SIZE], game_key, table, pockets)
     _refuse(rep, f"Format de sauvegarde inconnu ({n} octets).")
@@ -131,9 +131,142 @@ def _gen2(rep, raw, game_key, table, pockets):
             _issue(rep, f"g2_boite_{b}", "error", f"Boîte {b + 1} : {n} Pokémon annoncés (20 au maximum).")
             _fix(rep, f"g2_box_count_{b}",
                  f"Boîte {b + 1} : ramener le nombre à {g2_list_len(sv.raw, base, G2.BOX_SLOTS)}")
+    _scan_generic(rep, sv, table, pockets)
 
 
-def _ctr(rep, raw, game_key):
+BOXES = {3: 14, 4: 18, 5: 24}
+
+
+def _mon_key(where):
+    return "mon:" + ".".join(map(str, where)) + ":"
+
+
+def _bad_egg_flag(gen, raw):
+    if gen == 3:
+        return bool(raw[0x13] & 1)
+    return bool(struct.unpack_from("<H", raw, 4)[0] & 4)
+
+
+def _repacked(gen, raw):
+    if gen == 3:
+        head, sub, tail = SE.pk3_unpack(raw)
+        return SE.decode_pk3(SE.pk3_pack(head, sub, tail))
+    head, blk, extra = SE.pk45_unpack(raw)
+    return SE.decode_pk45(SE.pk45_pack(head, blk, extra), gen)
+
+
+def _hard_errors(gen, m, table, pockets):
+    out = []
+    if not 1 <= m["species"] <= SE.DEX_MAX[gen] or (table and m["species"] not in table):
+        out.append(f"Espèce n° {m['species']} inexistante dans ce jeu.")
+    if any(x > SE.MOVE_MAX[gen] for x in m["moves"]):
+        out.append("Attaque inconnue (n° " + ", ".join(str(x) for x in m["moves"] if x > SE.MOVE_MAX[gen]) + ").")
+    if m["item"] and pockets is not None and m["item"] not in pockets:
+        out.append(f"Objet tenu inconnu (n° {m['item']}).")
+    return out
+
+
+def _max_pp(gen, m, k):
+    mv = m["moves"][k]
+    ups = (m["pp_ups"] >> (2 * k)) & 3 if gen == 3 else m["pp_ups"][k]
+    base = SE._move_pp(gen, mv)
+    return base + base * ups // 5 if base else None
+
+
+def _scan_one(rep, sv, where, raw, table, pockets):
+    gen = sv.gen
+    m = SE.decode_pk3(raw) if gen == 3 else SE.decode_pk45(raw, gen)
+    if m is None:
+        return
+    issues, key = [], _mon_key(where)
+
+    def add(level, text):
+        issues.append({"level": level, "text": text})
+
+    def fx(kind, label, default=False, risk="attention"):
+        rep["fixes"].append({"id": key + kind, "label": label, "default": default, "risk": risk, "where": list(where)})
+
+    remove = "Retirer ce Pokémon (il reste dans la copie faite avant réparation)"
+    if _bad_egg_flag(gen, raw):
+        add("error", "Marqué « Mauvais Œuf » par le jeu : ses données ont été altérées.")
+        fx("remove", remove, risk="destructif")
+    elif m["bad"]:
+        add("error", "Somme de contrôle fausse : le jeu l'affichera comme « Mauvais Œuf ».")
+        fixed = _repacked(gen, raw)
+        if fixed and not fixed["bad"] and not _hard_errors(gen, fixed, table, pockets):
+            fx("checksum", "Recalculer sa somme de contrôle (données plausibles, mais non garanties)")
+        fx("remove", remove, risk="destructif")
+    else:
+        hard = _hard_errors(gen, m, table, pockets)
+        species_ok = not hard or not hard[0].startswith("Espèce")
+        for text in hard:
+            add("error", text)
+        if not species_ok:
+            fx("remove", remove, risk="destructif")
+        else:
+            good = [x for x in m["moves"] if x and x <= SE.MOVE_MAX[gen]]
+            if any(x > SE.MOVE_MAX[gen] for x in m["moves"]):
+                if good:
+                    fx("moves", "Retirer les attaques inconnues", True, "sûr")
+            else:
+                if not good and not m.get("egg"):
+                    add("warning", "Aucune attaque.")
+                if any(m["pp"][k] > (_max_pp(gen, m, k) or 255) for k in range(4) if m["moves"][k]):
+                    add("warning", "PP au-delà du maximum.")
+                    fx("pp", "Ramener les PP au maximum")
+            if len(set(good)) != len(good):
+                add("warning", "La même attaque deux fois.")
+            if m["item"] and pockets is not None and m["item"] not in pockets:
+                fx("item", "Retirer l'objet tenu inconnu", True, "sûr")
+            if sum(m["evs"]) > 510:
+                add("warning", f"EV : {sum(m['evs'])} au total (510 maximum).")
+            if table and m["species"] in table and not m.get("egg"):
+                growth = table[m["species"]][6]
+                lv = SE.level_for_exp(growth, m["exp"])
+                if m["exp"] > SE.exp_for_level(growth, 100):
+                    add("warning", "Expérience au-delà du niveau 100.")
+                    fx("exp", "Ramener l'expérience au maximum du niveau 100", True, "sûr")
+                elif where[0] == "party" and m.get("level") and m["level"] != lv:
+                    add("warning", f"Niveau {m['level']} mais expérience du niveau {lv}.")
+                    fx("level", "Recalculer niveau et stats depuis l'expérience", True, "sûr")
+    if issues:
+        rep["mons"].append({"where": list(where), "species": m.get("species"), "name": m.get("nickname", ""),
+                            "issues": issues})
+
+
+def _scan_345(rep, sv, table, pockets):
+    buf, off = SE._party_count_at(sv)
+    n = struct.unpack_from("<I", buf, off)[0]
+    if n > 6:
+        keep = 0
+        while keep < 6 and SE.read_mon(sv, ("party", keep))[:4] != b"\0\0\0\0":
+            keep += 1
+        _issue(rep, "equipe", "error", f"Équipe : {n} Pokémon annoncés (6 au maximum).")
+        _fix(rep, "party_count", f"Équipe : ramener le nombre à {keep}")
+    slots = [("party", i) for i in range(min(n, 6))]
+    slots += [("box", b, i) for b in range(BOXES[sv.gen]) for i in range(30)]
+    for where in slots:
+        _scan_one(rep, sv, where, SE.read_mon(sv, where), table, pockets)
+
+
+def _scan_generic(rep, sv, table, pockets):
+    boxes = sv.pc()[0]
+    slots = [(("party", i), m) for i, m in enumerate(sv.party())]
+    slots += [(("box", b, i), m) for b, box in enumerate(boxes) for i, m in enumerate(box)]
+    for where, m in slots:
+        if not m:
+            continue
+        if m.get("bad"):
+            issues = [{"level": "error", "text": "Données illisibles (somme de contrôle fausse)."}]
+        else:
+            issues = [{"level": "warning", "text": w[0].upper() + w[1:] + "."}
+                      for w in SE.check_mon(sv.gen, m, table, pockets, sv.family)]
+        if issues:
+            rep["mons"].append({"where": list(where), "species": m.get("species"), "name": m.get("nickname", ""),
+                                "issues": issues})
+
+
+def _ctr(rep, raw, game_key, table, pockets):
     mod = G6 if len(raw) in G6.FAMILIES else G7
     rep["gen"] = 6 if mod is G6 else 7
     if _blank(raw):
@@ -152,6 +285,8 @@ def _ctr(rep, raw, game_key):
                                 "telles quelles)")
     if not sv.problems:
         _issue(rep, "ctr_ok", "info", f"Les {len(sv.blocks)} blocs de la sauvegarde sont valides.")
+    if "équipe illisible" not in sv.problems:
+        _scan_generic(rep, sv, table, pockets)
 
 
 GEN4_MAGIC = 0x20060623
@@ -230,6 +365,7 @@ def _gen5(rep, raw, fam, table, pockets):
                f"Copie de secours abîmée pour {backup_bad} bloc(s) : elle sera réécrite à la prochaine sauvegarde.")
     if not rep["structure"]:
         _issue(rep, "g5_ok", "info", f"Les {len(blocks)} blocs de la sauvegarde sont valides.")
+    _scan_345(rep, SE.Gen5Save(raw, fam), table, pockets)
 
 
 def _gen4(rep, raw, fam, table, pockets):
@@ -281,6 +417,9 @@ def _gen4(rep, raw, fam, table, pockets):
             else:
                 _issue(rep, f"g4_{name}_{other}", "info",
                        f"Bloc {label} : ancienne copie {other + 1} abîmée, sans conséquence.")
+    sv = SE.Gen4Save(raw, fam)
+    if not sv.problems:
+        _scan_345(rep, sv, table, pockets)
 
 
 def g3_slot(raw, slot):
@@ -358,3 +497,4 @@ def _gen3(rep, raw, table, pockets):
                    f"Ancien emplacement {other + 1} abîmé : sans conséquence, il sera remplacé à la prochaine sauvegarde.")
     sv = SE.Gen3Save(raw)
     rep["family"] = sv.family
+    _scan_345(rep, sv, table, pockets)
