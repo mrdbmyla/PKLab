@@ -448,21 +448,29 @@ def diagnose_file(path, game_key=None, table=None, pockets=None):
     return rep
 
 
-def _write_backup(path, raw, now=None, tag="avant_reparation"):
-    base = f"{path}.{tag}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
+def create_dated(prefix, suffix, raw, now=None):
+    base = prefix + time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
     n = 1
     while True:
-        cand = base if n == 1 else f"{base}-{n}"
+        cand = (base if n == 1 else f"{base}-{n}") + suffix
         try:
             fd = os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0))
         except FileExistsError:
             n += 1
             continue
-        with os.fdopen(fd, "wb") as f:
-            f.write(raw)
-            f.flush()
-            os.fsync(f.fileno())
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+        except BaseException:
+            os.unlink(cand)
+            raise
         return cand
+
+
+def _write_backup(path, raw, now=None, tag="avant_reparation"):
+    return create_dated(f"{path}.{tag}-", "", raw, now)
 
 
 CHANGED = "La sauvegarde a changé pendant la réparation : rien n'a été écrit, relance le diagnostic."

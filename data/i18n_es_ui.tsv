@@ -2084,3 +2084,41 @@ La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été 
 La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.	La partida releída es diferente: tu partida anterior se conserva en la copia creada al lado.
 Quitte le jeu ou l'émulateur avant de revenir à une ancienne copie.	Sal del juego o del emulador antes de volver a una copia anterior.
 Demande invalide	Solicitud no válida
+Sauvegarde (*.sav;*.dsv;*.duc;*.srm;*.sps;*.gsv)	Partida (*.sav;*.dsv;*.duc;*.srm;*.sps;*.gsv)
+Vérifier la taille	Comprobar el tamaño
+Vérification de la taille...	Comprobando el tamaño...
+Un nouveau fichier est créé à côté. L'original n'est pas modifié.	Se crea un archivo nuevo al lado. El original no se modifica.
+Créer une copie convertie	Crear una copia convertida
+Création de la copie...	Creando la copia...
+Copie convertie créée. Le fichier d'origine n'a pas changé.	Copia convertida creada. El archivo original no ha cambiado.
+Choisir cette copie	Elegir esta copia
+Cette copie ne remplace pas la sauvegarde du jeu.	Esta copia no sustituye la partida del juego.
+Pour jouer avec, mets de côté la sauvegarde actuelle, puis donne son nom à cette copie.	Para jugar con ella, aparta la partida actual y dale su nombre a esta copia.
+La taille de ce fichier est normale.	El tamaño de este archivo es normal.
+La taille de ce fichier est normale, mais aucune partie n'est reconnue.	El tamaño de este archivo es normal, pero no se reconoce ninguna partida.
+Ce fichier est trop long : le surplus est vide et peut être retiré.	Este archivo es demasiado largo: el sobrante está vacío y se puede quitar.
+Ce fichier est trop court, mais il contient une partie complète : il peut être complété.	Este archivo es demasiado corto, pero contiene una partida completa: se puede completar.
+Ce fichier vient de l'émulateur DeSmuME : il peut être converti.	Este archivo viene del emulador DeSmuME: se puede convertir.
+Ce fichier vient d'un Action Replay DS : il peut être converti.	Este archivo viene de un Action Replay DS: se puede convertir.
+Ce fichier vient d'un SharkPort ou d'un GameShark : il peut être converti.	Este archivo viene de un SharkPort o GameShark: se puede convertir.
+Ce fichier vient d'un GameShark SP : il peut être converti.	Este archivo viene de un GameShark SP: se puede convertir.
+Ce fichier est coupé et des données indispensables manquent : il n'est pas récupérable.	Este archivo está cortado y faltan datos indispensables: no se puede recuperar.
+Aucune partie reconnue dans ce fichier, ou il en manque trop pour l'identifier : rien n'est proposé.	No se reconoce ninguna partida en este archivo, o falta demasiado para identificarla: no se propone nada.
+Ce fichier est vide : il n'y a rien à récupérer.	Este archivo está vacío: no hay nada que recuperar.
+Plusieurs lectures de ce fichier sont possibles : rien n'est proposé.	Este archivo se puede leer de varias maneras: no se propone nada.
+Ce fichier contient une partie, suivie de données inconnues : rien n'est retiré, par prudence.	Este archivo contiene una partida seguida de datos desconocidos: no se quita nada, por prudencia.
+Ce fichier vient de l'émulateur NO$GBA : ce format n'est pas converti. Exporte une sauvegarde .sav depuis NO$GBA.	Este archivo viene del emulador NO$GBA: este formato no se convierte. Exporta una partida .sav desde NO$GBA.
+Ce fichier vient d'un autre programme, mais il est abîmé : rien n'est proposé.	Este archivo viene de otro programa, pero está dañado: no se propone nada.
+Ce fichier est trop court et certains Pokémon ont des problèmes : rien n'est proposé, par prudence.	Este archivo es demasiado corto y algunos Pokémon tienen problemas: no se propone nada, por prudencia.
+Ce fichier est trop gros pour être une sauvegarde.	Este archivo es demasiado grande para ser una partida.
+Le jeu chargera une version plus ancienne de la partie : la plus récente est abîmée.	El juego cargará una versión anterior de la partida: la más reciente está dañada.
+La partie coupée contenait peut-être une sauvegarde plus récente.	La parte cortada quizá contenía una partida más reciente.
+Le Panthéon et les combats enregistrés peuvent être perdus.	El Hall de la Fama y los combates grabados pueden haberse perdido.
+La copie de secours interne du jeu est incomplète : le jeu la réécrira à sa prochaine sauvegarde.	La copia de seguridad interna del juego está incompleta: el juego la reescribirá la próxima vez que guardes.
+La sauvegarde contenue dans ce fichier a des problèmes : lance « Diagnostiquer » sur la copie convertie.	La partida que contiene este archivo tiene problemas: usa «Diagnosticar» en la copia convertida.
+Boîtes du PC coupées : {0}.	Cajas del PC cortadas: {0}.
+Copie de secours interne coupée.	Copia de seguridad interna cortada.
+{0} blocs de données coupés sur {1}.	{0} bloques de datos de {1} cortados.
+Taille du fichier : {0} Ko, au lieu de {1} Ko.	Tamaño del archivo: {0} KB, en lugar de {1} KB.
+Le fichier a changé entre-temps : aucune copie n'a été créée, vérifie de nouveau sa taille.	El archivo ha cambiado mientras tanto: no se ha creado ninguna copia, comprueba de nuevo su tamaño.
+La copie convertie n'a pas pu être vérifiée : elle a été retirée.	No se ha podido verificar la copia convertida: se ha eliminado.

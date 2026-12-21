@@ -71,6 +71,7 @@ import gen5_maps
 import randomizer
 import randomizer_gen6
 import randomizer_gen7
+import save_convert
 import save_copies
 import save_editor
 import save_repair
@@ -1396,6 +1397,34 @@ def save_copy_restore(data):
         return {"ok": False, "error": str(e)}
 
 
+def save_size_check(data):
+    path = data.get("path") or ""
+    if not isinstance(path, str) or not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+    try:
+        _, title, table, pockets = _repair_context(path)
+        return {"ok": True, **save_convert.check_file(path, title, table, pockets)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def save_size_convert(data):
+    path, sha = data.get("path") or "", data.get("sha256")
+    if not isinstance(path, str) or not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+    if not isinstance(sha, str):
+        return {"ok": False, "error": "Demande invalide"}
+    try:
+        _, title, table, pockets = _repair_context(path)
+        res = save_convert.convert_file(path, sha, title, table, pockets)
+        if res["path"] not in SAVE_PICKED:
+            SAVE_PICKED.append(res["path"])
+        return {"ok": True, "path": res["path"], "name": os.path.basename(res["path"]),
+                "folder": os.path.dirname(res["path"]), "size": res["size"]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
 def save_write(data):
     path = data.get("path") or ""
     if not _allowed_save(path):
@@ -1607,7 +1636,7 @@ def pick_save_dialog():
         if not webview.windows:
             return None
         result = webview.windows[0].create_file_dialog(webview.FileDialog.OPEN,
-                                                       file_types=(i18n.tr("Sauvegarde (*.sav)"), i18n.tr("Tous les fichiers (*.*)")))
+                                                       file_types=(i18n.tr("Sauvegarde (*.sav;*.dsv;*.duc;*.srm;*.sps;*.gsv)"), i18n.tr("Tous les fichiers (*.*)")))
         return result[0] if result and _path_in_test_library(result[0]) else None
     except Exception:
         _log_ignored()
@@ -7576,6 +7605,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/save-repair":
             self._send_json(_save_editor_mutation(save_repair_request, self._read_json_body() or {}))
+            return
+        if self.path == "/api/save-size":
+            self._send_json(save_size_check(self._read_json_body() or {}))
+            return
+        if self.path == "/api/save-convert":
+            self._send_json(save_size_convert(self._read_json_body() or {}))
             return
         if self.path == "/api/save-copies":
             self._send_json(save_copies_list(self._read_json_body() or {}))

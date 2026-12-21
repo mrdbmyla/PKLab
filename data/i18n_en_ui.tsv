@@ -1875,3 +1875,41 @@ La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été 
 La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.	The save reads back differently: your previous game is kept in the copy created next to it.
 Quitte le jeu ou l'émulateur avant de revenir à une ancienne copie.	Quit the game or emulator before going back to an older copy.
 Demande invalide	Invalid request
+Sauvegarde (*.sav;*.dsv;*.duc;*.srm;*.sps;*.gsv)	Save (*.sav;*.dsv;*.duc;*.srm;*.sps;*.gsv)
+Vérifier la taille	Check the size
+Vérification de la taille...	Checking the size...
+Un nouveau fichier est créé à côté. L'original n'est pas modifié.	A new file is created next to it. The original is not changed.
+Créer une copie convertie	Create a converted copy
+Création de la copie...	Creating the copy...
+Copie convertie créée. Le fichier d'origine n'a pas changé.	Converted copy created. The original file has not changed.
+Choisir cette copie	Choose this copy
+Cette copie ne remplace pas la sauvegarde du jeu.	This copy does not replace the game's save.
+Pour jouer avec, mets de côté la sauvegarde actuelle, puis donne son nom à cette copie.	To play with it, move the current save elsewhere, then give its name to this copy.
+La taille de ce fichier est normale.	This file's size is normal.
+La taille de ce fichier est normale, mais aucune partie n'est reconnue.	This file's size is normal, but no game was recognized.
+Ce fichier est trop long : le surplus est vide et peut être retiré.	This file is too long: the extra part is empty and can be removed.
+Ce fichier est trop court, mais il contient une partie complète : il peut être complété.	This file is too short, but it contains a complete game: it can be filled in.
+Ce fichier vient de l'émulateur DeSmuME : il peut être converti.	This file comes from the DeSmuME emulator: it can be converted.
+Ce fichier vient d'un Action Replay DS : il peut être converti.	This file comes from an Action Replay DS: it can be converted.
+Ce fichier vient d'un SharkPort ou d'un GameShark : il peut être converti.	This file comes from a SharkPort or GameShark: it can be converted.
+Ce fichier vient d'un GameShark SP : il peut être converti.	This file comes from a GameShark SP: it can be converted.
+Ce fichier est coupé et des données indispensables manquent : il n'est pas récupérable.	This file is cut off and essential data is missing: it cannot be recovered.
+Aucune partie reconnue dans ce fichier, ou il en manque trop pour l'identifier : rien n'est proposé.	No game recognized in this file, or too much is missing to identify it: nothing is offered.
+Ce fichier est vide : il n'y a rien à récupérer.	This file is empty: there is nothing to recover.
+Plusieurs lectures de ce fichier sont possibles : rien n'est proposé.	This file can be read in several ways: nothing is offered.
+Ce fichier contient une partie, suivie de données inconnues : rien n'est retiré, par prudence.	This file contains a game followed by unknown data: nothing is removed, to be safe.
+Ce fichier vient de l'émulateur NO$GBA : ce format n'est pas converti. Exporte une sauvegarde .sav depuis NO$GBA.	This file comes from the NO$GBA emulator: this format is not converted. Export a .sav save from NO$GBA.
+Ce fichier vient d'un autre programme, mais il est abîmé : rien n'est proposé.	This file comes from another program, but it is damaged: nothing is offered.
+Ce fichier est trop court et certains Pokémon ont des problèmes : rien n'est proposé, par prudence.	This file is too short and some Pokémon have problems: nothing is offered, to be safe.
+Ce fichier est trop gros pour être une sauvegarde.	This file is too big to be a save.
+Le jeu chargera une version plus ancienne de la partie : la plus récente est abîmée.	The game will load an older version of your game: the latest one is damaged.
+La partie coupée contenait peut-être une sauvegarde plus récente.	The missing part may have contained a more recent save.
+Le Panthéon et les combats enregistrés peuvent être perdus.	The Hall of Fame and recorded battles may be lost.
+La copie de secours interne du jeu est incomplète : le jeu la réécrira à sa prochaine sauvegarde.	The game's internal backup copy is incomplete: the game will rewrite it the next time it saves.
+La sauvegarde contenue dans ce fichier a des problèmes : lance « Diagnostiquer » sur la copie convertie.	The save inside this file has problems: run "Diagnose" on the converted copy.
+Boîtes du PC coupées : {0}.	PC Boxes cut off: {0}.
+Copie de secours interne coupée.	Internal backup copy cut off.
+{0} blocs de données coupés sur {1}.	{0} data blocks out of {1} cut off.
+Taille du fichier : {0} Ko, au lieu de {1} Ko.	File size: {0} KB, instead of {1} KB.
+Le fichier a changé entre-temps : aucune copie n'a été créée, vérifie de nouveau sa taille.	The file changed in the meantime: no copy was created, check its size again.
+La copie convertie n'a pas pu être vérifiée : elle a été retirée.	The converted copy could not be verified: it was removed.

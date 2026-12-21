@@ -104,6 +104,14 @@ class SaveRepairDialog(unittest.TestCase):
             if answer:
                 return route.fulfill(json=answer)
             return route.fulfill(json={"ok": True, "game": "W2", "sha256": "abc", "report": REPORT})
+        if path == "/api/save-size":
+            self.posts.append(("size", body))
+            return route.fulfill(json=self.size)
+        if path == "/api/save-convert":
+            self.posts.append(("convert", body))
+            if self.converted["ok"]:
+                self.saves = self.saves + [{"path": self.converted["path"], "name": self.converted["name"], "game": None}]
+            return route.fulfill(json=self.converted)
         if path == "/api/save-copies":
             self.posts.append(("copies", body))
             return route.fulfill(json=self.copies)
@@ -569,6 +577,96 @@ class SaveRepairDialog(unittest.TestCase):
                 page.click("#saOk")
                 expect(page.locator("#repairOutStatus")).to_contain_text("20261221")
                 self.assert_no_french(page, "#repairOutStatus", words)
+
+    def with_size(self, status, message, notes=(), missing=(), new=None):
+        self.saves = [{"path": SAVE, "name": "test.sav", "game": "W2"}, {"path": SAVE2, "name": "autre.sav", "game": "W2"}]
+        self.size = {"ok": True, "status": status, "message": message, "notes": list(notes), "missing": list(missing),
+                     "size": 524410, "newSize": new, "sha256": "abc"}
+        name = "test.converti-20261221-120000.sav"
+        self.converted = {"ok": True, "path": "C:/s/" + name, "name": name, "folder": "C:/s", "size": 524288}
+
+    def open_size(self, page):
+        self.open_tool(page)
+        page.select_option("#repairFile", SAVE)
+        page.click("#repairLength")
+
+    def test_size_conversion_creates_a_selectable_copy(self):
+        self.with_size("convertible", "Ce fichier est trop court, mais il contient une partie complète : il peut être complété.",
+                       ["La partie coupée contenait peut-être une sauvegarde plus récente."], new=524288)
+        page = self.open_page("fr")
+        self.open_size(page)
+        status = page.locator("#repairOutStatus")
+        expect(status).to_contain_text("trop court")
+        expect(page.locator("#repairOutList")).to_contain_text("sauvegarde plus récente")
+        self.assertRegex(page.locator("#repairOutList").inner_text(), r"524\s410\soctets → 524\s288\soctets")
+        page.screenshot(path=str(OUT / "repair_size.png"))
+        self.assertEqual([k for k, _ in self.posts], ["size"])
+        page.locator("#repairOutList button").focus()
+        page.keyboard.press("Enter")
+        expect(status).to_have_text("Copie convertie créée. Le fichier d'origine n'a pas changé.")
+        expect(page.locator("#repairOutList")).to_contain_text(self.converted["name"])
+        expect(page.locator("#repairOutList")).to_contain_text("C:/s")
+        choose = page.locator("#repairOutList button")
+        expect(choose).to_have_text("Choisir cette copie")
+        expect(choose).to_be_focused()
+        self.assertEqual(page.input_value("#repairFile"), SAVE)
+        self.assertEqual(self.posts[-1], ("convert", {"path": SAVE, "sha256": "abc"}))
+        page.screenshot(path=str(OUT / "repair_size_done.png"))
+        page.keyboard.press("Enter")
+        expect(page.locator("#repairFile")).to_have_value(self.converted["path"])
+        expect(page.locator("#repairGo")).to_be_focused()
+        expect(page.locator("#repairOut")).to_be_hidden()
+
+    def test_size_without_conversion_offers_nothing(self):
+        page = self.open_page("fr")
+        for status, message, missing, css in (
+                ("normal", "La taille de ce fichier est normale.", [], ""),
+                ("perdu", "Ce fichier est coupé et des données indispensables manquent : il n'est pas récupérable.",
+                 ["Boîtes du PC coupées : 8, 9, 10, 11, 12, 13, 14."], "error"),
+                ("inconnu", "Plusieurs lectures de ce fichier sont possibles : rien n'est proposé.", [], "")):
+            with self.subTest(status=status):
+                self.with_size(status, message, missing=missing)
+                if page.locator("#repairPanel").is_visible():
+                    page.click("#repairLength")
+                else:
+                    self.open_size(page)
+                expect(page.locator("#repairOutStatus")).to_have_text(message)
+                expect(page.locator("#repairOutStatus")).to_have_class(css)
+                expect(page.locator("#repairLength")).to_be_focused()
+                self.assertEqual(page.locator("#repairOutList button").count(), 0)
+                for text in missing:
+                    expect(page.locator("#repairOutList")).to_contain_text(text)
+        page.screenshot(path=str(OUT / "repair_size_none.png"))
+        page.keyboard.press("Escape")
+        expect(page.locator("#toolModal")).to_be_hidden()
+
+    def test_size_conversion_refusal_and_gamepad(self):
+        self.with_size("convertible", "Ce fichier vient de l'émulateur DeSmuME : il peut être converti.", new=524288)
+        self.converted = {"ok": False, "error": "Le fichier a changé entre-temps : aucune copie n'a été créée, vérifie de nouveau sa taille."}
+        page = self.open_page("fr")
+        self.open_size(page)
+        page.locator("#repairOutList button").focus()
+        self.press(page, 0)
+        expect(page.locator("#repairOutStatus")).to_contain_text("a changé entre-temps")
+        expect(page.locator("#repairOutStatus")).to_have_class("error")
+        expect(page.locator("#repairLength")).to_be_focused()
+        self.assertEqual(page.locator("#repairOutList button").count(), 0)
+
+    def test_size_is_translated(self):
+        for lang, button, done in (("en", "Create a converted copy", "Converted copy created"),
+                                   ("es", "Crear una copia convertida", "Copia convertida creada")):
+            with self.subTest(lang=lang):
+                self.with_size("convertible", "Ce fichier vient de l'émulateur DeSmuME : il peut être converti.",
+                               ["Le Panthéon et les combats enregistrés peuvent être perdus."],
+                               ["Boîtes du PC coupées : 8, 9, 10."], new=524288)
+                page = self.open_page(lang)
+                self.open_size(page)
+                expect(page.locator("#repairOutList button")).to_have_text(button)
+                words = ("fichier", "panthéon", "coupé", "boîte", "taille", "créée", "au lieu", "sauvegarde", "dossier")
+                self.assert_no_french(page, "#repairPanel", words)
+                page.locator("#repairOutList button").click()
+                expect(page.locator("#repairOutStatus")).to_contain_text(done)
+                self.assert_no_french(page, "#repairPanel", words)
 
     def test_english_and_spanish_rendering(self):
         for lang, state, issue, warn in (

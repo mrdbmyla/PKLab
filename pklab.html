@@ -3726,7 +3726,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <span id="repairHint" role="status"></span></div>
                 <div id="repairMore">
                     <div class="rando-actions"><button id="repairAll" type="button" class="rando-small-btn">Tout vérifier</button>
-                        <button id="repairCopies" type="button" class="rando-small-btn" disabled>Anciennes copies</button></div>
+                        <button id="repairCopies" type="button" class="rando-small-btn" disabled>Anciennes copies</button>
+                        <button id="repairLength" type="button" class="rando-small-btn" disabled>Vérifier la taille</button></div>
                     <div id="repairOut" hidden>
                         <div id="repairOutStatus" role="status"></div>
                         <progress id="repairOutBar" hidden aria-labelledby="repairOutStatus"></progress>
@@ -6854,7 +6855,7 @@ const repairHint = document.getElementById("repairHint");
 
 function repairSelect() {
     repairGo.disabled = repairBusy || !repairFile.value;
-    repairCopies.disabled = repairGo.disabled;
+    repairCopies.disabled = repairLength.disabled = repairGo.disabled;
     if (repairOut.dataset.mode && repairOut.dataset.mode !== "all" && repairOut.dataset.path !== repairFile.value) repairClear();
     repairHint.className = "";
     repairHint.textContent = "";
@@ -6875,6 +6876,7 @@ async function repairLoadList(picked) {
 
 const repairAll = document.getElementById("repairAll");
 const repairCopies = document.getElementById("repairCopies");
+const repairLength = document.getElementById("repairLength");
 const repairOut = document.getElementById("repairOut");
 const repairOutStatus = document.getElementById("repairOutStatus");
 const repairOutBar = document.getElementById("repairOutBar");
@@ -6929,7 +6931,7 @@ function repairLock(busy) {
     repairBusy = busy;
     [repairAll, repairFile, document.getElementById("repairPick"), ...repairOutList.querySelectorAll("button")]
         .forEach(el => { el.disabled = busy; });
-    repairGo.disabled = repairCopies.disabled = busy || !repairFile.value;
+    repairGo.disabled = repairCopies.disabled = repairLength.disabled = busy || !repairFile.value;
 }
 
 async function repairConfirm(title, html, okLabel) {
@@ -6956,6 +6958,13 @@ async function repairConfirm(title, html, okLabel) {
 
 function repairSize(bytes) {
     return new Intl.NumberFormat(PKLAB_LANG, { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 }).format(bytes / 1024);
+}
+
+function repairSizes(before, after) {
+    const a = repairSize(before), b = repairSize(after);
+    if (a !== b) return `${a} → ${b}`;
+    const bytes = new Intl.NumberFormat(PKLAB_LANG, { style: "unit", unit: "byte", unitDisplay: "long" });
+    return `${bytes.format(before)} → ${bytes.format(after)}`;
 }
 
 function repairDate(ms) {
@@ -7035,6 +7044,70 @@ async function repairCopyRestore(path, sha, copy, button) {
 }
 
 repairCopies.addEventListener("click", () => repairCopyList(repairFile.value));
+
+function repairInfoRow(title, sub, cls, label, action) {
+    const row = document.createElement("div");
+    row.className = "rp-row " + cls;
+    row.innerHTML = `<b translate="no">${escapeAttr(title)}</b>` + (sub ? `<span class="rp-sub" translate="no">${escapeAttr(sub)}</span>` : "");
+    if (label) {
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "rando-small-btn";
+        go.textContent = tr(label);
+        go.addEventListener("click", action);
+        row.appendChild(go);
+    }
+    return row;
+}
+
+async function repairSizeCheck(path) {
+    repairStop();
+    repairClear();
+    const task = repairTask = new AbortController();
+    repairShow("size", tr("Vérification de la taille..."));
+    try {
+        const d = await repairPost("/api/save-size", { path }, task.signal);
+        if (repairTask !== task) return;
+        repairShow("size", srT(d.message), d.status === "perdu");
+        repairOutList.append(...d.missing.map(text => repairInfoRow(srT(text), "", "sr-bad")),
+            ...d.notes.map(text => repairInfoRow(srT(text), "", "sr-warn")));
+        if (d.status === "convertible") repairOutList.append(repairInfoRow(repairSizes(d.size, d.newSize),
+            tr("Un nouveau fichier est créé à côté. L'original n'est pas modifié."), "sr-ok", "Créer une copie convertie",
+            () => repairSizeConvert(path, d.sha256)));
+    } catch (e) {
+        if (repairTask === task) repairShow("size", srT(e.message), true);
+    }
+}
+
+async function repairSizeConvert(path, sha) {
+    if (repairBusy) return;
+    const task = repairTask;
+    repairShow("size", tr("Création de la copie..."));
+    repairLock(true);
+    let error = null, d = null;
+    try {
+        d = await repairPost("/api/save-convert", { path, sha256: sha });
+    } catch (e) {
+        error = e;
+    }
+    repairLock(false);
+    if (repairTask !== task || !task) return;
+    repairOutList.innerHTML = "";
+    if (error) {
+        repairShow("size", srT(error.message), true);
+        repairLength.focus();
+        return;
+    }
+    repairShow("size", tr("Copie convertie créée. Le fichier d'origine n'a pas changé."));
+    repairOutList.append(repairInfoRow(d.name, d.folder, "sr-ok", "Choisir cette copie", async () => {
+        await repairLoadList(d.path);
+        repairGo.focus();
+    }), repairInfoRow(tr("Cette copie ne remplace pas la sauvegarde du jeu."),
+        tr("Pour jouer avec, mets de côté la sauvegarde actuelle, puis donne son nom à cette copie."), ""));
+    repairOutList.querySelector("button").focus();
+}
+
+repairLength.addEventListener("click", () => repairSizeCheck(repairFile.value));
 
 function repairStop() {
     if (!repairRun) return;
