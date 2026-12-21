@@ -51,7 +51,7 @@ MAJ_FILE = os.path.join(BASE_DIR, "maj_installee.json")
 
 def ver_tuple(v):
     import re
-    return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3])
+    return tuple(int(x) for x in re.findall(r"\d+", "" if v is None else str(v))[:3])
 
 
 def _drop_light_update():
@@ -77,6 +77,9 @@ def _light_version():
         with open(MAJ_FILE, encoding="utf-8") as f:
             info = json.load(f)
     except (OSError, ValueError):
+        _drop_light_update()
+        return APP_VERSION
+    if not isinstance(info, dict) or not isinstance(info.get("version"), str):
         _drop_light_update()
         return APP_VERSION
     if ver_tuple(info.get("version")) <= ver_tuple(APP_VERSION) or ver_tuple(info.get("min_exe")) > ver_tuple(APP_VERSION):
