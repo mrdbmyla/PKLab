@@ -1,0 +1,69 @@
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import cap_color as cap
+
+
+def write(path, data, stamp):
+    path.write_bytes(data)
+    os.utime(path, (stamp, stamp))
+    return path
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.base = Path(root.name)
+        self.rom = self.base / "game.2.nds"
+        data = bytearray(512)
+        data[12:15] = b"ADA"
+        data[0x15c:0x15e] = b"\x56\xcf"
+        self.rom.write_bytes(data)
+        self.sav = write(self.rom.with_suffix(".sav"), b"AAAA", 100)
+        with patch.object(cap, "nds", return_value={400: 123}):
+            self.job = cap.prepare(self.rom, self.base, "melonds", "red")
+        self.folder = Path(self.job.name)
+
+    def test_newest_matching_save_adopted_all_others_kept(self):
+        write(self.folder / self.sav.name, b"BBBB", 200)
+        write(self.folder / "game.2.ml1.sav", b"CCCC", 300)
+        write(self.folder / "game.2.ml9.sav", b"D", 400)
+        write(self.folder / "other.sav", b"EEEE", 500)
+        write(self.base / "game.2.sav.casquette-recuperee", b"prior", 10)
+        self.job.cleanup()
+        self.assertEqual(self.sav.read_bytes(), b"CCCC")
+        self.assertEqual(self.sav.stat().st_mtime, 300)
+        self.assertEqual([p.read_bytes() for p in self.base.glob("*.bak")], [b"AAAA"])
+        self.assertCountEqual([p.read_bytes() for p in self.base.glob("*.casquette-recuperee*")],
+                              [b"BBBB", b"D", b"EEEE", b"prior"])
+        self.assertFalse(self.folder.exists())
+
+    def test_missing_older_and_empty_never_replace(self):
+        for stamp, value in ((10, b"BBBB"), (100, b"CCCC"), (200, b""), (300, b"DDDD")):
+            write(self.folder / f"game.2.ml{stamp//100}.sav", value, stamp)
+        self.sav.unlink()
+        self.job.cleanup()
+        self.assertFalse(self.sav.exists())
+        self.assertCountEqual([p.read_bytes() for p in self.base.glob("*.casquette-recuperee*")],
+                              [b"BBBB", b"CCCC", b"", b"DDDD"])
+
+    def test_failure_retains_source_then_retry(self):
+        stray = write(self.folder / self.sav.name, b"BBBB", 200)
+        with patch("os.fsync", side_effect=OSError("disk full")), self.assertRaises(OSError):
+            self.job.cleanup()
+        self.assertEqual(self.sav.read_bytes(), b"AAAA")
+        self.assertEqual(stray.read_bytes(), b"BBBB")
+        self.job.cleanup()
+        self.assertEqual(self.sav.read_bytes(), b"BBBB")
+
+    def test_old_sav_is_preserved_beside_original(self):
+        write(self.folder / self.sav.name, b"BBBB", 90)
+        self.job.cleanup()
+        self.assertEqual(self.sav.read_bytes(), b"AAAA")
+        self.assertEqual(Path(str(self.sav)+".casquette-recuperee").read_bytes(), b"BBBB")

@@ -129,6 +129,35 @@ def migrate(old, witness, rom):
         return False
 
 
+def copy_save(source, target):
+    fd, temporary = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "wb") as file, source.open("rb") as src:
+            shutil.copyfileobj(src, file)
+            file.flush()
+            os.fsync(file.fileno())
+        shutil.copystat(source, temporary)
+        os.replace(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
+def available_save(path):
+    candidate = path
+    index = 0
+    while os.path.lexists(candidate):
+        index += 1
+        candidate = path.with_name(f"{path.stem}.{index}{path.suffix}")
+    return candidate
+
+
+def adopt_save(source, sav):
+    if sav.is_file():
+        backup = sav.with_name(f"{sav.name}.{int(sav.stat().st_mtime)}.bak")
+        copy_save(sav, available_save(backup))
+    copy_save(source, sav)
+
+
 def adopt_relocated_save(sav):
     if not sav:
         return False
@@ -143,22 +172,7 @@ def adopt_relocated_save(sav):
         return False
     adopted = not sav.is_file() or newest.stat().st_mtime_ns > sav.stat().st_mtime_ns
     if adopted:
-        if sav.is_file():
-            shutil.copy2(sav, sav.with_name(f"{sav.name}.{int(sav.stat().st_mtime)}.bak"))
-        fd, temporary = tempfile.mkstemp(prefix=sav.name + ".", suffix=".tmp", dir=sav.parent)
-        try:
-            with os.fdopen(fd, "wb") as file, newest.open("rb") as source:
-                shutil.copyfileobj(source, file)
-                file.flush()
-                os.fsync(file.fileno())
-            shutil.copystat(newest, temporary)
-            os.replace(temporary, sav)
-        except BaseException:
-            try:
-                os.remove(temporary)
-            except OSError:
-                pass
-            raise
+        adopt_save(newest, sav)
     for stray in strays:
         os.replace(stray, stray.with_name(stray.name + ".bak"))
     return adopted

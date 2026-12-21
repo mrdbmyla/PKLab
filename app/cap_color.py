@@ -1,11 +1,13 @@
 import mmap
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import zlib
 
 import rom_finder
+import melonds_states
 from nitro3d import TexSet
 
 
@@ -155,6 +157,40 @@ def _bps(rom, changes):
     return result + struct.pack("<I", zlib.crc32(result))
 
 
+class CapFolder:
+    def __init__(self, directory, rom):
+        self.name = str(directory)
+        self.rom = Path(rom).absolute()
+
+    def __enter__(self):
+        return self.name
+
+    def __exit__(self, *exc):
+        self.cleanup()
+
+    def cleanup(self):
+        directory = Path(self.name)
+        if not directory.exists():
+            return
+        sav = self.rom.with_suffix(".sav")
+        saves = [p for p in directory.iterdir() if p.suffix.lower() == ".sav"]
+        for src in sorted(saves, key=lambda p: p.stat().st_mtime_ns, reverse=True):
+            if src.is_symlink() or not src.is_file() or sav.is_symlink():
+                raise OSError("Unsafe save path")
+            stat = src.stat()
+            matches = re.fullmatch(re.escape(sav.stem) + r"(?:\.ml[0-9]+)?\.sav", src.name, re.I)
+            if (matches and sav.is_file() and stat.st_size and stat.st_size == sav.stat().st_size
+                    and stat.st_mtime_ns > sav.stat().st_mtime_ns):
+                melonds_states.adopt_save(src, sav)
+            else:
+                target = sav.parent / (src.name + ".casquette-recuperee")
+                melonds_states.copy_save(src, melonds_states.available_save(target))
+            src.unlink()
+        for name in (self.rom.name, "partial.tmp", "cap.bps"):
+            (directory / name).unlink(missing_ok=True)
+        directory.rmdir()
+
+
 def prepare(path, base, engine, color):
     path = Path(path)
     hit = rom_finder.identify(path)
@@ -164,7 +200,7 @@ def prepare(path, base, engine, color):
         raise ValueError("size")
     if engine == "mgba" and any(path.with_suffix(ext).exists() for ext in (".ips", ".ups", ".bps")):
         raise ValueError("patch")
-    folder = tempfile.TemporaryDirectory(prefix="$pklab-cap-", dir=base, ignore_cleanup_errors=True)
+    folder = CapFolder(tempfile.mkdtemp(prefix="$pklab-cap-", dir=base), path)
     try:
         with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as rom:
             if engine == "mgba":
