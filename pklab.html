@@ -6687,7 +6687,7 @@ document.getElementById("seRestore").addEventListener("click", async () => {
         `<div>${tr("Ta sauvegarde va revenir à son état d'avant le premier changement fait avec PKLab.")}</div>
          <div class="sa-h">${tr("Version d'origine")}</div><div>${escapeAttr(name)}.bak · ${escapeAttr(when)}</div>
          <div class="sa-h">${tr("À savoir")}</div><ul><li>${tr("Tout ce que tu as fait depuis, en jeu comme dans l'éditeur, sera perdu.")}</li>
-         <li>${tr("Ta sauvegarde actuelle est gardée à côté, dans")} ${escapeAttr(name)}.avant_restauration</li>
+         <li>${tr("Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir avec « Anciennes copies ».")}</li>
          <li>${tr("Ferme le jeu avant, sinon l'émulateur peut réécrire la sauvegarde en quittant.")}</li></ul>`,
         tr("Restaurer"), true);
     if (!ok) return;
@@ -6699,10 +6699,11 @@ document.getElementById("seRestore").addEventListener("click", async () => {
         if (!d.ok) throw new Error(d.error || "erreur");
         await seOpen(path);
         seHint.className = "saved";
-        seHint.textContent = tr("Sauvegarde d'origine restaurée. Ta version d'avant est gardée dans") + " " + d.kept;
+        seHint.textContent = d.changed ? tr("Sauvegarde d'origine restaurée. Ta version d'avant est gardée dans") + " " + d.kept
+            : tr("Ta sauvegarde est déjà identique à la version d'origine : rien n'a été modifié.");
     } catch (e) {
         seHint.className = "error";
-        seHint.textContent = "Échec : " + e.message;
+        seHint.textContent = srT(e.message);
     }
 });
 

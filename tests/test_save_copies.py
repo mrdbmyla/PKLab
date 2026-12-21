@@ -255,6 +255,69 @@ class RestoreTests(Base):
         self.assertEqual(self.snapshot(), before)
 
 
+class RestoreOriginalTests(Base):
+    def app(self, **kw):
+        ns = load_app(self.path, **kw)
+        node = next(n for n in ast.parse(APP.read_bytes()).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "save_restore")
+        ns.update(save_copies=C, Path=Path)
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), ns)
+        return ns, lambda: ns["_save_editor_mutation"](ns["save_restore"], {"path": self.path})
+
+    def test_second_click_never_loses_the_recent_game(self):
+        self.put("Noire.sav.bak")
+        ns, click = self.app()
+        first, second = click(), click()
+        self.assertTrue(first["ok"] and second["ok"], (first, second))
+        self.assertEqual((first["changed"], second["changed"], second["kept"]), (True, False, None))
+        self.assertRegex(first["kept"], r"^Noire\.sav\.avant_restauration-\d{8}-\d{6}$")
+        self.assertEqual((self.dir / first["kept"]).read_bytes(), self.current)
+        self.assertEqual(Path(self.path).read_bytes(), self.old)
+        self.assertEqual(len(self.snapshot()), 3)
+        self.assertEqual(ns["events"], [self.path])
+
+    def test_old_fixed_name_is_kept_and_both_are_listed(self):
+        self.put("Noire.sav.bak")
+        self.put("Noire.sav.avant_restauration", b"ancienne")
+        first = self.app()[1]()
+        Path(self.path).write_bytes(gen5(box=9))
+        second = self.app()[1]()
+        self.assertNotEqual(first["kept"], second["kept"])
+        self.assertEqual((self.dir / "Noire.sav.avant_restauration").read_bytes(), b"ancienne")
+        self.assertEqual((self.dir / first["kept"]).read_bytes(), self.current)
+        rows = {c["name"]: c["kind"] for c in C.list_copies(self.path, KEY)["copies"]}
+        self.assertEqual(rows, {"Noire.sav.bak": "origine", "Noire.sav.avant_restauration": "restauration",
+                                first["kept"]: "restauration", second["kept"]: "restauration"})
+
+    def test_refusals_write_nothing(self):
+        self.put("Noire.sav.bak")
+        before = self.snapshot()
+        for kw in ({"emulators": True}, {"running": True}):
+            r = self.app(**kw)[1]()
+            self.assertFalse(r["ok"])
+            self.assertTrue("Quitte" in r["error"])
+        ns, click = self.app()
+        for bad in ({}, {"path": 3}, {"path": self.path + "x"}):
+            self.assertFalse(ns["save_restore"](bad)["ok"])
+        self.assertEqual(self.snapshot(), before)
+        self.put("Noire.sav.bak", b"")
+        self.assertFalse(click()["ok"])
+        self.assertEqual(Path(self.path).read_bytes(), self.current)
+
+    def test_save_written_meanwhile_is_kept(self):
+        self.put("Noire.sav.bak")
+        real = R._write_backup
+
+        def then_game_writes(path, raw, *a):
+            out = real(path, raw, *a)
+            Path(path).write_bytes(b"E" * 0x80000)
+            return out
+
+        with patch.object(R, "_write_backup", then_game_writes):
+            self.assertFalse(self.app()[1]()["ok"])
+        self.assertEqual(Path(self.path).read_bytes(), b"E" * 0x80000)
+
+
 class ApiTests(Base):
     def api(self, **kw):
         ns = load_app(self.path, **kw)

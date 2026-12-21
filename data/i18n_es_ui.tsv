@@ -2122,3 +2122,7 @@ Copie de secours interne coupée.	Copia de seguridad interna cortada.
 Taille du fichier : {0} Ko, au lieu de {1} Ko.	Tamaño del archivo: {0} KB, en lugar de {1} KB.
 Le fichier a changé entre-temps : aucune copie n'a été créée, vérifie de nouveau sa taille.	El archivo ha cambiado mientras tanto: no se ha creado ninguna copia, comprueba de nuevo su tamaño.
 La copie convertie n'a pas pu être vérifiée : elle a été retirée.	No se ha podido verificar la copia convertida: se ha eliminado.
+Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir avec « Anciennes copies ».	Tu partida actual se copia primero al lado: podrás volver a ella con «Copias anteriores».
+Ta sauvegarde est déjà identique à la version d'origine : rien n'a été modifié.	Tu partida ya es idéntica a la versión original: no se ha modificado nada.
+Quitte le jeu ou l'émulateur avant de restaurer la sauvegarde.	Sal del juego o del emulador antes de restaurar la partida.
+La sauvegarde a changé entre-temps : rien n'a été modifié, recommence.	La partida ha cambiado mientras tanto: no se ha modificado nada, inténtalo de nuevo.

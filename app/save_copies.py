@@ -28,7 +28,7 @@ def _patterns(path):
     stem = re.escape(os.path.splitext(os.path.basename(path))[0])
     names = (
         ("origine", rf"{base}\.bak"),
-        ("restauration", rf"{base}\.avant_restauration"),
+        ("restauration", rf"{base}\.avant_restauration(?:-{STAMP})?"),
         ("chasse", rf"{base}\.avant_shiny4_garde"),
         ("reparation", rf"{base}\.avant_reparation-{STAMP}"),
         ("retour", rf"{base}\.avant_retour-{STAMP}"),
@@ -42,7 +42,7 @@ def _patterns(path):
 def _date(kind, match, info):
     stamp = match.group(1) if match.lastindex else ""
     try:
-        if kind in ("reparation", "retour"):
+        if stamp and kind in ("reparation", "restauration", "retour"):
             return int(time.mktime(time.strptime(stamp, "%Y%m%d-%H%M%S")) * 1000)
         if stamp and 1_000_000_000 <= int(stamp) <= 0xFFFFFFFF:
             return int(stamp) * 1000
@@ -170,9 +170,36 @@ def list_copies(path, key=None, table=None, pockets=None):
     return {"sha256": R._sha(current), "player": player, "copies": copies}
 
 
-def restore_copy(path, name, sha256, copy_sha256, key=None, table=None, pockets=None, now=None, check=None):
+def _refuse_link(path):
     if os.path.islink(path):
         raise ValueError("Cette sauvegarde est un raccourci vers un autre fichier : rien n'est modifié.")
+
+
+def _swap(path, current, raw, tag, now, check, changed):
+    backup = R._write_backup(path, current, now, tag)
+    if _read(backup) != current:
+        raise OSError("La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été modifié.")
+    R._replace_if_unchanged(path, raw, R._sha(current), check, changed)
+    if _read(path) != raw:
+        raise OSError("La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.")
+    return backup
+
+
+def restore_original(path, now=None, check=None):
+    _refuse_link(path)
+    if check:
+        check()
+    current, raw = _read(path), _read(path + ".bak")
+    if not raw:
+        raise ValueError(BLANK)
+    if raw == current:
+        return {"changed": False, "backup": None}
+    changed = "La sauvegarde a changé entre-temps : rien n'a été modifié, recommence."
+    return {"changed": True, "backup": _swap(path, current, raw, "avant_restauration", now, check, changed)}
+
+
+def restore_copy(path, name, sha256, copy_sha256, key=None, table=None, pockets=None, now=None, check=None):
+    _refuse_link(path)
     copy = next((c for c in find_copies(path) if c["name"] == name), None)
     if copy is None:
         raise ValueError(GONE)
@@ -185,10 +212,4 @@ def restore_copy(path, name, sha256, copy_sha256, key=None, table=None, pockets=
     verdict = _assess(raw, current, _expected(current, key, table, pockets), None, key, table, pockets)
     if verdict["refusal"]:
         raise ValueError(verdict["refusal"])
-    backup = R._write_backup(path, current, now, "avant_retour")
-    if _read(backup) != current:
-        raise OSError("La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été modifié.")
-    R._replace_if_unchanged(path, raw, sha256, check, CHANGED)
-    if _read(path) != raw:
-        raise OSError("La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.")
-    return {"backup": backup, "sha256": R._sha(raw)}
+    return {"backup": _swap(path, current, raw, "avant_retour", now, check, CHANGED), "sha256": R._sha(raw)}

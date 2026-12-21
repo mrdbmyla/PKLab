@@ -1913,3 +1913,7 @@ Copie de secours interne coupée.	Internal backup copy cut off.
 Taille du fichier : {0} Ko, au lieu de {1} Ko.	File size: {0} KB, instead of {1} KB.
 Le fichier a changé entre-temps : aucune copie n'a été créée, vérifie de nouveau sa taille.	The file changed in the meantime: no copy was created, check its size again.
 La copie convertie n'a pas pu être vérifiée : elle a été retirée.	The converted copy could not be verified: it was removed.
+Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir avec « Anciennes copies ».	Your current game is copied next to it first: you can go back to it with "Older copies".
+Ta sauvegarde est déjà identique à la version d'origine : rien n'a été modifié.	Your save is already identical to the original version: nothing was modified.
+Quitte le jeu ou l'émulateur avant de restaurer la sauvegarde.	Quit the game or emulator before restoring the save.
+La sauvegarde a changé entre-temps : rien n'a été modifié, recommence.	The save changed in the meantime: nothing was modified, try again.

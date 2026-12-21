@@ -112,6 +112,9 @@ class SaveRepairDialog(unittest.TestCase):
             if self.converted["ok"]:
                 self.saves = self.saves + [{"path": self.converted["path"], "name": self.converted["name"], "game": None}]
             return route.fulfill(json=self.converted)
+        if path == "/api/save-restore":
+            self.posts.append(("original", body))
+            return route.fulfill(json=self.original)
         if path == "/api/save-copies":
             self.posts.append(("copies", body))
             return route.fulfill(json=self.copies)
@@ -577,6 +580,22 @@ class SaveRepairDialog(unittest.TestCase):
                 page.click("#saOk")
                 expect(page.locator("#repairOutStatus")).to_contain_text("20261221")
                 self.assert_no_french(page, "#repairOutStatus", words)
+
+    def test_restore_original_says_what_happened(self):
+        data = loaded(False)
+        data["backup"] = {"exists": True, "date": 1782000000000}
+        self.loads = {SAVE: data}
+        page = self.open_page("fr")
+        kept = "test.sav.avant_restauration-20261221-120000"
+        for answer, shown in (({"ok": True, "changed": True, "kept": kept}, kept),
+                              ({"ok": True, "changed": False, "kept": None}, "déjà identique à la version d'origine"),
+                              ({"ok": False, "error": "Quitte le jeu ou l'émulateur avant de restaurer la sauvegarde."}, "Quitte le jeu")):
+            self.original = answer
+            expect(page.locator("#seRestore")).to_be_visible()
+            page.click("#seRestore")
+            page.click("#saOk")
+            expect(page.locator("#seHint")).to_contain_text(shown)
+        self.assertEqual([k for k, _ in self.posts].count("original"), 3)
 
     def with_size(self, status, message, notes=(), missing=(), new=None):
         self.saves = [{"path": SAVE, "name": "test.sav", "game": "W2"}, {"path": SAVE2, "name": "autre.sav", "game": "W2"}]

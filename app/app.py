@@ -1139,7 +1139,7 @@ def _save_editor_mutation(action, data):
         if isinstance(path, str) and path and _TRADE_FILES.pending(path):
             return {"ok": False, "error": "coop_trade_pending"}
         result = action(data)
-        if result.get("ok"):
+        if result.get("ok") and result.get("changed", True):
             _record_save_edit(path)
         return result
 
@@ -1305,15 +1305,18 @@ def _save_backup_info(path):
 
 def save_restore(data):
     path = data.get("path") or ""
-    if not _allowed_save(path):
+    if not isinstance(path, str) or not _allowed_save(path):
         return {"ok": False, "error": "Sauvegarde introuvable"}
-    bak = path + ".bak"
-    if not os.path.isfile(bak):
+    if not os.path.isfile(path + ".bak"):
         return {"ok": False, "error": "Pas de copie d'origine pour cette sauvegarde"}
+
+    def check():
+        if _emulators_running():
+            raise ValueError("Quitte le jeu ou l'émulateur avant de restaurer la sauvegarde.")
+
     try:
-        save_editor.atomic_write(path + ".avant_restauration", Path(path).read_bytes())
-        save_editor.atomic_write(path, Path(bak).read_bytes())
-        return {"ok": True, "kept": os.path.basename(path) + ".avant_restauration"}
+        res = save_copies.restore_original(path, check=check)
+        return {"ok": True, "changed": res["changed"], "kept": res["backup"] and os.path.basename(res["backup"])}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
