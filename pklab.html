@@ -5343,7 +5343,8 @@ async function autoUpdate() {
     majLatest = d.latest; majLight = true;
     maj("majArrow").hidden = maj("majNewBox").hidden = maj("majGo").hidden = maj("majLater").hidden = false;
     maj("majNew").textContent = d.latest;
-    installUpdate();
+    const r = await installUpdate();
+    if (!r.ok && !r.needExe) { try { localStorage.removeItem("pklab.majAutoTried"); } catch (e) {  } }
 }
 async function installUpdate() {
     const st = maj("majState"), go = maj("majGo");
@@ -5354,11 +5355,12 @@ async function installUpdate() {
     if (r.ok) {
         st.className = "maj-state ok"; st.textContent = tr(r.restart ? "Mise à jour installée. PKLab redémarre..." : "Mise à jour installée. Ferme et relance PKLab pour l'utiliser.");
         go.hidden = maj("majLater").hidden = true;
-        return;
+        return r;
     }
     st.textContent = tr(r.error || "erreur");
     go.disabled = false;
     if (r.needExe) { majLight = false; go.textContent = tr("Télécharger"); }
+    return r;
 }
 maj("majLater").addEventListener("click", () => {
     try { localStorage.setItem("pklab.majSkip", majLatest); } catch (e) {  }
