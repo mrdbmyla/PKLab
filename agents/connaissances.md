@@ -2,6 +2,7 @@
 Une ligne par leçon : constat → solution, avec la date. Générales (Windows, SSH, PyInstaller) : `C:\Users\xKiiN\.config\opencode\CONNAISSANCES.md`.
 
 ## Tests en émulateur / exe
+- Manette UI (21/12/2026) : `tests/playwright_gamepad.py` simule `navigator.getGamepads()` sur Chromium headless avec API interceptée ; `#majGate` reste temporairement visible au démarrage, attendre sa fermeture avant de tester la bibliothèque.
 - Casquettes (21/12/2026) : mGBA Qt accepte `ROM --patch cap.bps --script pont.lua`. BPS conserve la taille et contrôle les CRC ; IPS annonce 16 Mio (`mgba-emu/mgba`, `src/util/patch-ips.c`). `_3dstest/caps/live.py` a relu chaque mot modifié par `emu.memory.cart0:read16` à l’image 30 sur les 8 jeux FR et constaté le `.sav` près de la ROM. Ne pas remplacer un patch voisin préexistant.
 - Palettes (21/12/2026) : Or/Argent/Cristal partagent l’index 2 OBJ rouge (et bleu pour Kris) avec des PNJ, quatre blocs de 64 octets (`pret/pokecrystal/gfx/overworld/npc_sprites.pal`). Tags GBA 0x1100/0x1110 : même pointeur sur RF/VF. DS : textures de surf dans le NARC du joueur, pas celui de la monture ; vérifier le nom TEX0 exact (`sphero` contient `hero`), retrouver les nuances BGR555 par valeur, leur ordre varie même à vélo. Bancs `_3dstest/caps/show.py`, `colors.py` et `dslive.py` (démarrage seul).
 - Lancement DS (21/12/2026) : réserver `proc.bw2_folder` au crochet coop ; `proc.cap_folder` distinct, dossier `$` exclu du scan, même nom de ROM, `SaveFilePath` = parent original. `tests/test_cap_launch.py` vérifie les arguments et le chemin transmis.

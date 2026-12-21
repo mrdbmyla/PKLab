@@ -2,6 +2,7 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
+- Navigation manette standard dans l'interface : `04277f8`, 5 tests Chromium headless OK, focus visible sur capture ; suite 366 tests OK, jscheck 7 blocs OK. NON testé avec une vraie manette, WebView2 ou en jeu.
 - Affichage des EV (Gen 3 à 7) et de la Puissance Cachée (Gen 2 à 7) sur la carte de chaque Pokémon, à côté des IV : `app/mon_stats.py` (formules), décodage `engine.py` / `azahar_reader.py` / `mgba_gen3_bridge.lua`, rendu `pklab.html` (`renderEvs`, `renderHiddenPower`), traductions EN/ES. Gen 2 : Stat Exp non lue, Puissance Cachée seule. Données absentes : rien d'affiché.
 - Avant : récupération melonDS après arrêt (`3b59666`, `b846180`, `f8cf2e2`), pseudo Jersey 10 (`4e01562`).
 
