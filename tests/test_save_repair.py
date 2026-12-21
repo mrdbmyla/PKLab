@@ -236,6 +236,20 @@ class Gen2DiagnoseTests(unittest.TestCase):
         self.assertEqual(rep["state"], "secours")
         self.assertTrue(fix_ids(rep)["g2_restore_main"]["default"])
 
+    def test_corrupt_main_offers_only_the_restore(self):
+        sv = R.g2_shell(bytes(F.make_gen2("C")), "C")
+        sv.raw[sv.box_base(1)] = 25
+        raw = bytearray(sv.finish())
+        raw[0x2100] ^= 0xFF
+        backup = bytes(raw[0x1209:0x1F0F])
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertEqual((rep["state"], set(fix_ids(rep))), ("secours", {"g2_restore_main"}))
+        with self.assertRaises(ValueError):
+            R.repair_bytes(bytes(raw), ["g2_box_count_1"])
+        out, after = R.repair_bytes(bytes(raw), ["g2_restore_main"])
+        self.assertEqual(out[0x1209:0x1F0F], backup)
+        self.assertIn("g2_box_count_1", fix_ids(after))
+
     def test_both_copies_corrupt_is_opt_in_recalc(self):
         raw = F.make_gen2("GS")
         raw[0x2100] ^= 0xFF

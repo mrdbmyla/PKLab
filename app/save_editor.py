@@ -351,6 +351,8 @@ class Gen5Save:
         self.raw = bytearray(raw)
         self.family = family
         self.problems = []
+        self.initial = bytes(self.raw)
+        self.initial_bad = {i for i, b in enumerate(gen5_blocks(family)[:-1]) if not gen5_block_ok(self.raw, 0, b)}
         if not self._party_ok():
             self.problems.append("équipe illisible")
 
@@ -522,9 +524,10 @@ def _gen5_mirror(sv, old_backup):
     t0, tlen, tchk, _ = blocks[-1]
     sv.raw[d:2 * d] = sv.raw[0:d]
     kept = False
-    for block in blocks[:-1]:
+    initial_bad = getattr(sv, "initial_bad", set())
+    for i, block in enumerate(blocks[:-1]):
         o, ln, chk, mirror = block
-        if not gen5_block_ok(sv.raw, 0, block) and gen5_block_ok(old_backup, 0, block):
+        if i in initial_bad or (not gen5_block_ok(sv.raw, 0, block) and gen5_block_ok(old_backup, 0, block)):
             sv.raw[d + o:d + chk + 2] = old_backup[o:chk + 2]
             sv.raw[d + mirror:d + mirror + 2] = old_backup[chk:chk + 2]
             kept = True
@@ -1645,6 +1648,13 @@ def save_bytes(sv, old):
         return bytes(sv.finish())
     if isinstance(sv, Gen5Save):
         d = GEN5_BLOCKS[sv.family]["backup"]
+        blocks = gen5_blocks(sv.family)
+        initial = getattr(sv, "initial", None)
+        for i in getattr(sv, "initial_bad", ()):
+            o, ln, chk, _ = blocks[i]
+            if initial is not None and sv.raw[o:chk + 2] != initial[o:chk + 2]:
+                raise ValueError("Bloc de sauvegarde abîmé : lance « Diagnostiquer » et répare la sauvegarde avant de "
+                                 "la modifier.")
         _gen5_mirror(sv, bytes(sv.raw[d:2 * d]))
     raw = bytes(sv.raw)
     if len(old) == 0x20010:

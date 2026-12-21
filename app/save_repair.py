@@ -156,6 +156,8 @@ def _gen2(rep, raw, game_key, table, pockets):
             _fix(rep, f"g2_box_count_{b}",
                  f"Boîte {b + 1} : ramener le nombre à {g2_list_len(sv.raw, base, G2.BOX_SLOTS)}")
     _scan_generic(rep, sv, table, pockets)
+    if not main_ok:
+        rep["fixes"] = [f for f in rep["fixes"] if f["id"] == "g2_restore_main"]
 
 
 BOXES = {3: 14, 4: 18, 5: 24}

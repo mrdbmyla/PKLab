@@ -112,6 +112,22 @@ class Gen5BackupTests(unittest.TestCase):
             t0, tlen, tchk, _ = SE.gen5_blocks(family)[-1]
             self.assertEqual(out[d + t0 + 8:d + t0 + 10], out[d + 0x43F2:d + 0x43F4], family)
 
+    def test_editing_an_initially_corrupt_block_is_refused_and_backup_kept(self):
+        raw = F.make_gen5("BW")
+        d = SE.GEN5_BLOCKS["BW"]["backup"]
+        good = bytes(raw[d + 0x400:d + 0x1400])
+        raw[0x400 + 0x900] ^= 0xFF
+        sv = SE.Gen5Save(raw, "BW")
+        SE.write_mon(sv, ("box", 0, 1), b"\x01" * 136)
+        self.assertTrue(SE.gen5_block_ok(sv.raw, 0, SE.gen5_blocks("BW")[1]))
+        with self.assertRaises(ValueError):
+            SE.save_bytes(sv, bytes(raw))
+        sv2 = SE.Gen5Save(raw, "BW")
+        SE.write_mon(sv2, ("box", 2, 0), b"\x02" * 136)
+        out = SE.save_bytes(sv2, bytes(raw))
+        self.assertEqual(out[d + 0x400:d + 0x1400], good)
+        self.assertEqual(out[0x400:0x1400], raw[0x400:0x1400])
+
     def test_valid_main_changes_reach_backup(self):
         raw = F.make_gen5("BW")
         d = SE.GEN5_BLOCKS["BW"]["backup"]
