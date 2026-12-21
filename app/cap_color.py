@@ -78,10 +78,10 @@ _DS = {
 _SIBLING = {"APA": "ADA", "IPG": "IPK", "IRB": "IRA", "IRE": "IRD"}
 
 
-def texture(data, name, pair, color, minimum):
+def texture(tex, name, pair, color, minimum):
+    data = tex.data
     if data[:4] != b"BTX0":
         raise ValueError("BTX0")
-    tex = TexSet(data)
     if (tex.palettes != {name: 0} or tex.pltt_data + 32 != len(data)
             or len(tex.textures) < minimum or tex.pltt_data < tex.tex_data
             or any(key.rsplit(".", 1)[0] != name or (t["w"], t["h"], t["fmt"]) != (32, 32, 3)
@@ -117,7 +117,10 @@ def nds(rom, color):
                 data = rom[a:b]
                 if name.encode() + b"\0" not in data:
                     continue
-                edits = texture(data, name, pair, color, (24, 16, 4)[mode])
+                tex = TexSet(data)
+                if name not in tex.palettes:
+                    continue
+                edits = texture(tex, name, pair, color, (24, 16, 4)[mode])
                 changes.update({a + pos: value for pos, value in edits.items()})
                 break
             else:

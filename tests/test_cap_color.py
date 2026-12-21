@@ -26,7 +26,61 @@ def gba():
     return rom
 
 
+def btx(name, pair, count):
+    data = bytearray(1024 + count*512 + 32)
+    struct.pack_into("<4s10xHI", data, 0, b"BTX0", 1, 20)
+    struct.pack_into("<4sIIHHIIIHHIIIIIII", data, 20, b"TEX0", len(data)-20, 0, count*64, 64, 0, 1004,
+                     0, 0, 0, 0, 0, 0, 0, 4, 920, len(data)-52)
+    struct.pack_into("<BBHHHHH", data, 84, 0, count, 12+count*24, 0, 8, 8, 0)
+    for i in range(count):
+        struct.pack_into("<II", data, 96+i*8, (3<<26)+(2<<23)+(2<<20)+64*i, 0)
+        struct.pack_into("16s", data, 96+8*count+i*16, f"{name}.{i}".encode())
+    struct.pack_into("<BBHHHHHI16s", data, 940, 0, 1, 32, 0, 8, 4, 0, 0, name.encode())
+    struct.pack_into("<HH", data, len(data)-22, *pair)
+    return bytes(data)
+
+
+def ds_rom(code, sprites, first, path):
+    from nds_rebuild import narc_pack
+
+    members = [btx("sphero", (0x25be, 0x1cf8), 24)] + [b""]*(first-1)
+    members.extend(sprites)
+    archive = narc_pack(members, b"BTNF\x08\0\0\0")
+    data = bytearray(1024)
+    data[12:15] = code
+    struct.pack_into("<IIII", data, 64, 512, 256, 768, 8)
+    struct.pack_into("<II", data, 768, 1024, 1024+len(archive))
+    for i, part in enumerate(path):
+        struct.pack_into("<IHH", data, 512+i*8, 64+32*i, 0, 0)
+        pos = 576+32*i
+        data[pos] = len(part) + (128 if i < len(path)-1 else 0)
+        data[pos+1:pos+1+len(part)] = part
+        if i < len(path)-1:
+            struct.pack_into("<H", data, pos+1+len(part), 0xf001+i)
+    return bytes(data) + archive
+
+
 class CapTests(unittest.TestCase):
+    def test_sibling_ds_archives_skip_unrelated_suffixes(self):
+        names = "hero heroine cyclehero cycleheroine swimhero swimheroine".split()
+        for code, male, path in [(b"APA", (0x25be, 0x1cf8), b"data/mmodel/mmodel.narc"),
+                                 (b"IPK", (0x12df, 0x11d7), b"a/0/8/1")]:
+            sprites = [btx(name, (male, (0x7fbd, 0x6f39))[i % 2], (24, 16, 4)[i//2])
+                       for i, name in enumerate(names)]
+            rom = ds_rom(code, sprites, 2, path.split(b"/"))
+            changes = cap.nds(rom, "red")
+            self.assertEqual(len(changes), 12)
+            self.assertGreater(min(changes), rom.find(b"BTX0", rom.find(b"BTX0")+4))
+
+    def test_black_indexed_entries_and_bike_shade(self):
+        sprites = [btx(name, pair, count) for pair in ((0x35bd, 0x3573), (0x4d7d, 0x4158))
+                   for name, count in zip(("t4x4hero", "t4x4cycle", "t4x4swim"), (32, 16, 4))]
+        path = b"a/0/4/9".split(b"/")
+        with self.assertRaises(ValueError):
+            cap.nds(ds_rom(b"IRB", sprites, 6, path), "pink")
+        sprites[1] = btx("t4x4cycle", (0x35bd, 0x3554), 16)
+        self.assertEqual(len(cap.nds(ds_rom(b"IRB", sprites, 6, path), "pink")), 12)
+
     def test_mgba_patch_keeps_original_name_and_size(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root, "test.gb")
@@ -63,21 +117,12 @@ class CapTests(unittest.TestCase):
             self.assertEqual(path.with_suffix(".sav").read_bytes(), b"keep")
 
     def test_ds_texture_offsets_and_shuffled_palette(self):
-        data = bytearray(4096)
-        struct.pack_into("<4s10xHI", data, 0, b"BTX0", 1, 20)
-        struct.pack_into("<4sIIHHIIIHHIIIIIII", data, 20, b"TEX0", 4076, 0, 256, 64, 0, 256,
-                         0, 0, 0, 0, 0, 0, 0, 4, 192, 4044)
-        struct.pack_into("<BBHHHHH", data, 84, 0, 4, 108, 0, 8, 8, 0)
-        for i in range(4):
-            struct.pack_into("<II", data, 96+i*8, (3<<26)+(2<<23)+(2<<20)+64*i, 0)
-            struct.pack_into("16s", data, 128+i*16, f"swimhero.{i}".encode())
-        struct.pack_into("<BBHHHHHI16s", data, 212, 0, 1, 32, 0, 8, 4, 0, 0, b"swimhero")
-        struct.pack_into("<HH", data, 4074, 0x1cf8, 0x25be)
-        edits = cap.texture(bytes(data), "swimhero", (0x25be, 0x1cf8), "blue", 4)
-        self.assertEqual(edits, {4074: cap.shade("blue", .66), 4076: cap.shade("blue")})
+        data = btx("swimhero", (0x1cf8, 0x25be), 4)
+        edits = cap.texture(cap.TexSet(data), "swimhero", (0x25be, 0x1cf8), "blue", 4)
+        self.assertEqual(edits, {3082: cap.shade("blue", .66), 3084: cap.shade("blue")})
         for raw, name in ((data[:-2], "swimhero"), (data, "heroine")):
             with self.assertRaises(ValueError):
-                cap.texture(bytes(raw), name, (0x25be, 0x1cf8), "blue", 4)
+                cap.texture(cap.TexSet(raw), name, (0x25be, 0x1cf8), "blue", 4)
 
     def test_shared_obj_accent_only(self):
         for game in ("GOLD", "SILVER", "CRYSTAL"):
