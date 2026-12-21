@@ -19,6 +19,66 @@ def gen4_block(raw, family, name, copy, counters, marker=0):
     return o
 
 
+def make_pk3(nat=1, moves=(33,), level=5, pid=0x12345678, otid=0x0001ABCD, item=0, party=True):
+    growth = SE.base_table(3)[nat][6]
+    head = bytearray(b"\xFF" * 0x20)
+    struct.pack_into("<II", head, 0, pid, otid)
+    head[8:13] = bytes([0xBB, 0xC9, 0xBF, 0xBF, 0xBB])
+    head[18], head[19] = 2, 2
+    head[20:23] = bytes([0xCC, 0xBF, 0xBE])
+    head[27] = 0
+    head[0x1C:0x20] = bytes(4)
+    sub = {c: bytearray(12) for c in "GAEM"}
+    struct.pack_into("<HHIBB", sub["G"], 0, SE._gen3_internal(nat), item, SE.exp_for_level(growth, level), 0, 70)
+    mv = list(moves) + [0] * (4 - len(moves))
+    struct.pack_into("<4H", sub["A"], 0, *mv)
+    sub["A"][8:12] = bytes(SE._move_pp(3, m) if m else 0 for m in mv)
+    struct.pack_into("<BBHI", sub["M"], 0, 0, 0, level | (4 << 11), 0)
+    tail = bytearray(20)
+    if party:
+        tail[4] = level
+        struct.pack_into("<6H", tail, 6, 20, 20, 10, 10, 10, 10)
+    return SE.pk3_pack(bytes(head), sub, bytes(tail) if party else b"")
+
+
+def gen3_sector(raw, slot, k, sid, counter, data=None):
+    o = slot * 0xE000 + k * 0x1000
+    raw[o:o + 0x1000] = bytes(0x1000)
+    if data:
+        raw[o:o + len(data)] = data
+    size = SE.GEN3_SECTION_DATA.get(sid, 3968)
+    struct.pack_into("<HHII", raw, o + 0xFF4, sid, SE._g3_checksum(bytes(raw[o:o + size])), SE.GEN3_SIG, counter)
+    return o
+
+
+def gen3_slot_data(party=None):
+    small = bytearray(0xF80)
+    small[0:8] = bytes([0xCC, 0xBF, 0xBE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+    s1 = bytearray(0xF80)
+    mons = party if party is not None else [make_pk3()]
+    struct.pack_into("<I", s1, 0x34, len(mons))
+    for i, m in enumerate(mons):
+        s1[0x38 + 100 * i:0x38 + 100 * (i + 1)] = m
+    return {0: small, 1: s1}
+
+
+def make_gen3(counters=(1, 2), party=None, boxes=None):
+    raw = bytearray(b"\xFF" * 0x20000)
+    for slot, counter in enumerate(counters):
+        if counter is None:
+            continue
+        data = gen3_slot_data(party)
+        storage = bytearray(9 * 3968)
+        for (b, i), m in (boxes or {}).items():
+            o = 4 + (b * 30 + i) * 80
+            storage[o:o + 80] = m
+        for k in range(5, 14):
+            data[k] = storage[(k - 5) * 3968:(k - 4) * 3968]
+        for k in range(14):
+            gen3_sector(raw, slot, k, k, counter, data.get(k))
+    return raw
+
+
 def gen5_seal(raw, family, base=0):
     blocks = SE.gen5_blocks(family)
     for o, ln, chk, mirror in blocks[:-1]:

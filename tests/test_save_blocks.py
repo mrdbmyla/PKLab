@@ -30,6 +30,24 @@ class Gen4ActiveBlockTests(unittest.TestCase):
         self.assertEqual(sv.blocks["general"], 0x40000)
 
 
+class Gen3SlotTests(unittest.TestCase):
+    def test_fixture_is_valid_frlg(self):
+        sv = SE.Gen3Save(F.make_gen3((1, 2)))
+        self.assertEqual((sv.slot, sv.family, sv.problems), (1, "FRLG", []))
+        self.assertEqual(sv.party()[0]["species"], 1)
+
+    def test_newer_slot_with_bad_checksum_is_not_used(self):
+        raw = F.make_gen3((5, 6))
+        raw[0xE000 + 0x1000 + 0x500] ^= 0xFF
+        sv = SE.Gen3Save(raw)
+        self.assertEqual(sv.slot, 0)
+        self.assertEqual(sv.problems, [])
+
+    def test_counter_rollover_prefers_zero(self):
+        sv = SE.Gen3Save(F.make_gen3((0xFFFFFFFF, 0)))
+        self.assertEqual(sv.slot, 1)
+
+
 class Gen5BackupTests(unittest.TestCase):
     def test_corrupt_main_block_does_not_overwrite_sane_backup(self):
         for family in ("BW", "B2W2"):

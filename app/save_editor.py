@@ -53,7 +53,7 @@ class Gen3Save:
             self.key = 0 if k in (0, 1) else k
 
     def _pick_slot(self):
-        best = None
+        cands = []
         for slot in (0, 1):
             secs, ok, idx = {}, True, None
             for k in range(14):
@@ -64,16 +64,19 @@ class Gen3Save:
                     break
                 secs[sid] = (o, self.raw[o:o + 0xF80])
                 idx = index
-            if ok and len(secs) == 14 and (best is None or idx > best[0]):
-                best = (idx, slot, secs)
-        if best is None:
+            if ok and len(secs) == 14:
+                problems = [f"section {sid} : somme de contrôle fausse" for sid, (o, data) in sorted(secs.items())
+                            if _g3_checksum(data[:GEN3_SECTION_DATA.get(sid, 3968)])
+                            != struct.unpack_from("<H", self.raw, o + 0xFF6)[0]]
+                cands.append((idx, slot, secs, problems))
+        if not cands:
             raise ValueError("Sauvegarde 3G non reconnue (aucun emplacement valide)")
-        problems = []
-        for sid, (o, data) in best[2].items():
-            size = GEN3_SECTION_DATA.get(sid, 3968)
-            if _g3_checksum(data[:size]) != struct.unpack_from("<H", self.raw, o + 0xFF6)[0]:
-                problems.append(f"section {sid} : somme de contrôle fausse")
-        return best[1], best[2], problems
+        pool = [c for c in cands if not c[3]] or cands
+        best = pool[0]
+        for c in pool[1:]:
+            if counter_cmp(c[0], best[0]) > 0:
+                best = c
+        return best[1], best[2], best[3]
 
     @staticmethod
     def _party_ok(s1, off):
