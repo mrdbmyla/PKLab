@@ -384,6 +384,25 @@ class MonScanTests(unittest.TestCase):
         rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
         self.assertIn("party_count", fix_ids(rep))
 
+    def test_structure_and_mon_fixes_cannot_be_combined(self):
+        egg = bytearray(F.make_pk3(pid=0x11111111))
+        egg[0x13] |= 1
+        raw = F.make_gen3((5, 6), party=[F.make_pk3(), bytes(egg)])
+        raw[0xE000 + 0x1000 + 0x700] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw))
+        ids = fix_ids(rep)
+        self.assertIn("g3_recalc_slot1", ids)
+        self.assertIn("mon:party.1:remove", ids)
+        with self.assertRaises(ValueError):
+            R.repair_bytes(bytes(raw), ["g3_recalc_slot1", "mon:party.1:remove"])
+        raw5 = F.make_gen5("BW", party=[F.make_pk45(5, item=999)])
+        raw5[0x3400 + 0x20] ^= 0xFF
+        rep5 = R.diagnose_bytes(bytes(raw5), "POKEMON B", pockets={1: 1})
+        self.assertIn("mon:party.0:item", fix_ids(rep5))
+        self.assertFalse(any(f["default"] for f in rep5["fixes"] if f["id"].startswith("mon:")))
+        with self.assertRaises(ValueError):
+            R.repair_bytes(bytes(raw5), ["g5_restore_4", "mon:party.0:item"], "POKEMON B", pockets={1: 1})
+
     def test_removal_is_never_default(self):
         pk = bytearray(F.make_pk45(5))
         pk[6] ^= 1

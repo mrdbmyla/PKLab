@@ -55,6 +55,13 @@ def key_family(key):
     return None
 
 
+MIXED = "Applique d'abord les corrections de structure seules, puis relance le diagnostic pour les autres."
+
+
+def is_individual(fid):
+    return fid.startswith(("mon:", "party_count", "g2_party_count", "g2_box_count_"))
+
+
 def diagnose_bytes(raw, game_key=None, table=None, pockets=None):
     raw = bytes(raw)
     rep = _new()
@@ -69,6 +76,10 @@ def diagnose_bytes(raw, game_key=None, table=None, pockets=None):
         rep = _new()
         rep["gen"] = gen
         _refuse(rep, ROM_MISMATCH)
+    if any(not is_individual(f["id"]) for f in rep["fixes"]):
+        for f in rep["fixes"]:
+            if is_individual(f["id"]):
+                f["default"] = False
     if rep["state"] == "ok":
         errors = any(i["level"] == "error" for i in rep["structure"]) or any(
             i["level"] == "error" for m in rep["mons"] for i in m["issues"])
@@ -311,6 +322,8 @@ def repair_bytes(raw, fix_ids, game_key=None, table=None, pockets=None):
     unknown = [f for f in chosen if f not in avail]
     if unknown:
         raise ValueError("Correction inconnue ou plus proposée : " + ", ".join(unknown))
+    if len({is_individual(f) for f in chosen}) > 1:
+        raise ValueError(MIXED)
     out = _apply(raw, before, chosen, table)
     after = diagnose_bytes(out, game_key, table, pockets)
     new = _error_keys(after) - _error_keys(before)
