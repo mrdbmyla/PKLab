@@ -935,11 +935,21 @@ local function writeSnapshot()
     end
 end
 
+local function realtimeBudget(b)
+    local now = os.time()
+    if now ~= b.second then b.second, b.used = now, 0 end
+    if b.used >= b.per then return false end
+    b.used = b.used + 1
+    return true
+end
+local PUBLISH_BUDGET = {per = 8, used = 0}
+local LOCK_BUDGET = {per = 15, used = 0}
+
 local socialInputLocked = false
 local socialFrameCount = 0
 callbacks:add("frame", function()
     socialFrameCount = socialFrameCount + 1
-    if socialFrameCount % 4 == 0 then
+    if socialFrameCount % 4 == 0 and realtimeBudget(LOCK_BUDGET) then
         local lock = io.open("C:/pkmn/mgba_social_input.lock", "r")
         if lock then
             local stamp = tonumber(lock:read("a"))
@@ -959,7 +969,7 @@ local frameCount = 0
 callbacks:add("frame", function()
     frameCount = frameCount + 1
     pcall(probeGMain, frameCount)
-    if frameCount % 15 == 0 then
+    if frameCount % 15 == 0 and realtimeBudget(PUBLISH_BUDGET) then
         writeSnapshot()
         checkCheatRequest()
     end
