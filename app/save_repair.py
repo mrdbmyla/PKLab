@@ -53,7 +53,91 @@ def _dispatch(rep, raw, game_key, table, pockets):
     n = len(raw)
     if n in (0x20000, 0x20010):
         return _gen3(rep, raw[:0x20000], table, pockets)
+    if n == 0x80000:
+        return _nds(rep, raw, game_key, table, pockets)
     _refuse(rep, f"Format de sauvegarde inconnu ({n} octets).")
+
+
+GEN4_MAGIC = 0x20060623
+GEN4_MAGIC_KR = 0x20070903
+G4_NAMES = {"general": "général", "storage": "boîtes"}
+
+
+def _g4_magic(raw, fam):
+    start, size = SE.GEN4_LAYOUT[fam]["general"]
+    for copy in (0, 0x40000):
+        o = copy + start + size
+        if struct.unpack_from("<I", raw, o - 0xC)[0] == size:
+            m = struct.unpack_from("<I", raw, o - 0x8)[0]
+            if m in (GEN4_MAGIC, GEN4_MAGIC_KR):
+                return m
+    return None
+
+
+def _nds(rep, raw, game_key, table, pockets):
+    if game_key in SE.GEN4_FAMILY:
+        fams = [SE.GEN4_FAMILY[game_key]]
+    elif game_key in SE.GEN5_FAMILY:
+        fams = []
+    else:
+        fams = ["PT", "HGSS", "DP"]
+    for fam in fams:
+        if _g4_magic(raw, fam) is not None or game_key in SE.GEN4_FAMILY:
+            return _gen4(rep, raw, fam, table, pockets)
+    if _blank(raw):
+        return _set_blank(rep)
+    _refuse(rep, "Sauvegarde DS non reconnue.")
+
+
+def _gen4(rep, raw, fam, table, pockets):
+    rep["gen"], rep["family"] = 4, fam
+    if _blank(raw):
+        return _set_blank(rep)
+    if _g4_magic(raw, fam) == GEN4_MAGIC_KR:
+        return _refuse(rep, "Sauvegarde coréenne : non prise en charge par le réparateur.")
+    L = SE.GEN4_LAYOUT[fam]
+    for name in ("general", "storage"):
+        start, size = L[name]
+        states = []
+        for copy in (0, 1):
+            o = copy * 0x40000 + start
+            if SE.gen4_block_ok(raw, fam, name, o):
+                states.append("ok")
+            elif _blank(raw[o + size - 0x14:o + size]):
+                states.append("vide")
+            else:
+                states.append("abime")
+        label = G4_NAMES[name]
+        if "ok" not in states:
+            if "abime" not in states:
+                if name == "general":
+                    return _set_blank(rep)
+                _issue(rep, f"g4_{name}", "error", f"Bloc {label} absent.")
+                continue
+            _issue(rep, f"g4_{name}", "error",
+                   f"Bloc {label} : aucune copie valide, le jeu annoncera une sauvegarde corrompue.")
+            for copy in (0, 1):
+                if states[copy] == "abime":
+                    _fix(rep, f"g4_recalc_{name}_{copy}",
+                         f"Bloc {label}, copie {copy + 1} : recalculer la somme de contrôle (données acceptées telles quelles)")
+            continue
+        good = [c for c in (0, 1) if states[c] == "ok"]
+        active = good[0]
+        if len(good) == 2 and SE.gen4_newer(raw, 0x40000 + start, start, size):
+            active = 1
+        other = 1 - active
+        _issue(rep, f"g4_{name}_actif", "info", f"Bloc {label} : copie {active + 1} valide, c'est celle que le jeu charge.")
+        if states[other] == "abime":
+            if SE.gen4_newer(raw, other * 0x40000 + start, active * 0x40000 + start, size):
+                rep["state"] = "secours"
+                _issue(rep, f"g4_{name}_{other}", "warning",
+                       f"Bloc {label} : la copie la plus récente ({other + 1}) est abîmée, le jeu chargera la précédente "
+                       "et la progression enregistrée depuis sera perdue.")
+                _fix(rep, f"g4_recalc_{name}_{other}",
+                     f"Bloc {label}, copie {other + 1} : recalculer la somme de contrôle (données acceptées telles quelles)")
+            else:
+                _issue(rep, f"g4_{name}_{other}", "info",
+                       f"Bloc {label} : ancienne copie {other + 1} abîmée, sans conséquence.")
 
 
 def g3_slot(raw, slot):
