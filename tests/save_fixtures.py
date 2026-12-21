@@ -10,12 +10,16 @@ import save_gen6 as G6
 GEN4_MAGIC = 0x20060623
 
 
-def gen4_block(raw, family, name, copy, counters, marker=0):
+def gen4_block(raw, family, name, copy, counters, marker=0, magic=GEN4_MAGIC):
     start, size = SE.GEN4_LAYOUT[family][name]
     o = copy * 0x40000 + start
     raw[o:o + size] = bytes(size)
     raw[o + 0x10] = marker
-    struct.pack_into("<IIII", raw, o + size - 0x14, counters[0], counters[1], size, GEN4_MAGIC)
+    bid = 0 if name == "general" else 1
+    if family == "HGSS":
+        struct.pack_into("<IIIH", raw, o + size - 0x10, counters[0], size, magic, bid)
+    else:
+        struct.pack_into("<IIIIB", raw, o + size - 0x14, counters[0], counters[1], size, magic, bid)
     foot = SE.GEN4_LAYOUT[family]["footer"]
     struct.pack_into("<H", raw, o + size - 2, SE._crc16_ccitt(bytes(raw[o:o + size - foot])))
     return o

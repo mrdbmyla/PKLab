@@ -528,6 +528,26 @@ def _g4_magic(raw, fam):
     return None
 
 
+def _g4_raw_footer(raw, fam, name, copy):
+    start, size = SE.GEN4_LAYOUT[fam][name]
+    o = copy * 0x40000 + start
+    if fam == "HGSS":
+        count, fsize, magic, bid, _ = struct.unpack_from("<IIIHH", raw, o + size - 0x10)
+        return count, 0, fsize == size and magic == GEN4_MAGIC and bid == SE.GEN4_BLOCK_ID[name]
+    count, block, fsize, magic, bid, _, _ = struct.unpack_from("<IIIIBBH", raw, o + size - 0x14)
+    return count, block, fsize == size and magic == GEN4_MAGIC and bid == SE.GEN4_BLOCK_ID[name]
+
+
+def _g4_crc_only(raw, fam, name, copy):
+    start = SE.GEN4_LAYOUT[fam][name][0]
+    return not SE.gen4_block_ok(raw, fam, name, copy * 0x40000 + start) and _g4_raw_footer(raw, fam, name, copy)[2]
+
+
+def _g4_order(raw, fam, name, a, b):
+    ca, cb = _g4_raw_footer(raw, fam, name, a), _g4_raw_footer(raw, fam, name, b)
+    return SE.counter_cmp(ca[0], cb[0]) or SE.counter_cmp(ca[1], cb[1])
+
+
 def _nds(rep, raw, game_key, table, pockets):
     if game_key in SE.GEN4_FAMILY:
         fams = [SE.GEN4_FAMILY[game_key]]
@@ -598,48 +618,57 @@ def _gen4(rep, raw, fam, table, pockets):
     if _g4_magic(raw, fam) == GEN4_MAGIC_KR:
         return _refuse(rep, "Sauvegarde coréenne : non prise en charge par le réparateur.")
     L = SE.GEN4_LAYOUT[fam]
+    sel = SE.gen4_select(raw, fam)
+    states = {}
     for name in ("general", "storage"):
         start, size = L[name]
-        states = []
-        for copy in (0, 1):
-            o = copy * 0x40000 + start
-            if SE.gen4_block_ok(raw, fam, name, o):
-                states.append("ok")
-            elif _blank(raw[o + size - 0x14:o + size]):
-                states.append("vide")
-            else:
-                states.append("abime")
-        label = G4_NAMES[name]
-        if "ok" not in states:
-            if "abime" not in states:
-                if name == "general":
-                    return _set_blank(rep)
+        states[name] = ["ok" if sel["info"][name][c]["valid"] else
+                        "vide" if _blank(raw[c * 0x40000 + start + size - 0x14:c * 0x40000 + start + size]) else "abime"
+                        for c in (0, 1)]
+    if sel["status"] in ("vide", "erreur"):
+        if "abime" not in states["general"] and "ok" not in states["general"]:
+            return _set_blank(rep)
+        for name in ("general", "storage"):
+            label = G4_NAMES[name]
+            if "ok" in states[name]:
+                continue
+            if "abime" not in states[name]:
                 _issue(rep, f"g4_{name}", "error", f"Bloc {label} absent.")
                 continue
             _issue(rep, f"g4_{name}", "error",
                    f"Bloc {label} : aucune copie valide, le jeu annoncera une sauvegarde corrompue.")
             for copy in (0, 1):
-                if states[copy] == "abime":
+                if _g4_crc_only(raw, fam, name, copy):
                     _fix(rep, f"g4_recalc_{name}_{copy}",
                          f"Bloc {label}, copie {copy + 1} : recalculer la somme de contrôle (données acceptées telles quelles)")
-            continue
-        good = [c for c in (0, 1) if states[c] == "ok"]
-        active = good[0]
-        if len(good) == 2 and SE.gen4_newer(raw, 0x40000 + start, start, size):
-            active = 1
+        if all("ok" in states[n] for n in states):
+            _issue(rep, "g4_incoherent", "error", "Les blocs général et boîtes ne concordent pas : "
+                                                  "le jeu annoncera une sauvegarde corrompue.")
+        return
+    warned = False
+    for name in ("general", "storage"):
+        label = G4_NAMES[name]
+        active = sel[name]
         other = 1 - active
         _issue(rep, f"g4_{name}_actif", "info", f"Bloc {label} : copie {active + 1} valide, c'est celle que le jeu charge.")
-        if states[other] == "abime":
-            if SE.gen4_newer(raw, other * 0x40000 + start, active * 0x40000 + start, size):
-                rep["state"] = "secours"
-                _issue(rep, f"g4_{name}_{other}", "warning",
-                       f"Bloc {label} : la copie la plus récente ({other + 1}) est abîmée, le jeu chargera la précédente "
-                       "et la progression enregistrée depuis sera perdue.")
+        if states[name][other] != "abime":
+            continue
+        if _g4_order(raw, fam, name, other, active) > 0:
+            warned = True
+            rep["state"] = "secours"
+            _issue(rep, f"g4_{name}_{other}", "warning",
+                   f"Bloc {label} : la copie la plus récente ({other + 1}) est abîmée, le jeu chargera la précédente "
+                   "et la progression enregistrée depuis sera perdue.")
+            if _g4_crc_only(raw, fam, name, other):
                 _fix(rep, f"g4_recalc_{name}_{other}",
                      f"Bloc {label}, copie {other + 1} : recalculer la somme de contrôle (données acceptées telles quelles)")
-            else:
-                _issue(rep, f"g4_{name}_{other}", "info",
-                       f"Bloc {label} : ancienne copie {other + 1} abîmée, sans conséquence.")
+        else:
+            _issue(rep, f"g4_{name}_{other}", "info",
+                   f"Bloc {label} : ancienne copie {other + 1} abîmée, sans conséquence.")
+    if not warned and any(sel[n] != sel["newest"][n] for n in ("general", "storage")):
+        rep["state"] = "secours"
+        _issue(rep, "g4_incoherent", "warning", "Les copies les plus récentes des blocs général et boîtes ne concordent "
+                                                "pas : le jeu chargera la sauvegarde précédente.")
     sv = SE.Gen4Save(raw, fam)
     if not sv.problems:
         _scan_345(rep, sv, table, pockets)

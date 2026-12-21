@@ -1,3 +1,4 @@
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -19,8 +20,8 @@ class Gen4ActiveBlockTests(unittest.TestCase):
         self.assertEqual(sv.blocks["general"], 0x40000)
 
     def test_major_counter_wins_over_minor(self):
-        raw = F.make_gen4("HGSS", general=((2, 0), (1, 9)), storage=((1, 1), None))
-        sv = SE.Gen4Save(raw, "HGSS")
+        raw = F.make_gen4("PT", general=((2, 0), (1, 9)), storage=((2, 1), None))
+        sv = SE.Gen4Save(raw, "PT")
         self.assertEqual(sv.blocks["general"], 0)
 
     def test_corrupt_newer_copy_falls_back_to_valid_copy(self):
@@ -28,6 +29,55 @@ class Gen4ActiveBlockTests(unittest.TestCase):
         raw[0x20] ^= 0xFF
         sv = SE.Gen4Save(raw, "PT")
         self.assertEqual(sv.blocks["general"], 0x40000)
+
+    def test_hgss_counter_is_the_footer_word_not_data(self):
+        raw = F.make_gen4("HGSS", general=((0,), (1,)), storage=((0,), (1,)))
+        start, size = SE.GEN4_LAYOUT["HGSS"]["general"]
+        struct.pack_into("<I", raw, start + size - 0x14, 5)
+        struct.pack_into("<H", raw, start + size - 2, SE._crc16_ccitt(bytes(raw[start:start + size - 0x10])))
+        sv = SE.Gen4Save(raw, "HGSS")
+        self.assertEqual(sv.blocks["general"], 0x40000)
+        self.assertEqual(sv.blocks["storage"], 0x40000 + SE.GEN4_LAYOUT["HGSS"]["storage"][0])
+
+    def test_altered_footer_signature_is_not_valid(self):
+        for fam in ("PT", "DP", "HGSS"):
+            raw = F.make_gen4(fam, general=((1, 3), (1, 2)), storage=((1, 1), (1, 1)))
+            start, size = SE.GEN4_LAYOUT[fam]["general"]
+            F.gen4_block(raw, fam, "general", 0, (2, 3) if fam != "HGSS" else (2,), magic=0x12345678)
+            self.assertFalse(SE.gen4_block_ok(raw, fam, "general", start), fam)
+            self.assertEqual(SE.Gen4Save(raw, fam).blocks["general"], 0x40000, fam)
+
+    def test_wrong_block_id_is_not_valid(self):
+        raw = F.make_gen4("PT")
+        start, size = SE.GEN4_LAYOUT["PT"]["general"]
+        raw[start + size - 4] = 1
+        struct.pack_into("<H", raw, start + size - 2, SE._crc16_ccitt(bytes(raw[start:start + size - 0x14])))
+        self.assertFalse(SE.gen4_block_ok(raw, "PT", "general", start))
+
+    def test_counter_wrap_is_only_ffffffff_to_zero(self):
+        self.assertEqual(SE.counter_cmp(0xFFFFFFFF, 4), 1)
+        self.assertEqual(SE.counter_cmp(0, 0xFFFFFFFF), 1)
+        self.assertEqual(SE.counter_cmp(0xFFFFFFFF, 0), -1)
+        raw = F.make_gen4("PT", general=((0xFFFFFFFF, 1), (4, 1)), storage=((0xFFFFFFFF, 1), (4, 1)))
+        self.assertEqual(SE.Gen4Save(raw, "PT").blocks["general"], 0)
+
+    def test_platinum_general_and_boxes_must_agree(self):
+        raw = F.make_gen4("PT", general=((2, 2), (3, 3)), storage=((2, 2), None))
+        sel = SE.gen4_select(raw, "PT")
+        self.assertEqual((sel["status"], sel["general"], sel["storage"]), ("secours", 0, 0))
+        self.assertEqual(SE.Gen4Save(raw, "PT").blocks["general"], 0)
+
+    def test_hgss_loads_both_blocks_from_one_coherent_copy(self):
+        raw = F.make_gen4("HGSS", general=((5,), (4,)), storage=(None, (4,)))
+        sel = SE.gen4_select(raw, "HGSS")
+        self.assertEqual((sel["status"], sel["general"], sel["storage"]), ("secours", 1, 1))
+        self.assertEqual(SE.Gen4Save(raw, "HGSS").blocks["general"], 0x40000)
+
+    def test_incoherent_copies_are_an_error(self):
+        raw = F.make_gen4("HGSS", general=((5,), None), storage=(None, (5,)))
+        sel = SE.gen4_select(raw, "HGSS")
+        self.assertEqual(sel["status"], "erreur")
+        self.assertTrue(SE.Gen4Save(raw, "HGSS").problems)
 
 
 class Gen3SlotTests(unittest.TestCase):

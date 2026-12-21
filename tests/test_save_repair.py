@@ -104,6 +104,20 @@ class Gen4DiagnoseTests(unittest.TestCase):
         self.assertEqual(set(fix_ids(rep)), {"g4_recalc_general_0", "g4_recalc_general_1"})
         self.assertFalse(any(f["default"] for f in rep["fixes"]))
 
+    def test_partial_save_layout_like_real_diamond_is_ok(self):
+        raw = F.make_gen4("DP", general=((1, 2), (1, 1)), storage=(None, (1, 1)))
+        raw[0x40000 + 0x20] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON D")
+        self.assertEqual((rep["state"], rep["fixes"]), ("ok", []))
+
+    def test_hgss_newer_copy_with_altered_signature_means_previous_save(self):
+        raw = F.make_gen4("HGSS", general=((1,), (2,)), storage=((1,), (2,)))
+        F.gen4_block(raw, "HGSS", "general", 1, (2,), magic=0x11111111)
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON HG")
+        self.assertEqual(rep["state"], "secours")
+        self.assertNotIn("g4_recalc_general_1", fix_ids(rep))
+        self.assertEqual(SE.Gen4Save(raw, "HGSS").blocks["general"], 0)
+
     def test_korean_save_is_refused(self):
         raw = F.make_gen4("PT")
         start, size = (0, 0xCF2C)

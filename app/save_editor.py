@@ -219,23 +219,87 @@ GEN4_LAYOUT = {
 
 
 def counter_cmp(a, b):
-    if a == 0xFFFFFFFF and b != 0xFFFFFFFE:
+    if a == 0xFFFFFFFF and b == 0:
         return -1
-    if b == 0xFFFFFFFF and a != 0xFFFFFFFE:
+    if a == 0 and b == 0xFFFFFFFF:
         return 1
     return (a > b) - (a < b)
 
 
-def gen4_block_ok(raw, family, name, o):
+GEN4_MAGICS = (0x20060623, 0x20070903)
+GEN4_BLOCK_ID = {"general": 0, "storage": 1}
+
+
+def gen4_footer(raw, family, name, o):
     size, foot = GEN4_LAYOUT[family][name][1], GEN4_LAYOUT[family]["footer"]
-    return _crc16_ccitt(raw[o:o + size - foot]) == struct.unpack_from("<H", raw, o + size - 2)[0]
+    if family == "HGSS":
+        count, fsize, magic, bid, crc = struct.unpack_from("<IIIHH", raw, o + size - 0x10)
+        block = 0
+    else:
+        count, block, fsize, magic, bid, _, crc = struct.unpack_from("<IIIIBBH", raw, o + size - 0x14)
+    valid = (fsize == size and magic in GEN4_MAGICS and bid == GEN4_BLOCK_ID[name]
+             and crc == _crc16_ccitt(bytes(raw[o:o + size - foot])))
+    if family == "HGSS" and not valid:
+        count = 0
+    return {"valid": valid, "count": count, "block": block, "magic": magic}
 
 
-def gen4_newer(raw, a, b, size):
-    ca = struct.unpack_from("<II", raw, a + size - 0x14)
-    cb = struct.unpack_from("<II", raw, b + size - 0x14)
-    c = counter_cmp(ca[0], cb[0]) or counter_cmp(ca[1], cb[1])
-    return c > 0
+def gen4_block_ok(raw, family, name, o):
+    return gen4_footer(raw, family, name, o)["valid"]
+
+
+def _gen4_compare(a, b, family):
+    if a["valid"] and b["valid"]:
+        c = counter_cmp(a["count"], b["count"])
+        if family != "HGSS" and not c:
+            c = counter_cmp(a["block"], b["block"])
+        return (2, 0, 1) if c >= 0 else (2, 1, 0)
+    if a["valid"] or b["valid"]:
+        return 1, 0 if a["valid"] else 1, None
+    return 0, None, None
+
+
+def gen4_select(raw, family):
+    L = GEN4_LAYOUT[family]
+    info = {name: [gen4_footer(raw, family, name, copy * 0x40000 + L[name][0]) for copy in (0, 1)]
+            for name in ("general", "storage")}
+    n, cur_n, old_n = _gen4_compare(*info["general"], family)
+    b, cur_b, old_b = _gen4_compare(*info["storage"], family)
+    out = {"status": "erreur", "general": None, "storage": None, "info": info,
+           "newest": {"general": cur_n, "storage": cur_b}}
+
+    def pick(status, g, s):
+        out.update(status=status, general=g, storage=s)
+        return out
+
+    if not n and not b:
+        return pick("vide", None, None)
+    if not n or not b:
+        return out
+    gi, si = info["general"], info["storage"]
+    if family == "HGSS":
+        same = lambda i: i is not None and gi[i]["count"] == si[i]["count"]
+        if n == 2 and b == 2:
+            if same(cur_n):
+                return pick("ok", cur_n, cur_n)
+            return pick("secours", old_n, old_n) if same(old_n) else out
+        if n == 1 and b == 2:
+            return pick("secours", cur_n, cur_n) if same(cur_n) else out
+        if n == 2 and b == 1:
+            if same(cur_n):
+                return pick("ok", cur_n, cur_n)
+            return pick("secours", old_n, old_n) if same(old_n) else out
+        return pick("ok", cur_n, cur_n) if cur_n == cur_b else out
+    eq = lambda i, j: j is not None and gi[i]["count"] == si[j]["count"]
+    if n == 2 and b == 2:
+        return pick("ok", cur_n, cur_b) if eq(cur_n, cur_b) else pick("secours", old_n, cur_b)
+    if n == 1 and b == 2:
+        if eq(cur_n, cur_b):
+            return pick("secours", cur_n, cur_b)
+        return pick("secours", cur_n, old_b) if eq(cur_n, old_b) else out
+    if n == 2 and b == 1:
+        return pick("ok", cur_n, cur_b) if eq(cur_n, cur_b) else pick("secours", old_n, cur_b)
+    return pick("ok" if cur_n == cur_b else "secours", cur_n, cur_b)
 
 
 class Gen4Save:
@@ -246,15 +310,11 @@ class Gen4Save:
         self.family = family
         L = GEN4_LAYOUT[family]
         self.blocks, self.problems = {}, []
+        sel = gen4_select(self.raw, family)
+        if sel["status"] in ("vide", "erreur"):
+            self.problems.append("aucune copie valide et cohérente des blocs général et boîtes")
         for name in ("general", "storage"):
-            start, size = L[name]
-            good = [copy + start for copy in (0, 0x40000) if gen4_block_ok(self.raw, family, name, copy + start)]
-            if not good:
-                self.problems.append(f"bloc {name} : aucune copie valide")
-                good = [start]
-            if len(good) == 2 and gen4_newer(self.raw, good[1], good[0], size):
-                good = good[1:]
-            self.blocks[name] = good[0]
+            self.blocks[name] = (sel[name] or 0) * 0x40000 + L[name][0]
 
     def general(self):
         o = self.blocks["general"]
