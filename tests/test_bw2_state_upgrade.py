@@ -110,6 +110,7 @@ class StateUpgradeTests(unittest.TestCase):
         os.utime(backup, ns=(1_000_000_000, 1_000_000_000))
         self.state.write_bytes(b"X" * len(before))
         os.utime(self.state, ns=(1_000_000_000, 1_000_000_000))
+        melonds_states._digest.cache_clear()
         self.assertFalse(melonds_states.matches(self.state))
         patcher.recover_state(str(self.state))
         self.assertEqual(self.state.read_bytes(), before)
