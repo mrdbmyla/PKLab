@@ -1,3 +1,4 @@
+import json
 import mmap
 import os
 from pathlib import Path
@@ -164,6 +165,15 @@ class CapFolder:
     def __init__(self, directory, rom):
         self.name = str(directory)
         self.rom = Path(rom).absolute()
+        self.marker = Path(self.name + ".json")
+
+    def remember(self):
+        tmp = Path(self.name, "partial.tmp")
+        with tmp.open("x", encoding="utf-8") as file:
+            json.dump({"rom": str(self.rom)}, file)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp, self.marker)
 
     def __enter__(self):
         return self.name
@@ -175,6 +185,8 @@ class CapFolder:
         directory = Path(self.name)
         if not directory.exists():
             return
+        if directory.resolve() != directory.parent.resolve() / directory.name:
+            raise OSError("Unsafe cap directory")
         sav = self.rom.with_suffix(".sav")
         saves = [p for p in directory.iterdir() if p.suffix.lower() == ".sav"]
         for src in sorted(saves, key=lambda p: p.stat().st_mtime_ns, reverse=True):
@@ -192,6 +204,33 @@ class CapFolder:
         for name in (self.rom.name, "partial.tmp", "cap.bps"):
             (directory / name).unlink(missing_ok=True)
         directory.rmdir()
+        self.marker.unlink(missing_ok=True)
+
+
+def recover_orphans(base):
+    for directory in Path(base).glob("$pklab-cap-????????"):
+        try:
+            if not directory.is_dir() or directory.resolve() != directory.parent.resolve() / directory.name:
+                continue
+            marker = Path(str(directory) + ".json")
+            if not marker.exists():
+                entries = list(directory.iterdir())
+                if len(entries) <= 1 and all(p.name in ("cap.bps", "partial.tmp") or
+                                             p.suffix.lower() in (".nds", ".srl", ".dsi") for p in entries):
+                    for entry in entries:
+                        entry.unlink()
+                    directory.rmdir()
+                continue
+            if marker.is_symlink() or marker.stat().st_size > 65536:
+                continue
+            rom = Path(json.loads(marker.read_text(encoding="utf-8"))["rom"])
+            if not rom.is_absolute() or rom.parent.resolve() == directory.resolve() or not rom.parent.is_dir():
+                continue
+            if not ((directory / rom.name).is_file() or (directory / "cap.bps").is_file()):
+                continue
+            CapFolder(directory, rom).cleanup()
+        except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+            continue
 
 
 def prepare(path, base, engine, color):
@@ -221,6 +260,7 @@ def prepare(path, base, engine, color):
                 out.flush()
                 os.fsync(out.fileno())
             os.replace(tmp, Path(folder.name, name))
+            folder.remember()
         return folder
     except Exception:
         folder.cleanup()

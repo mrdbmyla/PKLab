@@ -16,6 +16,31 @@ def write(path, data, stamp):
 
 
 class Recovery(unittest.TestCase):
+    def test_restart_recovers_then_removes_only_cap_files(self):
+        write(self.folder / "game.2.ml1.sav", b"ZZZZ", 300)
+        other = self.base / "bw2-other"
+        other.mkdir()
+        unknown = self.base / "$pklab-cap-abcdefgh"
+        unknown.mkdir()
+        stray = write(unknown / "lost.sav", b"kept", 300)
+        legacy = self.base / "$pklab-cap-12345678"
+        legacy.mkdir()
+        (legacy / "cap.bps").touch()
+        cap.recover_orphans(self.base)
+        self.assertEqual(self.sav.read_bytes(), b"ZZZZ")
+        self.assertFalse(self.folder.exists())
+        self.assertFalse(legacy.exists())
+        self.assertTrue(other.is_dir())
+        self.assertEqual(stray.read_bytes(), b"kept")
+
+    def test_restart_retries_after_io_failure(self):
+        stray = write(self.folder / self.sav.name, b"ZZZZ", 300)
+        with patch("os.replace", side_effect=OSError):
+            cap.recover_orphans(self.base)
+        self.assertEqual(stray.read_bytes(), b"ZZZZ")
+        cap.recover_orphans(self.base)
+        self.assertEqual(self.sav.read_bytes(), b"ZZZZ")
+
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
