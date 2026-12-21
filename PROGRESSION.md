@@ -2,24 +2,27 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
-`c400232` : rapports Python et JS facultatifs, désactivés par défaut. Réglage atomique `crash-setting.json`, interface FR/EN/ES, profil enregistré requis. Nettoyage avant envoi ; 10 signatures/session, intervalle 10 s. Relais authentifié : 20 rapports/profil/24 h, 5 000 signatures, expiration après 30 jours sans occurrence. Lien par joueur pendant 30 jours après son dernier signalement, suppression en cascade. Commande développeur `crashes` en lecture seule.
+- Release 1.0.7 prête, NON publiée : `_3dstest/exe_107d/` — HEAD `4a4696c`, `PKLab.exe` sha256 `59ea0815cdbc…`, `PKLab-x86_64.AppImage` `bfbb7324bcac…`, `notes_1.0.7_en.md`. `python app\check_release.py _3dstest\exe_107d --notes _3dstest\exe_107d\notes_1.0.7_en.md` = RELEASE OK (version interne AppImage vérifiable seulement sous Linux ; après publication : `--online`).
+- Mise à jour obligatoire : écran plein page `#majGate` à chaque démarrage (vérification, installation forcée, nouvel essai 5/10/20/40/60 s, aucun bouton). Hors ligne, mode source ou test (`canUpdate` faux) : on laisse passer.
+- Linux : `paths.APPIMAGE` -> `apply_exe_update` remplace l'AppImage (asset `PKLab-x86_64.AppImage`).
+- Garde de mise à jour (`b021e2a`) : après remplacement exe/AppImage, l'ancien fichier (`.old`) est relancé avec `--update-guard <pid> <version>`, lance la nouvelle version et attend `/api/update-ok` (envoyé par la page) 180 s. Plantage ou délai -> retour à l'ancienne, `maj_rejet.json`, relance. Fermeture normale (code 0) = pas d'échec. Mise à jour légère : 90 s après `/api/update-reloading` sans confirmation -> `_drop_light_update` + rejet. `<!-- pklab:optional -->` dans les notes de release = obligation coupée. Progression `/api/update-progress`. « Quoi de neuf » une fois après mise à jour (`pklab.seenVersion`).
+- Rapports d'erreur facultatifs (`4a4696c`, Codex Astra, relu) : réglage `crash-setting.json` désactivé par défaut, `app/crash_report.py` (nettoyage, 10/session, 10 s), relais `app/social_crash.py` (validation stricte, 20/profil/24 h, 5000 signatures, 30 jours). Lecture : `deploy_relais.sh crashes` (hors dépôt, retiré du commit public).
 
 ## Testé / NON testé
-263 tests OK dans la source (17.492 s) et le dépôt (15.949 s), dont 15 nouveaux. Pyflakes sans sortie ; 7 scripts inline validés avec Node, consentement et événements simulés hors réseau. Syntaxe Bash locale et distante et Python embarqué OK.
-NON testé en jeu, dans la vraie fenêtre, sur le relais distant ou en conditions de déploiement. Ni `deploy` ni `crashes` exécutés. Un arrêt immédiat peut interrompre l’envoi en arrière-plan.
+263 tests OK (16,5 s) sur `C:\pkmn` après `4a4696c`. Linux réel (WSL, AppImage `bfbb7324bcac`) : `_3dstest/verif_20dec/appimage_guard_run.sh` -> plantage = retour arrière + rejet + relance OK ; démarrage confirmé = garde terminée, `.old` supprimé. `appimage_selfupdate.sh` : remplacement AppImage OK. Navigateur (Playwright, /api simulé) : écran, progression, « Quoi de neuf ».
+NON testé : garde sous Windows (renommage de l'exe en cours, `taskkill /T`), vraie release GitHub, consentement des rapports dans la vraie fenêtre, relais avec `social_crash`.
 
 ## Tranche en cours
-Aucune, aucun test RED. Ne pas intervenir sur le test WSL en arrière-plan, `/tmp/pk_guard` ou le port 8732.
+Aucune, aucun test RED.
 
 ## Travail à préserver
-Correctif natif melonDS NON validé : `app/app.py` (écart 1/13), `app/shiny4.py`, `app/PKLab.spec` diffèrent du dépôt ; `app/melonds_runtime.py` (corrigé le 20/12 : TOML du runtime courant, anciens `pklab-*` nettoyés ; test hors dépôt `_3dstest/melonds_runtime_test/`), `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
-Écart vérifié dépôt → source pour `app/app.py` : 13 ajouts, 1 suppression. Ne pas recopier le fichier entier.
+Correctif natif melonDS NON validé : `app/app.py` (écart 13/1 avec le dépôt, ne jamais recopier le fichier entier ; modifier les deux copies par script, modèles `_3dstest/save_fix_tools/patch_*.py`), `app/shiny4.py`, `app/PKLab.spec`, `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
 
-## Commits et exécutables
-Locaux depuis `origin/main` : `c9d4608`, `196578d`, `53a478e`, `d9144ea`, `de2bdb1`, `b021e2a` (retour arrière de mise à jour et progression), `c400232` et ce relais documentaire. Aucun push, build, déploiement ou publication à cette étape.
-Derniers livrables consignés, NON revérifiés : `_3dstest/exe_107d/PKLab.exe` `a0aaa6d8131b…`, `PKLab-x86_64.AppImage` `14ec0bbd0ed3…` (`d9144ea`, sans les rapports). Version publiée précédemment : 1.0.6.
+## Commits et déploiement
+Non poussés depuis `origin/main` (`3449610`) : `c9d4608` … `4a4696c` (7 commits). Push = accord utilisateur.
+Relais : déployé le 21/12 avec `coop_kick` (sauvegarde `/root/pklab-relais.WwoCyO`). À REDÉPLOYER avec `social_crash.py` (accord utilisateur) AVANT de diffuser la 1.0.7, sinon les rapports sont refusés (sans gêne pour le joueur).
 
 ## Problèmes ouverts et prochaine étape
-Sur autorisation distincte, vérifier sur une copie isolée la migration 9 → 10 modules et la restauration des journaux v1/v2, puis le parcours de consentement en fenêtre réelle. Le relais doit intégrer `social_crash.py` avant diffusion des clients. Ne pas publier sans accord.
-Restent à valider sur copies : JIT BW2, Soul Link ×4, reprise d’état Blanche et carte 5G, échanges directs et coop B12, mise à jour réelle et correctif melonDS.
-Relais de confiance (peut dériver les clés coop) ; rejeu possible après reconnexion (< 60 ms) ; adresse UDP non vérifiée ; faux positif d'échange par coïncidence de crédit ; combattant au chat entièrement filtré garde l'ancien affichage jusqu'au message suivant ; `block_version` global ; après un retour arrière du relais, liens coop en double pour les duos ouverts (non vérifié sur 1.0.4).
+- Accord utilisateur : déployer le relais, pousser, publier la 1.0.7 (fichiers aux noms exacts `PKLab.exe`, `PKLab-x86_64.AppImage`), puis `check_release.py --online`.
+- HUD BW2 vide contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` pendant un tel combat requise.
+- À valider en réel : captures envoyées au PC, enterrement, retrait coop, mises à jour, rapports d'erreur.
