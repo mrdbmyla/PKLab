@@ -127,3 +127,38 @@ def migrate(old, witness, rom):
         return True
     except (OSError, ValueError, struct.error):
         return False
+
+
+def adopt_relocated_save(sav):
+    if not sav:
+        return False
+    sav = Path(sav)
+    strays = [sav.with_name(sav.stem + f".ml{n}.sav") for n in range(10)]
+    strays = [p for p in strays if p.is_file()]
+    if not strays:
+        return False
+    newest = max(strays, key=lambda p: p.stat().st_mtime_ns)
+    size = newest.stat().st_size
+    if not size or (sav.is_file() and sav.stat().st_size != size):
+        return False
+    adopted = not sav.is_file() or newest.stat().st_mtime_ns > sav.stat().st_mtime_ns
+    if adopted:
+        if sav.is_file():
+            shutil.copy2(sav, sav.with_name(f"{sav.name}.{int(sav.stat().st_mtime)}.bak"))
+        fd, temporary = tempfile.mkstemp(prefix=sav.name + ".", suffix=".tmp", dir=sav.parent)
+        try:
+            with os.fdopen(fd, "wb") as file, newest.open("rb") as source:
+                shutil.copyfileobj(source, file)
+                file.flush()
+                os.fsync(file.fileno())
+            shutil.copystat(newest, temporary)
+            os.replace(temporary, sav)
+        except BaseException:
+            try:
+                os.remove(temporary)
+            except OSError:
+                pass
+            raise
+    for stray in strays:
+        os.replace(stray, stray.with_name(stray.name + ".bak"))
+    return adopted

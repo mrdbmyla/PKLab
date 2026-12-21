@@ -161,6 +161,7 @@ def prepare(root, exe, rom, state, layout=1, mute_others=True):
         _force(lines, "[Instance0.Window0]", "ScreenRotation", "0")
         _force(lines, "[Instance0.Window0]", "IntegerScaling", "false")
         _force_top(lines, "PauseLostFocus", "false")
+        _force(lines, "[Savestate]", "RelocSRAM", "false")
         with open(os.path.join(d, "melonDS.toml"), "w", encoding="utf-8") as f:
             f.writelines(lines)
         for ext in (".sav", ".ml1"):

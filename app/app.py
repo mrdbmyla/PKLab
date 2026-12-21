@@ -4139,6 +4139,7 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, sav
         lines[end:end] = [f"{k} = {v}\n" for k, v in MELONDS_KEYBOARD_DEFAULTS.items() if k not in found]
         _toml_force(lines, "[JIT]", "Enable", "true" if jit else "false")
         _toml_force(lines, "[Screen]", "UseGL", "true")
+        _toml_force(lines, "[Savestate]", "RelocSRAM", "false")
         if state_dir is not None:
             _toml_force(lines, "[Instance0]", "SavestatePath", json.dumps(state_dir.as_posix(), ensure_ascii=False))
             import tomllib
@@ -5581,6 +5582,12 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             return False, str(error)
         if _TRADE_FILES.pending(path):
             return False, "coop_trade_pending"
+    if engine_key == "melonds" and path:
+        try:
+            if melonds_states.adopt_relocated_save(path) and STATE:
+                STATE.log("[Sauvegarde] sauvegarde .mlN.sav récupérée dans " + os.path.basename(path))
+        except OSError:
+            _log_ignored()
     coop_host = None
     coop_party = None
     coop_generic = None
