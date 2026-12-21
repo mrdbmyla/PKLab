@@ -2026,3 +2026,5 @@ Bloc dresseur : reprendre la copie de secours (la progression enregistrée depui
 Bloc n° {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque n.º {0}: suma de control dañada, datos intactos (confirmados por la tabla).
 Bloc n° {0} : réécrire sa somme de contrôle	Bloque n.º {0}: reescribir su suma de control
 Bloc n° {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque n.º {0}: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Rouge Feu/Vert Feuille ou Rubis/Saphir/Émeraude : jeu incertain, lecture seule.	Rojo Fuego/Verde Hoja o Rubí/Zafiro/Esmeralda: juego incierto, solo lectura.
+Sauvegarde DS non reconnue avec certitude : lecture seule.	Partida de DS no reconocida con certeza: solo lectura.

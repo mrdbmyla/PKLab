@@ -1817,3 +1817,5 @@ Bloc dresseur : reprendre la copie de secours (la progression enregistrée depui
 Bloc n° {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Block no. {0}: checksum damaged, data intact (confirmed by the table).
 Bloc n° {0} : réécrire sa somme de contrôle	Block no. {0}: rewrite its checksum
 Bloc n° {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block no. {0}: restore the backup copy (progress saved since will be lost)
+Rouge Feu/Vert Feuille ou Rubis/Saphir/Émeraude : jeu incertain, lecture seule.	FireRed/LeafGreen or Ruby/Sapphire/Emerald: game uncertain, read-only.
+Sauvegarde DS non reconnue avec certitude : lecture seule.	DS save not recognised with certainty: read-only.
