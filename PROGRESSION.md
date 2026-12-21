@@ -2,6 +2,7 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
+- Réserve Astra (verdict PUBLIABLE) : `bed2656` — save en lecture seule → toutes les commandes d'écriture de l'éditeur désactivées (disabled + aria-disabled, grisées, hors Tab/manette), Exporter/Diagnostiquer/Restaurer actifs ; `save_load` renvoie `readOnly`. 480 tests, 3 Playwright OK (dont `test_read_only_save_disables_every_write_control`, capture `_3dstest/ui_fix/editor_read_only.png` vue). NON testé dans WebView2 ni avec une vraie manette.
 - Contre-revue Astra (5 constats), un commit chacun, non poussés : `00349e0` (éditeur : save DS identifiée par sa structure, ROM contraire → lecture seule), `0be980a` (3G : famille croisée avec le titre de ROM GBA désormais transmis par `_save_rom` + disposition de l'équipe ; doute → lecture seule, réparateur refuse ; app.py deux copies), `931207c` (5G : table principale incohérente → édition refusée, table du secours reconstruite), `d1e77d7` (7G : signature memecrypto autorisée dans le contrôle d'intégrité), `75e5e86` (retrait d'objet inconnu jamais coché, moteur + UI), `b41dd44` (2 traductions).
 - Avant : revue 1 (`92464fa`…`6148757`, `27bf2fe`), réparateur T0–T8, manette `04277f8`, EV/Puissance Cachée.
 
@@ -18,7 +19,7 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 
 
 ## Commits et exécutables
-- Non poussés (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44` et ce commit de notes.
+- Non poussés (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44`, `6c07961`, `bed2656` et ce commit de notes.
 - Tout est poussé : `origin/main` = `bc872c8`, CI verte.
 - Livrables 1.0.7 NON publiés : `_3dstest/exe_107l/` — HEAD `9430b16` (bouton Amis, pseudo coop Jersey 10, récupération .mlN.sav durcie + lecture seule), `PKLab.exe` `70ee7b16c633…`, `PKLab-x86_64.AppImage` `a776da25b4e4…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, CI verte. Anciens exe_107b..k supprimés.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
