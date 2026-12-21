@@ -1990,10 +1990,6 @@ if (I18N) {
     #setModal .fond-pick-label { display: none; }
     #setModal .fond-pick button { width: 34px; height: 34px; }
     #setModal .st-auto { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text); cursor: pointer; }
-    #setModal label.st-h { display: block; color: var(--text); }
-    #capColor { width: 100%; padding: 8px 12px; font: inherit; background: var(--plate); color: var(--text); border: 1px solid currentColor; border-radius: 6px; }
-    #capColor:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
-    #capHelp { margin: 8px 0; font-size: 13px; line-height: 1.45; color: var(--text); }
 
     #libraryScreen #majBtn { --hc: #3fbf6a; } #libraryScreen #aboutBtn { --hc: #3d8bff; }
     #libraryScreen #helpBtn { --hc: #f2b22e; } #libraryScreen #setBtn { --hc: #9b6bff; }
@@ -4865,12 +4861,10 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null,
     if (!engineKey || !rom) return { ok: false, error: "choisis une ROM" };
     clearEmbeddedMenu();
     try {
-        const cap = !loadState && !coop?.coopSession && ["mgba", "melonds"].includes(engineKey)
-            ? document.getElementById("capColor")?.value : "";
         const send = () => fetch("/api/launch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ engine: engineKey, rom, loadState, ...coop, ...(cap ? { cap } : {}) }),
+            body: JSON.stringify({ engine: engineKey, rom, loadState, ...coop }),
         });
         let data = await (await send()).json();
         if (!data.ok && data.error === "AZAHAR_MISSING") {
@@ -4879,11 +4873,6 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null,
             data = await (await send()).json();
         }
         lastLaunchNewGame = !!(data.ok && data.newGame);
-        if (data.capIgnored) alert({
-            fr: "Couleur non appliquée pour ce lancement. Le jeu démarre avec ses couleurs d’origine.",
-            en: "Color not applied for this launch. The game uses its original colors.",
-            es: "Color no aplicado en este inicio. El juego usa sus colores originales."
-        }[PKLAB_LANG]);
         if (data.ok) {
             ["randoDock", "shinyDock", "saveDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
 
@@ -8041,15 +8030,6 @@ try {
                 es: ["Idioma", "Fondo", "Ajustes"] };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("setBtn");
-    const capKeys = ["", "red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "white", "slate"];
-    const [capLabel, capHelp, ...capNames] = {
-        fr: ["Couleur de la casquette", "Au lancement solo, de GBC à DS, hors état rapide et chasse ×4. Certaines tenues partagent cette couleur, ainsi que des PNJ sur GBC. Sur certains personnages, seul l’accent du couvre-chef change.",
-             "Origine", "Rouge", "Orange", "Or", "Vert", "Turquoise", "Bleu", "Violet", "Rose", "Blanc", "Ardoise"],
-        en: ["Cap color", "For solo launches from GBC to DS, excluding save states and ×4 hunts. Some outfits share this color, as do some NPCs on GBC. On some characters, only the headwear accent changes.",
-             "Original", "Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink", "White", "Slate"],
-        es: ["Color de la gorra", "Al iniciar en solitario, de GBC a DS, salvo estados rápidos y caza ×4. Algunas prendas comparten el color, así como ciertos PNJ en GBC. En algunos personajes solo cambia el detalle del sombrero.",
-             "Original", "Rojo", "Naranja", "Oro", "Verde", "Turquesa", "Azul", "Morado", "Rosa", "Blanco", "Pizarra"]
-    }[PKLAB_LANG];
     btn.title = t[2];
     btn.setAttribute("aria-label", t[2]);
     const modal = document.createElement("div");
@@ -8061,10 +8041,6 @@ try {
       <div class="st-body"><div class="st-h">${t[0]}</div><div class="st-langs">${Object.keys(LANGS).map(l =>
           `<button type="button" data-lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div>
         <div class="st-h">${t[1]}</div><div class="st-fond"></div>
-        <label class="st-h" for="capColor">${capLabel}</label>
-        <select id="capColor" aria-describedby="capHelp">${capKeys.map((key, i) =>
-            `<option value="${key}">${capNames[i]}</option>`).join("")}</select>
-        <p id="capHelp">${capHelp}</p>
         <div class="st-h">${tr("Rapports d'erreur")}</div>
         <label class="st-auto"><input type="checkbox" id="crashEnabled" aria-describedby="crashHelp" disabled>
           ${tr("Envoyer les rapports d'erreur anonymes")}</label>
@@ -8072,15 +8048,6 @@ try {
         <div role="status" id="crashStatus"></div></div></div>`;
     document.body.appendChild(modal);
     const checkbox = modal.querySelector("#crashEnabled");
-    const cap = modal.querySelector("#capColor");
-    try {
-        const stored = localStorage.getItem("pklab.cap");
-        if (capKeys.includes(stored)) cap.value = stored;
-    } catch {}
-    cap.addEventListener("change", () => {
-        try { localStorage.setItem("pklab.cap", cap.value); }
-        catch { alert(settingError); }
-    });
     const crashStatus = modal.querySelector("#crashStatus");
     const settingError = tr("Impossible de lire ou d’enregistrer ce réglage.");
     crashSettingReady.then(ok => {

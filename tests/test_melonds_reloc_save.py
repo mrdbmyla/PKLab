@@ -72,7 +72,7 @@ class MelondsConfigTests(unittest.TestCase):
         names = {"_ensure_melonds_keyboard_defaults", "_toml_line_key", "_toml_force", "_atomic_write_text"}
         nodes = [n for n in ast.parse(app.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name in names]
         ns = dict(os=os, json=json, tempfile=tempfile, tomllib=tomllib, MELONDS_FPS=(60, 120, 30),
-                  MELONDS_KEYBOARD_DEFAULTS={"A": 1}, _log_ignored=lambda: None, cap_color=__import__("cap_color"))
+                  MELONDS_KEYBOARD_DEFAULTS={"A": 1}, _log_ignored=lambda: None)
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), ns)
         with tempfile.TemporaryDirectory() as work:
             Path(work, "melonDS.toml").write_text("[Savestate]\nRelocSRAM = true\n", encoding="utf-8")

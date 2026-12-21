@@ -36,7 +36,6 @@ from coop_trade_files import TradeFiles, _sv as _trade_save, describe as _trade_
 import crash_report
 from social_client import SocialClient, coop_game_digest
 import bw2_coop_patch
-import cap_color
 from bw2_coop_actor import BW2_REVISIONS
 import coop_collision
 import coop_talk
@@ -3460,8 +3459,6 @@ def _stop_emulator(*, keep_coop_hunt=False):
     try:
         if proc.poll() is None or not IS_WIN:
             osdep.stop_tree(proc)
-        if getattr(proc, "cap_folder", None) and proc.poll() is not None:
-            proc.cap_folder.cleanup()
     except Exception:
         _log_ignored()
     if kept_x4:
@@ -4101,17 +4098,6 @@ def _melonds_jit(direct, generic, hunt, patched):
     return patched or (hunt is None and (direct is None or generic is not None))
 
 
-def _melonds_custom_save_path(melonds_dir):
-    import tomllib
-    try:
-        with open(os.path.join(melonds_dir, "melonDS.toml"), "rb") as f:
-            instance = tomllib.load(f).get("Instance0", {})
-    except (OSError, ValueError):
-        return False
-    current = instance.get("SaveFilePath", "")
-    return bool(current) and current != instance.get("PKLabSavePath", "")
-
-
 def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, save_dir=None):
     toml_path = os.path.join(melonds_dir, "melonDS.toml")
     top = {"TargetFPS": f"{MELONDS_FPS[0]:.1f}", "LimitFPS": "true", "FastForwardFPS": f"{MELONDS_FPS[1]:.1f}",
@@ -4171,10 +4157,6 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, sav
                 return False
         os.makedirs(melonds_dir, exist_ok=True)
         _atomic_write_text(toml_path, "".join(lines))
-        try:
-            cap_color.clean_recent(toml_path)
-        except OSError:
-            _log_ignored()
         return True
     except Exception:
         _log_ignored()
@@ -5577,21 +5559,12 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     return None, None
 
 
-def _discard_cap_folder(folder):
-    if folder is None:
-        return
-    try:
-        folder.cleanup()
-    except Exception:
-        _log_ignored()
-
-
-def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None, cap=""):
+def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None):
     with _SAVE_LAUNCH_LOCK:
-        return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session, cap=cap)
+        return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
 
 
-def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hunt=None, cap=""):
+def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hunt=None):
     global _WHITE2_COOP_PROCESS
     cfg = EMULATOR_BUNDLES.get(engine_key)
     if not cfg:
@@ -5687,7 +5660,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
     if not exe:
         return False, "Exécutable introuvable dans l'appli"
     direct = None
-    cap_folder = None
     try:
         if coop_party is not None:
             direct = CoopPartyMovement(SOCIAL, coop_party)
@@ -5703,22 +5675,10 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
                 rom_arg = os.path.join(folder.name, os.path.basename(rom_path))
             elif bw2_coop and STATE:
                 STATE.log("[Coop] ROM ou état sans crochet statique : JIT désactivé.")
-        if (cap and not load_state and coop_session is None and hunt is None and folder is None
-                and engine_key in ("mgba", "melonds")
-                and not (engine_key == "melonds"
-                         and _melonds_custom_save_path(os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR))):
-            try:
-                cap_folder = cap_color.prepare(rom_path, BASE_DIR, engine_key, cap)
-                if engine_key == "melonds":
-                    rom_arg = os.path.join(cap_folder.name, os.path.basename(rom_path))
-            except Exception:
-                _log_ignored()
         if IS_WIN and engine_key == "melonds" and not rom_arg.isascii() and os.path.basename(rom_arg).isascii():
             cwd, name = os.path.split(os.path.abspath(rom_arg))
             rom_arg = os.path.join(os.curdir, name)
         args = [exe, rom_arg]
-        if cap_folder and engine_key == "mgba":
-            args += ["--patch", os.path.join(cap_folder.name, "cap.bps")]
         if cfg["needs_script"]:
             args += ["--script", _bridge_script(rom_path)]
         if state and engine_key == "mgba":
@@ -5751,9 +5711,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             state_dir = melonds_states.slot(BASE_DIR, rom_path, create=True).parent
             config = os.path.dirname(exe) if IS_WIN else MELONDS_CONFIG_DIR
             jit = _melonds_jit(direct, coop_generic, hunt, folder is not None)
-            save_dir = Path(rom_path).absolute().parent if folder is not None or cap_folder else None
+            save_dir = Path(rom_path).absolute().parent if folder is not None else None
             if not _ensure_melonds_keyboard_defaults(config, jit=jit, state_dir=state_dir, save_dir=save_dir):
-                _discard_cap_folder(cap_folder)
                 return False, "Impossible de préparer les états rapides de melonDS"
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
@@ -5763,8 +5722,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
         proc = osdep.popen_emulator(args, cwd=cwd)
         if folder is not None:
             proc.bw2_folder = folder
-        if cap_folder:
-            proc.cap_folder = cap_folder
         global CURRENT_EMULATOR_PROC
         CURRENT_EMULATOR_PROC = proc
         _write_emulator_pid_file(proc.pid, os.path.basename(exe))
@@ -5805,8 +5762,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             direct = None
         return True, None
     except Exception as e:
-        if getattr(CURRENT_EMULATOR_PROC, "cap_folder", None) is not cap_folder:
-            _discard_cap_folder(cap_folder)
         return False, str(e)
     finally:
         if direct is not None:
@@ -7470,15 +7425,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         and data.get("coopReplace") is not True):
                     self._send_json({"ok": False, "error": "coop_game_open"})
                     return
-                cap = data.get("cap")
-                cap = cap if isinstance(cap, str) and cap in cap_color.COLORS else ""
-                ok, err = launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session, cap=cap)
-                ignored = bool(ok and cap and not getattr(CURRENT_EMULATOR_PROC, "cap_folder", None))
+                ok, err = launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session)
             if ok and STATE:
                 STATE.request_redetect()
             launched_rom = CURRENT_ROM_PATH if ok else rom_path
             new_game = ok and not load_state and not rom_has_save(launched_rom)
-            self._send_json({"ok": ok, "error": err, "newGame": new_game, "rom": launched_rom, "capIgnored": ignored})
+            self._send_json({"ok": ok, "error": err, "newGame": new_game, "rom": launched_rom})
             return
         if self.path == "/api/save-load":
             self._send_json(save_load(self._read_json_body()))
@@ -7741,10 +7693,6 @@ def main():
     try:
         _set_mgba_input_lock(False)
     except OSError:
-        _log_ignored()
-    try:
-        cap_color.recover_orphans(BASE_DIR)
-    except Exception:
         _log_ignored()
     state = State()
     STATE = state
