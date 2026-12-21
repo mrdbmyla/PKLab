@@ -257,12 +257,14 @@
         return result;
     }
 
+    const COOP_QUICK = new Set(["list", "talk", "trade_state", "spectate_list", "spectate_chat", "collision"]);
+
     async function coopApi(action, data = {}) {
         const response = await fetch("/api/coop", {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({...data, action}),
-            signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(6500) : undefined,
+            signal: COOP_QUICK.has(action) && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(6500) : undefined,
         });
         const result = await response.json();
         if (!result.ok) throw new Error(result.error);

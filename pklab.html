@@ -4193,7 +4193,7 @@ const shiny4Refresh = guardedRefresh(async (current, signal) => {
     if (shiny4Busy) return;
     let d;
     try { d = await (await fetch("/api/shiny4-status", { signal })).json(); } catch (e) { return; }
-    if (!current()) return;
+    if (!current() || !d || typeof d !== "object") return;
     shiny4Active = !!d.active;
     shiny4Next = d.available || shiny4Active ? 0 : Date.now() + 4200;
     if (!document.hidden) renderShiny4(d);
