@@ -5,9 +5,10 @@ import struct
 import tempfile
 
 from bw2_coop_actor import (
-    BW2_REVISIONS, FRAME_CALL, ORIGINAL_FRAME_CALL, PARTNER_FRAME_CALL, SCRATCH, STATIC_CODE,
+    BW2_REVISIONS, FRAME_CALL, ORIGINAL_FRAME_CALL, PARTNER_FRAME_CALL, SCRATCH, SCRATCH_SIZE, STATIC_CODE, _hook_code,
 )
 from bw2_coop_rom import _arm9_code, _file_version, verified_bw2_rom
+import melonds_states
 from nds_rebuild import blz_compress, crc16
 
 
@@ -45,9 +46,66 @@ def patched_state(rom, state, read_ram):
     return game in BW2_REVISIONS and static_state(read_ram(state, game))
 
 
+def _upgraded_state(rom, state):
+    state = Path(state)
+    if not melonds_states.matches(state):
+        return None
+    with open(rom, "rb") as source:
+        game = source.read(12).rstrip(b"\0 ").decode("ascii", "replace")
+    if game not in BW2_REVISIONS:
+        return None
+    data = bytearray(state.read_bytes())
+    found = data.find(game.encode() + b"\0", 0x3FFE00, 0x401000)
+    ram = found - 0x3FFE00
+    if found < 0 or ram > 0x1000 or len(data) < ram + 0x400000:
+        return None
+    call, scratch = ram + FRAME_CALL - 0x02000000, ram + SCRATCH - 0x02000000
+    area = data[scratch:scratch + SCRATCH_SIZE]
+    live = _hook_code()[:-4]
+    if not (data[call:call + 4] == ORIGINAL_FRAME_CALL and not any(area)
+            or data[call:call + 4] == PARTNER_FRAME_CALL and area.startswith(live)):
+        return None
+    data[scratch:scratch + SCRATCH_SIZE] = STATIC_CODE.ljust(SCRATCH_SIZE, b"\0")
+    data[call:call + 4] = PARTNER_FRAME_CALL
+    return data
+
+
+def _replace_state(state, data):
+    state = Path(state)
+    stamp = state.stat()
+    shutil.copy2(state, state.with_name(state.name + ".avant_jit"))
+    temp = state.with_name(state.name + ".jit_tmp")
+    try:
+        with temp.open("wb") as output:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+        os.utime(temp, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        os.replace(temp, state)
+    finally:
+        temp.unlink(missing_ok=True)
+    melonds_states.seal(state)
+
+
 def for_launch(rom, base, bw2_coop, state, read_ram):
     if state:
-        return prepare(rom, base) if patched_state(rom, state, read_ram) else None
+        if patched_state(rom, state, read_ram):
+            return prepare(rom, base)
+        if not bw2_coop or os.environ.get("PKLAB_BW2_JIT") == "0":
+            return None
+        try:
+            data = _upgraded_state(rom, state)
+            if data is None:
+                return None
+            folder = prepare(rom, base)
+        except (OSError, ValueError, IndexError, struct.error, OverflowError):
+            return None
+        try:
+            _replace_state(state, data)
+        except (OSError, ValueError):
+            folder.cleanup()
+            return None
+        return folder
     if bw2_coop and os.environ.get("PKLAB_BW2_JIT") != "0":
         try:
             return prepare(rom, base)
