@@ -84,8 +84,8 @@ class SaveRepairDialog(unittest.TestCase):
         path = route.request.url.split("127.0.0.1:8732", 1)[-1].split("?")[0]
         body = route.request.post_data_json if route.request.method == "POST" else None
         if path == "/api/saves":
-            return route.fulfill(json={"saves": [{"path": SAVE, "name": "test.sav", "game": "W2"},
-                                                 {"path": SAVE2, "name": "autre.sav", "game": "W2"}]})
+            return route.fulfill(json={"saves": getattr(self, "saves", None) or [
+                {"path": SAVE, "name": "test.sav", "game": "W2"}, {"path": SAVE2, "name": "autre.sav", "game": "W2"}]})
         if path == "/api/save-load":
             if getattr(self, "loads", None):
                 return route.fulfill(json=self.loads[body["path"]])
@@ -95,6 +95,14 @@ class SaveRepairDialog(unittest.TestCase):
             return route.fulfill(json={"ok": False, "error": "refus"})
         if path == "/api/save-diagnose":
             self.posts.append(("diagnose", body))
+            answer = getattr(self, "reports", {}).get(body["path"])
+            if answer == "attente":
+                self.held.append(route)
+                return
+            if answer == "coupure":
+                return route.fulfill(status=500, body="panne")
+            if answer:
+                return route.fulfill(json=answer)
             return route.fulfill(json={"ok": True, "game": "W2", "sha256": "abc", "report": REPORT})
         if path == "/api/save-repair":
             self.posts.append(("repair", body))
@@ -281,6 +289,129 @@ class SaveRepairDialog(unittest.TestCase):
                 expect(page.locator("#toolModal .tm-title")).to_have_text(title)
                 expect(page.locator("#repairGo")).to_have_text(button)
                 self.assertNotIn("sauvegarde", page.locator("#repairPanel").inner_text().lower())
+
+    def batch(self):
+        def answer(state, issues=0):
+            return {"ok": True, "game": "W2", "sha256": "abc", "report": {
+                "gen": 5, "family": "B2W2", "state": state, "sha256": "abc", "mons": [], "fixes": [],
+                "structure": [{"id": f"x{i}", "level": "error", "text": "Bloc boîte 4 abîmé, sans copie de secours saine."}
+                              for i in range(issues)] + [{"id": "i", "level": "info", "text": "Copie principale valide."}]}}
+        self.held = []
+        names = ("saine", "abimee", "vide", "panne", "perdue", "refus")
+        self.saves = [{"path": f"C:/s/{n}.sav", "name": f"{n}.sav", "game": "POKEMON W2"} for n in names]
+        self.saves += [{"path": SAVE, "name": "test.sav", "game": "W2"}, {"path": SAVE2, "name": "autre.sav", "game": None}]
+        self.reports = {"C:/s/saine.sav": answer("ok"), "C:/s/abimee.sav": answer("reparable", 2),
+                        "C:/s/vide.sav": answer("vierge"), "C:/s/panne.sav": "coupure",
+                        "C:/s/perdue.sav": answer("irrecuperable", 3),
+                        "C:/s/refus.sav": {"ok": False, "error": "Sauvegarde introuvable"},
+                        SAVE: answer("secours"), SAVE2: answer("ok")}
+
+    def rows(self, page):
+        return page.evaluate("[...document.querySelectorAll('#repairOutList .rp-row')].map(r => r.dataset.path.slice(5, -4))")
+
+    def test_check_all_lists_problems_first_and_opens_a_diagnosis(self):
+        self.batch()
+        page = self.open_page("fr")
+        self.open_tool(page)
+        page.click("#repairAll")
+        expect(page.locator("#repairOutStatus")).to_have_text("8 sauvegardes vérifiées, 5 à regarder.")
+        self.assertEqual(self.rows(page), ["perdue", "abimee", "panne", "refus", "test", "autre", "saine", "vide"])
+        self.assertEqual([b for kind, b in self.posts], [{"path": s["path"]} for s in self.saves])
+        row = page.locator('.rp-row[data-path="C:/s/abimee.sav"]')
+        for text in ("abimee.sav", "Blanche 2", "Des corrections sont possibles", "2 problèmes"):
+            expect(row).to_contain_text(text)
+        expect(page.locator('.rp-row[data-path="C:/s/panne.sav"]')).to_contain_text("Lecture impossible")
+        expect(page.locator("#repairAll")).to_have_text("Tout vérifier")
+        expect(page.locator("#repairAll")).to_be_focused()
+        page.screenshot(path=str(OUT / "repair_all.png"))
+        page.locator('.rp-row[data-path="C:/s/perdue.sav"]').focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#seRepairModal")).to_be_visible()
+        expect(page.locator("#srState")).to_have_text("Problèmes détectés, sans correction automatique possible.")
+        page.keyboard.press("Escape")
+        expect(page.locator("#seRepairModal")).to_be_hidden()
+        expect(page.locator('.rp-row[data-path="C:/s/perdue.sav"]')).to_be_focused()
+        expect(page.locator("#toolModal")).to_be_visible()
+
+    def test_check_all_row_follows_a_repair(self):
+        self.batch()
+        self.reports = {SAVE: self.reports[SAVE]}
+        self.saves = self.saves[-2:]
+        page = self.open_page("fr")
+        self.open_tool(page)
+        page.click("#repairAll")
+        row = page.locator(f'.rp-row[data-path="{SAVE2}"]')
+        expect(row).to_contain_text("Des corrections sont possibles")
+        row.click()
+        page.click("#srRepair")
+        expect(page.locator("#srResult")).to_contain_text(BACKUP)
+        page.keyboard.press("Escape")
+        expect(row).to_contain_text("Aucun problème")
+        expect(row).to_be_focused()
+
+    def test_check_all_can_be_stopped_and_stops_when_closed(self):
+        self.batch()
+        self.reports["C:/s/vide.sav"] = "attente"
+        page = self.open_page("fr")
+        self.open_tool(page)
+        page.click("#repairAll")
+        expect(page.locator("#repairOutStatus")).to_have_text("Vérification 3 sur 8...")
+        expect(page.locator("#repairAll")).to_have_text("Arrêter")
+        expect(page.locator("#repairGo")).to_be_visible()
+        page.select_option("#repairFile", SAVE2)
+        self.assertEqual(self.rows(page), ["abimee", "saine"])
+        page.click("#repairAll")
+        expect(page.locator("#repairOutStatus")).to_have_text("Vérification arrêtée : 2 sur 8.")
+        expect(page.locator("#repairAll")).to_be_focused()
+        page.wait_for_timeout(200)
+        self.assertEqual(len(self.posts), 3)
+        page.click("#repairAll")
+        expect(page.locator("#repairOutStatus")).to_have_text("Vérification 3 sur 8...")
+        page.keyboard.press("Escape")
+        expect(page.locator("#toolModal")).to_be_hidden()
+        page.wait_for_timeout(200)
+        self.assertEqual(len(self.posts), 6)
+        page.click("#repairToggle")
+        expect(page.locator("#repairOut")).to_be_hidden()
+        expect(page.locator("#repairAll")).to_have_text("Tout vérifier")
+
+    def press(self, page, button):
+        page.evaluate(f"pad.buttons[{button}].pressed = true")
+        page.wait_for_timeout(150)
+        page.evaluate(f"pad.buttons[{button}].pressed = false")
+        page.wait_for_timeout(100)
+
+    def test_check_all_with_the_gamepad(self):
+        self.batch()
+        page = self.open_page("fr")
+        self.open_tool(page)
+        page.focus("#repairAll")
+        self.press(page, 0)
+        expect(page.locator("#repairOutStatus")).to_contain_text("8 sauvegardes vérifiées")
+        self.press(page, 13)
+        self.assertTrue(page.evaluate("document.activeElement.matches('.rp-row')"))
+        self.press(page, 0)
+        expect(page.locator("#seRepairModal")).to_be_visible()
+        self.press(page, 1)
+        expect(page.locator("#seRepairModal")).to_be_hidden()
+        self.assertTrue(page.evaluate("document.activeElement.matches('.rp-row')"))
+
+    def assert_no_french(self, page, selector, words):
+        text = page.locator(selector).inner_text().lower()
+        for word in words:
+            self.assertFalse(word in text, f"{word!r} non traduit : {text}")
+
+    def test_check_all_is_translated(self):
+        for lang, status, state in (("en", "8 saves checked, 5 to look at.", "No problem"),
+                                    ("es", "8 partidas comprobadas, 5 por revisar.", "Sin problemas")):
+            with self.subTest(lang=lang):
+                self.batch()
+                page = self.open_page(lang)
+                self.open_tool(page)
+                page.click("#repairAll")
+                expect(page.locator("#repairOutStatus")).to_have_text(status)
+                expect(page.locator('.rp-row[data-path="C:/s/saine.sav"]')).to_contain_text(state)
+                self.assert_no_french(page, "#repairPanel", ("sauvegarde", "vérifi", "problème", "lecture", "jamais", "copie"))
 
     def test_english_and_spanish_rendering(self):
         for lang, state, issue, warn in (

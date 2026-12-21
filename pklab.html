@@ -2500,6 +2500,25 @@ if (I18N) {
     html :is(#seSave, #repairGo):disabled { opacity: .45; cursor: not-allowed; }
     #repairHint { font-size: 12px; color: var(--text-dim); }
     #repairHint.error { color: var(--bad); }
+    #repairMore { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--card-border); }
+    #repairMore .rando-actions { gap: 10px; }
+    #repairPanel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    #repairOut { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+    #repairOut[hidden] { display: none; }
+    #repairOutStatus { font-weight: 700; overflow-wrap: anywhere; }
+    #repairOutStatus.error { color: var(--bad); }
+    #repairOut progress { width: 100%; height: 8px; accent-color: var(--accent); }
+    #repairOut progress[hidden] { display: none; }
+    #repairOutList { display: flex; flex-direction: column; gap: 6px; padding: 3px; }
+    .rp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; width: 100%; flex: none; text-align: left;
+        padding: 8px 12px; color: var(--text); font: inherit; font-size: 13px; background: color-mix(in srgb, var(--text-dim) 10%, transparent);
+        border: 0; border-left: 4px solid var(--text-dim); border-radius: 6px; }
+    button.rp-row { cursor: pointer; }
+    button.rp-row:hover { background: color-mix(in srgb, var(--text-dim) 20%, transparent); }
+    .rp-row b { overflow-wrap: anywhere; }
+    .rp-row .rp-sub { grid-column: 1; color: var(--text-dim); font-size: 12px; overflow-wrap: anywhere; }
+    .rp-row .rp-side { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+    .rp-row.sr-ok { border-color: #3fbf6a; } .rp-row.sr-warn { border-color: #e0a82e; } .rp-row.sr-bad { border-color: #e8455a; }
     html #toolModal .tm-head::after { image-rendering: pixelated; animation: none; opacity: .95; }
     html #toolModal .tm-head::before { display: none; }
     html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 92%, transparent) 0%, color-mix(in srgb, var(--window) 62%, transparent) 45%, color-mix(in srgb, var(--window) 15%, transparent) 100%), var(--last-shot) center 40% / cover no-repeat; image-rendering: pixelated; }
@@ -3701,6 +3720,14 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <div class="se-dim">Le diagnostic ne modifie rien. Tu choisis ensuite les corrections à appliquer.</div>
                 <div class="rando-actions"><button id="repairGo" type="button" disabled aria-haspopup="dialog">Diagnostiquer</button>
                     <span id="repairHint" role="status"></span></div>
+                <div id="repairMore">
+                    <div class="rando-actions"><button id="repairAll" type="button" class="rando-small-btn">Tout vérifier</button></div>
+                    <div id="repairOut" hidden>
+                        <div id="repairOutStatus" role="status"></div>
+                        <progress id="repairOutBar" hidden aria-labelledby="repairOutStatus"></progress>
+                        <div id="repairOutList"></div>
+                    </div>
+                </div>
             </div>
         </div>
         </div>
@@ -6839,6 +6866,127 @@ async function repairLoadList(picked) {
     }
 }
 
+const repairAll = document.getElementById("repairAll");
+const repairOut = document.getElementById("repairOut");
+const repairOutStatus = document.getElementById("repairOutStatus");
+const repairOutBar = document.getElementById("repairOutBar");
+const repairOutList = document.getElementById("repairOutList");
+const RP_STATES = {
+    irrecuperable: ["Pas de correction automatique", "sr-bad", 0],
+    reparable: ["Des corrections sont possibles", "sr-bad", 1],
+    illisible: ["Lecture impossible", "sr-bad", 2],
+    non_pris_en_charge: ["Non prise en charge", "sr-warn", 3],
+    secours: ["Le jeu chargera une copie plus ancienne", "sr-warn", 4],
+    ok: ["Aucun problème", "sr-ok", 5],
+    vierge: ["Partie jamais enregistrée", "", 6],
+};
+let repairRun = null;
+
+async function repairPost(url, body, signal) {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+    if (!r.ok) throw new Error(tr("Lecture impossible"));
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || tr("Lecture impossible"));
+    return d;
+}
+
+function repairShow(mode, text, error) {
+    repairOut.hidden = !mode;
+    repairOut.dataset.mode = mode;
+    repairOutStatus.className = error ? "error" : "";
+    repairOutStatus.textContent = text || "";
+    repairOutBar.hidden = true;
+}
+
+function repairStop() {
+    if (!repairRun) return;
+    const run = repairRun;
+    repairRun = null;
+    run.ctl.abort();
+    repairAll.textContent = tr("Tout vérifier");
+    repairShow("all", srT(`Vérification arrêtée : ${run.done} sur ${run.total}.`));
+}
+
+function repairProblems(rep) {
+    return [...rep.structure, ...rep.mons.flatMap(m => m.issues)].filter(i => i.level === "error" || i.level === "warning").length;
+}
+
+function repairRowFill(row, rep, error) {
+    const count = rep ? repairProblems(rep) : 0;
+    const [text, cls, rank] = RP_STATES[rep ? rep.state : "illisible"] || RP_STATES.non_pris_en_charge;
+    row.className = "rp-row " + (rank === 5 && count ? "sr-warn" : cls);
+    row.dataset.rank = (rank === 5 && count ? 4.5 : rank) * 1000 - Math.min(count, 499);
+    row.querySelector(".rp-sub").textContent = row.dataset.game + (error && error !== tr("Lecture impossible") ? " · " + srT(error) : "");
+    row.querySelector(".rp-side").textContent = tr(text) + (count ? " · " + srT(count > 1 ? `${count} problèmes` : "1 problème") : "");
+}
+
+function repairRowAdd(save, rep, error) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.dataset.path = save.path;
+    row.dataset.game = save.game ? gameLabel(save.game) : tr("Jeu non reconnu");
+    row.title = save.path;
+    row.setAttribute("aria-haspopup", "dialog");
+    row.innerHTML = `<b translate="no">${escapeAttr(save.name)}</b><span class="rp-side"></span><span class="rp-sub"></span>`;
+    repairRowFill(row, rep, error);
+    row.addEventListener("click", () => srOpen(save.path, repairHint));
+    const after = [...repairOutList.children].find(el => +el.dataset.rank > +row.dataset.rank
+        || (+el.dataset.rank === +row.dataset.rank && el.firstChild.textContent.localeCompare(save.name) > 0));
+    repairOutList.insertBefore(row, after || null);
+}
+
+function repairRowUpdate(path, rep) {
+    const row = [...repairOutList.querySelectorAll("button.rp-row")].find(el => el.dataset.path === path);
+    if (row) repairRowFill(row, rep);
+}
+
+async function repairCheckAll() {
+    const run = repairRun = { ctl: new AbortController(), done: 0, total: 0 };
+    const signal = run.ctl.signal;
+    repairOutList.innerHTML = "";
+    repairAll.textContent = tr("Arrêter");
+    repairShow("all", tr("Recherche des sauvegardes..."));
+    try {
+        const { saves } = await (await fetch("/api/saves", { cache: "no-store", signal })).json();
+        run.total = saves.length;
+        repairOutBar.max = saves.length || 1;
+        let bad = 0;
+        for (const save of saves) {
+            if (repairRun !== run) return;
+            repairOutStatus.textContent = srT(`Vérification ${run.done + 1} sur ${run.total}...`);
+            repairOutBar.value = run.done;
+            repairOutBar.hidden = false;
+            let rep = null, error = "";
+            try {
+                rep = (await repairPost("/api/save-diagnose", { path: save.path }, signal)).report;
+            } catch (e) {
+                error = e.message;
+            }
+            if (repairRun !== run) return;
+            repairRowAdd(save, rep, error);
+            run.done++;
+            if (!rep || repairProblems(rep) || !["ok", "vierge"].includes(rep.state)) bad++;
+        }
+        repairRun = null;
+        repairAll.textContent = tr("Tout vérifier");
+        repairShow("all", !run.total ? tr("Aucune sauvegarde trouvée.")
+            : bad ? srT(`${run.total} sauvegardes vérifiées, ${bad} à regarder.`) : srT(`${run.total} sauvegardes vérifiées, aucun problème.`));
+    } catch (e) {
+        if (repairRun !== run) return;
+        repairRun = null;
+        repairAll.textContent = tr("Tout vérifier");
+        repairShow("all", srT(e.message), true);
+    }
+}
+
+repairAll.addEventListener("click", () => repairRun ? repairStop() : repairCheckAll());
+new MutationObserver(() => {
+    if (repairDock.classList.contains("expanded")) return;
+    repairStop();
+    repairOutList.innerHTML = "";
+    repairShow("");
+}).observe(repairDock, { attributes: true, attributeFilter: ["class"] });
+
 document.getElementById("repairToggle").addEventListener("click", () => {
     if (repairDock.classList.toggle("expanded")) repairLoadList();
 });
@@ -6866,6 +7014,7 @@ document.getElementById("srRepair").addEventListener("click", async () => {
         if (!d.ok) throw new Error(d.error || "erreur");
         ctx.sha = d.sha256;
         srRender(d.report);
+        repairRowUpdate(ctx.path, d.report);
         srResult(d.changed ? `${tr("Réparation faite. Copie d'avant réparation :")} ${d.backup}. ${tr("Nouveau diagnostic ci-dessus.")}`
             : tr("Aucun changement n'était nécessaire."));
         if (saveFile.value === ctx.path) seOpen(ctx.path);

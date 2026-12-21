@@ -1822,3 +1822,21 @@ Sauvegarde DS non reconnue avec certitude : lecture seule.	DS save not recognise
 Réparateur de sauvegarde	Save repairer
 Vérifie une sauvegarde et propose des corrections.	Checks a save and suggests fixes.
 Le diagnostic ne modifie rien. Tu choisis ensuite les corrections à appliquer.	The diagnosis changes nothing. You then choose which fixes to apply.
+Tout vérifier	Check all
+Arrêter	Stop
+Pas de correction automatique	No automatic fix
+Des corrections sont possibles	Fixes are available
+Lecture impossible	Could not be read
+Non prise en charge	Not supported
+Le jeu chargera une copie plus ancienne	The game will load an older copy
+Aucun problème	No problem
+Partie jamais enregistrée	Never saved in game
+Jeu non reconnu	Game not recognized
+Recherche des sauvegardes...	Looking for saves...
+Vérification {0} sur {1}...	Checking {0} of {1}...
+Vérification arrêtée : {0} sur {1}.	Check stopped: {0} of {1}.
+{0} problèmes	{0} problems
+{0} problème	{0} problem
+Aucune sauvegarde trouvée.	No save found.
+{0} sauvegardes vérifiées, {1} à regarder.	{0} saves checked, {1} to look at.
+{0} sauvegardes vérifiées, aucun problème.	{0} saves checked, no problems.

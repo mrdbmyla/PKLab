@@ -2031,3 +2031,21 @@ Sauvegarde DS non reconnue avec certitude : lecture seule.	Partida de DS no reco
 Réparateur de sauvegarde	Reparador de partidas
 Vérifie une sauvegarde et propose des corrections.	Comprueba una partida y propone correcciones.
 Le diagnostic ne modifie rien. Tu choisis ensuite les corrections à appliquer.	El diagnóstico no cambia nada. Después eliges qué correcciones aplicar.
+Tout vérifier	Comprobar todas
+Arrêter	Detener
+Pas de correction automatique	Sin corrección automática
+Des corrections sont possibles	Hay correcciones posibles
+Lecture impossible	No se puede leer
+Non prise en charge	No compatible
+Le jeu chargera une copie plus ancienne	El juego cargará una copia anterior
+Aucun problème	Sin problemas
+Partie jamais enregistrée	Partida nunca guardada
+Jeu non reconnu	Juego no reconocido
+Recherche des sauvegardes...	Buscando partidas...
+Vérification {0} sur {1}...	Comprobando {0} de {1}...
+Vérification arrêtée : {0} sur {1}.	Comprobación detenida: {0} de {1}.
+{0} problèmes	{0} problemas
+{0} problème	{0} problema
+Aucune sauvegarde trouvée.	No se ha encontrado ninguna partida.
+{0} sauvegardes vérifiées, {1} à regarder.	{0} partidas comprobadas, {1} por revisar.
+{0} sauvegardes vérifiées, aucun problème.	{0} partidas comprobadas, sin problemas.
