@@ -1399,6 +1399,14 @@ local function coopStep()
     coop.frame = coop.frame + 1
     if not canvas or not image then return end
     if coop.frame % 4 == 1 then coopRead() end
+    if coop.stamp == nil then
+        COOP_LOOK = nil
+        if coop.me then
+            coop.me = nil
+            coopHideAll()
+        end
+        return
+    end
     local x, y, group, num = coopLocal()
     coopTrack(x, y)
     local any = false
