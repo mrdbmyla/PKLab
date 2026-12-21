@@ -1,6 +1,7 @@
 import hashlib
 import os
 import struct
+import tempfile
 import time
 from collections import Counter
 
@@ -461,6 +462,25 @@ def _write_backup(path, raw, now=None):
         return cand
 
 
+CHANGED = "La sauvegarde a changé pendant la réparation : rien n'a été écrit, relance le diagnostic."
+
+
+def _replace_if_unchanged(path, out, sha256):
+    fd, temporary = tempfile.mkstemp(prefix=".pklab-", dir=os.path.dirname(os.path.abspath(path)))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(out)
+            f.flush()
+            os.fsync(f.fileno())
+        with open(path, "rb") as f:
+            if _sha(f.read()) != sha256:
+                raise ValueError(CHANGED)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def repair_file(path, sha256, fix_ids, game_key=None, table=None, pockets=None, now=None):
     with open(path, "rb") as f:
         raw = f.read()
@@ -474,7 +494,7 @@ def repair_file(path, sha256, fix_ids, game_key=None, table=None, pockets=None, 
     backup = _write_backup(path, raw, now)
     if not os.path.exists(path + ".bak"):
         SE.atomic_write(path + ".bak", raw)
-    SE.atomic_write(path, out)
+    _replace_if_unchanged(path, out, sha256)
     with open(path, "rb") as f:
         written = f.read()
     if written != out:

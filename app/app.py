@@ -1351,6 +1351,8 @@ def save_repair_request(data):
         return {"ok": False, "error": "Sauvegarde introuvable"}
     if not isinstance(sha, str) or not isinstance(fixes, list) or not all(isinstance(f, str) for f in fixes):
         return {"ok": False, "error": "Requête de réparation invalide"}
+    if _emulators_running():
+        return {"ok": False, "error": "Quitte le jeu ou l'émulateur avant de réparer la sauvegarde."}
     try:
         _, title, table, pockets = _repair_context(path)
         res = save_repair.repair_file(path, sha, fixes, title, table, pockets)
@@ -5604,6 +5606,17 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
         if mem.pm is not None:
             mem.pm.close_process()
     return None, None
+
+
+def _emulators_running():
+    try:
+        if IS_WIN:
+            import win32ts
+            names = {cfg["exe_name"].lower() for cfg in EMULATOR_BUNDLES.values() if cfg.get("exe_name")}
+            return any((proc[2] or "").lower() in names for proc in win32ts.WTSEnumerateProcesses())
+        return any(osdep.find_process(names) is not None for names in osdep.LINUX_EMU_NAMES.values())
+    except Exception:
+        return True
 
 
 def _melonds_running():

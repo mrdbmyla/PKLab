@@ -73,6 +73,22 @@ class RepairFileTests(unittest.TestCase):
         self.assertEqual(Path(self.path).read_bytes(), before)
         self.assertFalse([n for n in os.listdir(self.dir.name) if n.startswith(".pklab-")])
 
+    def test_concurrent_write_after_backup_is_never_overwritten(self):
+        sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
+        real = R._write_backup
+        emulator = b"E" * len(Path(self.path).read_bytes())
+
+        def backup_then_emulator_writes(path, raw, now=None):
+            out = real(path, raw, now)
+            Path(path).write_bytes(emulator)
+            return out
+
+        with patch.object(R, "_write_backup", backup_then_emulator_writes):
+            with self.assertRaises(ValueError):
+                R.repair_file(self.path, sha, ["g5_restore_4"], "POKEMON B")
+        self.assertEqual(Path(self.path).read_bytes(), emulator)
+        self.assertFalse([n for n in os.listdir(self.dir.name) if n.startswith(".pklab-")])
+
     def test_no_fix_chosen_is_refused(self):
         sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
         with self.assertRaises(ValueError):
@@ -91,11 +107,12 @@ class Proc:
         return None if self.alive else 0
 
 
-def load_app(path, running=False):
+def load_app(path, running=False, emulators=False):
     import threading
     nodes = [n for n in ast.parse(APP.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name in NAMES]
     events = []
     ns = {
+        "_emulators_running": lambda: emulators,
         "os": os, "threading": threading, "save_repair": R, "save_editor": F.SE,
         "_SAVE_LAUNCH_LOCK": threading.Lock(), "CURRENT_EMULATOR_PROC": Proc(True) if running else None,
         "CURRENT_ENGINE_KEY": "melonds", "CURRENT_ROM_PATH": os.path.splitext(path)[0] + ".nds",
@@ -144,6 +161,40 @@ class AppRepairApiTests(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.dir.name, r["backup"])))
         self.assertEqual(r["report"]["state"], "ok")
         self.assertEqual(ns["events"], [self.path])
+
+    def test_any_running_emulator_refuses_repair(self):
+        ns = load_app(self.path, emulators=True)
+        before = Path(self.path).read_bytes()
+        sha = ns["save_diagnose"]({"path": self.path})["sha256"]
+        r = ns["_save_editor_mutation"](ns["save_repair_request"],
+                                        {"path": self.path, "sha256": sha, "fixes": ["g5_restore_4"]})
+        self.assertFalse(r["ok"])
+        self.assertTrue("Quitte" in r["error"])
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(os.listdir(self.dir.name), ["Noire.sav"])
+
+    def test_emulator_check_fails_closed(self):
+        node = next(n for n in ast.parse(APP.read_bytes()).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "_emulators_running")
+
+        def boom():
+            raise OSError("injected")
+
+        bundles = {"melonds": {"exe_name": "melonDS.exe"}, "mgba": {"exe_name": "mGBA.exe"}}
+        for is_win in (True, False):
+            ns = {"IS_WIN": is_win, "EMULATOR_BUNDLES": bundles,
+                  "osdep": SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)}, find_process=lambda names: boom())}
+            exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), ns)
+            with patch.dict(sys.modules, {"win32ts": SimpleNamespace(WTSEnumerateProcesses=boom)}):
+                self.assertTrue(ns["_emulators_running"]())
+            procs = [(0, 1, "explorer.exe", None), (0, 2, "MGBA.EXE", None)]
+            ns["osdep"] = SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)},
+                                          find_process=lambda names: 5 if "mgba" in names else None)
+            with patch.dict(sys.modules, {"win32ts": SimpleNamespace(WTSEnumerateProcesses=lambda: procs)}):
+                self.assertTrue(ns["_emulators_running"]())
+            with patch.dict(sys.modules, {"win32ts": SimpleNamespace(WTSEnumerateProcesses=lambda: procs[:1])}):
+                ns["osdep"] = SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)}, find_process=lambda names: None)
+                self.assertFalse(ns["_emulators_running"]())
 
     def test_invalid_request_is_refused(self):
         ns = load_app(self.path)
