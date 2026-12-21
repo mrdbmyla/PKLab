@@ -330,6 +330,32 @@ class RubySapphireTests(unittest.TestCase):
                 self.assertEqual(F.SE.open_save_bytes(F.SE.save_bytes(sv, raw)).trainer()["money"], 4321)
 
 
+class RubyOrEmeraldCopyTests(unittest.TestCase):
+    def verdict(self, current, copy, key=None):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "jeu.sav")
+            Path(path).write_bytes(current)
+            Path(path + ".bak").write_bytes(copy)
+            row = C.list_copies(path, key)["copies"][0]
+            return row["refusal"], row["warnings"]
+
+    def test_ruby_and_emerald_are_not_mixed(self):
+        ruby, tower, ruby2 = (bytes(F.make_gen3_rse(False, w, m)) for w, m in ((0, 3000), (0x120034, 3000), (0, 10)))
+        emerald, zero = (bytes(F.make_gen3_rse(True, w, 77)) for w in (0x89ABCDEF, 0))
+        for key in (None, "POKEMON RUBY", "POKEMON SAPP"):
+            for copy in (emerald, zero):
+                self.assertEqual(self.verdict(ruby, copy, key)[0], C.OTHER_GAME)
+            for current, copy in ((ruby, tower), (tower, ruby2), (ruby, ruby2)):
+                self.assertEqual(self.verdict(current, copy, key), (None, []))
+        for key in (None, "POKEMON EMER"):
+            self.assertEqual(self.verdict(emerald, tower, key)[0], C.OTHER_GAME)
+            self.assertEqual(self.verdict(emerald, zero, key), (None, []))
+
+    def test_save_that_contradicts_its_rom_only_warns(self):
+        emerald, ruby = bytes(F.make_gen3_rse(True, 5)), bytes(F.make_gen3_rse(False))
+        self.assertEqual(self.verdict(emerald, ruby, "POKEMON RUBY"), (None, [C.MAYBE_OTHER]))
+
+
 class ApiTests(Base):
     def api(self, **kw):
         ns = load_app(self.path, **kw)

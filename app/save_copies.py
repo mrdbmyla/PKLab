@@ -20,6 +20,7 @@ UNREADABLE = "Cette copie est illisible."
 IDENTICAL = "Cette copie est identique à la sauvegarde actuelle."
 OLDER = "Le jeu chargera une version plus ancienne contenue dans cette copie."
 MON_ISSUES = "Des Pokémon de cette copie ont des problèmes à corriger."
+MAYBE_OTHER = "Cette copie vient peut-être d'un autre jeu : Rubis, Saphir et Émeraude se ressemblent."
 OTHER_TRAINER = "Le dresseur n'est pas le même que dans la sauvegarde actuelle."
 
 
@@ -122,6 +123,25 @@ def _expected(raw, key, table, pockets):
     return R.key_family(key)
 
 
+def _g3_game(raw):
+    try:
+        sv = SE.Gen3Save(raw[:0x20000])
+        return ("E" if sv.is_emerald() else "RS") if sv.family == "RSE" else None
+    except Exception:
+        return None
+
+
+def _g3_verdict(raw, current, key):
+    copy, actual = _g3_game(raw), _g3_game(current)
+    titles = {"POKEMON RUBY": "RS", "POKEMON SAPP": "RS", "POKEMON EMER": "E"}
+    rom = next((g for t, g in titles.items() if isinstance(key, str) and key.startswith(t)), None)
+    if not copy or not (rom or actual):
+        return None
+    if rom and actual and rom != actual:
+        return MAYBE_OTHER
+    return OTHER_GAME if copy != (rom or actual) else None
+
+
 def _assess(raw, current, expected, player, key, table, pockets):
     rep = R.diagnose_bytes(raw, key, table, pockets)
     out = {"state": rep["state"], "problems": _problems(rep), "identical": raw == current, "refusal": None,
@@ -140,6 +160,12 @@ def _assess(raw, current, expected, player, key, table, pockets):
         out["refusal"] = OTHER_GAME
     elif structure:
         out["refusal"] = DAMAGED
+    elif rep["gen"] == 3:
+        verdict = _g3_verdict(raw, current, key)
+        if verdict == MAYBE_OTHER:
+            out["warnings"].append(verdict)
+        else:
+            out["refusal"] = verdict
     if out["refusal"] in (None, OTHER_GAME, UNKNOWN_GAME):
         out["player"] = _player(raw, key)
     if out["refusal"] is None:
