@@ -128,6 +128,33 @@ class Gen5BackupTests(unittest.TestCase):
         self.assertEqual(out[d + 0x400:d + 0x1400], good)
         self.assertEqual(out[0x400:0x1400], raw[0x400:0x1400])
 
+    def assert_backup_table_coherent(self, out, family):
+        d = SE.GEN5_BLOCKS[family]["backup"]
+        blocks = SE.gen5_blocks(family)
+        for o, ln, chk, mirror in blocks[:-1]:
+            self.assertEqual(out[d + mirror:d + mirror + 2], out[d + chk:d + chk + 2], hex(o))
+        self.assertTrue(SE.gen5_block_ok(out, d, blocks[-1]))
+
+    def test_stale_main_table_entry_refuses_edit_and_keeps_backup(self):
+        for family in ("BW", "B2W2"):
+            t0, tlen, tchk, _ = SE.gen5_blocks(family)[-1]
+            for reseal in (False, True):
+                raw = F.make_gen5(family, party=[F.make_pk45(5)])
+                raw[t0 + 2 * 5] ^= 0x5A
+                if reseal:
+                    struct.pack_into("<H", raw, tchk, SE._crc16_ccitt(bytes(raw[t0:t0 + tlen])))
+                sv = SE.Gen5Save(raw, family)
+                SE.set_money(sv, 4321)
+                with self.assertRaises(ValueError, msg=(family, reseal)):
+                    SE.save_bytes(sv, bytes(raw))
+
+    def test_money_edit_keeps_backup_table_coherent(self):
+        for family in ("BW", "B2W2"):
+            raw = F.make_gen5(family, party=[F.make_pk45(5)])
+            sv = SE.Gen5Save(raw, family)
+            SE.set_money(sv, 4321)
+            self.assert_backup_table_coherent(SE.save_bytes(sv, bytes(raw)), family)
+
     def test_valid_main_changes_reach_backup(self):
         raw = F.make_gen5("BW")
         d = SE.GEN5_BLOCKS["BW"]["backup"]

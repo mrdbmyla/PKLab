@@ -352,7 +352,10 @@ class Gen5Save:
         self.family = family
         self.problems = []
         self.initial = bytes(self.raw)
-        self.initial_bad = {i for i, b in enumerate(gen5_blocks(family)[:-1]) if not gen5_block_ok(self.raw, 0, b)}
+        blocks = gen5_blocks(family)
+        self.initial_bad = {i for i, b in enumerate(blocks[:-1]) if not gen5_block_ok(self.raw, 0, b)}
+        self.table_bad = not gen5_block_ok(self.raw, 0, blocks[-1]) or any(
+            self.raw[m:m + 2] != self.raw[c:c + 2] for i, (_, _, c, m) in enumerate(blocks[:-1]) if i not in self.initial_bad)
         if not self._party_ok():
             self.problems.append("équipe illisible")
 
@@ -591,16 +594,13 @@ def _gen5_mirror(sv, old_backup):
     blocks = gen5_blocks(sv.family)
     t0, tlen, tchk, _ = blocks[-1]
     sv.raw[d:2 * d] = sv.raw[0:d]
-    kept = False
     initial_bad = getattr(sv, "initial_bad", set())
     for i, block in enumerate(blocks[:-1]):
         o, ln, chk, mirror = block
         if i in initial_bad or (not gen5_block_ok(sv.raw, 0, block) and gen5_block_ok(old_backup, 0, block)):
             sv.raw[d + o:d + chk + 2] = old_backup[o:chk + 2]
-            sv.raw[d + mirror:d + mirror + 2] = old_backup[chk:chk + 2]
-            kept = True
-    if kept:
-        struct.pack_into("<H", sv.raw, d + tchk, _crc16_ccitt(bytes(sv.raw[d + t0:d + t0 + tlen])))
+        sv.raw[d + mirror:d + mirror + 2] = sv.raw[d + chk:d + chk + 2]
+    struct.pack_into("<H", sv.raw, d + tchk, _crc16_ccitt(bytes(sv.raw[d + t0:d + t0 + tlen])))
 
 
 def _gen5_fix(sv, start, length, tab_off):
@@ -1720,11 +1720,14 @@ def save_bytes(sv, old):
         d = GEN5_BLOCKS[sv.family]["backup"]
         blocks = gen5_blocks(sv.family)
         initial = getattr(sv, "initial", None)
+        damaged = ValueError("Bloc de sauvegarde abîmé : lance « Diagnostiquer » et répare la sauvegarde avant de "
+                             "la modifier.")
+        if getattr(sv, "table_bad", False):
+            raise damaged
         for i in getattr(sv, "initial_bad", ()):
             o, ln, chk, _ = blocks[i]
             if initial is not None and sv.raw[o:chk + 2] != initial[o:chk + 2]:
-                raise ValueError("Bloc de sauvegarde abîmé : lance « Diagnostiquer » et répare la sauvegarde avant de "
-                                 "la modifier.")
+                raise damaged
         _gen5_mirror(sv, bytes(sv.raw[d:2 * d]))
     raw = bytes(sv.raw)
     if len(old) == 0x20010:
