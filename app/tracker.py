@@ -52,6 +52,7 @@ class Tracker:
         self.last_battle = None
         self.hp = {}
         self.ko_pending = {}
+        self.soul_revived = set()
         self.game = None
         self.soul_session = None
         self.soul_party = {}
@@ -119,6 +120,7 @@ class Tracker:
         self.last_battle = None
         self.hp = {}
         self.ko_pending = {}
+        self.soul_revived = set()
         self.soul_session = None
         self.soul_party = {}
         self.soul_rules = {}
@@ -357,7 +359,9 @@ class Tracker:
                     self._soul_capture(m, i, wild if caught else None)
                 self.dirty = True
             prev = self.hp.get(i)
-            if self.soul_session and prev == 0 and m.get("hpCur") == 0:
+            if hp > 0:
+                self.soul_revived.discard(i)
+            if self.soul_session and prev == 0 and m.get("hpCur") == 0 and i not in self.soul_revived:
                 self._soul_ko(i)
             if prev is not None and prev > 0 and hp == 0:
                 self.ko_pending[i] = self.ko_pending.get(i, 0) + 1
@@ -370,7 +374,7 @@ class Tracker:
                         for r in d["routes"].values():
                             if r.get("id") == i and r["st"] == "alive":
                                 r["st"] = "dead"
-                    if self.soul_session:
+                    if self.soul_session and i not in self.soul_revived:
                         self._soul_ko(i)
                     continue
                 continue
@@ -496,6 +500,10 @@ class Tracker:
                 run[area] = {"sp": self.soul_party[identity], "label": name[:120], "st": "alive", "id": identity}
             elif kind in ("dead", "alive") and entry is not None and entry.get("id"):
                 entry["st"] = kind
+                if kind == "alive":
+                    self.soul_revived.add(entry["id"])
+                else:
+                    self.soul_revived.discard(entry["id"])
             elif kind == "miss" and entry is not None:
                 entry["st"] = "miss"
             else:
