@@ -1,5 +1,7 @@
 import struct
 
+from nitro3d import TexSet
+
 
 COLORS = {
     "red": (29, 6, 6), "orange": (30, 13, 3), "gold": (29, 22, 3),
@@ -56,4 +58,64 @@ def handheld(rom, game, color):
         light, dark = _gba_palette(rom, tag, pair)
         changes[light] = shade(color)
         changes[dark] = shade(color, .66)
+    return changes
+
+
+_BEANIE = (0x7fbd, 0x6f39)
+_DS = {
+    "ADA": ((0x25be, 0x1cf8), _BEANIE),
+    "CPU": ((0x3dbb, 0x24f7), _BEANIE),
+    "IPK": ((0x12df, 0x11d7), _BEANIE),
+    "IRA": ((0x35bd, 0x3573), (0x4d7d, 0x4158)),
+    "IRD": ((0x21dd, 0x1537), (0x7fff, 0x6f16)),
+}
+_SIBLING = {"APA": "ADA", "IPG": "IPK", "IRB": "IRA", "IRE": "IRD"}
+
+
+def texture(data, name, pair, color, minimum):
+    if data[:4] != b"BTX0":
+        raise ValueError("BTX0")
+    tex = TexSet(data)
+    if (tex.palettes != {name: 0} or tex.pltt_data + 32 != len(data)
+            or len(tex.textures) < minimum or tex.pltt_data < tex.tex_data
+            or any(key.rsplit(".", 1)[0] != name or (t["w"], t["h"], t["fmt"]) != (32, 32, 3)
+                   or tex.tex_data + t["ofs"] + 512 > tex.pltt_data for key, t in tex.textures.items())):
+        raise ValueError("TEX0")
+    palette = struct.unpack_from("<16H", data, tex.pltt_data)
+    if max(palette) >= 32768 or any(palette[1:].count(c) != 1 for c in pair):
+        raise ValueError("palette")
+    return {tex.pltt_data + 2*palette.index(c, 1): shade(color, factor)
+            for c, factor in zip(pair, (1, .66))}
+
+
+def nds(rom, color):
+    from coop_ds_walk import LAYOUT, SURF
+    from randomizer import file_span, narc_spans
+
+    code = rom[12:15].decode("ascii")
+    family = _SIBLING.get(code, code)
+    _, path, players = LAYOUT[code]
+    start, end = file_span(rom, path)
+    if not 0x160 <= start < end <= len(rom):
+        raise ValueError("FAT")
+    spans = narc_spans(rom, path)
+    changes = {}
+    for gender, player in enumerate(players):
+        for mode, (name, entry) in enumerate((*player, SURF[code][1][gender])):
+            pair = _DS[family][gender]
+            if family == "IRA" and not gender and mode == 1:
+                pair = (0x35bd, 0x3554)
+            for a, b in (spans if entry is None else [spans[entry]]):
+                if not start <= a < b <= end or b-a > 65536 or rom[a:a+4] != b"BTX0":
+                    continue
+                data = rom[a:b]
+                if name.encode() + b"\0" not in data:
+                    continue
+                edits = texture(data, name, pair, color, (24, 16, 4)[mode])
+                changes.update({a + pos: value for pos, value in edits.items()})
+                break
+            else:
+                raise ValueError(name)
+    if len(changes) != 12:
+        raise ValueError("NARC")
     return changes

@@ -24,6 +24,23 @@ def gba():
 
 
 class CapTests(unittest.TestCase):
+    def test_ds_texture_offsets_and_shuffled_palette(self):
+        data = bytearray(4096)
+        struct.pack_into("<4s10xHI", data, 0, b"BTX0", 1, 20)
+        struct.pack_into("<4sIIHHIIIHHIIIIIII", data, 20, b"TEX0", 4076, 0, 256, 64, 0, 256,
+                         0, 0, 0, 0, 0, 0, 0, 4, 192, 4044)
+        struct.pack_into("<BBHHHHH", data, 84, 0, 4, 108, 0, 8, 8, 0)
+        for i in range(4):
+            struct.pack_into("<II", data, 96+i*8, (3<<26)+(2<<23)+(2<<20)+64*i, 0)
+            struct.pack_into("16s", data, 128+i*16, f"swimhero.{i}".encode())
+        struct.pack_into("<BBHHHHHI16s", data, 212, 0, 1, 32, 0, 8, 4, 0, 0, b"swimhero")
+        struct.pack_into("<HH", data, 4074, 0x1cf8, 0x25be)
+        edits = cap.texture(bytes(data), "swimhero", (0x25be, 0x1cf8), "blue", 4)
+        self.assertEqual(edits, {4074: cap.shade("blue", .66), 4076: cap.shade("blue")})
+        for raw, name in ((data[:-2], "swimhero"), (data, "heroine")):
+            with self.assertRaises(ValueError):
+                cap.texture(bytes(raw), name, (0x25be, 0x1cf8), "blue", 4)
+
     def test_shared_obj_accent_only(self):
         for game in ("GOLD", "SILVER", "CRYSTAL"):
             changes = cap.handheld(gbc(), game, "blue")
