@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 import save_editor as SE
+import save_gen2 as G2
+import save_gen6 as G6
 
 GEN4_MAGIC = 0x20060623
 
@@ -77,6 +79,30 @@ def make_gen3(counters=(1, 2), party=None, boxes=None):
         for k in range(14):
             gen3_sector(raw, slot, k, k, counter, data.get(k))
     return raw
+
+
+def make_gen2(family="C"):
+    raw = bytearray(0x8000)
+    raw[0x2008] = 99
+    raw[0x2D0F if family == "C" else 0x2D6B] = 0x7F
+    sv = G2.Gen2Save.__new__(G2.Gen2Save)
+    sv.raw, sv.tail, sv.family, sv.L, sv.problems = raw, b"", family, G2.LAYOUT[family], []
+    p = sv.party_base()
+    sv.raw[p + 1] = 0xFF
+    for b in range(14):
+        sv.raw[sv.box_base(b) + 1] = 0xFF
+    return bytearray(sv.finish())
+
+
+def make_gen6():
+    raw = bytearray(0x65600)
+    mo = len(raw) - 0x1F0
+    struct.pack_into("<I", raw, mo, 0x42454546)
+    raw[0x10] = 7
+    for i, (ln, bid) in enumerate(((0x100, 0), (0x100, 1))):
+        struct.pack_into("<IHH", raw, mo + 4 + 8 * i, ln, bid, 0)
+    sv = G6.Gen6Save(raw, "XY")
+    return bytearray(sv.finish())
 
 
 def gen5_seal(raw, family, base=0):

@@ -150,5 +150,63 @@ class Gen5DiagnoseTests(unittest.TestCase):
         self.assertEqual((rep["state"], rep["fixes"]), ("ok", []))
 
 
+class Gen2DiagnoseTests(unittest.TestCase):
+    def test_valid_save_is_ok(self):
+        for fam, key in (("C", None), ("GS", None), ("C", "CRYSTAL"), ("GS", "GOLD")):
+            rep = R.diagnose_bytes(bytes(F.make_gen2(fam)), key)
+            self.assertEqual((rep["gen"], rep["family"], rep["state"], rep["fixes"]), (2, fam, "ok", []), fam)
+
+    def test_rtc_footer_is_accepted(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen2("C")) + b"\x01" * 0x30)
+        self.assertEqual(rep["state"], "ok")
+
+    def test_corrupt_main_copy_uses_backup_like_the_game(self):
+        raw = F.make_gen2("C")
+        raw[0x2100] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertEqual(rep["state"], "secours")
+        self.assertTrue(fix_ids(rep)["g2_restore_main"]["default"])
+
+    def test_both_copies_corrupt_is_opt_in_recalc(self):
+        raw = F.make_gen2("GS")
+        raw[0x2100] ^= 0xFF
+        raw[0x0C6B + 4] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "GOLD")
+        self.assertEqual(rep["state"], "reparable")
+        self.assertEqual(set(fix_ids(rep)), {"g2_recalc"})
+        self.assertFalse(fix_ids(rep)["g2_recalc"]["default"])
+
+    def test_never_saved_is_blank(self):
+        self.assertEqual(R.diagnose_bytes(b"\xFF" * 0x8000)["state"], "vierge")
+        raw = bytearray(range(256)) * 128
+        raw[0x2008] = 0xFF
+        self.assertEqual(R.diagnose_bytes(bytes(raw))["state"], "vierge")
+
+    def test_box_count_overflow_is_reported_with_opt_in_fix(self):
+        raw = F.make_gen2("C")
+        raw[2 * 0x2000 + 1 * 0x450] = 25
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertTrue(any(i["level"] == "error" for i in rep["structure"]))
+        self.assertFalse(fix_ids(rep)["g2_box_count_1"]["default"])
+
+
+class CtrDiagnoseTests(unittest.TestCase):
+    def test_valid_gen6_is_ok(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen6()))
+        self.assertEqual((rep["gen"], rep["family"], rep["state"], rep["fixes"]), (6, "XY", "ok", []))
+
+    def test_bad_block_is_diagnosis_only_unless_opted_in(self):
+        raw = F.make_gen6()
+        raw[0x10] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertEqual(rep["state"], "reparable")
+        self.assertEqual(set(fix_ids(rep)), {"ctr_recalc"})
+        self.assertFalse(fix_ids(rep)["ctr_recalc"]["default"])
+
+    def test_never_saved_is_blank(self):
+        self.assertEqual(R.diagnose_bytes(bytes(0x65600))["state"], "vierge")
+        self.assertEqual(R.diagnose_bytes(bytes(0x6BE00))["state"], "vierge")
+
+
 if __name__ == "__main__":
     unittest.main()

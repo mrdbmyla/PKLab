@@ -1,6 +1,9 @@
 import struct
 
 import save_editor as SE
+import save_gen2 as G2
+import save_gen6 as G6
+import save_gen7 as G7
 
 STATES = ("ok", "vierge", "secours", "reparable", "irrecuperable", "non_pris_en_charge")
 BLANK_TEXT = "Sauvegarde vierge : jamais enregistrée en jeu. Rien à réparer."
@@ -55,7 +58,100 @@ def _dispatch(rep, raw, game_key, table, pockets):
         return _gen3(rep, raw[:0x20000], table, pockets)
     if n == 0x80000:
         return _nds(rep, raw, game_key, table, pockets)
+    if n in G6.FAMILIES or n in G7.FAMILIES:
+        return _ctr(rep, raw, game_key)
+    if G2.SAVE_SIZE <= n <= G2.SAVE_SIZE + 0x40:
+        return _gen2(rep, raw[:G2.SAVE_SIZE], game_key, table, pockets)
     _refuse(rep, f"Format de sauvegarde inconnu ({n} octets).")
+
+
+G2_CHECK2 = {"C": 0x2D0F, "GS": 0x2D6B}
+G2_UNKNOWN = ("Aucune sauvegarde 2G reconnue : partie jamais enregistrée, ou version japonaise ou coréenne "
+              "(non prises en charge). Rien n'est modifié.")
+
+
+def g2_shell(raw, fam):
+    sv = G2.Gen2Save.__new__(G2.Gen2Save)
+    sv.raw, sv.tail, sv.family, sv.L, sv.problems = bytearray(raw), b"", fam, G2.LAYOUT[fam], []
+    return sv
+
+
+def g2_main_ok(sv):
+    a, b, c = sv.L["main"]
+    return G2._sum(sv.raw, a, b) == struct.unpack_from("<H", sv.raw, c)[0]
+
+
+def g2_list_len(raw, base, cap):
+    for i in range(cap):
+        if raw[base + 1 + i] == 0xFF:
+            return i
+    return cap
+
+
+def _gen2(rep, raw, game_key, table, pockets):
+    rep["gen"] = 2
+    if _blank(raw):
+        return _set_blank(rep)
+    fams = [G2.FAMILY_BY_GAME[game_key]] if game_key in G2.FAMILY_BY_GAME else ["C", "GS"]
+    checks = [lambda f: g2_main_ok(g2_shell(raw, f)) and raw[G2_CHECK2[f]] == 0x7F,
+              lambda f: g2_main_ok(g2_shell(raw, f)),
+              lambda f: g2_shell(raw, f)._backup_ok() and raw[G2_CHECK2[f]] == 0x7F,
+              lambda f: g2_shell(raw, f)._backup_ok(),
+              lambda f: raw[0x2008] == 99 and raw[G2_CHECK2[f]] == 0x7F]
+    fam = next((f for check in checks for f in fams if check(f)), None)
+    if fam is None:
+        rep["state"] = "vierge"
+        return _issue(rep, "g2_inconnu", "info", G2_UNKNOWN)
+    rep["family"] = fam
+    sv = g2_shell(raw, fam)
+    main_ok, backup_ok = g2_main_ok(sv), sv._backup_ok()
+    if main_ok:
+        _issue(rep, "g2_principal", "info", "Copie principale valide.")
+        if not backup_ok:
+            _issue(rep, "g2_secours", "info", "Copie de secours abîmée : le jeu la réécrit au prochain chargement.")
+    elif backup_ok:
+        rep["state"] = "secours"
+        _issue(rep, "g2_principal", "warning",
+               "Copie principale abîmée : le jeu chargera la copie de secours et la recopiera.")
+        _fix(rep, "g2_restore_main", "Recopier la copie de secours sur la copie principale (ce que fait le jeu)",
+             True, "sûr")
+        sv._restore_from_backup()
+    else:
+        _issue(rep, "g2_copies", "error", "Les deux copies sont abîmées : le jeu annoncera une sauvegarde corrompue.")
+        _fix(rep, "g2_recalc", "Recalculer les sommes de contrôle (données acceptées telles quelles)")
+        return
+    n = sv.raw[sv.party_base()]
+    if n > 6:
+        _issue(rep, "g2_equipe", "error", f"Équipe : {n} Pokémon annoncés (6 au maximum).")
+        _fix(rep, "g2_party_count", f"Équipe : ramener le nombre à {g2_list_len(sv.raw, sv.party_base(), 6)}")
+    for b in range(14):
+        base = sv.box_base(b)
+        n = sv.raw[base]
+        if n > G2.BOX_SLOTS:
+            _issue(rep, f"g2_boite_{b}", "error", f"Boîte {b + 1} : {n} Pokémon annoncés (20 au maximum).")
+            _fix(rep, f"g2_box_count_{b}",
+                 f"Boîte {b + 1} : ramener le nombre à {g2_list_len(sv.raw, base, G2.BOX_SLOTS)}")
+
+
+def _ctr(rep, raw, game_key):
+    mod = G6 if len(raw) in G6.FAMILIES else G7
+    rep["gen"] = 6 if mod is G6 else 7
+    if _blank(raw):
+        return _set_blank(rep)
+    try:
+        sv = mod.open_save(raw, game_key)
+    except ValueError as e:
+        if "vide" in str(e):
+            return _set_blank(rep)
+        return _refuse(rep, str(e))
+    rep["family"] = sv.family
+    for p in sv.problems:
+        _issue(rep, "ctr_" + p, "error", p[0].upper() + p[1:] + ".")
+    if any(("somme" in p or "signature" in p) for p in sv.problems):
+        _fix(rep, "ctr_recalc", "Recalculer les sommes de contrôle 3DS (pas de copie de secours : données acceptées "
+                                "telles quelles)")
+    if not sv.problems:
+        _issue(rep, "ctr_ok", "info", f"Les {len(sv.blocks)} blocs de la sauvegarde sont valides.")
 
 
 GEN4_MAGIC = 0x20060623
