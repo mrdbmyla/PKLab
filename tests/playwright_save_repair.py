@@ -39,6 +39,21 @@ REPORT = {
 FIXED = {"gen": 5, "family": "B2W2", "state": "ok", "sha256": "def", "mons": [], "fixes": [],
          "structure": [{"id": "g5_ok", "level": "info", "text": "Les 74 blocs de la sauvegarde sont valides."}]}
 BACKUP = "test.sav.avant_reparation-20261221-120000"
+SAVE2 = "C:/s/autre.sav"
+MISMATCH = "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié."
+MON = {"species": 25, "nickname": "PIKA", "level": 12, "item": 0, "moves": [84, 0, 0, 0], "ivs": [1, 2, 3, 4, 5, 6],
+       "evs": [0] * 6, "nature": 3, "friendship": 70, "shiny": False, "egg": False, "exp": 1000, "warnings": []}
+
+
+def loaded(read_only):
+    return {"ok": True, "gen": 5, "game": "W2", "family": "B2W2", "problems": [MISMATCH] if read_only else [],
+            "readOnly": MISMATCH if read_only else None,
+            "bag": [{"key": "items", "label": "Objets", "code": 0, "size": 310, "items": [[1, 1]], "allowed": [1]}],
+            "dex": {"seen": [25], "caught": [25], "max": 649}, "ext": "pk5", "baseStats": {}, "tradeEvolutions": {},
+            "tradeRom": False, "shinyForced": False,
+            "trainer": {"name": "Ash", "tid": 1, "sid": 0, "money": 500, "playtime": "1 h 00 min 00 s"},
+            "party": [MON] + [None] * 5, "boxes": [[None] * 30], "boxNames": ["Boîte 1"],
+            "backup": {"exists": True}}
 
 
 class SaveRepairDialog(unittest.TestCase):
@@ -69,9 +84,15 @@ class SaveRepairDialog(unittest.TestCase):
         path = route.request.url.split("127.0.0.1:8732", 1)[-1].split("?")[0]
         body = route.request.post_data_json if route.request.method == "POST" else None
         if path == "/api/saves":
-            return route.fulfill(json={"saves": [{"path": SAVE, "name": "test.sav", "game": "W2"}]})
+            return route.fulfill(json={"saves": [{"path": SAVE, "name": "test.sav", "game": "W2"},
+                                                 {"path": SAVE2, "name": "autre.sav", "game": "W2"}]})
         if path == "/api/save-load":
+            if getattr(self, "loads", None):
+                return route.fulfill(json=self.loads[body["path"]])
             return route.fulfill(json={"ok": False, "error": "Sauvegarde illisible"})
+        if path == "/api/save-write":
+            self.posts.append(("write", body))
+            return route.fulfill(json={"ok": False, "error": "refus"})
         if path == "/api/save-diagnose":
             self.posts.append(("diagnose", body))
             return route.fulfill(json={"ok": True, "game": "W2", "sha256": "abc", "report": REPORT})
@@ -136,6 +157,68 @@ class SaveRepairDialog(unittest.TestCase):
         self.assertEqual(repair, [{"path": SAVE, "sha256": "abc", "fixes": ["g5_checksum_5"]}])
         self.assertEqual([b for kind, b in self.posts if kind == "diagnose"], [{"path": SAVE}, {"path": SAVE}])
         page.screenshot(path=str(OUT / "repair_fr_result.png"))
+
+    def assert_locked(self, page, selector, locked=True):
+        for i in range(page.locator(selector).count()):
+            el = page.locator(selector).nth(i)
+            if locked:
+                expect(el).to_be_disabled()
+                expect(el).to_have_attribute("aria-disabled", "true")
+            else:
+                expect(el).to_be_enabled()
+                expect(el).not_to_have_attribute("aria-disabled", "true")
+
+    def test_read_only_save_disables_every_write_control(self):
+        self.loads = {SAVE: loaded(True), SAVE2: loaded(False)}
+        page = self.open_page("fr")
+        expect(page.locator("#seTabs")).to_be_visible()
+        expect(page.locator("#seHint")).to_contain_text("ne correspond pas")
+        page.locator('#seParty .se-slot[data-where="party:0"]').click()
+        expect(page.locator("#seSp")).to_be_visible()
+        for sel in ("#seMoney", "#seSave", "#seCancel", "#seSp", "#seIt", "#seLv", "#seNat", "#seNickname", "#seShiny",
+                    "#seFr", "#seMon .seMv", "#seMon .seIv", "#seMon .seEv", "#seIvMax", "#seEvMax", "#seImport",
+                    "#seRemove"):
+            self.assert_locked(page, sel)
+        self.assert_locked(page, "#seExport", locked=False)
+        self.assert_locked(page, "#seDiagnose", locked=False)
+        self.assert_locked(page, "#seRestore", locked=False)
+        page.focus("#saveFile")
+        for _ in range(25):
+            page.keyboard.press("Tab")
+            self.assertFalse(page.evaluate("document.activeElement.disabled || "
+                                           "document.activeElement.getAttribute('aria-disabled') === 'true'"))
+        page.locator('#seParty .se-slot[data-where="party:0"]').click()
+        page.evaluate("document.getElementById('seExport').focus()")
+        for b in (13, 12, 13, 13):
+            page.evaluate(f"pad.buttons[{b}].pressed = true")
+            page.wait_for_timeout(150)
+            page.evaluate(f"pad.buttons[{b}].pressed = false")
+            page.wait_for_timeout(100)
+            self.assertFalse(page.evaluate("document.activeElement.disabled === true"))
+        page.screenshot(path=str(OUT / "editor_read_only.png"))
+        page.click('#seTabs [data-tab="bag"]')
+        self.assert_locked(page, "#seBagAdd")
+        self.assert_locked(page, "#seBagList input")
+        self.assert_locked(page, "#seBagList button")
+        page.click('#seTabs [data-tab="dex"]')
+        self.assert_locked(page, "#seDexSeeAll")
+        self.assert_locked(page, "#seDexClear")
+        count = page.locator("#seDexCount").inner_text()
+        page.locator('#seDexGrid .se-dx[data-n="1"]').click()
+        expect(page.locator("#seDexCount")).to_have_text(count)
+        expect(page.locator("#seSave")).to_be_disabled()
+        self.assertFalse([b for kind, b in self.posts if kind == "write"])
+
+        page.select_option("#saveFile", SAVE2)
+        expect(page.locator("#seHint")).not_to_contain_text("ne correspond pas")
+        page.click('#seTabs [data-tab="mon"]')
+        self.assert_locked(page, "#seMoney", locked=False)
+        page.locator('#seParty .se-slot[data-where="party:0"]').click()
+        self.assert_locked(page, "#seSp", locked=False)
+        self.assert_locked(page, "#seRemove", locked=False)
+        page.fill("#seMoney", "900")
+        expect(page.locator("#seSave")).to_be_enabled()
+        self.assert_locked(page, "#seSave", locked=False)
 
     def test_english_and_spanish_rendering(self):
         for lang, state, issue, warn in (

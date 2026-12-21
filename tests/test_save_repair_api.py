@@ -107,6 +107,17 @@ class Proc:
         return None if self.alive else 0
 
 
+class EditorStub:
+    def __getattr__(self, name):
+        return getattr(F.SE, name)
+
+    def dex(self, sv):
+        return {"seen": [], "caught": [], "max": 649}
+
+    def bag(self, sv):
+        return []
+
+
 def load_app(path, running=False, emulators=False):
     import threading
     nodes = [n for n in ast.parse(APP.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name in NAMES]
@@ -206,6 +217,21 @@ class AppRepairApiTests(unittest.TestCase):
               "randomizer": SimpleNamespace(R3=SimpleNamespace(gba_title=gba_title))}
         exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), ns)
         self.assertEqual(ns["_save_rom"](stem + ".sav"), (stem + ".gba", "EMERALD", "POKEMON EMER"))
+
+    def test_save_load_reports_read_only(self):
+        node = next(n for n in ast.parse(APP.read_bytes()).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "save_load")
+        Path(self.path).write_bytes(bytes(F.make_gen5("B2W2", party=[F.make_pk45(5)])))
+        for title, expected in (("POKEMON B", F.SE.ROM_MISMATCH), ("POKEMON W2", None)):
+            ns = {"_allowed_save": lambda p: True, "_save_rom": lambda p, t=title: (None, "W2", t),
+                  "save_editor": EditorStub(), "_save_shiny_threshold": lambda rom, gen: 8, "_save_table": lambda p, g: {},
+                  "_save_pockets": lambda p, sv: {}, "_save_trade_rules": lambda rom, sv: {},
+                  "_mon_json": lambda m, warn, s: m, "_save_backup_info": lambda p: {"exists": False},
+                  "_log_ignored": lambda: None}
+            exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), ns)
+            r = ns["save_load"]({"path": self.path})
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(r["readOnly"], expected, title)
 
     def test_invalid_request_is_refused(self):
         ns = load_app(self.path)

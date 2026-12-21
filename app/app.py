@@ -1283,6 +1283,7 @@ def save_load(data):
             _log_ignored()
             trade_evolutions = {}
         return {"ok": True, "gen": sv.gen, "game": game, "family": sv.family, "problems": sv.problems,
+                "readOnly": getattr(sv, "read_only", None),
                 "bag": bag, "dex": save_editor.dex(sv), "ext": save_editor.MON_EXT[sv.gen],
                 "baseStats": {k: v[:6] for k, v in table.items()}, "tradeEvolutions": trade_evolutions,
                 "tradeRom": bool(rom), "shinyForced": shiny_threshold == 0x10000,

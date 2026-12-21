@@ -2611,6 +2611,7 @@ if (I18N) {
     html #savePanel .se-dx { transition: transform .15s, opacity .2s, border-color .2s; }
     html #savePanel .se-dx:hover { transform: scale(1.08); opacity: 1; z-index: 1; }
     html #savePanel .se-dx.c img { animation: se-caught .4s ease-out; }
+    html #savePanel [aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
     html #savePanel #seSave:not(:disabled) { position: relative; overflow: hidden; isolation: isolate; animation: se-ready 1.8s ease-in-out infinite; }
     html #savePanel #seSave:not(:disabled)::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.5) 50%, transparent 65%); transform: translateX(-120%); animation: lv-shine 2.4s ease-in-out infinite; pointer-events: none; }
     html #savePanel .se-card { position: relative; overflow: hidden; }
@@ -6278,6 +6279,7 @@ function seDexRender() {
     const grid = document.getElementById("seDexGrid");
     grid.innerHTML = cells.join("") || `<div class="se-dim">Aucun Pokémon.</div>`;
     grid.querySelectorAll(".se-dx").forEach(el => el.addEventListener("click", () => {
+        if (seData?.readOnly) return;
         const n = +el.dataset.n;
         if (seDexCaught.has(n)) { seDexCaught.delete(n); seDexSeen.delete(n); }
         else if (seDexSeen.has(n)) seDexCaught.add(n);
@@ -6404,6 +6406,26 @@ function seWireCreate() {
     });
 }
 
+const SE_WRITE_STATIC = ["seMoney", "seBagAdd", "seDexSeeAll", "seDexCatchAll", "seDexClear"];
+const SE_WRITE_DYNAMIC = "#seSave, #seCancel, #seBagList input, #seBagList button, #seMon input, #seMon select, #seMon button:not(#seExport)";
+
+function seLockReadOnly() {
+    const ro = !!seData?.readOnly;
+    const set = (el, off) => {
+        if (off) { el.disabled = true; el.setAttribute("aria-disabled", "true"); }
+        else el.removeAttribute("aria-disabled");
+    };
+    SE_WRITE_STATIC.forEach(id => {
+        const el = document.getElementById(id);
+        set(el, ro);
+        if (!ro) el.disabled = false;
+    });
+    document.querySelectorAll(SE_WRITE_DYNAMIC).forEach(el => set(el, ro));
+    document.querySelectorAll("#seDexGrid .se-dx").forEach(el => ro ? el.setAttribute("aria-disabled", "true") : el.removeAttribute("aria-disabled"));
+}
+new MutationObserver(() => { if (seData?.readOnly) seLockReadOnly(); })
+    .observe(document.getElementById("savePanel"), { childList: true, subtree: true });
+
 function seResetDraft() {
     seEdits = {};
     document.getElementById("seMoney").value = seData.trainer.money;
@@ -6416,6 +6438,7 @@ function seResetDraft() {
     seShowTab(seTab);
     seRender();
     seRenderMon();
+    seLockReadOnly();
 }
 
 async function seOpen(path, keepSelection = false) {
@@ -6782,7 +6805,7 @@ document.getElementById("srRepair").addEventListener("click", async () => {
 });
 
 document.getElementById("seSave").addEventListener("click", async () => {
-    if (!seData) return;
+    if (!seData || seData.readOnly) return;
     const changes = seChangeList();
     const ok = await seAsk(tr("Vérifie avant d'enregistrer"),
         `<div class="sa-h">${tr("Ton équipe après l'enregistrement")}</div>
