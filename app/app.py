@@ -3210,7 +3210,10 @@ def _pad_hotplug_loop():
         finally:
             PAD_STATE["last"] = time.time()
             PAD_STATE["restarting"] = False
+        try:
             prev = connected_pads(api)
+        except Exception:
+            _log_ignored()
 
 
 def _speed_watchdog_loop():
@@ -3244,9 +3247,12 @@ def _speed_watchdog_loop():
         bad = [n for n, m in misses.items() if m >= 3]
         if bad:
             misses = dict.fromkeys(misses, 0)
-            if set_emulator_speed(1):
-                SPEED_AUTO_RESET["pending"] = True
-                _speed_log("remise à x1 : " + ", ".join(bad) + " ne répondait plus")
+            try:
+                if set_emulator_speed(1):
+                    SPEED_AUTO_RESET["pending"] = True
+                    _speed_log("remise à x1 : " + ", ".join(bad) + " ne répondait plus")
+            except Exception:
+                _log_ignored()
 
 
 _FPS_TITLE = (re.compile(r"\((\d+(?:[.,]\d+)?)\s*(?:ips|fps)\)", re.I), re.compile(r"\[(\d+)/\d+\]"))
@@ -3801,6 +3807,17 @@ def _shiny4_lcg_step(v, size, n=3000):
 
 
 def _shiny4_hunt(gen, game, size):
+    try:
+        _shiny4_hunt_scan(gen, game, size)
+    except Exception as e:
+        if STATE:
+            STATE.log(f"[Shiny x4] erreur dans la recherche du hasard : {e!r}")
+    finally:
+        if SHINY4_RNG_HUNT["gen"] == gen:
+            SHINY4_RNG_HUNT["gen"] = None
+
+
+def _shiny4_hunt_scan(gen, game, size):
     fmt = "<Q" if size == 8 else "<I"
     hint = _shiny4_rng_load().get(game)
     end = time.time() + 900
@@ -3841,8 +3858,6 @@ def _shiny4_hunt(gen, game, size):
             break
         prev = cur
         time.sleep(1.0)
-    if SHINY4_RNG_HUNT["gen"] == gen:
-        SHINY4_RNG_HUNT["gen"] = None
 
 
 def _shiny4_reseed():
