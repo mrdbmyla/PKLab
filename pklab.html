@@ -2060,7 +2060,7 @@ if (I18N) {
     #libraryGrid.lib-list .lib-art::after { display: none; }
     #libEmpty { padding: 30px; text-align: center; color: var(--text-dim); }
     #libEmpty[hidden] { display: none; }
-    #libraryScreen[data-view="roms"] :is(#libraryHeader, #libBar, #resumeCard, #libraryGrid, #libEmpty, #libraryManualWrap, #sideRoms) { display: none !important; }
+    #libraryScreen[data-view="roms"] :is(#libraryHeader, #libBar, #libraryGrid, #libEmpty, #libraryManualWrap, #sideRoms) { display: none !important; }
     #libraryScreen:not([data-view="roms"]) #libRomsView { display: none; }
     #libRomsView { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
     #libRomsView h1 { margin: 0; font-family: var(--cond); font-weight: 800; font-style: italic; text-transform: uppercase; }
@@ -2121,18 +2121,6 @@ if (I18N) {
     #sidebarToggle .sb-chev { transition: transform .2s ease; transform-origin: 14.5px 12px; }
     #sidebarToggle.collapsed .sb-chev { transform: scaleX(-1); }
     #sidebarToggle.collapsed { left: auto; }
-    #resumeCard { display: flex; align-items: center; gap: 14px; flex-shrink: 0; margin: 0 0 14px; padding: 8px 10px 8px 12px; cursor: pointer;
-        background: var(--plate); clip-path: var(--cut); box-shadow: inset 4px 0 0 var(--accent); transition: background .15s; }
-    #resumeCard[hidden] { display: none; }
-    #resumeCard:hover, #resumeCard:focus-visible { background: color-mix(in srgb, var(--accent) 12%, var(--plate)); outline: none; }
-    #resumeCard.busy { cursor: progress; opacity: .75; }
-    #resumeCard img { width: 40px; height: 48px; object-fit: cover; object-position: top; flex: none; }
-    #resumeCard .rc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-    #resumeCard .rc-k { font: italic 800 13px var(--cond); text-transform: uppercase; color: var(--accent); letter-spacing: .02em; }
-    #resumeCard .rc-t b { font: italic 800 19px/1.1 var(--cond); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    #resumeCard .rc-when, #resumeCard .rc-msg { font-size: 12px; color: var(--text-dim); }
-    #resumeCard .rc-go { flex: none; font: italic 800 17px var(--cond); text-transform: uppercase; color: #fff; background: var(--accent);
-        padding: 7px 24px 7px 14px; clip-path: var(--slant); }
     #toolModal:has(#randoPanel) .tm-head { --pk-peek: url("/data/sprites/263.png"); --pk-filter: none;
         --pk-scene: radial-gradient(ellipse 6px 20px at 50% 100%, #56b84f 62%, transparent 64%) 0 100% / 11px 34px repeat-x, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.16' stroke-width='2'%3E%3Ccircle cx='28' cy='28' r='13'/%3E%3Cpath d='M15 28h8m10 0h8'/%3E%3Ccircle cx='28' cy='28' r='4'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 48px 48px, linear-gradient(180deg, #24527a, #3b8f6b 60%, #2f7d3c); }
     #toolModal:has(#shinyPanel) .tm-head { --pk-peek: url("/data/sprites/129.png"); --pk-filter: hue-rotate(160deg) saturate(1.6);
@@ -2184,7 +2172,6 @@ if (I18N) {
     #titleblock h1,
     #pickRomBtn, #welcomeOkBtn, #randoGo, #shinyGo, #saOk,
     #libBar .lb-views button.on,
-    #resumeCard .rc-go { color: var(--accent-tx) !important; }
 
     html #libraryScreen { display: grid !important; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 24px; padding: 0 22px !important; }
     html #libraryScreen[hidden] { display: none !important; }
@@ -2280,7 +2267,6 @@ if (I18N) {
     #libMain > * { grid-column: 1 / -1; min-width: 0; }
     html #libraryScreen #libraryHeader { grid-row: 1; position: relative; display: flex; align-items: center; gap: 20px; min-height: 160px; padding: 20px 22px; border-radius: 20px; border: 1px solid var(--card-border);
         background: radial-gradient(circle at 10% 50%, rgba(var(--accent-rgb), .16), transparent 45%), var(--window); }
-    #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 480px; }
     #libraryHeader::before { content: ""; flex: none; width: 116px; height: 116px; background: url("/favicon.png") center / contain no-repeat; filter: drop-shadow(0 0 26px rgba(255,176,32,.45)); animation: lab-floaty 5s ease-in-out infinite; }
     #libraryHeader h1 { font: 700 38px var(--cond); letter-spacing: -.5px; margin: 0 0 8px; }
     #libraryHeader h1 #gameCount { font: 600 15px var(--mono); color: var(--accent); padding: 2px 9px; border: 1px solid var(--card-border); border-radius: 999px; }
@@ -2290,12 +2276,6 @@ if (I18N) {
     html #pickRomBtn { color: var(--accent) !important; background: none; text-decoration: underline; text-underline-offset: 3px; }
     #skipLibraryBtn { background: none; border: 0; clip-path: none; box-shadow: none; color: var(--text-dim); font: 13px Inter, sans-serif; padding: 0; cursor: pointer; }
     #skipLibraryBtn:hover { color: var(--text); }
-    html #resumeCard { grid-row: 1; grid-column: 2; align-self: center; margin: -22px 22px 0 0; z-index: 1; padding: 12px 14px 12px 12px; gap: 14px; border-radius: 16px; clip-path: none; background: var(--plate-hover); border: 1px solid var(--card-border); transition: border-color .2s; }
-    html #resumeCard:hover { border-color: var(--accent); }
-    #resumeCard #rcArt { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; }
-    #resumeCard .rc-k { font: 600 12px var(--mono) !important; letter-spacing: .06em; text-transform: uppercase !important; }
-    #resumeCard .rc-t b { font: 700 19px var(--cond); }
-    html #resumeCard .rc-go { font: 700 15px Inter, sans-serif; border-radius: 999px; clip-path: none; padding: 10px 18px; color: var(--accent-tx); }
 
     #libBar { height: 44px; }
     html #libBar :is(.lb-search, .lb-sel, .lb-views) { border-radius: 999px; clip-path: none; background: var(--plate); border: 1px solid var(--card-border); }
@@ -2368,7 +2348,7 @@ if (I18N) {
         #libSide #sideRoms .ls-h button { margin-right: 0; }
     }
     #sideRoms .ls-h b, #libSide #sideRoms .ls-h button { white-space: nowrap; }
-    @media (max-width: 1100px) { html #libraryScreen { grid-template-columns: 280px minmax(0, 1fr); } #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 22px; } html #resumeCard { grid-row: 2; grid-column: 1 / -1; margin: 0; } }
+    @media (max-width: 1100px) { html #libraryScreen { grid-template-columns: 280px minmax(0, 1fr); } }
     @media (prefers-reduced-motion: reduce) { .lab-app *, .lab-app *::before, .lab-app *::after, #libraryHeader::before, #sideRoms .ls-h::after, .lib-card { animation: none !important; } }
     html .lx-btn,
     html #titleblock h1,
@@ -2416,9 +2396,6 @@ if (I18N) {
     #libraryHeader::before { width: 84px; height: 84px; }
     #libraryHeader h1 { font-size: 30px; margin-bottom: 4px; }
     #libraryHeader p { font-size: 13px; line-height: 1.5; }
-    #libMain:has(#resumeCard:not([hidden])) #libraryHeader { padding-right: 430px; }
-    html #resumeCard { margin-top: -14px; padding: 9px 12px 9px 9px; }
-    #resumeCard #rcArt { width: 58px; height: 58px; }
     html #libraryScreen #libraryGrid { gap: 12px; }
     html #libraryScreen #libraryGrid:not(.lib-list) { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
     .lab-panel { padding: 13px; gap: 10px; }
@@ -2499,7 +2476,6 @@ if (I18N) {
     @keyframes sh-burst { 0% { opacity: 1; transform: scale(1); } 40% { opacity: 1; transform: scale(1.8); text-shadow: 0 0 18px #fff3a0, 0 0 6px #fff; } 100% { opacity: .6; transform: scale(1); } }
     @keyframes sh-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
     html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 90%, transparent) 0%, color-mix(in srgb, var(--window) 55%, transparent) 42%, color-mix(in srgb, var(--window) 8%, transparent) 100%), var(--last-shot) 50% 40% / cover no-repeat; animation: shot-pan 22s ease-in-out infinite alternate; }
-    #libMain:has(#libraryHeader.has-shot) #resumeCard { background: color-mix(in srgb, var(--plate-hover) 55%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
     @keyframes shot-pan { from { background-position: 0 0, 50% 25%; } to { background-position: 0 0, 50% 65%; } }
     @media (prefers-reduced-motion: reduce) { html #shinyPanel *, html #shinyPanel *::before, html #shinyPanel *::after, html #toolModal .tm-head::before, #libraryHeader.has-shot, .lab-app .lab-stars i { animation: none !important; } }
     #libRail .lr-bar { order: 2; position: relative; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 999px;
@@ -2764,9 +2740,6 @@ if (I18N) {
     .st-dead img { filter: grayscale(1) brightness(.6); transform: rotate(90deg); }
     .st-dead .nuz-name { text-decoration: line-through; color: var(--text-dim); }
     .nuz-hint, .nuz-empty { font-size: 11px; color: var(--text-dim); margin-top: 6px; line-height: 1.45; }
-    #resumeCard .rc-journal { font-size: 12px; color: var(--text-dim); }
-    #resumeCard .rc-journal a { color: var(--accent); font-weight: 700; text-decoration: none; }
-    #resumeCard .rc-journal a:hover { text-decoration: underline; }
     #journalModal { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(5,8,12,.6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
     #journalModal[hidden] { display: none; }
     .jm-card { width: min(560px, 92vw); max-height: 86vh; overflow: auto; display: grid; gap: 12px; padding: 18px; border-radius: 18px; background: var(--window); border: 1px solid var(--card-border); box-shadow: 0 24px 60px rgba(0,0,0,.5); }
@@ -3278,12 +3251,6 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <label class="lb-sel"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3"/><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="11" x2="15.01" y2="11"/><line x1="18" y1="13" x2="18.01" y2="13"/></svg><select id="libPlat"><option value=""></option><option value="NDS">NDS</option><option value="GBA">GBA</option><option value="GBC">GBC</option><option value="3DS">3DS</option></select></label>
             <label class="lb-sel"><select id="libSort"><option value="gen"></option><option value="az"></option><option value="za"></option></select></label>
             <div class="lb-views"><button type="button" data-view="grid" class="on"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></button><button type="button" data-view="list"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/><line x1="4" y1="6" x2="4.01" y2="6"/><line x1="4" y1="12" x2="4.01" y2="12"/><line x1="4" y1="18" x2="4.01" y2="18"/></svg></button></div>
-        </div>
-        <div id="resumeCard" role="button" tabindex="0" hidden>
-            <img id="rcArt" alt="" hidden>
-            <div class="rc-t"><span class="rc-k" id="rcKick" translate="no"></span><b id="rcName"></b><span class="rc-when" id="rcWhen" translate="no"></span><span class="rc-journal" id="rcJournal" translate="no" hidden></span></div>
-            <span class="rc-msg" id="rcMsg" translate="no"></span>
-            <span class="rc-go" id="rcGo" translate="no"></span>
         </div>
         <div id="libraryGrid" class="lib-grid"></div>
         <div id="libEmpty" translate="no" hidden></div>
@@ -4879,17 +4846,6 @@ reopenLibraryBtn.addEventListener("click", async () => {
 
 renderLibrary();
 
-const RC_ALL = {
-    fr: { kick: "Ta dernière partie", today: "Jouée aujourd'hui à", yest: "Jouée hier à", on: "Jouée le", cont: "Continuer",
-          contTip: "Reprend ta sauvegarde rapide (state 1)", play: "Jouer", launching: "Lancement...", err: "erreur" },
-    en: { kick: "Your last game", today: "Played today at", yest: "Played yesterday at", on: "Played on", cont: "Continue",
-          contTip: "Loads your quick save (state 1)", play: "Play", launching: "Launching...", err: "error" },
-    es: { kick: "Tu última partida", today: "Jugada hoy a las", yest: "Jugada ayer a las", on: "Jugada el", cont: "Continuar",
-          contTip: "Carga tu guardado rápido (state 1)", play: "Jugar", launching: "Iniciando...", err: "error" },
-};
-const RC_T = RC_ALL[PKLAB_LANG] || RC_ALL.en;
-const resumeCard = document.getElementById("resumeCard");
-let resumeWithState = false, resumeBusy = false;
 
 function loadLastLaunch() {
     try {
@@ -4906,15 +4862,6 @@ function saveLastLaunch(engineKey, rom, label, game) {
     try {
         localStorage.setItem("pklab_last_launch", JSON.stringify({ engineKey, rom, label, game: game || null, ts: Date.now() }));
     } catch (e) {  }
-}
-function resumeWhen(ts) {
-    if (!ts) return "";
-    const lang = document.documentElement.lang || "fr", d = new Date(ts), now = new Date();
-    const days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 86400000);
-    const hm = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
-    if (days === 0) return RC_T.today + " " + hm;
-    if (days === 1) return RC_T.yest + " " + hm;
-    return RC_T.on + " " + d.toLocaleDateString(lang, { day: "numeric", month: "long" });
 }
 function showLastShot(last) {
     const head = document.getElementById("libraryHeader");
@@ -4933,56 +4880,8 @@ function showLastShot(last) {
     im.src = url;
 }
 function renderResumeBanner() {
-    const last = loadLastLaunch();
-    resumeCard.hidden = !last;
-    showLastShot(last);
-    document.getElementById("rcMsg").textContent = "";
-    if (!last) return;
-    const art = document.getElementById("rcArt"), src = last.game && GAME_BOXART[last.game];
-    art.hidden = !src;
-    if (src) art.src = src;
-    document.getElementById("rcKick").textContent = RC_T.kick;
-    document.getElementById("rcName").textContent = last.label;
-    document.getElementById("rcWhen").textContent = resumeWhen(last.ts);
-    renderResumeJournal(last);
-    const go = document.getElementById("rcGo");
-    resumeWithState = false;
-    go.textContent = "▶ " + RC_T.play;
-    resumeCard.removeAttribute("title");
-    fetch(`/api/state1?engine=${encodeURIComponent(last.engineKey)}&rom=${encodeURIComponent(last.rom)}`)
-        .then(r => r.json()).then(d => {
-            if (!d.exists) return;
-            resumeWithState = true;
-            go.textContent = "▶ " + RC_T.cont;
-            resumeCard.title = RC_T.contTip;
-        }).catch(() => {});
+    showLastShot(loadLastLaunch());
 }
-async function resumeLastGame() {
-    const last = loadLastLaunch();
-    if (!last || resumeBusy) return;
-    const msg = document.getElementById("rcMsg");
-    resumeBusy = true;
-    resumeCard.classList.add("busy");
-    msg.textContent = RC_T.launching;
-    const result = await launchGame(last.engineKey, last.rom, last.label, resumeWithState, last.game);
-    resumeBusy = false;
-    resumeCard.classList.remove("busy");
-    if (!result.ok) {
-        msg.textContent = result.error || RC_T.err;
-        return;
-    }
-    msg.textContent = "";
-    resetStatsOverlay();
-    const outcome = await waitForDetection();
-    if (outcome === "back") {
-        renderResumeBanner();
-        return;
-    }
-    hideLibraryScreen();
-}
-resumeCard.addEventListener("click", resumeLastGame);
-resumeCard.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); resumeLastGame(); } });
-
 renderResumeBanner();
 
 async function loadRoms(engineKey) {
@@ -5102,7 +5001,7 @@ window.addEventListener("resize", pklabFitSoon);
 new ResizeObserver(pklabFitSoon).observe(document.documentElement);
 window.addEventListener("load", () => { pklabFitSoon(); setTimeout(pklabFitSoon, 600); setTimeout(pklabFitSoon, 1800); });
 new MutationObserver(pklabFitSoon).observe(libraryScreen, { attributes: true, attributeFilter: ["hidden"] });
-["resumeCard", "toolRow", "libraryManualWrap"].forEach(id => new MutationObserver(pklabFitSoon).observe(document.getElementById(id),
+["toolRow", "libraryManualWrap"].forEach(id => new MutationObserver(pklabFitSoon).observe(document.getElementById(id),
     { attributes: true, subtree: true, attributeFilter: ["hidden", "class"] }));
 document.fonts && document.fonts.ready.then(pklabFitSoon);
 
@@ -6955,22 +6854,6 @@ document.getElementById("jmNuz").addEventListener("change", async e => {
         body: JSON.stringify({ rom: journalModalRom, nuzlocke: e.target.checked }) }).catch(() => {});
     refreshJournal(true);
 });
-async function renderResumeJournal(last) {
-    const el = document.getElementById("rcJournal");
-    el.hidden = true;
-    if (!last || !last.rom) return;
-    const d = await (await fetch(`/api/journal?rom=${encodeURIComponent(last.rom)}`, { cache: "no-store" })).json().catch(() => ({}));
-    const j = d.journal;
-    if (!j) return;
-    el.innerHTML = `${fmtPlay(j.play)} · ${j.captures} ${JT.captures} · ${j.shiny} ${JT.shinies} · <a href="#" id="rcJournalLink">${JT.journal}</a>`;
-    el.hidden = false;
-    document.getElementById("rcJournalLink").addEventListener("click", ev => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        openJournal(last.rom, last.label);
-    });
-}
-
 async function poll() {
     const statusEl = document.getElementById("status");
     const statusText = document.getElementById("statusText");
