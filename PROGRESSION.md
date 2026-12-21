@@ -2,13 +2,13 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
-- Revue indépendante du réparateur : 9 points de perte de données corrigés, un commit chacun, non poussés : `92464fa` (sélection 4G selon pret), `f3a3e7c` (FRLG par 0xAC, JP refusé), `6c05ab9` (identification par la save, ROM contradictoire refusée, 2G strict), `69a8f85` (miroir 5G, 2G restauration seule), `6b4b352` (`g5_checksum` / restauration jamais cochée), `7f337b0` (pas de mélange), `481243c` (rien coché sans preuve ROM, liste fermée `SR_SAFE` dans l'UI, `#srMixed`, +27 clés EN/ES), `2d81105` (contrôle final par lieu + zones d'octets + Pokémon non ciblés), `6148757` (émulateur ouvert → refus, échec fermé ; sha256 revérifié avant `os.replace`).
-- Avant : réparateur T0–T8 (`8de3dba`…`5578f36`, `d78a527`, `dda25be`, `0d7fb98`), navigation manette `04277f8`, EV/Puissance Cachée.
+- Contre-revue Astra (5 constats), un commit chacun, non poussés : `00349e0` (éditeur : save DS identifiée par sa structure, ROM contraire → lecture seule), `0be980a` (3G : famille croisée avec le titre de ROM GBA désormais transmis par `_save_rom` + disposition de l'équipe ; doute → lecture seule, réparateur refuse ; app.py deux copies), `931207c` (5G : table principale incohérente → édition refusée, table du secours reconstruite), `d1e77d7` (7G : signature memecrypto autorisée dans le contrôle d'intégrité), `75e5e86` (retrait d'objet inconnu jamais coché, moteur + UI), `b41dd44` (2 traductions).
+- Avant : revue 1 (`92464fa`…`6148757`, `27bf2fe`), réparateur T0–T8, manette `04277f8`, EV/Puissance Cachée.
 
 ## Testé / NON testé
-- 467 tests OK, pyflakes propre, jscheck 7 blocs OK, Playwright bibliothèque 2, manette 5, réparateur 2 OK. Copies réelles (%TEMP%\opencode\repair\real3, real4) : 45 saves, mêmes copies/familles qu'avant, aucune correction proposée ; corruptions rejouées : 5G restauration et somme rendent l'original à l'octet près, 3G recalcul ok, 4G recalcul refusé à juste titre.
-- NON testé : save réparée chargée en jeu ou émulateur ; détection d'émulateur et revérification du hash seulement avec des simulations ; aucune vraie save Émeraude (0xAC) ; UI seulement avec /api simulée, pas WebView2 ni vraie manette.
-- Écart `app.py` dépôt/source toujours 13/1.
+- 479 tests OK, pyflakes propre, jscheck 7 blocs OK, Playwright bibliothèque 2, manette 5, réparateur 2 OK ; écart `app.py` 13/1.
+- Copies réelles : 45 saves ok/vierges sans correction ; 39 DS et 5 GBA modifiables avec la bonne ROM, lecture seule avec une ROM contraire ; 26 saves 5G : argent modifié → table du secours cohérente, table principale altérée → refus ; 3 vraies SM/USUM (`_3dstest/azahar`, copies) : octet 0x10 abîmé → `ctr_recalc` accepté, signature valide.
+- NON testé : save modifiée ou réparée chargée en jeu/émulateur ; aucune vraie Émeraude dont la clé vaut 1 (cas synthétique seulement) ; Émeraude sans Pokémon dont la clé vaut 1 reste indiscernable d'un FRLG ; détection d'émulateur (exe renommé non détecté) ; UI avec /api simulée seulement.
 
 ## Tranche en cours
 Aucune, aucun test RED.
@@ -18,7 +18,7 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 
 
 ## Commits et exécutables
-- Non poussés (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, puis revue `92464fa` … `6148757` et ce commit de notes.
+- Non poussés (réparateur) : `8de3dba` … `5578f36`, `d78a527`, `dda25be`, `0d7fb98`, revue `92464fa` … `6148757`, `27bf2fe`, contre-revue `00349e0` … `b41dd44` et ce commit de notes.
 - Tout est poussé : `origin/main` = `bc872c8`, CI verte.
 - Livrables 1.0.7 NON publiés : `_3dstest/exe_107l/` — HEAD `9430b16` (bouton Amis, pseudo coop Jersey 10, récupération .mlN.sav durcie + lecture seule), `PKLab.exe` `70ee7b16c633…`, `PKLab-x86_64.AppImage` `a776da25b4e4…`, `notes_1.0.7_en.md`. RELEASE OK, smoke AppImage OK, CI verte. Anciens exe_107b..k supprimés.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
