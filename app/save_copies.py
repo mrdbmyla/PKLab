@@ -4,6 +4,7 @@ import struct
 import time
 
 import save_editor as SE
+import save_gen2 as G2
 import save_repair as R
 
 MAX_SIZE = 1 << 20
@@ -21,6 +22,7 @@ IDENTICAL = "Cette copie est identique à la sauvegarde actuelle."
 OLDER = "Le jeu chargera une version plus ancienne contenue dans cette copie."
 MON_ISSUES = "Des Pokémon de cette copie ont des problèmes à corriger."
 MAYBE_OTHER = "Cette copie vient peut-être d'un autre jeu : Rubis, Saphir et Émeraude se ressemblent."
+NO_CLOCK = "Cette copie ne contient pas l'horloge : l'heure du jeu peut être à régler."
 OTHER_TRAINER = "Le dresseur n'est pas le même que dans la sauvegarde actuelle."
 
 
@@ -123,6 +125,11 @@ def _expected(raw, key, table, pockets):
     return R.key_family(key)
 
 
+def _has_clock(raw):
+    tail = raw[G2.SAVE_SIZE:]
+    return bool(tail) and not R._blank(tail)
+
+
 def _g3_game(raw):
     try:
         sv = SE.Gen3Save(raw[:0x20000])
@@ -173,6 +180,8 @@ def _assess(raw, current, expected, player, key, table, pockets):
             out["warnings"].append(OLDER)
         if rep["state"] in ("reparable", "irrecuperable"):
             out["warnings"].append(MON_ISSUES)
+        if rep["gen"] == 2 and _has_clock(current) and not _has_clock(raw):
+            out["warnings"].append(NO_CLOCK)
         if player and out["player"] and any(player[k] != out["player"][k] for k in ("name", "tid", "sid")):
             out["warnings"].append(OTHER_TRAINER)
         if out["identical"]:

@@ -363,6 +363,23 @@ class RubyOrEmeraldCopyTests(unittest.TestCase):
         self.assertEqual(self.verdict(emerald, ruby, "POKEMON RUBY"), (None, [C.MAYBE_OTHER]))
 
 
+class ClockTests(unittest.TestCase):
+    def test_copy_without_clock_is_flagged(self):
+        clock = bytes(range(1, 49))
+        plain, other = bytes(F.make_gen2("GS")), bytearray(F.make_gen2("GS"))
+        other[0x7F00] ^= 1
+        other = bytes(other)
+        for current, copy, expected in ((plain + clock, other, [C.NO_CLOCK]), (plain + clock, other + clock, []),
+                                        (plain, other, []), (plain, other + clock, []),
+                                        (plain + b"\xFF" * 48, other, []), (plain + clock, other + b"\0" * 48, [C.NO_CLOCK])):
+            with self.subTest(current=len(current), copy=len(copy)), tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "or.sav")
+                Path(path).write_bytes(current)
+                Path(path + ".bak").write_bytes(copy)
+                row = C.list_copies(path)["copies"][0]
+                self.assertEqual((row["refusal"], row["warnings"]), (None, expected))
+
+
 class ApiTests(Base):
     def api(self, **kw):
         ns = load_app(self.path, **kw)
