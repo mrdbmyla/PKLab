@@ -7,6 +7,7 @@ import time
 import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
@@ -21,7 +22,9 @@ def touch(path, data, age):
 
 class AdoptRelocatedSaveTests(unittest.TestCase):
     def setUp(self):
-        self.dir = Path(tempfile.mkdtemp())
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.dir = Path(work.name)
         self.sav = self.dir / "Pokemon Blanc 2.sav"
         self.stray = self.dir / "Pokemon Blanc 2.ml1.sav"
 
@@ -64,6 +67,86 @@ class AdoptRelocatedSaveTests(unittest.TestCase):
         touch(self.sav, b"A" * 512, 10)
         self.assertFalse(melonds_states.adopt_relocated_save(self.sav))
         self.assertFalse(melonds_states.adopt_relocated_save(None))
+
+    def test_invalid_newest_does_not_hide_valid_candidate(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        empty = self.sav.with_suffix(".ml2.sav")
+        touch(empty, b"", 5)
+        self.assertTrue(melonds_states.adopt_relocated_save(self.sav))
+        self.assertEqual(self.sav.read_bytes(), b"B"*512)
+        self.assertEqual(empty.read_bytes(), b"")
+
+    def test_concurrent_candidates_and_suspect_dates_are_preserved(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        second = self.sav.with_suffix(".ml2.sav")
+        touch(second, b"C"*512, 5)
+        self.assertFalse(melonds_states.adopt_relocated_save(self.sav))
+        self.assertEqual(second.read_bytes(), b"C"*512)
+        second.unlink()
+        touch(self.stray, b"B"*512, -100)
+        self.assertFalse(melonds_states.adopt_relocated_save(self.sav))
+        stamp = self.sav.stat().st_mtime_ns
+        os.utime(self.stray, ns=(stamp, stamp))
+        self.assertFalse(melonds_states.adopt_relocated_save(self.sav))
+        self.assertEqual(self.stray.read_bytes(), b"B"*512)
+        self.assertEqual(self.sav.read_bytes(), b"A"*512)
+
+    def test_missing_main_rejects_truncated_file(self):
+        touch(self.stray, b"B"*511, 10)
+        self.assertFalse(melonds_states.adopt_relocated_save(self.sav))
+        self.assertFalse(self.sav.exists())
+        self.assertTrue(self.stray.exists())
+
+    def test_existing_backups_survive(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        backups = [Path(f"{self.sav}.{int(self.sav.stat().st_mtime)}.bak"), Path(f"{self.stray}.bak")]
+        for path in backups:
+            path.write_bytes(b"old")
+        self.assertTrue(melonds_states.adopt_relocated_save(self.sav))
+        self.assertEqual([p.read_bytes() for p in backups], [b"old", b"old"])
+        self.assertCountEqual([p.read_bytes() for p in self.dir.glob("*.bak")],
+                              [b"old", b"old", b"A"*512, b"B"*512])
+
+    def test_change_during_copy_aborts_before_replace(self):
+        for target in (self.sav, self.stray):
+            touch(self.sav, b"A"*512, 100)
+            touch(self.stray, b"B"*512, 10)
+            def change(src, dst, **kwargs):
+                if src == self.stray:
+                    touch(target, b"C"*512, 1)
+
+            with patch("melonds_states.shutil.copystat", side_effect=change):
+                with self.assertRaises(OSError):
+                    melonds_states.adopt_relocated_save(self.sav)
+            self.assertEqual(target.read_bytes(), b"C"*512)
+            self.assertEqual(self.sav.read_bytes(), (b"C" if target == self.sav else b"A")*512)
+            self.assertTrue(self.stray.exists())
+            self.assertFalse(list(self.dir.glob("*.tmp")))
+
+    def test_busy_or_failed_replace_keeps_both_files(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        with self.assertRaises(OSError):
+            melonds_states.adopt_relocated_save(self.sav, busy=lambda: True)
+        with patch("melonds_states.os.replace", side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                melonds_states.adopt_relocated_save(self.sav)
+        self.assertEqual(self.sav.read_bytes(), b"A"*512)
+        self.assertEqual(self.stray.read_bytes(), b"B"*512)
+        self.assertFalse(list(self.dir.glob("*.tmp")))
+
+    def test_archive_failure_reports_successful_adoption(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        messages = []
+        with patch.object(Path, "unlink", side_effect=PermissionError("archive")):
+            self.assertTrue(melonds_states.adopt_relocated_save(self.sav, log=messages.append))
+        self.assertIn("archive", " ".join(messages))
+        self.assertEqual(self.sav.read_bytes(), b"B"*512)
+        self.assertTrue(self.stray.exists())
 
 
 class MelondsConfigTests(unittest.TestCase):
