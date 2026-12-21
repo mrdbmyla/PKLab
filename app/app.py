@@ -5979,9 +5979,17 @@ def _give_item_host(pm, pocket_host_addr, item_id, add_qty, cap=BAG_STACK_CAP):
     return False
 
 
+def _nds_party_valid(reader, party):
+    try:
+        return bool(reader._party_at(party) and reader._save_data_plausible(party))
+    except Exception:
+        _log_ignored()
+        return False
+
+
 def give_cheat_item_nds(cheat):
     reader, party_nds = STATE.nds, STATE.nds_party_addr
-    if reader is None or party_nds is None:
+    if reader is None or party_nds is None or not _nds_party_valid(reader, party_nds):
         return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
     pm = STATE.mem.pm
     if cheat.get("repel"):
@@ -6122,7 +6130,8 @@ def heal_party():
         moves = sorted({mv for m in raw.get("player") or [] for mv in (m.get("moves") or []) if mv})
         arg = ",".join(f"{mv}={save_editor._move_pp(gen, mv)}" for mv in moves if save_editor._move_pp(gen, mv))
         return _mgba_bridge_request("heal:" + arg)
-    if STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None:
+    if (STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None
+            or not _nds_party_valid(STATE.nds, STATE.nds_party_addr)):
         return False, "Partie du joueur non localisée (es-tu bien en jeu ?)"
     gen = STATE.nds.gen
     try:
