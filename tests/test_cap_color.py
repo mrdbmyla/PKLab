@@ -61,6 +61,12 @@ def ds_rom(code, sprites, first, path):
 
 
 class CapTests(unittest.TestCase):
+    def test_bps_overlap_is_rejected_before_writing(self):
+        rom = bytearray(32)
+        with self.assertRaises(ValueError):
+            cap._bps(rom, {10: 123, 9: 456})
+        self.assertEqual(rom, bytes(32))
+
     def test_sibling_ds_archives_skip_unrelated_suffixes(self):
         names = "hero heroine cyclehero cycleheroine swimhero swimheroine".split()
         for code, male, path in [(b"APA", (0x25be, 0x1cf8), b"data/mmodel/mmodel.narc"),

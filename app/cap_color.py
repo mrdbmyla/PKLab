@@ -142,13 +142,16 @@ def _number(value):
 
 
 def _bps(rom, changes):
+    positions = sorted(changes)
+    if any(b < a+2 for a, b in zip(positions, positions[1:])):
+        raise ValueError("Overlapping BPS changes")
     source = zlib.crc32(rom)
     result = bytearray(b"BPS1") + _number(len(rom))*2 + b"\x80"
     cursor = 0
-    for pos, value in sorted(changes.items()):
+    for pos in positions:
         if pos > cursor:
             result += _number((pos-cursor-1) << 2)
-        struct.pack_into("<H", rom, pos, value)
+        struct.pack_into("<H", rom, pos, changes[pos])
         result += b"\x85" + rom[pos:pos+2]
         cursor = pos+2
     if cursor < len(rom):
