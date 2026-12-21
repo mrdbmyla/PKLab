@@ -1936,6 +1936,8 @@ if (I18N) {
     #majModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex; align-items: center;
         justify-content: center; padding: 24px; }
     #majModal[hidden] { display: none; }
+#majModal.maj-forced { z-index: 9000; }
+#majModal.maj-forced .tm-close { display: none; }
     #majModal .tm-card { --c: #3fbf6a; width: min(620px, 100%); }
     html[data-fond="clair"] #majModal .tm-card { --c: #23803c; }
     #majModal #majPanel { display: flex; flex-direction: column; gap: 14px; padding: 16px 22px 20px; overflow: auto; min-height: 0;
@@ -3280,10 +3282,9 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <div class="maj-state" id="majState"></div>
                 <div class="maj-btns">
                     <button type="button" class="lx-btn" id="majGo" hidden>Mettre à jour</button>
-                    <button type="button" class="lx-mini" id="majLater" hidden>Plus tard</button>
                     <button type="button" class="lx-mini" id="majCheck">Vérifier</button>
                 </div>
-                <label class="maj-auto"><input type="checkbox" id="majAuto"> <span>Mettre à jour automatiquement au démarrage</span></label></div>
+                </div>
                 <div class="maj-news" id="majNews" translate="no"></div>
             </div>
         </div>
@@ -5189,21 +5190,15 @@ async function playCreatedRom(r, hint) {
 }
 
 const maj = id => document.getElementById(id);
-let majLatest = "", majLight = false;
-function majAutoOn() { try { return localStorage.getItem("pklab.majAuto") !== "0"; } catch (e) { return true; } }
-maj("majAuto").checked = majAutoOn();
-maj("majAuto").addEventListener("change", () => { try { localStorage.setItem("pklab.majAuto", maj("majAuto").checked ? "1" : "0"); } catch (e) {  } });
+let majLight = false;
 
-function renderUpdate(d, manual) {
+function renderUpdate(d) {
     maj("majCur").textContent = d.version || "-";
-    let skipped = "";
-    try { skipped = localStorage.getItem("pklab.majSkip") || ""; } catch (e) {  }
-    const show = d.newer && (manual || d.latest !== skipped);
-    majLatest = show ? d.latest : "";
+    const show = !!d.newer;
     majLight = !!(show && d.light);
     maj("majGo").textContent = tr(majLight ? "Installer" : "Télécharger");
     maj("majGo").disabled = false;
-    maj("majArrow").hidden = maj("majNewBox").hidden = maj("majGo").hidden = maj("majLater").hidden = !show;
+    maj("majArrow").hidden = maj("majNewBox").hidden = maj("majGo").hidden = !show;
     maj("majNotesWrap").hidden = !(show && d.notes && d.notes.length);
     maj("majNew").textContent = show ? d.latest : "";
     maj("majDot").hidden = !show;
@@ -5212,8 +5207,7 @@ function renderUpdate(d, manual) {
     maj("majNotes").innerHTML = show ? (d.notes || []).map(n => `<li>${escapeAttr(n)}</li>`).join("") : "";
     const st = maj("majState");
     st.className = "maj-state";
-    if (d.local) st.textContent = "";
-    else if (!d.configured) st.textContent = tr("La vérification en ligne n'est pas encore activée.");
+    if (!d.configured) st.textContent = tr("La vérification en ligne n'est pas encore activée.");
     else if (!d.ok) st.textContent = tr(d.error || "erreur");
     else if (!show) { st.className = "maj-state ok"; st.innerHTML = `<span class="maj-ok-ic"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12 10 18 20 6"/></svg></span>${tr("PKLab est à jour")}`; }
     else st.textContent = "";
@@ -5222,10 +5216,10 @@ function renderUpdate(d, manual) {
 async function checkUpdate(manual) {
     if (manual) { maj("majState").className = "maj-state"; maj("majState").textContent = tr("vérification..."); }
     try {
-        const d = await (await fetch("/api/check-update" + (manual || majAutoOn() ? "" : "?local=1"), { cache: "no-store" })).json();
-        renderUpdate({ ...d, local: !manual && !majAutoOn() }, manual);
+        const d = await (await fetch("/api/check-update", { cache: "no-store" })).json();
+        renderUpdate(d);
         return d;
-    } catch (e) { renderUpdate({ ok: false, configured: true, error: "erreur" }, manual); }
+    } catch (e) { renderUpdate({ ok: false, configured: true, error: "erreur" }); }
 }
 maj("majCheck").addEventListener("click", () => checkUpdate(true));
 maj("majGo").addEventListener("click", () => {
@@ -5234,16 +5228,18 @@ maj("majGo").addEventListener("click", () => {
 });
 async function autoUpdate() {
     const d = await checkUpdate(false);
-    if (!d || !majAutoOn() || !d.ok || !d.newer || !d.light || !d.latest) return;
+    if (!d || !d.ok || !d.newer || !d.latest) return;
+    const modal = maj("majModal");
+    modal.classList.add("maj-forced");
+    modal.hidden = false;
     let tried = "";
-    try { tried = localStorage.getItem("pklab.majAutoTried") || ""; } catch (e) {  }
-    if (tried === d.latest) return;
-    try { localStorage.setItem("pklab.majAutoTried", d.latest); } catch (e) {  }
-    majLatest = d.latest; majLight = true;
-    maj("majArrow").hidden = maj("majNewBox").hidden = maj("majGo").hidden = maj("majLater").hidden = false;
-    maj("majNew").textContent = d.latest;
-    const r = await installUpdate();
-    if (!r.ok && !r.needExe) { try { localStorage.removeItem("pklab.majAutoTried"); } catch (e) {  } }
+    try { tried = sessionStorage.getItem("pklab.majForced") || ""; } catch (e) {  }
+    const install = d.light && tried !== d.latest;
+    maj("majState").textContent = tr(install ? "Une nouvelle version de PKLab est disponible. Installation..." :
+        "Une nouvelle version de PKLab est disponible. Télécharge-la pour continuer.");
+    if (!install) return;
+    try { sessionStorage.setItem("pklab.majForced", d.latest); } catch (e) {  }
+    await installUpdate();
 }
 function reloadInLibrary() {
     const screen = document.getElementById("libraryScreen");
@@ -5265,7 +5261,7 @@ async function installUpdate() {
         st.textContent = tr(r.reload ? "Mise à jour installée. La page se recharge..." :
             r.deferred ? "Mise à jour installée. PKLab redémarrera tout seul quand tu quitteras le jeu." :
             r.restart ? "Mise à jour installée. PKLab redémarre..." : "Mise à jour installée. Ferme et relance PKLab pour l'utiliser.");
-        go.hidden = maj("majLater").hidden = true;
+        go.hidden = true;
         if (r.reload) reloadInLibrary();
         return r;
     }
@@ -5274,10 +5270,6 @@ async function installUpdate() {
     if (r.needExe) { majLight = false; go.textContent = tr("Télécharger"); }
     return r;
 }
-maj("majLater").addEventListener("click", () => {
-    try { localStorage.setItem("pklab.majSkip", majLatest); } catch (e) {  }
-    checkUpdate(false);
-});
 
 loadCreatedRoms();
 autoUpdate();
@@ -7851,7 +7843,7 @@ try {
         <b class="tm-title" translate="no">${name}</b><button type="button" class="tm-close" aria-label="×">×</button></div></div>`;
     modal.querySelector(".tm-card").appendChild(document.getElementById("majPanel"));
     document.body.appendChild(modal);
-    const close = () => { modal.hidden = true; };
+    const close = () => { if (!modal.classList.contains("maj-forced")) modal.hidden = true; };
     btn.addEventListener("click", () => { modal.hidden = false; });
     modal.querySelector(".tm-close").addEventListener("click", close);
     modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
@@ -7861,23 +7853,22 @@ try {
 })();
 
 (() => {
-    const T = { fr: ["Langue", "Fond", "Mises à jour", "Mettre à jour automatiquement au démarrage", "Langue, fond, mises à jour"],
-                en: ["Language", "Background", "Updates", "Update automatically at start-up", "Language, background, updates"],
-                es: ["Idioma", "Fondo", "Actualizaciones", "Actualizar automáticamente al iniciar", "Idioma, fondo, actualizaciones"] };
+    const T = { fr: ["Langue", "Fond", "Langue, fond"],
+                en: ["Language", "Background", "Language, background"],
+                es: ["Idioma", "Fondo", "Idioma, fondo"] };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("setBtn");
-    btn.title = t[4];
-    btn.setAttribute("aria-label", t[4]);
+    btn.title = t[2];
+    btn.setAttribute("aria-label", t[2]);
     const modal = document.createElement("div");
     modal.id = "setModal";
     modal.hidden = true;
     modal.setAttribute("translate", "no");
-    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-label="${t[4]}"><div class="tm-head">
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-label="${t[2]}"><div class="tm-head">
         <span class="tm-ic">${btn.innerHTML}</span><span style="flex:1"></span><button type="button" class="tm-close" aria-label="×">×</button></div>
       <div class="st-body"><div class="st-h">${t[0]}</div><div class="st-langs">${Object.keys(LANGS).map(l =>
           `<button type="button" data-lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div>
-        <div class="st-h">${t[1]}</div><div class="st-fond"></div>
-        <div class="st-h">${t[2]}</div><label class="st-auto"><input type="checkbox"> <span>${t[3]}</span></label></div></div>`;
+        <div class="st-h">${t[1]}</div><div class="st-fond"></div></div></div>`;
     document.body.appendChild(modal);
 
     const pick = document.querySelector("#libraryHeader .fond-pick, .lib-right .fond-pick");
@@ -7888,10 +7879,8 @@ try {
         try { sessionStorage.setItem("pklab.setOpen", "1"); } catch (e) {  }
         setLang(b.dataset.lang);
     });
-    const auto = modal.querySelector(".st-auto input"), majAuto = document.getElementById("majAuto");
-    auto.addEventListener("change", () => { majAuto.checked = auto.checked; majAuto.dispatchEvent(new Event("change")); });
     const close = () => { modal.hidden = true; };
-    btn.addEventListener("click", () => { auto.checked = majAuto.checked; modal.hidden = false; });
+    btn.addEventListener("click", () => { modal.hidden = false; });
     try {
         if (sessionStorage.getItem("pklab.setOpen") === "1") { sessionStorage.removeItem("pklab.setOpen"); btn.click(); }
     } catch (e) {  }

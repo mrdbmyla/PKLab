@@ -1630,24 +1630,20 @@ Le mode en ligne n’est pas encore disponible sur les jeux 3DS.	Online mode is 
 La coop est jouable, mais encore en chantier.	Co-op is playable, but still under construction.
 Attends-toi à des bugs : ils sont encore fréquents.	Expect bugs: they are still common.
 Signaler un bug	Report a bug
-Mettre ? jour automatiquement au d?marrage	Update automatically at start-up
-Lie ton ?quipe : la place 1 de chaque joueur est li?e ? la place 1 des autres, et ainsi de suite.	Link your team: each player's slot 1 is linked to the others' slot 1, and so on.
-Lier mon ?quipe dans l?ordre	Link my team in order
 Place {n}	Slot {n}
-Lier ces Pok?mon	Link these Pok?mon
-Choisis au moins un Pok?mon.	Pick at least one Pok?mon.
-Chaque Pok?mon ne peut ?tre choisi qu?une fois.	Each Pok?mon can only be picked once.
-Aucun Pok?mon disponible ? lier, ou plus de places d??quipe libres (6 maximum).	No Pok?mon available to link, or no free team slots left (6 maximum).
+Aucun Pokémon disponible à lier, ou plus de places d’équipe libres (6 maximum).	No Pokémon available to link, or no free team slots left (6 maximum).
 Le Soul Link est disponible dans une coop de 2 ? 4 joueurs.	Soul Link is available in a co-op with 2 to 4 players.
 Au moins deux joueurs doivent activer le Soul Link.	At least two players must turn on Soul Link.
 Ajouter un groupe	Add a group
-Capture non d?tect?e ? Cr?e le groupe avec ton Pok?mon : les autres joueurs y lieront le leur avec ? Corriger ?.	Capture not detected? Create the group with your Pok?mon: the other players will link theirs with ?Fix?.
+Capture non détectée ? Crée le groupe avec ton Pokémon : les autres joueurs y lieront le leur avec « Corriger ».	Capture not detected? Create the group with your Pokémon: the other players will link theirs with “Fix”.
 Nom de la zone	Area name
-Donne un nom de zone et choisis un Pok?mon.	Enter an area name and pick a Pok?mon.
+Donne un nom de zone et choisis un Pokémon.	Enter an area name and pick a Pokémon.
 Impossible de rejoindre ce groupe : il est perdu ou complet (4 joueurs).	Can't join this group: it is lost or full (4 players).
 Faire revivre	Bring back to life
-Mise ? jour install?e. La page se recharge...	Update installed. Reloading the page...
-Mise ? jour install?e. PKLab red?marrera tout seul quand tu quitteras le jeu.	Update installed. PKLab will restart by itself when you leave the game.
-Lier un Pok?mon	Link a Pok?mon
+Mise à jour installée. La page se recharge...	Update installed. Reloading the page...
+Mise à jour installée. PKLab redémarrera tout seul quand tu quitteras le jeu.	Update installed. PKLab will restart by itself when you leave the game.
+Lier un Pokémon	Link a Pokémon
 Remplacer par	Replace with
 Retirer de la partie	Remove from the game
+Une nouvelle version de PKLab est disponible. Installation...	A new version of PKLab is available. Installing...
+Une nouvelle version de PKLab est disponible. Télécharge-la pour continuer.	A new version of PKLab is available. Download it to continue.
