@@ -1860,6 +1860,29 @@ if (I18N) {
     .sa-body .se-party { pointer-events: none; }
     .sa-note { margin-top: 12px; color: var(--text-dim); font-size: 12.5px; }
     .sa-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 22px 18px; flex: none; }
+    #seRepairModal { position: fixed; inset: 0; z-index: 2600; background: rgba(0, 0, 0, .62); display: flex;
+        align-items: center; justify-content: center; padding: 24px; }
+    #seRepairModal[hidden] { display: none; }
+    #seRepairModal .tm-card { --c: var(--accent); width: min(780px, 100%); }
+    #seRepairModal :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sr-state { margin: 0 0 8px; padding: 8px 12px; border-left: 4px solid var(--text-dim); border-radius: 6px;
+        background: color-mix(in srgb, var(--text-dim) 12%, transparent); font-weight: 700; }
+    .sr-state.sr-ok { border-color: #3fbf6a; } .sr-state.sr-warn { border-color: #e0a82e; } .sr-state.sr-bad { border-color: #e8455a; }
+    .sr-list { list-style: none; padding: 0 !important; margin: 0; }
+    .sr-list li { display: block !important; }
+    .sr-lv { display: inline-block; min-width: 64px; margin-right: 8px; padding: 0 6px; border: 1px solid var(--text-dim);
+        border-radius: 4px; font-size: 11px; font-weight: 800; text-transform: uppercase; text-align: center; color: var(--text); }
+    .sr-lv-error { border-color: #e8455a; background: color-mix(in srgb, #e8455a 22%, transparent); }
+    .sr-lv-warning { border-color: #e0a82e; background: color-mix(in srgb, #e0a82e 20%, transparent); }
+    #srFixes { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+    #srFixes legend { padding: 0; }
+    .sr-fix { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; cursor: pointer; }
+    .sr-fix input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+    .sr-risk { margin-left: 6px; color: var(--text-dim); font-size: 12px; }
+    .sr-risk.sr-destructif { color: var(--text); font-weight: 700; }
+    #srResult:not(:empty) { margin-top: 12px; padding: 8px 12px; border-radius: 6px; border-left: 4px solid #3fbf6a;
+        background: color-mix(in srgb, #3fbf6a 12%, transparent); }
+    #srResult.error { border-color: #e8455a; background: color-mix(in srgb, #e8455a 12%, transparent); }
     #aboutModal .tm-card { --c: var(--accent); width: min(980px, 100%); }
     .ab-body { padding: 18px 24px 22px; overflow: auto; min-height: 0; color: var(--text); font-size: 13.5px; line-height: 1.55; }
     .ab-top { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline; margin-bottom: 4px; }
@@ -3161,6 +3184,24 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         </div>
     </div>
 
+    <div id="seRepairModal" hidden>
+        <div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="srTitle" aria-describedby="srState">
+            <div class="tm-head"><b class="tm-title" id="srTitle">Diagnostic de la sauvegarde</b>
+                <button type="button" class="tm-close" id="srClose" aria-label="Fermer">×</button></div>
+            <div class="sa-body" id="srBody">
+                <p id="srState" class="sr-state">Analyse...</p>
+                <p class="sa-note">Rien n'est modifié tant que tu n'as pas cliqué sur « Réparer ».</p>
+                <div id="srStructure"></div>
+                <div id="srMons"></div>
+                <fieldset id="srFixes" hidden><legend class="sa-h">Corrections proposées</legend>
+                    <div id="srFixList"></div>
+                    <p class="sa-note">Ferme le jeu avant de réparer. Une copie de la sauvegarde actuelle est créée à côté ; la copie .bak n'est pas modifiée.</p></fieldset>
+                <div id="srResult" role="status" aria-live="polite"></div>
+            </div>
+            <div class="sa-actions"><button type="button" class="rando-small-btn" id="srCancel">Fermer</button>
+                <button type="button" class="sa-ok" id="srRepair" disabled>Réparer</button></div>
+        </div>
+    </div>
     <div id="journalModal" hidden role="dialog" aria-modal="true" translate="no">
         <div class="jm-card">
             <div class="jm-head"><div><span class="jm-kick" id="jmKick"></span><b id="jmTitle"></b></div><button type="button" id="jmClose" aria-label="×">×</button></div>
@@ -3629,6 +3670,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 </div>
                 <div class="rando-actions"><button id="seSave" type="button" disabled>Enregistrer la sauvegarde</button>
                     <button id="seCancel" type="button" class="rando-small-btn" disabled>Annuler</button>
+                    <button id="seDiagnose" type="button" class="rando-small-btn" hidden aria-haspopup="dialog">Diagnostiquer</button>
                     <button id="seRestore" type="button" class="rando-small-btn" hidden>Restaurer l'original</button>
                     <span id="seHint"></span></div>
                 <datalist id="seSpeciesList"></datalist><datalist id="seMoveList"></datalist><datalist id="seItemList"></datalist>
@@ -6386,6 +6428,7 @@ async function seOpen(path, keepSelection = false) {
     document.getElementById("seCancel").disabled = true;
     document.getElementById("seTradeRomRow").hidden = true;
     document.getElementById("seRestore").hidden = true;
+    document.getElementById("seDiagnose").hidden = !path;
     seBag = null; seBagDirty = new Set(); seDexDirty = false;
     document.getElementById("saveBody").hidden = true;
     document.getElementById("seTabs").hidden = true;
@@ -6422,7 +6465,10 @@ async function seOpen(path, keepSelection = false) {
         seHint.textContent = d.problems.length ? "Attention : " + d.problems.join(", ") : "";
         seResetDraft();
     } catch (error) {
-        if (request === seLoadId) seShowError(error);
+        if (request === seLoadId) {
+            seShowError(error);
+            seHint.textContent += " " + tr("Le bouton « Diagnostiquer » vérifie si elle est réparable.");
+        }
     }
 }
 document.getElementById("saveToggle").addEventListener("click", () => {
@@ -6568,6 +6614,163 @@ document.getElementById("seRestore").addEventListener("click", async () => {
     } catch (e) {
         seHint.className = "error";
         seHint.textContent = "Échec : " + e.message;
+    }
+});
+
+const SR_STATES = {
+    ok: ["Aucun problème détecté.", "sr-ok"],
+    vierge: ["Sauvegarde vierge : rien à réparer.", ""],
+    secours: ["Le jeu chargera une copie plus ancienne de la sauvegarde.", "sr-warn"],
+    reparable: ["Problèmes détectés : des corrections sont possibles.", "sr-bad"],
+    irrecuperable: ["Problèmes détectés, sans correction automatique possible.", "sr-bad"],
+    non_pris_en_charge: ["Sauvegarde non prise en charge par le réparateur.", ""],
+};
+const SR_LEVELS = { error: "Erreur", warning: "Avertissement", info: "Info" };
+const SR_RISKS = { "sûr": "sûr", attention: "à vérifier", destructif: "irréversible sans la copie" };
+const SR_FOCUSABLE = 'button:not(:disabled),input:not(:disabled),[tabindex]:not([tabindex^="-"])';
+const srModal = document.getElementById("seRepairModal");
+let srCtx = null;
+
+function srT(s) {
+    const nums = [];
+    const key = String(s).replace(/\d+(?:, \d+)*/g, m => { nums.push(m); return `{${nums.length - 1}}`; });
+    return tr(key).replace(/\{(\d+)\}/g, (_, i) => nums[+i] ?? "");
+}
+
+function srPlace(where) {
+    if (where[0] === "party") return `${tr("Équipe")} ${where[1] + 1}`;
+    return `${seData?.boxNames?.[where[1]] || tr("Boîte") + " " + (where[1] + 1)}, ${tr("place")} ${where[2] + 1}`;
+}
+
+function srMonLabel(where, species) {
+    return `${srPlace(where)} · ${species ? seName("sp", species) : "?"}`;
+}
+
+function srSafeDefault(f) {
+    return !!f.default && f.risk !== "destructif" && !/(:remove|recalc)$|recalc_|^ctr_/.test(f.id);
+}
+
+function srIssue(i) {
+    return `<li><span class="sr-lv sr-lv-${escapeAttr(i.level)}">${escapeAttr(tr(SR_LEVELS[i.level] || i.level))}</span>${escapeAttr(srT(i.text))}</li>`;
+}
+
+function srRender(rep) {
+    const [text, cls] = SR_STATES[rep.state] || [rep.state, ""];
+    const state = document.getElementById("srState");
+    state.className = "sr-state " + cls;
+    state.textContent = tr(text);
+    document.getElementById("srStructure").innerHTML = rep.structure.length
+        ? `<div class="sa-h">${tr("Structure de la sauvegarde")}</div><ul class="sr-list">${rep.structure.map(srIssue).join("")}</ul>` : "";
+    document.getElementById("srMons").innerHTML = rep.mons.length
+        ? `<div class="sa-h">${tr("Pokémon")}</div><ul class="sr-list">${rep.mons.map(m =>
+            `<li><b>${escapeAttr(srMonLabel(m.where, m.species))}</b><ul class="sr-list">${m.issues.map(srIssue).join("")}</ul></li>`).join("")}</ul>` : "";
+    const mons = new Map(rep.mons.map(m => [JSON.stringify(m.where), m]));
+    document.getElementById("srFixList").innerHTML = rep.fixes.map((f, i) => {
+        const mon = f.where && mons.get(JSON.stringify(f.where));
+        const who = f.where ? srMonLabel(f.where, mon?.species) + " : " : "";
+        return `<label class="sr-fix" for="srFix${i}"><input type="checkbox" id="srFix${i}" value="${escapeAttr(f.id)}"${srSafeDefault(f) ? " checked" : ""}>
+            <span>${escapeAttr(I18N ? punctLang(who + srT(f.label)) : who + srT(f.label))}<span class="sr-risk${f.risk === "destructif" ? " sr-destructif" : ""}">(${escapeAttr(tr(SR_RISKS[f.risk] || f.risk))})</span></span></label>`;
+    }).join("");
+    document.getElementById("srFixes").hidden = !rep.fixes.length;
+    srUpdateButton();
+}
+
+function srChosen() {
+    return [...document.querySelectorAll("#srFixList input:checked")].map(c => c.value);
+}
+
+function srUpdateButton() {
+    document.getElementById("srRepair").disabled = !srCtx || srCtx.busy || !srChosen().length;
+}
+
+function srResult(text, error) {
+    const r = document.getElementById("srResult");
+    r.className = error ? "error" : "";
+    r.textContent = text;
+}
+
+function srClose() {
+    if (!srCtx || srCtx.busy) return;
+    const opener = srCtx.opener;
+    srModal.hidden = true;
+    srCtx = null;
+    if (opener && opener.isConnected) opener.focus();
+}
+
+function srFocusables() {
+    return [...srModal.querySelectorAll(SR_FOCUSABLE)].filter(el => el.getClientRects().length);
+}
+
+srModal.addEventListener("keydown", e => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); srClose(); return; }
+    if (e.key !== "Tab") return;
+    const all = srFocusables();
+    if (!all.length) return;
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !srModal.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !srModal.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+});
+srModal.addEventListener("click", e => { if (e.target === srModal) srClose(); });
+document.getElementById("srFixList").addEventListener("change", srUpdateButton);
+document.getElementById("srClose").addEventListener("click", srClose);
+document.getElementById("srCancel").addEventListener("click", srClose);
+
+async function srOpen() {
+    const path = saveFile.value;
+    if (!path) return;
+    if (seData && seIsDirty()) {
+        seHint.className = "error";
+        seHint.textContent = tr("Enregistre ou annule les changements avant le diagnostic.");
+        return;
+    }
+    srCtx = { path, sha: null, busy: true, opener: document.activeElement };
+    document.getElementById("srState").className = "sr-state";
+    document.getElementById("srState").textContent = tr("Analyse...");
+    ["srStructure", "srMons", "srFixList"].forEach(id => { document.getElementById(id).innerHTML = ""; });
+    document.getElementById("srFixes").hidden = true;
+    srResult("");
+    srUpdateButton();
+    srModal.hidden = false;
+    document.getElementById("srBody").scrollTop = 0;
+    document.getElementById("srCancel").focus();
+    try {
+        const d = await (await fetch("/api/save-diagnose", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path }) })).json();
+        if (!srCtx || srCtx.path !== path) return;
+        if (!d.ok) throw new Error(d.error || "erreur");
+        srCtx.sha = d.sha256;
+        srRender(d.report);
+    } catch (e) {
+        if (srCtx) srResult(tr("Échec du diagnostic :") + " " + srT(e.message), true);
+    } finally {
+        if (srCtx) { srCtx.busy = false; srUpdateButton(); }
+    }
+    (srFocusables().find(el => el.matches("#srFixList input")) || document.getElementById("srCancel")).focus();
+}
+
+document.getElementById("seDiagnose").addEventListener("click", srOpen);
+document.getElementById("srRepair").addEventListener("click", async () => {
+    const fixes = srChosen();
+    if (!srCtx || srCtx.busy || !srCtx.sha || !fixes.length) return;
+    const ctx = srCtx;
+    ctx.busy = true;
+    srUpdateButton();
+    srResult(tr("Réparation..."));
+    try {
+        const d = await (await fetch("/api/save-repair", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path: ctx.path, sha256: ctx.sha, fixes }) })).json();
+        if (!d.ok) throw new Error(d.error || "erreur");
+        ctx.sha = d.sha256;
+        srRender(d.report);
+        srResult(d.changed ? `${tr("Réparation faite. Copie d'avant réparation :")} ${d.backup}. ${tr("Nouveau diagnostic ci-dessus.")}`
+            : tr("Aucun changement n'était nécessaire."));
+        if (saveFile.value === ctx.path) seOpen(ctx.path);
+    } catch (e) {
+        srResult(tr("Échec de la réparation :") + " " + srT(e.message), true);
+    } finally {
+        ctx.busy = false;
+        srUpdateButton();
+        document.getElementById("srResult").scrollIntoView({ block: "nearest" });
     }
 });
 

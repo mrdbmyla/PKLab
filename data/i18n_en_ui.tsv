@@ -1661,3 +1661,132 @@ Avec un profil social, le relais reçoit l’erreur, la pile d’appels, la vers
 Impossible de lire ou d’enregistrer ce réglage.	Could not read or save this setting.
 Puissance Cachée :	Hidden Power:
 EV : points d'effort (252 max par stat, 510 au total)	EV: effort values (252 max per stat, 510 total)
+Diagnostiquer	Diagnose
+Diagnostic de la sauvegarde	Save diagnosis
+Réparer	Repair
+Analyse...	Analyzing...
+Réparation...	Repairing...
+Rien n'est modifié tant que tu n'as pas cliqué sur « Réparer ».	Nothing is changed until you click "Repair".
+Corrections proposées	Suggested fixes
+Ferme le jeu avant de réparer. Une copie de la sauvegarde actuelle est créée à côté ; la copie .bak n'est pas modifiée.	Close the game before repairing. A copy of the current save is created next to it; the .bak copy is not changed.
+Structure de la sauvegarde	Save structure
+Avertissement	Warning
+Info	Info
+sûr	safe
+à vérifier	check it
+irréversible sans la copie	irreversible without the copy
+Aucun problème détecté.	No problem found.
+Sauvegarde vierge : rien à réparer.	Blank save: nothing to repair.
+Le jeu chargera une copie plus ancienne de la sauvegarde.	The game will load an older copy of the save.
+Problèmes détectés : des corrections sont possibles.	Problems found: fixes are available.
+Problèmes détectés, sans correction automatique possible.	Problems found, with no automatic fix available.
+Sauvegarde non prise en charge par le réparateur.	Save not supported by the repairer.
+Le bouton « Diagnostiquer » vérifie si elle est réparable.	The "Diagnose" button checks whether it can be repaired.
+Enregistre ou annule les changements avant le diagnostic.	Save or cancel your changes before the diagnosis.
+Échec du diagnostic :	Diagnosis failed:
+Échec de la réparation :	Repair failed:
+Réparation faite. Copie d'avant réparation :	Repair done. Copy made before the repair:
+Nouveau diagnostic ci-dessus.	New diagnosis above.
+Aucun changement n'était nécessaire.	No change was needed.
+Requête de réparation invalide	Invalid repair request
+Boîte	Box
+Sauvegarde vierge : jamais enregistrée en jeu. Rien à réparer.	Blank save: never saved in game. Nothing to repair.
+Aucune sauvegarde {0}G reconnue : partie jamais enregistrée, ou version japonaise ou coréenne (non prises en charge). Rien n'est modifié.	No Gen {0} save recognized: never saved, or a Japanese or Korean version (not supported). Nothing is changed.
+Retirer ce Pokémon (il reste dans la copie faite avant réparation)	Remove this Pokémon (it stays in the copy made before the repair)
+Format de sauvegarde inconnu ({0} octets).	Unknown save format ({0} bytes).
+Correction non applicable à cette sauvegarde.	Fix not applicable to this save.
+Sauvegarde DS non reconnue.	DS save not recognized.
+Recalculer les sommes de contrôle de l'emplacement {0} (ses données seront acceptées telles quelles)	Recompute the checksums of slot {0} (its data will be accepted as is)
+Emplacement {0} valide (compteur {1}) : c'est celui que le jeu charge.	Slot {0} valid (counter {1}): this is the one the game loads.
+Copie principale valide.	Main copy valid.
+Équipe : {0} Pokémon annoncés ({1} au maximum).	Party: {0} Pokémon declared ({1} at most).
+Équipe : ramener le nombre à {0}	Party: set the count back to {0}
+Boîte {0} : {1} Pokémon annoncés ({2} au maximum).	Box {0}: {1} Pokémon declared ({2} at most).
+Boîte {0} : ramener le nombre à {1}	Box {0}: set the count back to {1}
+Espèce n° {0} inexistante dans ce jeu.	Species no. {0} does not exist in this game.
+Objet tenu inconnu (n° {0}).	Unknown held item (no. {0}).
+Attaque inconnue (n° {0}).	Unknown move (no. {0}).
+Marqué « Mauvais Œuf » par le jeu : ses données ont été altérées.	Marked "Bad Egg" by the game: its data was altered.
+Somme de contrôle fausse : le jeu l'affichera comme « Mauvais Œuf ».	Wrong checksum: the game will show it as a "Bad Egg".
+Rien à réparer dans cette sauvegarde.	Nothing to repair in this save.
+Réparation annulée : elle ferait apparaître de nouvelles erreurs.	Repair cancelled: it would create new errors.
+La sauvegarde a changé depuis le diagnostic : relance le diagnostic.	The save changed since the diagnosis: run the diagnosis again.
+Aucune correction choisie.	No fix selected.
+Relecture de la sauvegarde réparée différente : copie d'avant réparation conservée.	The repaired save read back differently: the copy made before the repair is kept.
+Recalculer les sommes de contrôle {0}DS (pas de copie de secours : données acceptées telles quelles)	Recompute the {0}DS checksums (no backup copy: data accepted as is)
+Les {0} blocs de la sauvegarde sont valides.	All {0} save blocks are valid.
+Table des sommes de contrôle incohérente (données des blocs intactes).	Checksum table inconsistent (block data intact).
+Réécrire la table des sommes de contrôle	Rewrite the checksum table
+Copie de secours abîmée pour {0} bloc(s) : elle sera réécrite à la prochaine sauvegarde.	Backup copy damaged for {0} block(s): it will be rewritten at the next save.
+Sauvegarde coréenne : non prise en charge par le réparateur.	Korean save: not supported by the repairer.
+Sauvegarde japonaise : non prise en charge par le réparateur.	Japanese save: not supported by the repairer.
+Aucun emplacement valide : le jeu annoncera une sauvegarde corrompue.	No valid slot: the game will report a corrupted save.
+Copie de secours abîmée : le jeu la réécrit au prochain chargement.	Backup copy damaged: the game rewrites it on the next load.
+Copie principale abîmée : le jeu chargera la copie de secours et la recopiera.	Main copy damaged: the game will load the backup copy and copy it back.
+Recopier la copie de secours sur la copie principale (ce que fait le jeu)	Copy the backup copy over the main copy (what the game does)
+Les deux copies sont abîmées : le jeu annoncera une sauvegarde corrompue.	Both copies are damaged: the game will report a corrupted save.
+Recalculer les sommes de contrôle (données acceptées telles quelles)	Recompute the checksums (data accepted as is)
+Ancien emplacement {0} abîmé : sans conséquence, il sera remplacé à la prochaine sauvegarde.	Old slot {0} damaged: harmless, it will be replaced at the next save.
+Recalculer sa somme de contrôle (données plausibles, mais non garanties)	Recompute its checksum (plausible data, but not guaranteed)
+Données illisibles (somme de contrôle fausse).	Unreadable data (wrong checksum).
+Retirer l'objet tenu inconnu	Remove the unknown held item
+Retirer les attaques inconnues	Remove the unknown moves
+Aucune attaque.	No moves.
+PP au-delà du maximum.	PP above the maximum.
+Ramener les PP au maximum	Set the PP back to the maximum
+La même attaque deux fois.	The same move twice.
+EV : {0} au total ({1} maximum).	EVs: {0} in total ({1} at most).
+Expérience au-delà du niveau {0}.	Experience above level {0}.
+Ramener l'expérience au maximum du niveau {0}	Set the experience back to the level {0} maximum
+Niveau {0} mais expérience du niveau {1}.	Level {0} but experience of level {1}.
+Recalculer niveau et stats depuis l'expérience	Recompute level and stats from the experience
+Espèce {0} inconnue en {1}G.	Species {0} unknown in Gen {1}.
+Attaque inconnue dans ce jeu.	Move unknown in this game.
+Objet tenu inconnu dans ce jeu.	Held item unknown in this game.
+Nature invalide.	Invalid nature.
+Données abîmées (somme de contrôle fausse).	Damaged data (wrong checksum).
+{0} bloc(s) avec une somme de contrôle fausse.	{0} block(s) with a wrong checksum.
+Équipe illisible.	Party unreadable.
+Emplacement {0} : sommes fausses : sections {1}.	Slot {0}: wrong checksums: sections {1}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sommes fausses : sections {1}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	The latest save (slot {0}) is damaged (wrong checksums: sections {1}): the game will load the previous one and progress saved since will be lost.
+Emplacement {0} : sections absentes : {1}.	Slot {0}: missing sections: {1}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sections absentes : {1}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	The latest save (slot {0}) is damaged (missing sections: {1}): the game will load the previous one and progress saved since will be lost.
+Emplacement {0} : sommes fausses : sections {1} ; sections absentes : {2}.	Slot {0}: wrong checksums: sections {1}; missing sections: {2}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sommes fausses : sections {1} ; sections absentes : {2}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	The latest save (slot {0}) is damaged (wrong checksums: sections {1}; missing sections: {2}): the game will load the previous one and progress saved since will be lost.
+Bloc général absent.	Block general missing.
+Bloc général : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Block general: no valid copy, the game will report a corrupted save.
+Bloc général, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block general, copy {0}: recompute the checksum (data accepted as is)
+Bloc général : copie {0} valide, c'est celle que le jeu charge.	Block general: copy {0} valid, this is the one the game loads.
+Bloc général : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Block general: the most recent copy ({0}) is damaged, the game will load the previous one and progress saved since will be lost.
+Bloc général : ancienne copie {0} abîmée, sans conséquence.	Block general: old copy {0} damaged, harmless.
+Bloc boîtes absent.	Block boxes missing.
+Bloc boîtes : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Block boxes: no valid copy, the game will report a corrupted save.
+Bloc boîtes, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block boxes, copy {0}: recompute the checksum (data accepted as is)
+Bloc boîtes : copie {0} valide, c'est celle que le jeu charge.	Block boxes: copy {0} valid, this is the one the game loads.
+Bloc boîtes : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Block boxes: the most recent copy ({0}) is damaged, the game will load the previous one and progress saved since will be lost.
+Bloc boîtes : ancienne copie {0} abîmée, sans conséquence.	Block boxes: old copy {0} damaged, harmless.
+Bloc noms des boîtes abîmé ; sa copie de secours est saine.	Block box names damaged; its backup copy is sound.
+Bloc noms des boîtes : reprendre la copie de secours	Block box names: restore the backup copy
+Bloc noms des boîtes abîmé, sans copie de secours saine.	Block box names damaged, with no sound backup copy.
+Bloc noms des boîtes : recalculer la somme de contrôle (données acceptées telles quelles)	Block box names: recompute the checksum (data accepted as is)
+Bloc boîte {0} abîmé ; sa copie de secours est saine.	Block box {0} damaged; its backup copy is sound.
+Bloc boîte {0} : reprendre la copie de secours	Block box {0}: restore the backup copy
+Bloc boîte {0} abîmé, sans copie de secours saine.	Block box {0} damaged, with no sound backup copy.
+Bloc boîte {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block box {0}: recompute the checksum (data accepted as is)
+Bloc sac abîmé ; sa copie de secours est saine.	Block bag damaged; its backup copy is sound.
+Bloc sac : reprendre la copie de secours	Block bag: restore the backup copy
+Bloc sac abîmé, sans copie de secours saine.	Block bag damaged, with no sound backup copy.
+Bloc sac : recalculer la somme de contrôle (données acceptées telles quelles)	Block bag: recompute the checksum (data accepted as is)
+Bloc équipe abîmé ; sa copie de secours est saine.	Block party damaged; its backup copy is sound.
+Bloc équipe : reprendre la copie de secours	Block party: restore the backup copy
+Bloc équipe abîmé, sans copie de secours saine.	Block party damaged, with no sound backup copy.
+Bloc équipe : recalculer la somme de contrôle (données acceptées telles quelles)	Block party: recompute the checksum (data accepted as is)
+Bloc dresseur abîmé ; sa copie de secours est saine.	Block trainer damaged; its backup copy is sound.
+Bloc dresseur : reprendre la copie de secours	Block trainer: restore the backup copy
+Bloc dresseur abîmé, sans copie de secours saine.	Block trainer damaged, with no sound backup copy.
+Bloc dresseur : recalculer la somme de contrôle (données acceptées telles quelles)	Block trainer: recompute the checksum (data accepted as is)
+Bloc n° {0} abîmé ; sa copie de secours est saine.	Block no. {0} damaged; its backup copy is sound.
+Bloc n° {0} : reprendre la copie de secours	Block no. {0}: restore the backup copy
+Bloc n° {0} abîmé, sans copie de secours saine.	Block no. {0} damaged, with no sound backup copy.
+Bloc n° {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block no. {0}: recompute the checksum (data accepted as is)
+~Mauvais	Naughty

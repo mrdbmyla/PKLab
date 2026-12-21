@@ -1870,3 +1870,132 @@ Avec un profil social, le relais reçoit l’erreur, la pile d’appels, la vers
 Impossible de lire ou d’enregistrer ce réglage.	No se pudo leer o guardar este ajuste.
 Puissance Cachée :	Poder Oculto:
 EV : points d'effort (252 max par stat, 510 au total)	EV: puntos de esfuerzo (máx. 252 por característica, 510 en total)
+Diagnostiquer	Diagnosticar
+Diagnostic de la sauvegarde	Diagnóstico de la partida guardada
+Réparer	Reparar
+Analyse...	Analizando...
+Réparation...	Reparando...
+Rien n'est modifié tant que tu n'as pas cliqué sur « Réparer ».	No se modifica nada hasta que pulses «Reparar».
+Corrections proposées	Correcciones propuestas
+Ferme le jeu avant de réparer. Une copie de la sauvegarde actuelle est créée à côté ; la copie .bak n'est pas modifiée.	Cierra el juego antes de reparar. Se crea una copia de la partida actual a su lado; la copia .bak no se modifica.
+Structure de la sauvegarde	Estructura de la partida guardada
+Avertissement	Atención
+Info	Info
+sûr	seguro
+à vérifier	a revisar
+irréversible sans la copie	irreversible sin la copia
+Aucun problème détecté.	No se ha detectado ningún problema.
+Sauvegarde vierge : rien à réparer.	Partida vacía: nada que reparar.
+Le jeu chargera une copie plus ancienne de la sauvegarde.	El juego cargará una copia más antigua de la partida.
+Problèmes détectés : des corrections sont possibles.	Problemas detectados: hay correcciones posibles.
+Problèmes détectés, sans correction automatique possible.	Problemas detectados, sin corrección automática posible.
+Sauvegarde non prise en charge par le réparateur.	Partida no compatible con el reparador.
+Le bouton « Diagnostiquer » vérifie si elle est réparable.	El botón «Diagnosticar» comprueba si se puede reparar.
+Enregistre ou annule les changements avant le diagnostic.	Guarda o cancela los cambios antes del diagnóstico.
+Échec du diagnostic :	Error en el diagnóstico:
+Échec de la réparation :	Error en la reparación:
+Réparation faite. Copie d'avant réparation :	Reparación hecha. Copia anterior a la reparación:
+Nouveau diagnostic ci-dessus.	Nuevo diagnóstico arriba.
+Aucun changement n'était nécessaire.	No hacía falta ningún cambio.
+Requête de réparation invalide	Solicitud de reparación no válida
+Boîte	Caja
+Sauvegarde vierge : jamais enregistrée en jeu. Rien à réparer.	Partida vacía: nunca se guardó en el juego. Nada que reparar.
+Aucune sauvegarde {0}G reconnue : partie jamais enregistrée, ou version japonaise ou coréenne (non prises en charge). Rien n'est modifié.	No se reconoce ninguna partida de {0}.ª gen.: nunca guardada, o versión japonesa o coreana (no compatibles). No se modifica nada.
+Retirer ce Pokémon (il reste dans la copie faite avant réparation)	Quitar este Pokémon (se conserva en la copia hecha antes de reparar)
+Format de sauvegarde inconnu ({0} octets).	Formato de partida desconocido ({0} bytes).
+Correction non applicable à cette sauvegarde.	Corrección no aplicable a esta partida.
+Sauvegarde DS non reconnue.	Partida de DS no reconocida.
+Recalculer les sommes de contrôle de l'emplacement {0} (ses données seront acceptées telles quelles)	Recalcular las sumas de control de la ranura {0} (sus datos se aceptarán tal cual)
+Emplacement {0} valide (compteur {1}) : c'est celui que le jeu charge.	Ranura {0} válida (contador {1}): es la que carga el juego.
+Copie principale valide.	Copia principal válida.
+Équipe : {0} Pokémon annoncés ({1} au maximum).	Equipo: {0} Pokémon declarados ({1} como máximo).
+Équipe : ramener le nombre à {0}	Equipo: devolver el número a {0}
+Boîte {0} : {1} Pokémon annoncés ({2} au maximum).	Caja {0}: {1} Pokémon declarados ({2} como máximo).
+Boîte {0} : ramener le nombre à {1}	Caja {0}: devolver el número a {1}
+Espèce n° {0} inexistante dans ce jeu.	La especie n.º {0} no existe en este juego.
+Objet tenu inconnu (n° {0}).	Objeto equipado desconocido (n.º {0}).
+Attaque inconnue (n° {0}).	Movimiento desconocido (n.º {0}).
+Marqué « Mauvais Œuf » par le jeu : ses données ont été altérées.	Marcado como «Huevo Malo» por el juego: sus datos se han alterado.
+Somme de contrôle fausse : le jeu l'affichera comme « Mauvais Œuf ».	Suma de control errónea: el juego lo mostrará como «Huevo Malo».
+Rien à réparer dans cette sauvegarde.	Nada que reparar en esta partida.
+Réparation annulée : elle ferait apparaître de nouvelles erreurs.	Reparación cancelada: provocaría nuevos errores.
+La sauvegarde a changé depuis le diagnostic : relance le diagnostic.	La partida ha cambiado desde el diagnóstico: vuelve a diagnosticar.
+Aucune correction choisie.	Ninguna corrección elegida.
+Relecture de la sauvegarde réparée différente : copie d'avant réparation conservée.	La partida reparada se ha releído distinta: se conserva la copia anterior a la reparación.
+Recalculer les sommes de contrôle {0}DS (pas de copie de secours : données acceptées telles quelles)	Recalcular las sumas de control de {0}DS (sin copia de seguridad: datos aceptados tal cual)
+Les {0} blocs de la sauvegarde sont valides.	Los {0} bloques de la partida son válidos.
+Table des sommes de contrôle incohérente (données des blocs intactes).	Tabla de sumas de control incoherente (datos de los bloques intactos).
+Réécrire la table des sommes de contrôle	Reescribir la tabla de sumas de control
+Copie de secours abîmée pour {0} bloc(s) : elle sera réécrite à la prochaine sauvegarde.	Copia de seguridad dañada en {0} bloque(s): se reescribirá al guardar la próxima vez.
+Sauvegarde coréenne : non prise en charge par le réparateur.	Partida coreana: no compatible con el reparador.
+Sauvegarde japonaise : non prise en charge par le réparateur.	Partida japonesa: no compatible con el reparador.
+Aucun emplacement valide : le jeu annoncera une sauvegarde corrompue.	Ninguna ranura válida: el juego indicará que la partida está dañada.
+Copie de secours abîmée : le jeu la réécrit au prochain chargement.	Copia de seguridad dañada: el juego la reescribe al cargar la próxima vez.
+Copie principale abîmée : le jeu chargera la copie de secours et la recopiera.	Copia principal dañada: el juego cargará la copia de seguridad y la volverá a copiar.
+Recopier la copie de secours sur la copie principale (ce que fait le jeu)	Copiar la copia de seguridad sobre la principal (lo que hace el juego)
+Les deux copies sont abîmées : le jeu annoncera une sauvegarde corrompue.	Las dos copias están dañadas: el juego indicará que la partida está dañada.
+Recalculer les sommes de contrôle (données acceptées telles quelles)	Recalcular las sumas de control (datos aceptados tal cual)
+Ancien emplacement {0} abîmé : sans conséquence, il sera remplacé à la prochaine sauvegarde.	Ranura antigua {0} dañada: sin consecuencias, se sustituirá al guardar la próxima vez.
+Recalculer sa somme de contrôle (données plausibles, mais non garanties)	Recalcular su suma de control (datos plausibles, pero no garantizados)
+Données illisibles (somme de contrôle fausse).	Datos ilegibles (suma de control errónea).
+Retirer l'objet tenu inconnu	Quitar el objeto equipado desconocido
+Retirer les attaques inconnues	Quitar los movimientos desconocidos
+Aucune attaque.	Ningún movimiento.
+PP au-delà du maximum.	PP por encima del máximo.
+Ramener les PP au maximum	Devolver los PP al máximo
+La même attaque deux fois.	El mismo movimiento dos veces.
+EV : {0} au total ({1} maximum).	EV: {0} en total ({1} como máximo).
+Expérience au-delà du niveau {0}.	Experiencia por encima del nivel {0}.
+Ramener l'expérience au maximum du niveau {0}	Devolver la experiencia al máximo del nivel {0}
+Niveau {0} mais expérience du niveau {1}.	Nivel {0} pero experiencia de nivel {1}.
+Recalculer niveau et stats depuis l'expérience	Recalcular nivel y características a partir de la experiencia
+Espèce {0} inconnue en {1}G.	Especie {0} desconocida en la {1}.ª gen.
+Attaque inconnue dans ce jeu.	Movimiento desconocido en este juego.
+Objet tenu inconnu dans ce jeu.	Objeto equipado desconocido en este juego.
+Nature invalide.	Naturaleza no válida.
+Données abîmées (somme de contrôle fausse).	Datos dañados (suma de control errónea).
+{0} bloc(s) avec une somme de contrôle fausse.	{0} bloque(s) con una suma de control errónea.
+Équipe illisible.	Equipo ilegible.
+Emplacement {0} : sommes fausses : sections {1}.	Ranura {0}: sumas erróneas: secciones {1}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sommes fausses : sections {1}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	La última partida (ranura {0}) está dañada (sumas erróneas: secciones {1}): el juego cargará la anterior y se perderá el progreso guardado desde entonces.
+Emplacement {0} : sections absentes : {1}.	Ranura {0}: secciones ausentes: {1}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sections absentes : {1}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	La última partida (ranura {0}) está dañada (secciones ausentes: {1}): el juego cargará la anterior y se perderá el progreso guardado desde entonces.
+Emplacement {0} : sommes fausses : sections {1} ; sections absentes : {2}.	Ranura {0}: sumas erróneas: secciones {1}; secciones ausentes: {2}.
+La dernière sauvegarde (emplacement {0}) est abîmée (sommes fausses : sections {1} ; sections absentes : {2}) : le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	La última partida (ranura {0}) está dañada (sumas erróneas: secciones {1}; secciones ausentes: {2}): el juego cargará la anterior y se perderá el progreso guardado desde entonces.
+Bloc général absent.	Bloque general ausente.
+Bloc général : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Bloque general: ninguna copia válida, el juego indicará que la partida está dañada.
+Bloc général, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque general, copia {0}: recalcular la suma de control (datos aceptados tal cual)
+Bloc général : copie {0} valide, c'est celle que le jeu charge.	Bloque general: copia {0} válida, es la que carga el juego.
+Bloc général : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Bloque general: la copia más reciente ({0}) está dañada, el juego cargará la anterior y se perderá el progreso guardado desde entonces.
+Bloc général : ancienne copie {0} abîmée, sans conséquence.	Bloque general: copia antigua {0} dañada, sin consecuencias.
+Bloc boîtes absent.	Bloque cajas ausente.
+Bloc boîtes : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Bloque cajas: ninguna copia válida, el juego indicará que la partida está dañada.
+Bloc boîtes, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque cajas, copia {0}: recalcular la suma de control (datos aceptados tal cual)
+Bloc boîtes : copie {0} valide, c'est celle que le jeu charge.	Bloque cajas: copia {0} válida, es la que carga el juego.
+Bloc boîtes : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Bloque cajas: la copia más reciente ({0}) está dañada, el juego cargará la anterior y se perderá el progreso guardado desde entonces.
+Bloc boîtes : ancienne copie {0} abîmée, sans conséquence.	Bloque cajas: copia antigua {0} dañada, sin consecuencias.
+Bloc noms des boîtes abîmé ; sa copie de secours est saine.	Bloque nombres de las cajas dañado; su copia de seguridad está intacta.
+Bloc noms des boîtes : reprendre la copie de secours	Bloque nombres de las cajas: recuperar la copia de seguridad
+Bloc noms des boîtes abîmé, sans copie de secours saine.	Bloque nombres de las cajas dañado, sin copia de seguridad intacta.
+Bloc noms des boîtes : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque nombres de las cajas: recalcular la suma de control (datos aceptados tal cual)
+Bloc boîte {0} abîmé ; sa copie de secours est saine.	Bloque caja {0} dañado; su copia de seguridad está intacta.
+Bloc boîte {0} : reprendre la copie de secours	Bloque caja {0}: recuperar la copia de seguridad
+Bloc boîte {0} abîmé, sans copie de secours saine.	Bloque caja {0} dañado, sin copia de seguridad intacta.
+Bloc boîte {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque caja {0}: recalcular la suma de control (datos aceptados tal cual)
+Bloc sac abîmé ; sa copie de secours est saine.	Bloque mochila dañado; su copia de seguridad está intacta.
+Bloc sac : reprendre la copie de secours	Bloque mochila: recuperar la copia de seguridad
+Bloc sac abîmé, sans copie de secours saine.	Bloque mochila dañado, sin copia de seguridad intacta.
+Bloc sac : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque mochila: recalcular la suma de control (datos aceptados tal cual)
+Bloc équipe abîmé ; sa copie de secours est saine.	Bloque equipo dañado; su copia de seguridad está intacta.
+Bloc équipe : reprendre la copie de secours	Bloque equipo: recuperar la copia de seguridad
+Bloc équipe abîmé, sans copie de secours saine.	Bloque equipo dañado, sin copia de seguridad intacta.
+Bloc équipe : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque equipo: recalcular la suma de control (datos aceptados tal cual)
+Bloc dresseur abîmé ; sa copie de secours est saine.	Bloque entrenador dañado; su copia de seguridad está intacta.
+Bloc dresseur : reprendre la copie de secours	Bloque entrenador: recuperar la copia de seguridad
+Bloc dresseur abîmé, sans copie de secours saine.	Bloque entrenador dañado, sin copia de seguridad intacta.
+Bloc dresseur : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque entrenador: recalcular la suma de control (datos aceptados tal cual)
+Bloc n° {0} abîmé ; sa copie de secours est saine.	Bloque n.º {0} dañado; su copia de seguridad está intacta.
+Bloc n° {0} : reprendre la copie de secours	Bloque n.º {0}: recuperar la copia de seguridad
+Bloc n° {0} abîmé, sans copie de secours saine.	Bloque n.º {0} dañado, sin copia de seguridad intacta.
+Bloc n° {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque n.º {0}: recalcular la suma de control (datos aceptados tal cual)
+~Mauvais	Pícara
