@@ -142,8 +142,55 @@ def _running(pid):
         return False
 
 
+def _close_windows(pid):
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetParent.argtypes = [wintypes.HWND]
+    user32.GetParent.restype = wintypes.HWND
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    proto = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    found = []
+
+    def owner(hwnd):
+        p = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(p))
+        return p.value
+
+    def child(hwnd, _):
+        parent = user32.GetParent(hwnd)
+        if owner(hwnd) == pid and (not parent or owner(parent) != pid):
+            found.append(hwnd)
+        return True
+
+    child_cb = proto(child)
+
+    def top(hwnd, _):
+        if owner(hwnd) == pid:
+            found.append(hwnd)
+        else:
+            user32.EnumChildWindows(hwnd, child_cb, 0)
+        return True
+
+    user32.EnumWindows(proto(top), 0)
+    for hwnd in found:
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)
+    return len(found)
+
+
 def stop_tree(proc, timeout=3.0):
     if IS_WIN:
+        try:
+            closing = proc.poll() is None and _close_windows(proc.pid)
+        except Exception:
+            closing = False
+        if closing:
+            try:
+                proc.wait(timeout=timeout)
+                return
+            except subprocess.TimeoutExpired:
+                pass
         proc.terminate()
         try:
             proc.wait(timeout=timeout)
