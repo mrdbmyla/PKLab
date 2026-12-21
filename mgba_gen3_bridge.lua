@@ -1040,12 +1040,13 @@ local function coopMaskKey(mask, w, h)
     return table.concat(rows, ",")
 end
 
-local function coopMask(sx, sy, w, h)
-    local io, vram, oam = emu.memory.io, emu.memory.vram, emu.memory.oam
-    if not io or not vram or not oam then return nil, "" end
-    local disp = io:read16(0)
-    local objPrio = 2
-    local sprites = {}
+local coopOamCache = {frame = nil, list = {}, prio = 2}
+
+local function coopOamSprites(oam, disp)
+    local frame = emu:currentFrame()
+    local c = coopOamCache
+    if c.frame == frame and c.disp == disp then return c.list, c.prio end
+    local list, prio = {}, 2
     if (disp & 0x1000) ~= 0 then
         for i = 0, 127 do
             local a0, a1, a2 = oam:read16(8 * i), oam:read16(8 * i + 2), oam:read16(8 * i + 4)
@@ -1056,12 +1057,26 @@ local function coopMask(sx, sy, w, h)
                     local y, x = a0 & 0xFF, a1 & 0x1FF
                     if y >= 160 then y = y - 256 end
                     if x >= 256 then x = x - 512 end
-                    if x == COOP_ORIGIN_X and y == COOP_ORIGIN_Y then objPrio = (a2 >> 10) & 3 end
-                    if x < sx + w and x + size[1] > sx and y < sy + h and y + size[2] > sy and y + size[2] > sy + h then
-                        sprites[#sprites + 1] = {x, y, size[1], size[2], a0, a1, a2}
-                    end
+                    if x == COOP_ORIGIN_X and y == COOP_ORIGIN_Y then prio = (a2 >> 10) & 3 end
+                    list[#list + 1] = {x, y, size[1], size[2], a0, a1, a2}
                 end
             end
+        end
+    end
+    c.frame, c.disp, c.list, c.prio = frame, disp, list, prio
+    return list, prio
+end
+
+local function coopMask(sx, sy, w, h)
+    local io, vram, oam = emu.memory.io, emu.memory.vram, emu.memory.oam
+    if not io or not vram or not oam then return nil, "" end
+    local disp = io:read16(0)
+    local all, objPrio = coopOamSprites(oam, disp)
+    local sprites = {}
+    for _, s in ipairs(all) do
+        local x, y = s[1], s[2]
+        if x < sx + w and x + s[3] > sx and y < sy + h and y + s[4] > sy and y + s[4] > sy + h then
+            sprites[#sprites + 1] = s
         end
     end
     local mask = {}
