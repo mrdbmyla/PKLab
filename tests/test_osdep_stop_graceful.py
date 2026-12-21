@@ -54,7 +54,8 @@ class StopTreeGracefulTests(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         script, out = tmp / "child.py", tmp / "closed.txt"
         script.write_text(CHILD, encoding="utf-8")
-        proc = subprocess.Popen([sys.executable, "-I", str(script), str(out), str(parent)])
+        python = getattr(sys, "_base_executable", None) or sys.executable
+        proc = subprocess.Popen([python, "-I", str(script), str(out), str(parent)])
         t0 = time.time()
         while not (tmp / "closed.txt.ready").exists() and time.time() - t0 < 10:
             time.sleep(0.05)
