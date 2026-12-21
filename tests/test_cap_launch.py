@@ -12,6 +12,21 @@ import cap_color
 
 
 class LaunchTests(unittest.TestCase):
+    def test_stop_recovers_only_after_exit(self):
+        source = ast.parse((ROOT / "app/app.py").read_bytes())
+        node = next(n for n in source.body if getattr(n, "name", "") == "_stop_emulator")
+        code = compile(ast.Module([node], []), "app.py", "exec")
+        for result in (None, 0):
+            proc = Mock()
+            proc.poll.return_value = result
+            env = dict(CURRENT_EMULATOR_PROC=proc, IS_WIN=True, _COOP_HUNT=None, _SOCIAL_GAME_LAYOUT=None,
+                       _MELONDS_INPUT_LOCKS=[], _AZAHAR_INPUT_LOCKS=[], cap_color=cap_color)
+            for name in next(x for x in code.co_consts if hasattr(x, "co_names")).co_names:
+                env.setdefault(name, Mock())
+            exec(code, env)
+            env["_stop_emulator"]()
+            self.assertEqual(proc.cap_folder.cleanup.call_count, int(result is not None))
+
     @classmethod
     def setUpClass(cls):
         source = ast.parse((ROOT / "app/app.py").read_bytes())
