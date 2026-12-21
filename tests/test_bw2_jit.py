@@ -215,7 +215,7 @@ class LaunchTests(unittest.TestCase):
         nodes = [node for node in ast.parse((APP / "app.py").read_bytes()).body
                  if isinstance(node, ast.FunctionDef) and node.name in names]
         ns = dict(os=os, json=json, tempfile=tempfile, tomllib=tomllib, MELONDS_FPS=(60, 120, 30),
-                  MELONDS_KEYBOARD_DEFAULTS={"A": 1})
+                  MELONDS_KEYBOARD_DEFAULTS={"A": 1}, cap_color=__import__("cap_color"), _log_ignored=lambda: None)
         exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), ns)
         with tempfile.TemporaryDirectory() as work:
             for direct, generic, hunt, patched, expected in (
