@@ -318,6 +318,18 @@ class RestoreOriginalTests(Base):
         self.assertEqual(Path(self.path).read_bytes(), b"E" * 0x80000)
 
 
+class RubySapphireTests(unittest.TestCase):
+    def test_battle_tower_data_is_not_an_emerald_key(self):
+        for emerald, word in ((False, 0), (False, 0x00120034), (True, 0), (True, 0x89ABCDEF)):
+            with self.subTest(emerald=emerald, word=word):
+                raw = bytes(F.make_gen3_rse(emerald, word))
+                sv = F.SE.open_save_bytes(raw)
+                self.assertEqual((sv.family, sv.trainer()["money"]), ("RSE", 3000))
+                self.assertEqual(F.SE.save_family(sv), "E" if emerald else "RS")
+                F.SE.set_money(sv, 4321)
+                self.assertEqual(F.SE.open_save_bytes(F.SE.save_bytes(sv, raw)).trainer()["money"], 4321)
+
+
 class ApiTests(Base):
     def api(self, **kw):
         ns = load_app(self.path, **kw)

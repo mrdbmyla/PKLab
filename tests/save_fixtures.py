@@ -89,6 +89,21 @@ def make_gen3(counters=(1, 2), party=None, boxes=None, count=None, japanese=Fals
     return raw
 
 
+def make_gen3_rse(emerald, word=0, money=3000):
+    raw = make_gen3()
+    for o in range(0, 0x1C000, 0x1000):
+        sid = struct.unpack_from("<H", raw, o + 0xFF4)[0]
+        if sid == 0:
+            struct.pack_into("<I", raw, o + 0xAC, word)
+            if emerald:
+                raw[o + 0xEE1] = raw[o + 0xEE9] = 0xFF
+        elif sid == 1:
+            raw[o + 0x234:o + 0x234 + 104] = raw[o + 0x34:o + 0x34 + 104]
+            struct.pack_into("<I", raw, o + 0x490, money ^ (word if emerald else 0))
+        struct.pack_into("<H", raw, o + 0xFF6, SE._g3_checksum(bytes(raw[o:o + SE.GEN3_SECTION_DATA.get(sid, 3968)])))
+    return raw
+
+
 def make_gen2(family="C"):
     raw = bytearray(0x8000)
     raw[0x2008] = 99

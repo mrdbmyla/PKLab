@@ -49,8 +49,10 @@ class Gen3Save:
         if self.family == "FRLG":
             self.key = struct.unpack_from("<I", s0, 0xF20)[0]
         else:
-            k = struct.unpack_from("<I", s0, 0xAC)[0]
-            self.key = 0 if k in (0, 1) else k
+            self.key = struct.unpack_from("<I", s0, 0xAC)[0] if self.is_emerald() else 0
+
+    def is_emerald(self):
+        return self.family == "RSE" and any(self.sections[0][1][0x890:0xF2C])
 
     def _pick_slot(self):
         cands = []
@@ -1081,7 +1083,7 @@ def save_family(sv):
     if sv.gen in (2, 6, 7):
         return sv.family
     if isinstance(sv, Gen3Save):
-        return "FRLG" if sv.family == "FRLG" else ("RS" if sv.key == 0 else "E")
+        return "FRLG" if sv.family == "FRLG" else ("E" if sv.is_emerald() else "RS")
     return sv.family
 
 
