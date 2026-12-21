@@ -215,6 +215,26 @@ GEN4_LAYOUT = {
 }
 
 
+def counter_cmp(a, b):
+    if a == 0xFFFFFFFF and b != 0xFFFFFFFE:
+        return -1
+    if b == 0xFFFFFFFF and a != 0xFFFFFFFE:
+        return 1
+    return (a > b) - (a < b)
+
+
+def gen4_block_ok(raw, family, name, o):
+    size, foot = GEN4_LAYOUT[family][name][1], GEN4_LAYOUT[family]["footer"]
+    return _crc16_ccitt(raw[o:o + size - foot]) == struct.unpack_from("<H", raw, o + size - 2)[0]
+
+
+def gen4_newer(raw, a, b, size):
+    ca = struct.unpack_from("<II", raw, a + size - 0x14)
+    cb = struct.unpack_from("<II", raw, b + size - 0x14)
+    c = counter_cmp(ca[0], cb[0]) or counter_cmp(ca[1], cb[1])
+    return c > 0
+
+
 class Gen4Save:
     gen = 4
 
@@ -225,15 +245,13 @@ class Gen4Save:
         self.blocks, self.problems = {}, []
         for name in ("general", "storage"):
             start, size = L[name]
-            good = []
-            for copy in (0, 0x40000):
-                o = copy + start
-                if _crc16_ccitt(self.raw[o:o + size - L["footer"]]) == struct.unpack_from("<H", self.raw, o + size - 2)[0]:
-                    good.append((struct.unpack_from("<I", self.raw, o + size - L["footer"])[0], o))
+            good = [copy + start for copy in (0, 0x40000) if gen4_block_ok(self.raw, family, name, copy + start)]
             if not good:
                 self.problems.append(f"bloc {name} : aucune copie valide")
-                good = [(0, start)]
-            self.blocks[name] = max(good)[1]
+                good = [start]
+            if len(good) == 2 and gen4_newer(self.raw, good[1], good[0], size):
+                good = good[1:]
+            self.blocks[name] = good[0]
 
     def general(self):
         o = self.blocks["general"]
