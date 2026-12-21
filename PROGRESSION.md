@@ -22,7 +22,7 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 `5dca17f`…`06744de` (casquettes, revue, correctifs). Aucun push, aucun build.
 
 ## Exécutables
-Aucun nouveau build. Livrables antérieurs `_3dstest/exe_107g/` (35fffee, sans casquettes).
+Livrables 1.0.7 NON publiés : `_3dstest/exe_107h/` — HEAD `22c5c0b` (casquettes + bouton Amis), `PKLab.exe` `3497363aa9b8…`, `PKLab-x86_64.AppImage` `d3a70580fde2…`, `notes_1.0.7_en.md`. `check_release.py` = RELEASE OK, smoke AppImage OK. `exe_107g` et antérieurs périmés. Commits `5dca17f`..`22c5c0b` locaux, NON poussés.
 
 ## Problèmes ouverts et prochaine étape
 - Remarque non corrigée : si le `.sav` d'origine n'existe pas (nouvelle partie) et que melonDS écrivait quand même dans la copie, `CapFolder.cleanup` range ce fichier en `.casquette-recuperee` au lieu de l'adopter (cas non observé en réel).
