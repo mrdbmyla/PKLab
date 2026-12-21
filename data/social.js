@@ -1575,7 +1575,7 @@
         if ($("socialHostDialog").open) renderHostDialog();
         renderFriendList(data);
         const selected = data.rooms.find(room => room.id === activeRoom);
-        const peer = data.friends.find(friend => friend.id === activePeer);
+        const peer = data.friends.find(friend => friend.id === activePeer && friend.state === "friend");
         const hasConversation = !!(peer || selected);
         $("socialChat").hidden = !hasConversation;
         $("socialGroupHint").hidden = hasConversation;

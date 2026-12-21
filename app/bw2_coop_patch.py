@@ -110,6 +110,9 @@ def recover_state(state):
     try:
         if not backup.is_file() or not state.is_file() or melonds_states.matches(state):
             return
+        now, old = state.stat(), backup.stat()
+        if (now.st_size, now.st_mtime_ns) != (old.st_size, old.st_mtime_ns):
+            return
         manifest = json.loads(melonds_states._metadata(state).read_text(encoding="utf-8"))
         if manifest.get("state") == melonds_states._sha(backup):
             _write_state(state, backup.read_bytes(), backup.stat())

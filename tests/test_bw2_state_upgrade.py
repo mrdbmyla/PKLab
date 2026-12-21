@@ -105,13 +105,25 @@ class StateUpgradeTests(unittest.TestCase):
 
     def test_interrupted_upgrade_is_rolled_back_on_next_resume(self):
         before = self.write_state()
-        self.state.with_name("test.ml1.avant_jit").write_bytes(before)
-        self.state.write_bytes(b"MELN" + b"\0" * 64)
+        backup = self.state.with_name("test.ml1.avant_jit")
+        backup.write_bytes(before)
+        os.utime(backup, ns=(1_000_000_000, 1_000_000_000))
+        self.state.write_bytes(b"X" * len(before))
+        os.utime(self.state, ns=(1_000_000_000, 1_000_000_000))
         self.assertFalse(melonds_states.matches(self.state))
         patcher.recover_state(str(self.state))
         self.assertEqual(self.state.read_bytes(), before)
         self.assertTrue(melonds_states.matches(self.state))
         patcher.recover_state(None)
+
+    def test_newer_unsealed_state_is_never_replaced_by_the_backup(self):
+        before = self.write_state()
+        backup = self.state.with_name("test.ml1.avant_jit")
+        backup.write_bytes(before)
+        os.utime(backup, ns=(1_000_000_000, 1_000_000_000))
+        self.state.write_bytes(b"Y" * len(before))
+        patcher.recover_state(str(self.state))
+        self.assertEqual(self.state.read_bytes(), b"Y" * len(before))
 
     def test_truncated_or_unknown_container_is_not_converted(self):
         struct.pack_into("<4sHHI", self.data, 0, b"MELN", 13, 0, len(self.data) + 16)
