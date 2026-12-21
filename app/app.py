@@ -4610,8 +4610,8 @@ def white2_coop_menu(data):
             "coop_" + action, session=data.get("session"), peer=data.get("peer"), nonce=secrets.token_hex(16),
             rom_path=data.get("rom"), game=game, expected_rom=expected,
         )
-    if action == "invite":
-        return SOCIAL.coop_request("coop_invite", session=data.get("session"), peer=data.get("peer"))
+    if action in ("invite", "kick"):
+        return SOCIAL.coop_request("coop_" + action, session=data.get("session"), peer=data.get("peer"))
     if action == "close":
         return SOCIAL.coop_request("coop_close", session=data.get("session"))
     if action == "validate":

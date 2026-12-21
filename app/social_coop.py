@@ -13,7 +13,7 @@ from social_progress import valid_game
 
 ACTIONS = frozenset({
     "coop_create", "coop_list", "coop_join", "coop_state",
-    "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win", "coop_invite",
+    "coop_checkpoint", "coop_saved", "coop_close", "coop_move", "coop_live_win", "coop_invite", "coop_kick",
 }) | coop_trade_store.ACTIONS | coop_soul_link.ACTIONS
 
 LIVE_GAMES = frozenset({"POKEMON B2", "POKEMON W2"})
@@ -166,6 +166,23 @@ def _invite(db, row, me, data):
     if seat is None:
         raise CoopError("coop_party_full")
     db.execute("INSERT INTO coop_members(session, player, seat) VALUES (?, ?, ?)", (row["id"], peer, seat))
+
+
+def kicked_links(db, session, me, data):
+    peer = data.get("peer")
+    return tuple(link["id"] for link in db.execute(
+        "SELECT id FROM coop_links WHERE session = ? AND ? IN (left_player, right_player)", (session, peer)))
+
+
+def _kick(db, row, me, data):
+    peer = _match(data.get("peer"), r"[0-9A-F]{16}", "invalid_code")
+    if me != row["host"] or peer == me:
+        raise CoopError("forbidden")
+    if peer == row["guest"] and row["joined"] >= 0:
+        db.execute("UPDATE coop_sessions SET joined = -1, guest_saved = 0 WHERE id = ?", (row["id"],))
+    elif not db.execute("DELETE FROM coop_members WHERE session = ? AND player = ?", (row["id"], peer)).rowcount:
+        raise CoopError("invalid")
+    db.execute("DELETE FROM coop_soul_ready WHERE session = ? AND player = ?", (row["id"], peer))
 
 
 def _view(db, row, me):
@@ -514,6 +531,8 @@ def request(db, me, action, data):
         db.execute("UPDATE coop_sessions SET closed = 1, closed_at = ? WHERE id = ?", (time.time(), session))
     elif action == "coop_invite":
         _invite(db, row, me, data)
+    elif action == "coop_kick":
+        _kick(db, row, me, data)
     elif action == "coop_join":
         if me == row["host"]:
             raise CoopError("unknown_coop_session")

@@ -214,6 +214,7 @@ class SocialClient:
             "coop_create": {"peer": peer, "nonce": nonce},
             "coop_list": {},
             "coop_invite": {"session": session, "peer": peer},
+            "coop_kick": {"session": session, "peer": peer},
             "coop_join": {"session": session},
             "coop_state": {"session": session},
             "coop_soul_state": {"session": session},

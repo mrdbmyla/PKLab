@@ -325,7 +325,12 @@ class SocialStore:
                 return self.report(db, me, data)
             if isinstance(action, str) and action in social_coop.ACTIONS:
                 try:
+                    kicked = social_coop.kicked_links(db, data.get("session"), me, data) if action == "coop_kick" else ()
                     result = social_coop.request(db, me, action, data)
+                    if kicked:
+                        db.commit()
+                        for session in kicked:
+                            self.coop_packets.disconnect(session=session)
                     if action == "coop_close":
                         links = tuple(row["id"] for row in db.execute(
                             "SELECT id FROM coop_links WHERE session = ?", (data["session"],)))

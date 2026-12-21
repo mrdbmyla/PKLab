@@ -1046,9 +1046,9 @@
             await coopApi("close", {session: id});
             return;
         }
-        if (command === "coop_invite") {
+        if (command === "coop_invite" || command === "coop_kick") {
             const [session, peer] = id.split(":");
-            await coopApi("invite", {session, peer});
+            await coopApi(command === "coop_kick" ? "kick" : "invite", {session, peer});
             return;
         }
         const session = command === "coop_create" ? null : coop.sessions.find(entry => entry.id === id);
@@ -1398,7 +1398,10 @@
         $("socialHostText").textContent = party ? tr(coopGames[party.game].label) + " · " + (players.length + 1) + "/4" :
             tr("Invite jusqu’à 3 amis dans ta partie.");
         update("socialHostParty", players.map(player => '<span class="social-host-chip' + (player.joined ? ' social-host-in' : '') + '">' +
-            safe(player.nickname) + ' · ' + renderText(player.joined ? "a rejoint" : "invité") + '</span>').join(""));
+            safe(player.nickname) + ' · ' + renderText(player.joined ? "a rejoint" : "invité") +
+            '<button class="social-host-kick" type="button" data-social-action="coop_kick" data-id="' + safe(party.id + ":" + player.id) +
+            '" title="' + safe(tr("Retirer de la partie")) + '" aria-label="' + safe(tr("Retirer de la partie") + " : " + player.nickname) +
+            '">×</button></span>').join(""));
         $("socialHostOpen").textContent = tr(party ? "Inviter des amis" : "Héberger une partie");
         $("socialHostOpen").disabled = !!party && players.length >= 3;
         update("socialHostExtra", party ? (coop.active === party.id ? "" :
