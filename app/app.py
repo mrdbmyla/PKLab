@@ -2945,10 +2945,18 @@ def _speed_target():
     return t
 
 
+class _SpeedTargetLost(Exception):
+    pass
+
+
 def _write_speed(t, speed):
     want = struct.pack(t["fmt"], t["base"] * speed)
-    if t["pm"].read_bytes(t["addr"], len(want)) != want:
-        t["pm"].write_bytes(t["addr"], want, len(want))
+    cur = t["pm"].read_bytes(t["addr"], len(want))
+    if cur == want:
+        return
+    if cur not in {struct.pack(t["fmt"], t["base"] * s) for s in SPEED_STEPS}:
+        raise _SpeedTargetLost(cur.hex())
+    t["pm"].write_bytes(t["addr"], want, len(want))
 
 
 def _speed_log(msg):
@@ -3273,6 +3281,8 @@ def keep_emulator_speed():
                 for t in list(X4_SPEED.values()):
                     try:
                         _write_speed(t, CURRENT_SPEED)
+                    except _SpeedTargetLost:
+                        X4_SPEED.pop(t["pid"], None)
                     except Exception:
                         _log_ignored()
         return
@@ -3283,6 +3293,9 @@ def keep_emulator_speed():
         if t["addr"] and t["pid"] == CURRENT_EMULATOR_PROC.pid:
             try:
                 _write_speed(t, CURRENT_SPEED)
+            except _SpeedTargetLost as e:
+                _speed_log(f"cible modifiée ({e}), vitesse non réappliquée")
+                _forget_speed_target()
             except Exception:
                 _log_ignored()
 
