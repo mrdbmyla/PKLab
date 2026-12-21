@@ -293,5 +293,143 @@ class MonScanTests(unittest.TestCase):
         self.assertFalse(any(f["default"] for f in removes))
 
 
+class RepairTests(unittest.TestCase):
+    def repair(self, raw, ids, key=None, **kw):
+        out, after = R.repair_bytes(bytes(raw), ids, key, **kw)
+        return out, after
+
+    def test_gen3_recalc_newest_slot(self):
+        raw = F.make_gen3((5, 6))
+        raw[0xE000 + 0x1000 + 0x500] ^= 0xFF
+        out, after = self.repair(raw, ["g3_recalc_slot1"])
+        self.assertEqual(after["state"], "ok")
+        self.assertEqual(SE.Gen3Save(out).slot, 1)
+
+    def test_gen3_recalc_when_both_slots_broken(self):
+        raw = F.make_gen3((5, 6))
+        raw[0x1000 + 0x500] ^= 0xFF
+        raw[0xE000 + 0x1000 + 0x500] ^= 0xFF
+        out, after = self.repair(raw, ["g3_recalc_slot1"])
+        self.assertEqual(after["state"], "ok")
+
+    def test_gen3_keeps_flash_tail(self):
+        raw = bytes(F.make_gen3((5, 6))) + b"\x42" * 16
+        pk = bytearray(F.make_pk3(party=False))
+        pk[0x1C] ^= 1
+        raw = bytes(F.make_gen3((5, 6), boxes={(0, 0): bytes(pk)})) + b"\x42" * 16
+        out, after = self.repair(raw, ["mon:box.0.0:checksum"])
+        self.assertEqual(out[0x20000:], b"\x42" * 16)
+        self.assertEqual((after["state"], after["mons"]), ("ok", []))
+
+    def test_gen4_recalc_copy(self):
+        raw = F.make_gen4("PT", general=((1, 3), (1, 2)))
+        raw[0x20] ^= 0xFF
+        out, after = self.repair(raw, ["g4_recalc_general_0"], "POKEMON PL")
+        self.assertEqual(after["state"], "ok")
+        self.assertEqual(SE.Gen4Save(out, "PT").blocks["general"], 0)
+
+    def test_gen5_restore_block_from_backup(self):
+        raw = F.make_gen5("BW")
+        good = bytes(raw[0x3400:0x4400])
+        raw[0x3400 + 0x20] ^= 0xFF
+        out, after = self.repair(raw, ["g5_restore_4"], "POKEMON B")
+        self.assertEqual(after["state"], "ok")
+        self.assertEqual(out[0x3400:0x4400], good)
+
+    def test_gen5_table(self):
+        raw = F.make_gen5("B2W2")
+        raw[0x25F00 + 8] ^= 0xFF
+        out, after = self.repair(raw, ["g5_table"], "POKEMON W2")
+        self.assertEqual(after["state"], "ok")
+
+    def test_gen2_restore_main_keeps_rtc(self):
+        raw = F.make_gen2("C")
+        good = bytes(raw)
+        raw[0x2100] ^= 0xFF
+        out, after = self.repair(bytes(raw) + b"\x07" * 0x30, ["g2_restore_main"])
+        self.assertEqual(after["state"], "ok")
+        self.assertEqual(out[:0x8000], good)
+        self.assertEqual(out[0x8000:], b"\x07" * 0x30)
+
+    def test_gen2_box_count(self):
+        raw = F.make_gen2("C")
+        raw[2 * 0x2000 + 1 * 0x450] = 25
+        out, after = self.repair(raw, ["g2_box_count_1"])
+        self.assertEqual((after["state"], out[0x4450]), ("ok", 0))
+
+    def test_ctr_recalc_only_when_chosen(self):
+        raw = F.make_gen6()
+        raw[0x10] ^= 0xFF
+        out, after = self.repair(raw, ["ctr_recalc"])
+        self.assertEqual(after["state"], "ok")
+        self.assertEqual(out[0x10], raw[0x10])
+
+    def test_mon_moves_item_level_and_exp(self):
+        table, pockets = SE.base_table(3), {1: 1}
+        a = bytearray(F.make_pk3(moves=(33, 999)))
+        b = bytearray(F.make_pk3(item=500, pid=0x11111111))
+        c = bytearray(F.make_pk3(level=5, pid=0x22222222))
+        c[0x54] = 50
+        raw = F.make_gen3((5, 6), party=[bytes(a), bytes(b), bytes(c)])
+        ids = ["mon:party.0:moves", "mon:party.1:item", "mon:party.2:level"]
+        out, after = self.repair(raw, ids, table=table, pockets=pockets)
+        self.assertEqual(after["mons"], [])
+        party = SE.Gen3Save(out).party()
+        self.assertEqual(party[0]["moves"], [33, 0, 0, 0])
+        self.assertEqual(party[1]["item"], 0)
+        self.assertEqual(party[2]["level"], 5)
+
+    def test_pp_over_max_is_opt_in_and_clamped(self):
+        head, sub, tail = SE.pk3_unpack(F.make_pk3(moves=(33,)))
+        sub["A"][8] = 60
+        raw = F.make_gen3((5, 6), party=[SE.pk3_pack(head, sub, tail)])
+        fixes = mon_fixes(R.diagnose_bytes(bytes(raw)), ("party", 0))
+        self.assertFalse(fixes["pp"]["default"])
+        out, after = self.repair(raw, ["mon:party.0:pp"])
+        self.assertEqual(SE.Gen3Save(out).party()[0]["pp"][0], SE._move_pp(3, 33))
+        self.assertEqual(after["mons"], [])
+
+    def test_mon_exp_over_cap(self):
+        pk = SE.pk45_unpack(F.make_pk45(5))
+        head, blk, extra = pk
+        blk["A"][8:12] = (10 ** 7).to_bytes(4, "little")
+        raw = F.make_gen5("BW", party=[SE.pk45_pack(head, blk, extra)])
+        out, after = self.repair(raw, ["mon:party.0:exp"], "POKEMON B", table=SE.base_table(5))
+        self.assertEqual(after["mons"], [])
+
+    def test_remove_box_mon(self):
+        pk = bytearray(F.make_pk3(party=False))
+        pk[0x13] |= 1
+        raw = F.make_gen3((5, 6), boxes={(1, 3): bytes(pk)})
+        out, after = self.repair(raw, ["mon:box.1.3:remove"])
+        self.assertEqual((after["state"], after["mons"]), ("ok", []))
+        self.assertIsNone(SE.Gen3Save(out).pc()[0][1][3])
+
+    def test_remove_party_mon_shifts(self):
+        bad = bytearray(F.make_pk45(5, pid=0x1))
+        bad[6] ^= 1
+        raw = F.make_gen5("BW", party=[bytes(bad), F.make_pk45(5, nat=4, pid=0x2)])
+        out, after = self.repair(raw, ["mon:party.0:remove"], "POKEMON B")
+        self.assertEqual([m["species"] for m in SE.Gen5Save(out, "BW").party()], [4])
+        self.assertEqual(after["state"], "ok")
+
+    def test_party_count(self):
+        raw = F.make_gen5("BW", party=[F.make_pk45(5)])
+        raw[0x18E04] = 9
+        F.gen5_seal(raw, "BW")
+        out, after = self.repair(raw, ["party_count"], "POKEMON B")
+        self.assertEqual((after["state"], out[0x18E04]), ("ok", 1))
+
+    def test_unknown_fix_and_blank_are_refused(self):
+        with self.assertRaises(ValueError):
+            R.repair_bytes(bytes(F.make_gen3()), ["g3_recalc_slot0"])
+        with self.assertRaises(ValueError):
+            R.repair_bytes(b"\xFF" * 0x20000, ["g3_recalc_slot0"])
+
+    def test_no_fix_returns_same_bytes(self):
+        raw = bytes(F.make_gen3())
+        self.assertEqual(R.repair_bytes(raw, [])[0], raw)
+
+
 if __name__ == "__main__":
     unittest.main()

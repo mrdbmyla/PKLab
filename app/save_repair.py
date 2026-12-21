@@ -266,6 +266,174 @@ def _scan_generic(rep, sv, table, pockets):
                                 "issues": issues})
 
 
+def _error_keys(rep):
+    out = {("s", i["id"]) for i in rep["structure"] if i["level"] == "error"}
+    for m in rep["mons"]:
+        out |= {("m", m["species"], m["name"], i["text"]) for i in m["issues"] if i["level"] == "error"}
+    return out
+
+
+def repair_bytes(raw, fix_ids, game_key=None, table=None, pockets=None):
+    raw = bytes(raw)
+    before = diagnose_bytes(raw, game_key, table, pockets)
+    chosen = list(dict.fromkeys(fix_ids))
+    if not chosen:
+        return raw, before
+    if before["state"] in ("vierge", "non_pris_en_charge"):
+        raise ValueError("Rien à réparer dans cette sauvegarde.")
+    avail = {f["id"] for f in before["fixes"]}
+    unknown = [f for f in chosen if f not in avail]
+    if unknown:
+        raise ValueError("Correction inconnue ou plus proposée : " + ", ".join(unknown))
+    out = _apply(raw, before, chosen, table)
+    after = diagnose_bytes(out, game_key, table, pockets)
+    new = _error_keys(after) - _error_keys(before)
+    if new:
+        raise ValueError("Réparation annulée : elle ferait apparaître de nouvelles erreurs.")
+    return out, after
+
+
+def _apply(raw, rep, chosen, table):
+    gen, fam = rep["gen"], rep["family"]
+    structure = [f for f in chosen if not f.startswith("mon:") and f != "party_count"]
+    mons = [f for f in chosen if f.startswith("mon:") or f == "party_count"]
+    if gen == 3:
+        buf = bytearray(raw)
+        for fid in structure:
+            slot = int(fid[-1])
+            for o, sid in g3_slot(buf, slot)["sectors"]:
+                size = SE.GEN3_SECTION_DATA.get(sid, 3968)
+                struct.pack_into("<H", buf, o + 0xFF6, SE._g3_checksum(bytes(buf[o:o + size])))
+        if mons:
+            sv = SE.Gen3Save(bytes(buf[:0x20000]))
+            _apply_mons(sv, mons, table)
+            buf = bytearray(SE.save_bytes(sv, raw))
+        return bytes(buf)
+    if gen == 4:
+        buf = bytearray(raw)
+        for fid in structure:
+            _, _, name, copy = fid.split("_")
+            start, size = SE.GEN4_LAYOUT[fam][name]
+            o = int(copy) * 0x40000 + start
+            foot = SE.GEN4_LAYOUT[fam]["footer"]
+            struct.pack_into("<H", buf, o + size - 2, SE._crc16_ccitt(bytes(buf[o:o + size - foot])))
+        if mons:
+            sv = SE.Gen4Save(bytes(buf), fam)
+            _apply_mons(sv, mons, table)
+            buf = bytearray(SE.save_bytes(sv, raw))
+        return bytes(buf)
+    if gen == 5:
+        buf = bytearray(raw)
+        blocks = SE.gen5_blocks(fam)
+        d = SE.GEN5_BLOCKS[fam]["backup"]
+        for fid in structure:
+            if fid == "g5_table":
+                continue
+            o, ln, chk, mirror = blocks[int(fid.split("_")[-1])]
+            if fid.startswith("g5_restore_"):
+                buf[o:chk + 2] = buf[d + o:d + chk + 2]
+            else:
+                struct.pack_into("<H", buf, chk, SE._crc16_ccitt(bytes(buf[o:o + ln])))
+            buf[mirror:mirror + 2] = buf[chk:chk + 2]
+        if structure:
+            for o, ln, chk, mirror in blocks[:-1]:
+                if SE.gen5_block_ok(buf, 0, (o, ln, chk, mirror)):
+                    buf[mirror:mirror + 2] = buf[chk:chk + 2]
+            t0, tlen, tchk, _ = blocks[-1]
+            struct.pack_into("<H", buf, tchk, SE._crc16_ccitt(bytes(buf[t0:t0 + tlen])))
+        if mons:
+            sv = SE.Gen5Save(bytes(buf), fam)
+            _apply_mons(sv, mons, table)
+            buf = bytearray(SE.save_bytes(sv, raw))
+        return bytes(buf)
+    if gen == 2:
+        sv = g2_shell(raw[:G2.SAVE_SIZE], fam)
+        for fid in structure:
+            if fid == "g2_restore_main":
+                sv._restore_from_backup()
+            elif fid == "g2_party_count":
+                p = sv.party_base()
+                sv.raw[p] = g2_list_len(sv.raw, p, 6)
+            elif fid.startswith("g2_box_count_"):
+                base = sv.box_base(int(fid.split("_")[-1]))
+                sv.raw[base] = g2_list_len(sv.raw, base, G2.BOX_SLOTS)
+        return sv.finish() + raw[G2.SAVE_SIZE:]
+    if gen in (6, 7) and structure == ["ctr_recalc"]:
+        mod = G6 if gen == 6 else G7
+        return bytes(mod.open_save(raw, None).finish())
+    raise ValueError("Correction non applicable à cette sauvegarde.")
+
+
+def _parse_where(fid):
+    parts = fid.split(":")[1].split(".")
+    return (parts[0], *map(int, parts[1:])), fid.split(":")[2]
+
+
+def _apply_mons(sv, fids, table):
+    gen = sv.gen
+    if "party_count" in fids:
+        buf, off = SE._party_count_at(sv)
+        keep = 0
+        while keep < 6 and SE.read_mon(sv, ("party", keep))[:4] != b"\0\0\0\0":
+            keep += 1
+        struct.pack_into("<I", buf, off, keep)
+        if gen == 3:
+            SE._gen3_fix_section(sv, 1)
+        elif gen == 4:
+            SE._gen4_fix_block(sv, "general")
+        else:
+            SE._gen5_fix(sv, *SE.GEN5_BLOCKS[sv.family]["party"])
+    todo = [_parse_where(f) for f in fids if f != "party_count"]
+    removes = sorted((w for w, k in todo if k == "remove"), key=lambda w: (w[0] != "party", w[1:]), reverse=True)
+    for where, kind in todo:
+        if kind != "remove":
+            _apply_mon(sv, where, kind, table)
+    for where in removes:
+        SE.remove_mon(sv, where)
+
+
+def _apply_mon(sv, where, kind, table):
+    gen = sv.gen
+    raw = bytearray(SE.read_mon(sv, where))
+    if kind == "checksum":
+        if gen == 3:
+            SE.write_mon(sv, where, SE.pk3_pack(*SE.pk3_unpack(raw)))
+        else:
+            SE.write_mon(sv, where, SE.pk45_pack(*SE.pk45_unpack(raw)))
+        return
+    m = SE.decode_pk3(raw) if gen == 3 else SE.decode_pk45(raw, gen)
+    if kind == "moves":
+        good = [x for x in m["moves"] if x and x <= SE.MOVE_MAX[gen]]
+        SE.edit_mon(sv, where, {"moves": good + [0] * (4 - len(good))}, table)
+    elif kind == "item":
+        SE.edit_mon(sv, where, {"item": 0}, table)
+    elif kind == "exp":
+        SE.edit_mon(sv, where, {"level": 100}, table)
+    elif kind == "level":
+        if gen == 3:
+            raw[0x54] = 0
+            SE.write_mon(sv, where, bytes(raw))
+        else:
+            head, blk, extra = SE.pk45_unpack(raw)
+            extra[4] = 0
+            SE.write_mon(sv, where, SE.pk45_pack(head, blk, extra))
+        SE.edit_mon(sv, where, {"recalc": True}, table)
+    elif kind == "pp":
+        if gen == 3:
+            head, sub, tail = SE.pk3_unpack(raw)
+            pp = sub["A"]
+        else:
+            head, blk, tail = SE.pk45_unpack(raw)
+            pp = blk["B"]
+        for k in range(4):
+            mx = _max_pp(gen, m, k) if m["moves"][k] else None
+            if mx is not None and pp[8 + k] > mx:
+                pp[8 + k] = mx
+        SE.write_mon(sv, where, SE.pk3_pack(head, sub, tail) if gen == 3 else SE.pk45_pack(head, blk, tail))
+    else:
+        raise ValueError(f"Correction inconnue : {kind}")
+
+
 def _ctr(rep, raw, game_key, table, pockets):
     mod = G6 if len(raw) in G6.FAMILIES else G7
     rep["gen"] = 6 if mod is G6 else 7
