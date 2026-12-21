@@ -79,6 +79,13 @@ local function decodeAt(addr)
         spd = (ivWord >> 25) & 0x1F,
     }
 
+    local evStart = (order:find("E") - 1) * 6
+    local ev1, ev2, ev3 = decWords16[evStart + 1], decWords16[evStart + 2], decWords16[evStart + 3]
+    local evs = {
+        hp = ev1 & 0xFF, atk = (ev1 >> 8) & 0xFF, def = ev2 & 0xFF,
+        spe = (ev2 >> 8) & 0xFF, spa = ev3 & 0xFF, spd = (ev3 >> 8) & 0xFF,
+    }
+
     local level = emu:read8(addr + 0x54)
     if level < 1 or level > 100 then return nil end
     local hpCur = emu:read16(addr + 0x56)
@@ -87,7 +94,7 @@ local function decodeAt(addr)
 
     return {
         species = species, speciesInternal = speciesInternal, level = level, hpCur = hpCur, hpMax = hpMax,
-        pid = pid, otid = otid, abilitySlot = abilitySlot, ivs = ivs, moves = moves, pp = pp,
+        pid = pid, otid = otid, abilitySlot = abilitySlot, ivs = ivs, evs = evs, moves = moves, pp = pp,
         status = emu:read32(addr + 0x50),
     }
 end
@@ -896,6 +903,10 @@ local function writeSnapshot()
                 local sg = battling and mon.pid and stagesOf(mon) or nil
                 local extra = sg and string.format(',"stages":[%d,%d,%d,%d,%d,%d,%d],"active":true', sg[1], sg[2], sg[3], sg[4], sg[5], sg[6], sg[7]) or ""
                 if mon == announced then extra = extra .. ',"announced":true' end
+                if mon.evs then
+                    extra = extra .. string.format(',"evs":{"hp":%d,"atk":%d,"def":%d,"spa":%d,"spd":%d,"spe":%d}',
+                        mon.evs.hp, mon.evs.atk, mon.evs.def, mon.evs.spa, mon.evs.spd, mon.evs.spe)
+                end
                 table.insert(items, string.format(
                     '{"species":%d,"level":%d,"hpCur":%d,"hpMax":%d,"pid":%d,"otid":%d,"abilitySlot":%d,"status":%d,"ivs":{"hp":%d,"atk":%d,"def":%d,"spa":%d,"spd":%d,"spe":%d},"moves":[%d,%d,%d,%d],"pp":[%d,%d,%d,%d]}',
                     mon.species, mon.level, mon.hpCur, mon.hpMax, mon.pid, mon.otid, mon.abilitySlot, mon.status or 0,

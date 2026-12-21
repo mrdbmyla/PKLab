@@ -1,5 +1,6 @@
 import struct
 
+import mon_stats
 from pokedata import SPECIES, ABILITIES, NATURES, HACK_SPECIES_OVERRIDE, EFF, GEN6_TYPES, FORM_TYPES
 
 GEN6 = "gen6"
@@ -101,6 +102,8 @@ def decode_pokemon(mem, nds_addr, gen=5):
     want = {species_offset: "species", species_offset + 4: "tid", species_offset + 6: "sid",
             0x38 + offset_b: "iv_low", 0x3A + offset_b: "iv_high", 0x40 + offset_b: "nature_word",
             0x42 + offset_b: "flags_word"}
+    for k in range(3):
+        want[species_offset + 0x10 + 2 * k] = f"ev{k}"
     want[species_offset + 12] = "ability_word"
     attack_offset = 0x28 + offset_b
     for slot in range(4):
@@ -163,12 +166,17 @@ def decode_pokemon(mem, nds_addr, gen=5):
         if max(hp_iv, atk_iv, def_iv, spe_iv, spa_iv, spd_iv) <= 31:
             ivs = {"hp": hp_iv, "atk": atk_iv, "def": def_iv, "spa": spa_iv, "spd": spd_iv, "spe": spe_iv}
 
+    evs = None
+    if all(f"ev{k}" in got for k in range(3)):
+        b = struct.pack("<3H", got["ev0"], got["ev1"], got["ev2"])
+        evs = {"hp": b[0], "atk": b[1], "def": b[2], "spe": b[3], "spa": b[4], "spd": b[5]}
+
     moves = [got[f"move{slot}"] for slot in range(4)]
     pp = list(struct.pack("<HH", got["pp01"], got["pp23"]))
     return {
         "species": species, "hpCur": hp_cur, "hpMax": hp_max, "level": level,
         "abilityId": got["ability_word"] >> 8, "moves": moves, "pp": pp,
-        "ability": ability, "nature": nature, "ivs": ivs,
+        "ability": ability, "nature": nature, "ivs": ivs, "evs": evs,
         "pid": pid, "ot": (tid, sid), "shiny": shiny, "status": status,
     }
 
@@ -208,6 +216,8 @@ def serialize_mon(label, mon, hack_mode, opponent_player_entries=None):
         "hpCur": mon["hpCur"],
         "hpMax": mon["hpMax"],
         "ivs": mon["ivs"],
+        "evs": mon_stats.clean_evs(mon.get("evs")),
+        "hiddenPower": mon_stats.hidden_power(mon["ivs"], mon.get("hpFixedPower") is True),
         "pid": mon.get("pid"),
         "shiny": bool(mon.get("shiny")),
         "status": status_key(mon.get("status") or 0),

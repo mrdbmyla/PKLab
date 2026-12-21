@@ -2,12 +2,12 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
-- Récupération melonDS après arrêt, sous verrou de lancement, contrôle des processus et des signatures, un seul candidat valide, dates non ambiguës, sauvegardes exclusives et erreurs d’archivage distinctes (`3b59666`, `b846180`, `f8cf2e2`). Une autre instance melonDS détectée bloque la récupération ; sans `.sav`, création sans écrasement par lien physique (échec signalé si non pris en charge).
-- Pseudo Jersey 10 : cache des glyphes par police/pseudo, libération GDI sur exception (`4e01562`). Tests du lancement et de `shiny4.prepare` (`2bdbfe1`), HTML et Playwright hors réseau (`1da6ac3`).
+- Affichage des EV (Gen 3 à 7) et de la Puissance Cachée (Gen 2 à 7) sur la carte de chaque Pokémon, à côté des IV : `app/mon_stats.py` (formules), décodage `engine.py` / `azahar_reader.py` / `mgba_gen3_bridge.lua`, rendu `pklab.html` (`renderEvs`, `renderHiddenPower`), traductions EN/ES. Gen 2 : Stat Exp non lue, Puissance Cachée seule. Données absentes : rien d'affiché.
+- Avant : récupération melonDS après arrêt (`3b59666`, `b846180`, `f8cf2e2`), pseudo Jersey 10 (`4e01562`).
 
 ## Testé / NON testé
-- 339 tests OK dans les deux copies ; pyflakes propre sur les Python modifiés. Les trois contrôles HTML échouent sur `324cfc6` et passent sur la version actuelle. Écarts dépôt/source `app.py` 13/1, `shiny4.py` 2/0.
-- NON testé en jeu : récupération réelle, coop, FPS et handles GDI réels. Tests de panne sur fichiers temporaires et API simulées. `tests/playwright_library.py` exécuté : 2 tests OK.
+- 362 tests OK (dont `tests/test_mon_stats.py`, 20 tests) ; pyflakes propre sur les Python modifiés. Les trois contrôles HTML échouent sur `324cfc6` et passent sur la version actuelle. Écarts dépôt/source `app.py` 13/1, `shiny4.py` 2/0.
+- NON testé en jeu : EV/Puissance Cachée sur de vrais jeux (Gen 3 Lua vérifié sur mémoire simulée via WSL `lua5.4`, Gen 4/5/6 sur structures synthétiques ; capture `_3dstest/ui_fix/ev_fr.png`, `ev_en.png`), récupération réelle, coop, FPS et handles GDI réels. Tests de panne sur fichiers temporaires et API simulées. `tests/playwright_library.py` exécuté : 2 tests OK.
 
 ## Tranche en cours
 Aucune, aucun test RED.

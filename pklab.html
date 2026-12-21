@@ -1279,6 +1279,8 @@ if (I18N) {
     .iv-cell b { color: var(--text); }
     .iv-perfect { color: #6fd36f; }
     .iv-bad { color: #ff5c5c; }
+    .ev-tag { font-weight: 700; color: var(--text); }
+    .hp-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 
     .fiche-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 2300;
         display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -3844,6 +3846,21 @@ function renderIvs(ivs) {
         + `</div>`;
 }
 
+const EV_ORDER = [["PV", "hp"], ["Atq", "atk"], ["Def", "def"], ["ASp", "spa"], ["DSp", "spd"], ["Vit", "spe"]];
+function renderEvs(evs) {
+    if (!evs || EV_ORDER.some(([, k]) => !Number.isInteger(evs[k]))) return "";
+    const total = EV_ORDER.reduce((sum, [, k]) => sum + evs[k], 0);
+    const cells = EV_ORDER.map(([label, k]) => `<span class="iv-cell${evs[k] >= 252 ? " iv-perfect" : ""}">${label}:<b>${evs[k]}</b></span>`).join("");
+    const tip = "EV : points d'effort (252 max par stat, 510 au total)";
+    return `<div class="iv-row ev-row" role="group" title="${tip}" aria-label="${tip}"><span class="iv-cell ev-tag">EV</span>${cells}`
+        + `<span class="iv-cell${total > 510 ? " iv-bad" : ""}">Total : <b>${total}</b>/510</span></div>`;
+}
+
+function renderHiddenPower(hp) {
+    if (!hp || !TYPE_COLORS[hp.type] || !Number.isInteger(hp.power)) return "";
+    return `<div class="mon-ability hp-line"><span>Puissance Cachée :</span> ${typeTag(hp.type)} <b>${hp.power}</b></div>`;
+}
+
 const SPRITE_FALLBACK = "if(!this.dataset.fb){this.dataset.fb=1;this.src='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+this.src.split('/').pop();}else{this.style.visibility='hidden';}";
 let currentGameKey = null;
 let currentRomFiche = null;
@@ -3994,7 +4011,7 @@ function renderMon(m, side, idx) {
             <div class="hp-num" data-hp="${m.hpCur}"><b>${m.hpCur}</b> / ${m.hpMax}</div>`;
     }
 
-    const ivRow = renderIvs(m.ivs);
+    const ivRow = renderIvs(m.ivs) + renderEvs(m.evs) + renderHiddenPower(m.hiddenPower);
 
     let weakSection = "";
     if (m.weak4.length || m.weak2.length) {

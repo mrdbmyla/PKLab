@@ -233,7 +233,9 @@ def decode_mon(raw, stats_off):
     ability = {1: a1, 2: a2 or a1, 4: hidden or a1}.get(ab_num, a1)
     iv = struct.unpack_from("<I", pk, 0x74)[0]
     ivs = {k: (iv >> (5 * i)) & 31 for i, k in enumerate(("hp", "atk", "def", "spe", "spa", "spd"))}
+    evs = dict(zip(("hp", "atk", "def", "spe", "spa", "spd"), pk[0x1E:0x24]))
     return {
+        "evs": evs, "hpFixedPower": True,
         "species": species, "form": pk[0x1D] >> 3, "hpCur": hp_cur, "hpMax": hp_max, "level": level,
         "ability": ability, "nature": NATURES.get(pk[0x1C] + 1), "ivs": ivs, "pid": pid,
         "shiny": (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < SHINY_THRESHOLD,
