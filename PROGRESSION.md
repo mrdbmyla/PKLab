@@ -20,9 +20,9 @@ Correctif natif melonDS NON validé : `app/app.py` (écart 13/1, modifier les de
 
 ## Commits et exécutables
 - Poussé jusqu'à `464811e`. Locaux NON poussés : `5dca17f`..`00a4db9` (+ ce relais). Aucun exe avec la nouvelle police.
-- Livrables 1.0.7 NON publiés : `_3dstest/exe_107i/` — HEAD `7637b87`, `PKLab.exe` `755e42cd9630…`, `PKLab-x86_64.AppImage` `c67ad0b1c89b…`, `notes_1.0.7_en.md` (+ bouton Amis, sans casquette). `check_release.py` = RELEASE OK, smoke AppImage OK. `exe_107h` (avec casquette) et antérieurs périmés.
+- Livrables 1.0.7 NON publiés : `_3dstest/exe_107j/` — HEAD `f70fa85` (bouton Amis, pseudo coop Jersey 10, sans casquette), `PKLab.exe` `9756e130bcd7…` (contient `Jersey10-Regular.ttf`), `PKLab-x86_64.AppImage` `cb68cfeabcb4…`, `notes_1.0.7_en.md`. `check_release.py` = RELEASE OK, smoke AppImage OK. `exe_107i` et antérieurs périmés.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
-- L'utilisateur publie la 1.0.7 depuis `exe_107i` ; pousser les commits sur accord.
+- L'utilisateur publie la 1.0.7 depuis `exe_107j` ; pousser les commits sur accord.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` requise.
