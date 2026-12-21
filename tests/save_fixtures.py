@@ -57,23 +57,26 @@ def gen3_sector(raw, slot, k, sid, counter, data=None):
     return o
 
 
-def gen3_slot_data(party=None):
+def gen3_slot_data(party=None, count=None):
     small = bytearray(0xF80)
     small[0:8] = bytes([0xCC, 0xBF, 0xBE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF])
+    small[0xAC] = 1
     s1 = bytearray(0xF80)
     mons = party if party is not None else [make_pk3()]
-    struct.pack_into("<I", s1, 0x34, len(mons))
+    struct.pack_into("<I", s1, 0x34, len(mons) if count is None else count)
     for i, m in enumerate(mons):
         s1[0x38 + 100 * i:0x38 + 100 * (i + 1)] = m
     return {0: small, 1: s1}
 
 
-def make_gen3(counters=(1, 2), party=None, boxes=None):
+def make_gen3(counters=(1, 2), party=None, boxes=None, count=None, japanese=False):
     raw = bytearray(b"\xFF" * 0x20000)
     for slot, counter in enumerate(counters):
         if counter is None:
             continue
-        data = gen3_slot_data(party)
+        data = gen3_slot_data(party, count)
+        if japanese:
+            data[0][6:8] = b"\0\0"
         storage = bytearray(9 * 3968)
         for (b, i), m in (boxes or {}).items():
             o = 4 + (b * 30 + i) * 80

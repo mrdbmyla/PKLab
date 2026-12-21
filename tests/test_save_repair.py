@@ -58,6 +58,23 @@ class Gen3DiagnoseTests(unittest.TestCase):
         self.assertEqual(rep["state"], "non_pris_en_charge")
         self.assertEqual(rep["fixes"], [])
 
+    def test_japanese_save_with_both_slots_broken_gets_no_recalc(self):
+        raw = F.make_gen3((5, 6), japanese=True)
+        raw[0x1000 + 0x500] ^= 0xFF
+        raw[0xE000 + 0x1000 + 0x500] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []))
+
+    def test_frlg_with_seven_party_members_is_not_taken_for_rse(self):
+        raw = F.make_gen3((1, 2), count=7)
+        self.assertEqual(SE.Gen3Save(raw).family, "FRLG")
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertEqual((rep["family"], rep["state"]), ("FRLG", "reparable"))
+        self.assertIn("party_count", fix_ids(rep))
+
+    def test_counter_wrap_only_from_ffffffff_to_zero(self):
+        self.assertEqual(SE.Gen3Save(F.make_gen3((0xFFFFFFFF, 4))).slot, 0)
+
     def test_unknown_size_is_refused(self):
         rep = R.diagnose_bytes(b"\x00" * 1234)
         self.assertEqual(rep["state"], "non_pris_en_charge")

@@ -43,8 +43,8 @@ class Gen3Save:
     def __init__(self, raw):
         self.raw = bytearray(raw)
         self.slot, self.sections, self.problems = self._pick_slot()
-        s0, s1 = self.sections[0][1], self.sections[1][1]
-        self.family = "FRLG" if self._party_ok(s1, 0x34) and not self._party_ok(s1, 0x234) else "RSE"
+        s0 = self.sections[0][1]
+        self.family = "FRLG" if struct.unpack_from("<I", s0, 0xAC)[0] == 1 else "RSE"
         self.key = 0
         if self.family == "FRLG":
             self.key = struct.unpack_from("<I", s0, 0xF20)[0]

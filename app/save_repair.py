@@ -715,6 +715,8 @@ def _gen3(rep, raw, table, pockets):
     slots = [g3_slot(raw, s) for s in (0, 1)]
     if all(s["status"] == "EMPTY" for s in slots):
         return _set_blank(rep)
+    if any(raw[o + 6:o + 8] == b"\0\0" for s in slots for o, sid in s["sectors"] if sid == 0):
+        return _refuse(rep, "Sauvegarde japonaise : non prise en charge par le réparateur.")
     ok = [i for i in (0, 1) if slots[i]["status"] == "OK"]
     active = None
     if len(ok) == 2:
@@ -729,9 +731,6 @@ def _gen3(rep, raw, table, pockets):
                 if slots[i]["complete"]:
                     _g3_recalc_fix(rep, i)
         return
-    small = next(o for o, sid in slots[active]["sectors"] if sid == 0)
-    if raw[small + 6:small + 8] == b"\0\0":
-        return _refuse(rep, "Sauvegarde japonaise : non prise en charge par le réparateur.")
     _issue(rep, "g3_actif", "info",
            f"Emplacement {active + 1} valide (compteur {slots[active]['counter']}) : c'est celui que le jeu charge.")
     other = 1 - active
