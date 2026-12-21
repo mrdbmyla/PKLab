@@ -375,7 +375,7 @@ class MonScanTests(unittest.TestCase):
         raw = bytes(F.make_gen3(party=[F.make_pk3(item=500)]))
         self.assertEqual(R.diagnose_bytes(raw)["mons"], [])
         rep = R.diagnose_bytes(raw, pockets={1: 1, 13: 2})
-        self.assertTrue(mon_fixes(rep, ("party", 0))["item"]["default"])
+        self.assertFalse(mon_fixes(rep, ("party", 0))["item"]["default"])
 
     def test_level_checks_need_rom_table(self):
         pk = bytearray(F.make_pk3(level=5))
@@ -466,6 +466,15 @@ class MonScanTests(unittest.TestCase):
         removes = [f for f in rep["fixes"] if f["id"].endswith(":remove")]
         self.assertTrue(removes)
         self.assertFalse(any(f["default"] for f in removes))
+
+    def test_unknown_held_item_removal_is_never_default(self):
+        for gen, raw in ((5, F.make_gen5("BW", party=[F.make_pk45(5, item=700)])),
+                         (3, F.make_gen3(party=[F.make_pk3(item=380)]))):
+            rep = R.diagnose_bytes(bytes(raw), "POKEMON B" if gen == 5 else None, pockets={1: 1})
+            item = fix_ids(rep).get("mon:party.0:item")
+            self.assertIsNotNone(item, gen)
+            self.assertFalse(item["default"], gen)
+            self.assertNotEqual(item["risk"], "sûr", gen)
 
 
 class RepairTests(unittest.TestCase):

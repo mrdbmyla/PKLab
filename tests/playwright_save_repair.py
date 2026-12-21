@@ -28,6 +28,8 @@ REPORT = {
          "default": False, "risk": "attention"},
         {"id": "mon:party.0:level", "label": "Recalculer niveau et stats depuis l'expérience", "default": False, "risk": "sûr",
          "where": ["party", 0]},
+        {"id": "mon:party.0:item", "label": "Retirer l'objet tenu inconnu", "default": True, "risk": "sûr",
+         "where": ["party", 0]},
         {"id": "mon:box.1.3:remove", "label": "Retirer ce Pokémon (il reste dans la copie faite avant réparation)",
          "default": True, "risk": "destructif", "where": ["box", 1, 3]},
         {"id": "ctr_recalc", "label": "Recalculer les sommes de contrôle (données acceptées telles quelles)",
@@ -93,9 +95,10 @@ class SaveRepairDialog(unittest.TestCase):
         expect(dialog).to_be_visible()
         expect(page.locator("#srState")).to_have_text("Problèmes détectés : des corrections sont possibles.")
         self.assertEqual(self.checked(page), [["g5_checksum_5", True], ["g5_restore_3", False], ["g5_recalc_4", False],
-                                              ["mon:party.0:level", False], ["mon:box.1.3:remove", False],
+                                              ["mon:party.0:level", False], ["mon:party.0:item", False],
+                                              ["mon:box.1.3:remove", False],
                                               ["ctr_recalc", False]])
-        self.assertEqual(page.locator("#srFixList label").count(), 6)
+        self.assertEqual(page.locator("#srFixList label").count(), 7)
         expect(page.locator("#srMixed")).to_be_hidden()
         expect(page.locator("#srFix0")).to_be_focused()
         page.screenshot(path=str(OUT / "repair_fr.png"))

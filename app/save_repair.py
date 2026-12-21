@@ -257,7 +257,7 @@ def _scan_one(rep, sv, where, raw, table, pockets):
             if len(set(good)) != len(good):
                 add("warning", "La même attaque deux fois.")
             if m["item"] and pockets is not None and m["item"] not in pockets:
-                fx("item", "Retirer l'objet tenu inconnu", True, "sûr")
+                fx("item", "Retirer l'objet tenu inconnu")
             if sum(m["evs"]) > 510:
                 add("warning", f"EV : {sum(m['evs'])} au total (510 maximum).")
             if table and m["species"] in table and not m.get("egg"):

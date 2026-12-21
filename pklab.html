@@ -6647,7 +6647,7 @@ function srMonLabel(where, species) {
     return `${srPlace(where)} · ${species ? seName("sp", species) : "?"}`;
 }
 
-const SR_SAFE = /^(g5_checksum_\d+|g5_table|g2_restore_main|mon:(party|box)(\.\d+)+:(item|exp|level))$/;
+const SR_SAFE = /^(g5_checksum_\d+|g5_table|g2_restore_main|mon:(party|box)(\.\d+)+:(exp|level))$/;
 const SR_INDIVIDUAL = /^(mon:|party_count|g2_party_count|g2_box_count_)/;
 
 function srSafeDefault(f) {
