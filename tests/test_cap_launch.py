@@ -1,0 +1,62 @@
+import ast
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+import cap_color
+
+
+class LaunchTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        source = ast.parse((ROOT / "app/app.py").read_bytes())
+        cls.code = compile(ast.Module([node for node in source.body if getattr(node, "name", "") in
+                                       ("launch_emulator", "_launch_emulator")], []), "app.py", "exec")
+
+    def launch(self, engine, color):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        path = Path(root.name, "game.nds" if engine == "melonds" else "game.gba")
+        path.touch()
+        temp = Path(root.name, "temporary")
+        env = dict(os=os, Path=Path, IS_WIN=True, BASE_DIR=root.name, STATE=None, GBC_EXTS=(".gbc",),
+                   EMULATOR_BUNDLES={engine: {"needs_script": engine == "mgba", "label": "test"}},
+                   _EMBED_OVERLAY=False, _SAVE_LAUNCH_LOCK=__import__("threading").RLock(),
+                   cap_color=Mock(wraps=cap_color), gen4_maps=Mock(REPO_BY_GAME={}), gen5_maps=Mock(GAMES={}))
+        for name in self.code.co_names:
+            env.setdefault(name, Mock())
+        for sub in self.code.co_consts:
+            for name in getattr(sub, "co_names", ()):
+                if name not in ("str", "Exception", "OSError", "ValueError"):
+                    env.setdefault(name, Mock())
+        env["cap_color"].prepare.return_value = Mock()
+        env["cap_color"].prepare.return_value.name = str(temp)
+        env["_battery_save_path"].return_value = None
+        env["bw2_coop_patch"].for_launch.return_value = None
+        env["_ensure_bundled_extracted"].return_value = "exe"
+        env["_bridge_script"].return_value = "bridge"
+        exec(self.code, env)
+        self.assertEqual(env["launch_emulator"](engine, str(path), cap=color), (True, None))
+        self.assertEqual(env["CURRENT_ROM_PATH"], str(path))
+        return env, env["osdep"].popen_emulator.call_args.args[0], path, temp
+
+    def test_ds_redirects_battery_to_original_only(self):
+        env, args, path, temp = self.launch("melonds", "blue")
+        self.assertEqual(args, ["exe", str(temp / path.name)])
+        self.assertEqual(env["_ensure_melonds_keyboard_defaults"].call_args.kwargs["save_dir"], path.parent)
+        self.assertNotIn("bw2_folder", vars(env["CURRENT_EMULATOR_PROC"]))
+
+    def test_mgba_retains_path_and_script(self):
+        _, args, path, temp = self.launch("mgba", "blue")
+        self.assertEqual(args, ["exe", str(path), "--patch", str(temp / "cap.bps"), "--script", "bridge"])
+
+    def test_original_no_patch_or_redirect(self):
+        env, args, path, _ = self.launch("melonds", "")
+        self.assertEqual(args, ["exe", str(path)])
+        env["cap_color"].prepare.assert_not_called()
+        self.assertIsNone(env["_ensure_melonds_keyboard_defaults"].call_args.kwargs["save_dir"])
