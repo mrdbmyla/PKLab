@@ -31,23 +31,29 @@ class SoulDeathTests(unittest.TestCase):
             report = t.soul_status("rom.nds", "S", active=True, lost=["t1"])
             self.assertEqual(set(report["faint"]), {"p1"})
 
-    def test_x4_knocks_out_in_every_window(self):
-        procs = [SimpleNamespace(pid=10 + i, args=["melonDS.exe"], poll=lambda: None) for i in range(4)]
-        readers = {}
-
-        def reader_for(proc):
-            readers[proc.pid] = Mock(**{"faint_party.return_value": {"p1"}})
-            return readers[proc.pid]
-
+    def x4(self, snaps, main_battle=False):
+        procs = [SimpleNamespace(pid=10 + i, args=["melonDS.exe"], poll=lambda: None) for i in range(len(snaps))]
+        readers = {proc.pid: Mock(**{"faint_party.return_value": {"p1"}, "snapshot.return_value": snap})
+                   for proc, snap in zip(procs, snaps)}
         state = SimpleNamespace(mem=object(), nds=Mock(), nds_party_addr=0x2234000, log=Mock())
-        ns = app_functions("soul_faint", STATE=state, _in_battle=lambda: False, _log_ignored=Mock(),
-                           shiny4=SimpleNamespace(active=lambda: True, S={"procs": procs}),
-                           _x4_soul_reader=reader_for, _x4_soul_forget=Mock(), _X4_SOUL_READERS={})
-        self.assertEqual(ns["soul_faint"]({"p1"}), {"p1"})
-        self.assertEqual(sorted(readers), [10, 11, 12, 13])
-        for reader in readers.values():
-            reader.faint_party.assert_called_once_with(0x2234000, {"p1"})
+        ns = app_functions("soul_faint", "_x4_soul_faint", STATE=state, _in_battle=lambda: main_battle,
+                           _log_ignored=Mock(), shiny4=SimpleNamespace(active=lambda: True, S={"procs": procs}),
+                           _x4_soul_reader=lambda proc: readers[proc.pid], _x4_soul_forget=Mock(), _X4_SOUL_READERS={})
+        return ns["soul_faint"]({"p1"}), readers, state
+
+    def test_x4_knocks_out_in_every_window(self):
+        done, readers, state = self.x4([(0x2234000 + i, [], [], False) for i in range(4)])
+        self.assertEqual(done, {"p1"})
+        for i, reader in enumerate(readers.values()):
+            reader.faint_party.assert_called_once_with(0x2234000 + i, {"p1"})
         state.nds.faint_party.assert_not_called()
+
+    def test_x4_skips_only_windows_in_battle_or_unreadable(self):
+        snaps = [(0x2234000, [], [1], True), (0x2234000, [], [], False), None, (0x2234000, [], [], False)]
+        done, readers, _ = self.x4(snaps, main_battle=True)
+        self.assertEqual(done, {"p1"})
+        called = [pid for pid, reader in readers.items() if reader.faint_party.called]
+        self.assertEqual(called, [11, 13])
 
     def test_soul_link_keeps_syncing_during_coop_hunt(self):
         hunt = SimpleNamespace(wake=threading.Event(), target="next")

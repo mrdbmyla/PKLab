@@ -30,6 +30,7 @@ class StateUpgradeTests(unittest.TestCase):
         folder.mkdir(parents=True)
         self.state = folder / "test.ml1"
         self.data = bytearray(b"MELN" + bytes(BASE - 4) + bytes(0x400000) + bytes(0x100))
+        struct.pack_into("<HHI", self.data, 4, 13, 0, len(self.data))
         self.data[BASE + 0x3FFE00:BASE + 0x3FFE0B] = b"POKEMON B2\0"
         self.put(actor.FRAME_CALL, actor.ORIGINAL_FRAME_CALL)
 
@@ -92,6 +93,33 @@ class StateUpgradeTests(unittest.TestCase):
         prepare.assert_not_called()
         self.assertEqual(self.state.read_bytes(), before)
         self.assertFalse(self.state.with_name("test.ml1.avant_jit").exists())
+
+    def test_failed_reseal_restores_the_original_state(self):
+        before = self.write_state()
+        with patch.object(melonds_states, "seal", side_effect=OSError("disk full")):
+            result, _, folder = self.launch()
+        self.assertIsNone(result)
+        folder.cleanup.assert_called_once()
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assertTrue(melonds_states.matches(self.state))
+
+    def test_interrupted_upgrade_is_rolled_back_on_next_resume(self):
+        before = self.write_state()
+        self.state.with_name("test.ml1.avant_jit").write_bytes(before)
+        self.state.write_bytes(b"MELN" + b"\0" * 64)
+        self.assertFalse(melonds_states.matches(self.state))
+        patcher.recover_state(str(self.state))
+        self.assertEqual(self.state.read_bytes(), before)
+        self.assertTrue(melonds_states.matches(self.state))
+        patcher.recover_state(None)
+
+    def test_truncated_or_unknown_container_is_not_converted(self):
+        struct.pack_into("<4sHHI", self.data, 0, b"MELN", 13, 0, len(self.data) + 16)
+        before = self.write_state()
+        result, prepare, _ = self.launch()
+        self.assertIsNone(result)
+        prepare.assert_not_called()
+        self.assertEqual(self.state.read_bytes(), before)
 
     def test_failed_preparation_leaves_state_alone(self):
         before = self.write_state()

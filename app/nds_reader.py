@@ -456,11 +456,14 @@ class NdsReader:
         if not 1 <= count <= NUM_SLOTS:
             return set()
         done = set()
+        slots = []
         for i in range(count):
             a = self.host(party + i * size)
             raw = bytes(self.pm.read_bytes(a, size))
-            identity = f"p{struct.unpack_from('<I', raw, 0)[0]}"
-            if identity not in identities:
+            slots.append((a, raw, f"p{struct.unpack_from('<I', raw, 0)[0]}"))
+        seen = [identity for _, _, identity in slots]
+        for a, raw, identity in slots:
+            if identity not in identities or seen.count(identity) > 1:
                 continue
             head, blk, extra = SE.pk45_unpack(raw)
             if SE.pk45_pack(head, blk, extra) != raw or len(extra) < 10 or extra[6:8] == b"\0\0":

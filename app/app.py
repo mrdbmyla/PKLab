@@ -1934,6 +1934,8 @@ def _state1_for_resume(engine_key, rom_path):
     state = state1_path(engine_key, rom_path)
     with _SAVE_LAUNCH_LOCK:
         try:
+            if engine_key == "melonds":
+                bw2_coop_patch.recover_state(state)
             if engine_key == "melonds" and not melonds_states.matches(state):
                 if state and os.path.exists(state):
                     return None
@@ -5256,6 +5258,7 @@ def _run_white2_coop(proc, exe, rom_path, session, direct):
                 _WHITE2_COOP_PROCESS = proc, session
             finally:
                 soul.close()
+                _x4_soul_forget()
                 if _COOP_SOUL_LINK == (handoff, soul):
                     _COOP_SOUL_LINK = None
                 if _COOP_HUNT is handoff:
@@ -5920,50 +5923,62 @@ _X4_SOUL_READERS = {}
 
 
 def _x4_soul_reader(proc):
-    found = _X4_SOUL_READERS.get(proc.pid)
-    if found is None:
+    reader = _X4_SOUL_READERS.get(proc.pid)
+    if reader is None:
         mem = NdsMemory(os.path.basename(proc.args[0]), proc.pid, require_pid=True)
-        mem.attach()
-        base = NdsReader.find_main_ram(mem)
-        if base is None:
-            mem.pm.close_process()
+        try:
+            mem.attach()
+            found = NdsReader.find_main_ram(mem)
+            reader = NdsReader.locate(mem, found) if found else None
+        except Exception:
+            mem.close()
+            raise
+        if reader is None:
+            mem.close()
             return None
-        found = _X4_SOUL_READERS[proc.pid] = mem, NdsReader(mem, *base)
-    return found[1]
+        _X4_SOUL_READERS[proc.pid] = reader
+    return reader
 
 
 def _x4_soul_forget(keep=()):
     for pid in [pid for pid in _X4_SOUL_READERS if pid not in keep]:
-        mem, _ = _X4_SOUL_READERS.pop(pid)
         try:
-            mem.pm.close_process()
+            _X4_SOUL_READERS.pop(pid).mem.close()
         except Exception:
             _log_ignored()
 
 
-def soul_faint(identities):
-    if STATE is None or STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None or _in_battle():
-        return set()
-    if shiny4.active():
-        procs = [proc for proc in list(shiny4.S["procs"]) if proc.poll() is None]
-        _x4_soul_forget({proc.pid for proc in procs})
-        done = set()
-        for proc in procs:
-            try:
-                reader = _x4_soul_reader(proc)
-                if reader is not None:
-                    done |= reader.faint_party(STATE.nds_party_addr, identities)
-            except Exception:
+def _x4_soul_faint(identities):
+    procs = [proc for proc in list(shiny4.S["procs"]) if proc.poll() is None]
+    _x4_soul_forget({proc.pid for proc in procs})
+    done = set()
+    for proc in procs:
+        try:
+            reader = _x4_soul_reader(proc)
+            snap = reader.snapshot() if reader is not None else None
+            if not snap:
                 _x4_soul_forget({pid for pid in _X4_SOUL_READERS if pid != proc.pid})
-                _log_ignored()
+            elif not snap[3]:
+                done |= reader.faint_party(snap[0], identities)
+        except Exception:
+            _x4_soul_forget({pid for pid in _X4_SOUL_READERS if pid != proc.pid})
+            _log_ignored()
+    return done
+
+
+def soul_faint(identities):
+    if shiny4.active():
+        done = _x4_soul_faint(identities)
     else:
         _x4_soul_forget()
+        if STATE is None or STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None or _in_battle():
+            return set()
         try:
             done = STATE.nds.faint_party(STATE.nds_party_addr, identities)
         except Exception:
             _log_ignored()
             return set()
-    if done:
+    if done and STATE is not None:
         STATE.log(f"[Soul Link] {len(done)} Pokémon d'un groupe perdu mis K.O.")
     return done
 

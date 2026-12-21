@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import shutil
@@ -55,6 +56,11 @@ def _upgraded_state(rom, state):
     if game not in BW2_REVISIONS:
         return None
     data = bytearray(state.read_bytes())
+    if len(data) < 12:
+        return None
+    magic, major, _, length = struct.unpack_from("<4sHHI", data)
+    if magic != b"MELN" or major not in (12, 13) or length != len(data):
+        return None
     found = data.find(game.encode() + b"\0", 0x3FFE00, 0x401000)
     ram = found - 0x3FFE00
     if found < 0 or ram > 0x1000 or len(data) < ram + 0x400000:
@@ -70,10 +76,7 @@ def _upgraded_state(rom, state):
     return data
 
 
-def _replace_state(state, data):
-    state = Path(state)
-    stamp = state.stat()
-    shutil.copy2(state, state.with_name(state.name + ".avant_jit"))
+def _write_state(state, data, stamp):
     temp = state.with_name(state.name + ".jit_tmp")
     try:
         with temp.open("wb") as output:
@@ -84,7 +87,34 @@ def _replace_state(state, data):
         os.replace(temp, state)
     finally:
         temp.unlink(missing_ok=True)
-    melonds_states.seal(state)
+
+
+def _replace_state(state, data):
+    state = Path(state)
+    stamp = state.stat()
+    backup = state.with_name(state.name + ".avant_jit")
+    shutil.copy2(state, backup)
+    _write_state(state, data, stamp)
+    try:
+        melonds_states.seal(state)
+    except (OSError, ValueError):
+        _write_state(state, backup.read_bytes(), backup.stat())
+        raise
+
+
+def recover_state(state):
+    if not state:
+        return
+    state = Path(state)
+    backup = state.with_name(state.name + ".avant_jit")
+    try:
+        if not backup.is_file() or not state.is_file() or melonds_states.matches(state):
+            return
+        manifest = json.loads(melonds_states._metadata(state).read_text(encoding="utf-8"))
+        if manifest.get("state") == melonds_states._sha(backup):
+            _write_state(state, backup.read_bytes(), backup.stat())
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 def for_launch(rom, base, bw2_coop, state, read_ram):
