@@ -94,6 +94,14 @@ class AnalyseTests(unittest.TestCase):
         self.check(dsv(b"x" * 0x80000), "inconnu", V.UNKNOWN)
         self.check(duc2(os.urandom(0x80000)), "inconnu", V.UNKNOWN)
 
+    def test_unknown_data_after_a_container_is_never_dropped(self):
+        for wrap, kind in ((sps, "sps"), (gsv, "gsv")):
+            with self.subTest(kind=kind):
+                self.check(wrap(GEN3) + b"\0" * 40 + b"data", "inconnu", V.EXTRA)
+                self.check(wrap(GEN3) + b"x", "inconnu", V.EXTRA)
+                for pad in (b"\0", b"\xFF"):
+                    self.check(wrap(GEN3) + pad * 40, "convertible", V.FORMATS[kind], GEN3)
+
     def test_empty_padding_is_removed(self):
         for name, raw in ALL.items():
             for pad in (b"\xFF", b"\0"):

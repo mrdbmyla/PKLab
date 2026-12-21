@@ -108,6 +108,8 @@ def _sps(raw):
     if not 0x1C < size <= 0x2001C or len(payload) != size - 0x1C or not any(
             _shark_sum(header, payload, signed) == expected for signed in (False, True)):
         raise Refused(BAD_WRAP)
+    if not _uniform(raw[pos + 8 + size:]):
+        raise Refused(EXTRA)
     return payload
 
 
@@ -117,6 +119,8 @@ def _gsv(raw):
     size = {5: 0x10000, 6: 0x20000}.get(struct.unpack_from("<I", raw, 0x1C)[0]) if len(raw) > 0x430 else None
     if size is None or raw[0x42C:0x430] != GSV_FOOTER or len(raw) < 0x430 + size:
         raise Refused(BAD_WRAP)
+    if not _uniform(raw[0x430 + size:]):
+        raise Refused(EXTRA)
     return raw[0x430:0x430 + size]
 
 
