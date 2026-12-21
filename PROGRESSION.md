@@ -2,15 +2,15 @@
 Source : `C:\pkmn` ; dépôt `C:\pkmn\github`. Lire `AGENTS.md`.
 
 ## Dernière étape
-- Release 1.0.7 prête, NON publiée : `_3dstest/exe_107d/` — HEAD `4a4696c`, `PKLab.exe` sha256 `59ea0815cdbc…`, `PKLab-x86_64.AppImage` `bfbb7324bcac…`, `notes_1.0.7_en.md`. `python app\check_release.py _3dstest\exe_107d --notes _3dstest\exe_107d\notes_1.0.7_en.md` = RELEASE OK (version interne AppImage vérifiable seulement sous Linux ; après publication : `--online`).
-- Mise à jour obligatoire : écran plein page `#majGate` à chaque démarrage (vérification, installation forcée, nouvel essai 5/10/20/40/60 s, aucun bouton). Hors ligne, mode source ou test (`canUpdate` faux) : on laisse passer.
-- Linux : `paths.APPIMAGE` -> `apply_exe_update` remplace l'AppImage (asset `PKLab-x86_64.AppImage`).
-- Garde de mise à jour (`b021e2a`) : après remplacement exe/AppImage, l'ancien fichier (`.old`) est relancé avec `--update-guard <pid> <version>`, lance la nouvelle version et attend `/api/update-ok` (envoyé par la page) 180 s. Plantage ou délai -> retour à l'ancienne, `maj_rejet.json`, relance. Fermeture normale (code 0) = pas d'échec. Mise à jour légère : 90 s après `/api/update-reloading` sans confirmation -> `_drop_light_update` + rejet. `<!-- pklab:optional -->` dans les notes de release = obligation coupée. Progression `/api/update-progress`. « Quoi de neuf » une fois après mise à jour (`pklab.seenVersion`).
-- Rapports d'erreur facultatifs (`4a4696c`, Codex Astra, relu) : réglage `crash-setting.json` désactivé par défaut, `app/crash_report.py` (nettoyage, 10/session, 10 s), relais `app/social_crash.py` (validation stricte, 20/profil/24 h, 5000 signatures, 30 jours). Lecture : `deploy_relais.sh crashes` (hors dépôt, retiré du commit public).
+- Demande : optimiser, réduire les pertes de FPS, retirer les moyens de faire planter PKLab et les émulateurs. Deux audits (robustesse 14 constats, Claude Opus ; perf 15 constats, Codex Astra) puis correctifs en tranches TDD (RED puis GREEN), un commit chacune.
+- Robustesse (orchestrateur) : `421b46b` image de calque mGBA lue une fois ; `4b7d69b` peek/swap gen3 bornés EWRAM/IWRAM ≤ 0x1000 ; `ada96b8` soin/échange gen3 refusés si état de combat inconnu ; `35c8c77` verrou social mGBA horodaté (expire 5 s, rafraîchi par `poll_loop`, effacé au démarrage) ; `b00ee69` vitesse jamais écrite sur une valeur inconnue (`_SpeedTargetLost`) ; `67731da` `osdep.stop_tree` envoie WM_CLOSE (fenêtres même intégrées) avant terminate ; `ea36b27` `maj_installee.json` malformé ignoré ; `513c10f` `.emulator_pid` avec heure de création du processus (`osdep.process_start`) ; `0758ab7` corps HTTP bornés 32 Mo + menu émulateur limité aux ID existants ; `7d50944` fils manette/chien de garde/hasard ×4 survivent aux exceptions ; `67f7e7d` équipe DS revalidée avant triche/soin.
+- Perf (orchestrateur) : `6df0742` priorité normale jusqu'à ×20 (basse seulement à ×100) ; `4445260` pas de recherche d'apparence coop gen3 en solo ; `b4dcb4c` instantané Lua ≤ 8/s et verrou ≤ 15/s par seconde réelle ; `37cb402` OAM gen3 décodé une fois par image.
+- Perf/UI (Codex Astra, relu) : `470c806` scans PV DS épuisés sautés + recul dialogue 5G ; `6784133` double scan melonDS supprimé ; `5e7f77f` spectateur 30 i/s + qualité JPEG réutilisée ; `367c947` MutationObserver ignore cartes/compteurs ; `d9139c5` boucles UI sérialisées, réponses périmées ignorées, `coopApi` 6,5 s ; `c9d8c2c` rafraîchissements suspendus page masquée, statut ×4 ralenti.
+- Livrables 1.0.7 reconstruits, NON publiés : `_3dstest/exe_107e/` — HEAD `37cb402`, `PKLab.exe` `52224375143b…`, `PKLab-x86_64.AppImage` `4e70e548b33c…`, `notes_1.0.7_en.md` (6 puces ajoutées). `check_release.py` = RELEASE OK. `exe_107d` est périmé.
 
 ## Testé / NON testé
-263 tests OK (16,5 s) sur `C:\pkmn` après `4a4696c`. Linux réel (WSL, AppImage `bfbb7324bcac`) : `_3dstest/verif_20dec/appimage_guard_run.sh` -> plantage = retour arrière + rejet + relance OK ; démarrage confirmé = garde terminée, `.old` supprimé. `appimage_selfupdate.sh` : remplacement AppImage OK. Navigateur (Playwright, /api simulé) : écran, progression, « Quoi de neuf ».
-NON testé : garde sous Windows (renommage de l'exe en cours, `taskkill /T`), vraie release GitHub, consentement des rapports dans la vraie fenêtre, relais avec `social_crash`.
+301 tests OK (16,2 s). pyflakes propre sur les fichiers modifiés. Lua 5.4 (WSL) : syntaxe des deux ponts + bancs `_3dstest/verif_20dec/lua_bounds.sh`, `lua_lock.sh` (verrou + plafond), `lua_oam.sh` (cache OAM) OK. WM_CLOSE testé avec de vraies fenêtres Win32 (normale et enfant). AppImage : `appimage_smoke.sh` OK (version 1.0.7, interface servie). Codex : Chromium headless sur l'UI avec /api simulé.
+NON testé en jeu : aucun gain FPS mesuré, aucun émulateur lancé ; masque OAM, plafond Lua, priorité, fermeture propre de melonDS/mGBA/Azahar réels. NON testé : garde de mise à jour sous Windows, vraie release GitHub.
 
 ## Tranche en cours
 Aucune, aucun test RED.
@@ -19,10 +19,10 @@ Aucune, aucun test RED.
 Correctif natif melonDS NON validé : `app/app.py` (écart 13/1 avec le dépôt, ne jamais recopier le fichier entier ; modifier les deux copies par script, modèles `_3dstest/save_fix_tools/patch_*.py`), `app/shiny4.py`, `app/PKLab.spec`, `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
 
 ## Commits et déploiement
-Poussé jusqu'à `c3ee7a5` le 21/12 (accord utilisateur).
-Relais déployé le 21/12 avec `social_crash.py` (`e1da763252ad4124`) et `social_relay.py` (`03aec9df31f2faa4`), sauvegarde `/root/pklab-relais.0VW7Pm`. `deploy_relais.sh crashes` répond (vide).
+Poussé jusqu'à `c3ee7a5`. NON poussés : `3b61f5c` à `37cb402` (+ ce fichier) — attendre l'accord de l'utilisateur. Relais inchangé (déployé le 21/12, sauvegarde `/root/pklab-relais.0VW7Pm`).
 
 ## Problèmes ouverts et prochaine étape
-- L'utilisateur publie la 1.0.7 (fichiers aux noms exacts `PKLab.exe`, `PKLab-x86_64.AppImage`), puis `check_release.py --online`.
-- HUD BW2 vide contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` pendant un tel combat requise.
-- À valider en réel : captures envoyées au PC, enterrement, retrait coop, mises à jour, rapports d'erreur.
+- Accord de push, puis l'utilisateur publie la 1.0.7 depuis `exe_107e`, puis `check_release.py --online`.
+- Restent de l'audit (non faits) : restauration automatique des patchs d'entrée melonDS/Azahar si PKLab plante (l'émulateur orphelin est déjà tué au démarrage suivant) ; perf 6 (budget de la recherche RNG ×4), 7 (afficher le repli JIT coop), 9 (profondeur DS 15–30 Hz), 12 (RPC Azahar), 13 (lectures DS groupées), 14 (cartes DOM par carte), 15 (cache rencontres carte).
+- L'utilisateur n'a pas dit où il voit les chutes de FPS (émulateur, jeu, moment) : à demander pour mesurer.
+- HUD BW2 vide contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` requise.
