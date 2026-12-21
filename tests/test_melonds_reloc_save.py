@@ -1,6 +1,7 @@
 import ast
 import json
 import os
+import stat
 import sys
 import tempfile
 import threading
@@ -46,6 +47,38 @@ class AdoptRelocatedSaveTests(unittest.TestCase):
         touch(self.stray, b"B" * 512, 10)
         self.assertTrue(melonds_states.adopt_relocated_save(self.sav))
         self.assertEqual(self.sav.read_bytes(), b"B" * 512)
+
+    def test_readonly_stray_restores_writable_save_and_is_archived(self):
+        touch(self.stray, b"B" * 512, 10)
+        stamp = self.stray.stat().st_mtime_ns
+        self.stray.chmod(stat.S_IREAD)
+        messages = []
+        self.assertTrue(melonds_states.adopt_relocated_save(self.sav, log=messages.append))
+        self.assertFalse(list(self.dir.glob("*.tmp")))
+        self.assertTrue(self.sav.stat().st_mode & stat.S_IWRITE)
+        self.assertEqual(self.sav.stat().st_mtime_ns, stamp)
+        self.assertEqual(self.sav.read_bytes(), b"B" * 512)
+        self.assertEqual(Path(f"{self.stray}.bak").read_bytes(), b"B" * 512)
+        self.assertFalse(self.stray.exists())
+        self.assertEqual(messages, [])
+
+    def test_readonly_stray_preserves_replace_error_and_cleans_temp(self):
+        touch(self.sav, b"A" * 512, 100)
+        touch(self.stray, b"B" * 512, 10)
+        self.stray.chmod(stat.S_IREAD)
+        with patch("melonds_states.os.replace", side_effect=OSError("replace failed")):
+            with self.assertRaisesRegex(OSError, "replace failed"):
+                melonds_states.adopt_relocated_save(self.sav)
+        self.assertFalse(list(self.dir.glob("*.tmp")))
+        self.assertFalse(self.stray.stat().st_mode & stat.S_IWRITE)
+        self.assertEqual(self.sav.read_bytes(), b"A" * 512)
+
+    def test_cleanup_error_does_not_mask_link_error(self):
+        touch(self.stray, b"B" * 512, 10)
+        with patch("melonds_states.os.link", side_effect=OSError("link failed")), \
+                patch("melonds_states.os.remove", side_effect=PermissionError("cleanup failed")):
+            with self.assertRaisesRegex(OSError, "link failed"):
+                melonds_states.adopt_relocated_save(self.sav)
 
     def test_older_stray_is_only_set_aside(self):
         touch(self.sav, b"A" * 512, 10)
@@ -116,11 +149,14 @@ class AdoptRelocatedSaveTests(unittest.TestCase):
         for target in (self.sav, self.stray):
             touch(self.sav, b"A"*512, 100)
             touch(self.stray, b"B"*512, 10)
-            def change(src, dst, **kwargs):
-                if src == self.stray:
+            utime = os.utime
+
+            def change(path, *args, **kwargs):
+                utime(path, *args, **kwargs)
+                if str(path).endswith(".tmp"):
                     touch(target, b"C"*512, 1)
 
-            with patch("melonds_states.shutil.copystat", side_effect=change):
+            with patch("melonds_states.os.utime", side_effect=change):
                 with self.assertRaises(OSError):
                     melonds_states.adopt_relocated_save(self.sav)
             self.assertEqual(target.read_bytes(), b"C"*512)

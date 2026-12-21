@@ -1,3 +1,4 @@
+from contextlib import suppress
 import hashlib
 import json
 import os
@@ -201,7 +202,7 @@ def adopt_relocated_save(sav, *, log=warnings.warn, busy=None):
                 shutil.copyfileobj(source, file)
                 file.flush()
                 os.fsync(file.fileno())
-            shutil.copystat(stray, temporary)
+            os.utime(temporary, ns=(files[stray][1], files[stray][1]))
             if os.stat(temporary).st_size != files[stray][0]:
                 raise OSError("Copie de sauvegarde incomplète")
             check(main)
@@ -210,7 +211,8 @@ def adopt_relocated_save(sav, *, log=warnings.warn, busy=None):
             else:
                 os.link(temporary, sav)
         except BaseException:
-            os.remove(temporary)
+            with suppress(OSError):
+                os.remove(temporary)
             raise
     try:
         if main is None:
@@ -218,7 +220,16 @@ def adopt_relocated_save(sav, *, log=warnings.warn, busy=None):
         current = _save_signature(sav) if adopted else main
         _backup(stray, stray.with_name(stray.name + ".bak"), files[stray][0])
         check(current)
-        stray.unlink()
+        readonly = os.name == "nt" and not stray.stat().st_mode & stat.S_IWRITE
+        if readonly:
+            stray.chmod(stat.S_IWRITE)
+        try:
+            stray.unlink()
+        except OSError:
+            if readonly:
+                with suppress(OSError):
+                    stray.chmod(stat.S_IREAD)
+            raise
     except OSError as error:
         log(f"[Sauvegarde] Échec de l’archivage de {stray.name} : {error}")
     return adopted
