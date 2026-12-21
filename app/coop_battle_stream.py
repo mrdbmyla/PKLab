@@ -20,7 +20,7 @@ from social_relay import SocialError, pokemon, text
 
 VIDEO_LIMIT = 96 * 1024
 VIDEO_SIZE = (2560, 1440)
-VIDEO_INTERVAL = 1 / 60
+VIDEO_INTERVAL = 1 / 30
 REAUTH_GRACE = 10
 BLOCK_READS = 4
 LOG = logging.getLogger("pklab.battle")

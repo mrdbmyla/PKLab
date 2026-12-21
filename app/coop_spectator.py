@@ -126,9 +126,10 @@ def capture_battle_window(hwnd, pid, settings=None):
 
 
 HAS_WEBP = features.check("webp")
+JPEG_SETTINGS = ((95, 0), (87, 0), (80, 2), (65, 2), (45, 2))
 
 
-def battle_jpeg(image, lossless=False):
+def battle_jpeg(image, lossless=False, hint=None):
     if image is None:
         return None
     image.thumbnail(VIDEO_SIZE, Image.Resampling.NEAREST)
@@ -141,10 +142,14 @@ def battle_jpeg(image, lossless=False):
             image.save(output, "WEBP", lossless=True, method=0, quality=75)
             if output.tell() <= VIDEO_LIMIT:
                 return output.getvalue()
-        for quality, subsampling in ((95, 0), (87, 0), (80, 2), (65, 2), (45, 2)):
+        start = hint.get("index", 0) if hint and bounds == VIDEO_SIZE else 0
+        for index in range(start, len(JPEG_SETTINGS)):
+            quality, subsampling = JPEG_SETTINGS[index]
             output = BytesIO()
             image.save(output, "JPEG", quality=quality, subsampling=subsampling)
             if output.tell() <= VIDEO_LIMIT:
+                if hint is not None:
+                    hint["index"] = index
                 return output.getvalue()
     return None
 
@@ -278,13 +283,15 @@ class BattleSpectator:
 
     def _capture_frames(self, marker):
         deadline = 0.0
+        hint = {}
         previous = None
         try:
             while not self.closed and self.battle() is marker:
                 with self.frames:
                     if not self.receivers:
                         self.latest = None
-                        previous, deadline = None, 0.0
+                        previous = None
+                        hint.clear()
                         self.frames.wait(0.2)
                         continue
                     lossless = self.receivers == self.lossless_receivers
@@ -294,14 +301,14 @@ class BattleSpectator:
                 if self.closed or self.battle() is not marker:
                     return
                 started = time.perf_counter()
-                frame = battle_jpeg(self.capture(), lossless)
+                frame = battle_jpeg(self.capture(), lossless, hint)
                 with self.frames:
                     if frame is not None and frame != previous and self.receivers:
                         self.sequence += 1
                         self.latest = marker, self.sequence, frame
                         self.frames.notify_all()
                         previous = frame
-                deadline = max(deadline + VIDEO_INTERVAL, started + VIDEO_INTERVAL * 0.7)
+                deadline = started + VIDEO_INTERVAL
         finally:
             with self.frames:
                 self.latest = None
