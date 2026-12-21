@@ -1,6 +1,9 @@
 import struct
 import sys
 import unittest
+import tempfile
+import zlib
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
@@ -24,6 +27,41 @@ def gba():
 
 
 class CapTests(unittest.TestCase):
+    def test_mgba_patch_keeps_original_name_and_size(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root, "test.gb")
+            data = bytearray(512) + gbc()[256:]
+            data[0x104:0x108] = bytes.fromhex("ceed6666")
+            data[0x134:0x13f] = b"POKEMON_GLD"
+            path.write_bytes(data)
+            with cap.prepare(path, root, "mgba", "blue") as folder:
+                raw = Path(folder, "cap.bps").read_bytes()
+                self.assertEqual(raw[:9], b"BPS1\x00\x85\x00\x85\x80")
+                expected = bytearray(data)
+                for pos in range(516, 768, 64):
+                    struct.pack_into("<H", expected, pos, cap.shade("blue"))
+                self.assertEqual(struct.unpack("<III", raw[-12:]),
+                                 tuple(zlib.crc32(x) for x in (data, expected, raw[:-4])))
+                self.assertEqual(list(Path(folder).iterdir()), [Path(folder, "cap.bps")])
+            self.assertEqual(path.read_bytes(), data)
+
+    def test_ds_copy_atomic_same_basename_and_cleanup(self):
+        with tempfile.TemporaryDirectory() as root, patch.object(cap, "nds", return_value={400: 123}):
+            path = Path(root, "Été.2.nds")
+            data = bytearray(512)
+            data[12:15] = b"ADA"
+            data[0x15c:0x15e] = b"\x56\xcf"
+            path.write_bytes(data)
+            path.with_suffix(".sav").write_bytes(b"keep")
+            with cap.prepare(path, root, "melonds", "blue") as folder:
+                self.assertEqual(Path(folder, path.name).read_bytes()[400], 123)
+                self.assertEqual(len(list(Path(folder).iterdir())), 1)
+            with patch("os.replace", side_effect=OSError), self.assertRaises(OSError):
+                cap.prepare(path, root, "melonds", "blue")
+            self.assertEqual(len(list(Path(root).iterdir())), 2)
+            self.assertEqual(path.read_bytes(), data)
+            self.assertEqual(path.with_suffix(".sav").read_bytes(), b"keep")
+
     def test_ds_texture_offsets_and_shuffled_palette(self):
         data = bytearray(4096)
         struct.pack_into("<4s10xHI", data, 0, b"BTX0", 1, 20)

@@ -1,5 +1,11 @@
+import mmap
+import os
+from pathlib import Path
 import struct
+import tempfile
+import zlib
 
+import rom_finder
 from nitro3d import TexSet
 
 
@@ -119,3 +125,61 @@ def nds(rom, color):
     if len(changes) != 12:
         raise ValueError("NARC")
     return changes
+
+
+def _number(value):
+    encoded = bytearray()
+    while value >= 128:
+        encoded.append(value & 127)
+        value = (value >> 7) - 1
+    encoded.append(value | 128)
+    return encoded
+
+
+def _bps(rom, changes):
+    source = zlib.crc32(rom)
+    result = bytearray(b"BPS1") + _number(len(rom))*2 + b"\x80"
+    cursor = 0
+    for pos, value in sorted(changes.items()):
+        if pos > cursor:
+            result += _number((pos-cursor-1) << 2)
+        struct.pack_into("<H", rom, pos, value)
+        result += b"\x85" + rom[pos:pos+2]
+        cursor = pos+2
+    if cursor < len(rom):
+        result += _number((len(rom)-cursor-1) << 2)
+    result += struct.pack("<II", source, zlib.crc32(rom))
+    return result + struct.pack("<I", zlib.crc32(result))
+
+
+def prepare(path, base, engine, color):
+    path = Path(path)
+    hit = rom_finder.identify(path)
+    if not hit or hit[0] != engine or engine not in ("mgba", "melonds") or color not in COLORS:
+        raise ValueError("ROM")
+    if path.stat().st_size > (32 << 20 if engine == "mgba" else 512 << 20):
+        raise ValueError("size")
+    if engine == "mgba" and any(path.with_suffix(ext).exists() for ext in (".ips", ".ups", ".bps")):
+        raise ValueError("patch")
+    folder = tempfile.TemporaryDirectory(prefix="$pklab-cap-", dir=base, ignore_cleanup_errors=True)
+    try:
+        with path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as rom:
+            if engine == "mgba":
+                content = _bps(rom, handheld(rom, hit[1], color))
+                name = "cap.bps"
+            else:
+                for pos, value in nds(rom, color).items():
+                    struct.pack_into("<H", rom, pos, value)
+                content = rom
+                name = path.name
+            tmp = Path(folder.name, "partial.tmp")
+            with tmp.open("xb") as out:
+                if out.write(content) != len(content):
+                    raise OSError("short write")
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(tmp, Path(folder.name, name))
+        return folder
+    except Exception:
+        folder.cleanup()
+        raise
