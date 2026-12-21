@@ -181,7 +181,11 @@ def adopt_relocated_save(sav, *, log=warnings.warn, busy=None):
     stray = valid[0]
 
     def check(expected):
-        if busy and busy():
+        try:
+            running = busy and busy()
+        except Exception as error:
+            raise OSError(f"Vérification de melonDS impossible : {error}") from error
+        if running:
             raise OSError("melonDS est encore actif")
         if snapshot() != files or _save_signature(sav) != expected:
             raise OSError("Sauvegarde modifiée pendant la récupération")

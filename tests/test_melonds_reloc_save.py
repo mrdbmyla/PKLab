@@ -150,6 +150,16 @@ class AdoptRelocatedSaveTests(unittest.TestCase):
         self.assertEqual(self.sav.read_bytes(), b"B"*512)
         self.assertTrue(self.stray.exists())
 
+    def test_process_query_failure_after_replace_does_not_hide_adoption(self):
+        touch(self.sav, b"A"*512, 100)
+        touch(self.stray, b"B"*512, 10)
+        messages = []
+        busy = Mock(side_effect=[False, False, RuntimeError("WTS")])
+        self.assertTrue(melonds_states.adopt_relocated_save(self.sav, log=messages.append, busy=busy))
+        self.assertIn("WTS", " ".join(messages))
+        self.assertEqual(self.sav.read_bytes(), b"B"*512)
+        self.assertTrue(self.stray.exists())
+
 
 class MelondsConfigTests(unittest.TestCase):
     def test_prepare_disables_relocation_in_all_four_instances(self):
