@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import struct
 import tempfile
+import tomllib
 import zlib
 
 import rom_finder
@@ -205,6 +206,45 @@ class CapFolder:
             (directory / name).unlink(missing_ok=True)
         directory.rmdir()
         self.marker.unlink(missing_ok=True)
+
+
+def clean_recent(config):
+    path = Path(config)
+    try:
+        raw = path.read_bytes().decode("utf-8")
+        data = tomllib.loads(raw)
+    except (OSError, ValueError):
+        return False
+    recent = data.get("RecentROM")
+    if not isinstance(recent, list):
+        return False
+    kept = [item for item in recent if not (isinstance(item, str) and "$pklab-cap-" in item)]
+    if len(kept) == len(recent) or not all(isinstance(item, str) for item in kept):
+        return False
+    lines = raw.splitlines(keepends=True)
+    start = next((i for i, line in enumerate(lines) if re.match(r"\s*RecentROM\s*=", line)), None)
+    if start is None or any(line.lstrip().startswith("[") for line in lines[:start]):
+        return False
+    for end in range(start + 1, len(lines) + 1):
+        try:
+            if tomllib.loads("".join(lines[start:end])).get("RecentROM") == recent:
+                break
+        except ValueError:
+            continue
+    else:
+        return False
+    newline = "\r\n" if lines[start].endswith("\r\n") else "\n"
+    array = "RecentROM = [" + ", ".join(json.dumps(item, ensure_ascii=False) for item in kept) + "]" + newline
+    text = "".join(lines[:start]) + array + "".join(lines[end:])
+    if tomllib.loads(text) != {**data, "RecentROM": kept}:
+        return False
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as file:
+        file.write(text.encode("utf-8"))
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(tmp, path)
+    return True
 
 
 def recover_orphans(base):

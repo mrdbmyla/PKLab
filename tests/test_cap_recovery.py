@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -16,6 +17,33 @@ def write(path, data, stamp):
 
 
 class Recovery(unittest.TestCase):
+    def test_recent_rom_preserves_other_paths_and_settings(self):
+        config = self.base / "melonDS.toml"
+        for array in ('["D:/normal.nds", "C:/cache/$pklab-cap-abc/game.nds"]',
+                      '[\n    "C:/cache\\\\$pklab-cap-abc\\\\game.nds",\n    "D:/normal.nds",\n]'):
+            config.write_text('# titre\nRecentROM = ' + array + '\n[Instance0]\nVolume = 0\n', encoding="utf-8")
+            cap.clean_recent(config)
+            raw = config.read_text(encoding="utf-8")
+            self.assertEqual(tomllib.loads(raw), {"RecentROM": ["D:/normal.nds"], "Instance0": {"Volume": 0}})
+            self.assertTrue(raw.startswith("# titre"))
+        raw = 'RecentROM = ["$pklab-cap-abc/x.nds"\n'
+        config.write_text(raw)
+        cap.clean_recent(config)
+        self.assertEqual(config.read_text(), raw)
+
+    def test_melonds_config_write_drops_cap_recent_roms(self):
+        import ast
+        import json
+        names = {"_ensure_melonds_keyboard_defaults", "_toml_line_key", "_toml_force", "_atomic_write_text"}
+        source = ast.parse((Path(__file__).resolve().parents[1] / "app" / "app.py").read_bytes())
+        ns = dict(os=os, json=json, tempfile=tempfile, cap_color=cap, MELONDS_FPS=(60.0, 1000.0, 30.0),
+                  MELONDS_KEYBOARD_DEFAULTS={"A": 1}, _log_ignored=lambda: None)
+        exec(compile(ast.Module([n for n in source.body if getattr(n, "name", "") in names], []), "app.py", "exec"), ns)
+        config = self.base / "melonDS.toml"
+        config.write_text('RecentROM = ["D:/a.nds", "C:/x/$pklab-cap-abcdefgh/a.nds"]\n[Instance0]\n', encoding="utf-8")
+        self.assertTrue(ns["_ensure_melonds_keyboard_defaults"](str(self.base), state_dir=self.base))
+        self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["RecentROM"], ["D:/a.nds"])
+
     def test_restart_recovers_then_removes_only_cap_files(self):
         write(self.folder / "game.2.ml1.sav", b"ZZZZ", 300)
         other = self.base / "bw2-other"

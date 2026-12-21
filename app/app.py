@@ -4160,6 +4160,10 @@ def _ensure_melonds_keyboard_defaults(melonds_dir, jit=True, state_dir=None, sav
                 return False
         os.makedirs(melonds_dir, exist_ok=True)
         _atomic_write_text(toml_path, "".join(lines))
+        try:
+            cap_color.clean_recent(toml_path)
+        except OSError:
+            _log_ignored()
         return True
     except Exception:
         _log_ignored()
