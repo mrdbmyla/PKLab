@@ -49,6 +49,7 @@ def _missing_glyph(font):
     return bytes(font.getmask("\uffff"))
 
 
+@functools.lru_cache(maxsize=128)
 def plain_name_covers(font, label):
     blank = _missing_glyph(font)
     return all(ch.isspace() or bytes(font.getmask(ch)) != blank for ch in label)
@@ -349,25 +350,35 @@ class PartnerNameplate:
         pixels = premultiplied_bgra(image)
         user, gdi = _gdi()
         screen = user.GetDC(None)
-        memory = gdi.CreateCompatibleDC(screen)
-        header = _BitmapHeader(ctypes.sizeof(_BitmapHeader), image.width, -image.height, 1, 32, 0, 0, 0, 0, 0, 0)
-        bits = ctypes.c_void_p()
-        bitmap = gdi.CreateDIBSection(screen, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
+        if not screen:
+            return False
+        memory = bitmap = previous = None
         try:
+            memory = gdi.CreateCompatibleDC(screen)
+            if not memory:
+                return False
+            header = _BitmapHeader(ctypes.sizeof(_BitmapHeader), image.width, -image.height, 1, 32, 0, 0, 0, 0, 0, 0)
+            bits = ctypes.c_void_p()
+            bitmap = gdi.CreateDIBSection(screen, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
             if not bitmap or not bits:
                 return False
             ctypes.memmove(bits, pixels, len(pixels))
             previous = gdi.SelectObject(memory, bitmap)
+            if not previous:
+                return False
             blend = _Blend(0, 0, PLAIN_ALPHA, 1)
             done = user.UpdateLayeredWindow(self.hwnd, screen, ctypes.byref(wintypes.POINT(*bounds[:2])),
                                             ctypes.byref(wintypes.SIZE(*bounds[2:])), memory,
                                             ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(blend), 2)
-            gdi.SelectObject(memory, previous)
             return bool(done)
         finally:
+            if previous and not gdi.SelectObject(memory, previous):
+                gdi.DeleteDC(memory)
+                memory = None
             if bitmap:
                 gdi.DeleteObject(bitmap)
-            gdi.DeleteDC(memory)
+            if memory:
+                gdi.DeleteDC(memory)
             user.ReleaseDC(None, screen)
 
     def _paint(self, hwnd, *_):

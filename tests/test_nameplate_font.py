@@ -1,8 +1,9 @@
+import ctypes
 import sys
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import numpy
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -46,6 +47,17 @@ class FontFiles(unittest.TestCase):
 
 
 class PlainNameRendering(unittest.TestCase):
+    def test_coverage_is_cached_per_font_and_label(self):
+        first = Mock(wraps=self.font)
+        second = Mock(wraps=self.font)
+        self.assertTrue(plate.plain_name_covers(first, "Éva"))
+        count = first.getmask.call_count
+        self.assertTrue(plate.plain_name_covers(first, "Éva"))
+        self.assertEqual(first.getmask.call_count, count)
+        self.assertFalse(plate.plain_name_covers(first, "東京"))
+        self.assertTrue(plate.plain_name_covers(second, "Éva"))
+        self.assertGreater(second.getmask.call_count, 0)
+
     def setUp(self):
         self.font = plate.plain_name_font()
 
@@ -111,6 +123,28 @@ def fake_nameplate():
 
 
 class SmoothWindow(unittest.TestCase):
+    def test_present_cleans_up_in_order_on_exceptions(self):
+        pixels = ctypes.create_string_buffer(4)
+
+        def dib(dc, header, mode, bits, section, offset):
+            ctypes.cast(bits, ctypes.POINTER(ctypes.c_void_p))[0] = ctypes.addressof(pixels)
+            return 3
+
+        for fail in ("CreateDIBSection", "UpdateLayeredWindow"):
+            api = Mock()
+            api.GetDC.return_value = 1
+            api.CreateCompatibleDC.return_value = 2
+            api.CreateDIBSection.side_effect = dib
+            api.SelectObject.return_value = 4
+            getattr(api, fail).side_effect = OSError(fail)
+            obj, _ = fake_nameplate()
+            with patch("coop_ds_walk._gdi", return_value=(api, api)), self.assertRaises(OSError):
+                plate.PartnerNameplate._present(obj, Image.new("RGBA", (1, 1)), (0, 0, 1, 1))
+            cleanup = [("DeleteDC", (2,)), ("ReleaseDC", (None, 1))]
+            if fail == "UpdateLayeredWindow":
+                cleanup[:0] = [("SelectObject", (2, 4)), ("DeleteObject", (3,))]
+            self.assertEqual([(c[0], c.args) for c in api.method_calls[-len(cleanup):]], cleanup)
+
     def test_plain_name_uses_per_pixel_alpha(self):
         nameplate, win = fake_nameplate()
         nameplate.show(1, 2, (0.5, 0.5), "Mourad", 1, 0, plain_name=True)
