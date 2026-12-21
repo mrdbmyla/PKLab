@@ -111,5 +111,44 @@ class Gen4DiagnoseTests(unittest.TestCase):
         self.assertEqual(rep["state"], "non_pris_en_charge")
 
 
+class Gen5DiagnoseTests(unittest.TestCase):
+    def test_valid_save_is_ok(self):
+        for fam, key in (("BW", None), ("BW", "POKEMON W"), ("B2W2", "POKEMON B2")):
+            rep = R.diagnose_bytes(bytes(F.make_gen5(fam)), key)
+            self.assertEqual((rep["gen"], rep["family"], rep["state"], rep["fixes"]), (5, fam, "ok", []), key)
+
+    def test_b2w2_family_detected_without_key(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen5("B2W2")))
+        self.assertEqual(rep["family"], "B2W2")
+
+    def test_corrupt_main_block_with_sane_backup_offers_restore(self):
+        raw = F.make_gen5("BW")
+        raw[0x3400 + 0x20] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        self.assertEqual(rep["state"], "reparable")
+        self.assertTrue(fix_ids(rep)["g5_restore_4"]["default"])
+
+    def test_corrupt_main_and_backup_is_opt_in_recalc(self):
+        raw = F.make_gen5("BW")
+        raw[0x3400 + 0x20] ^= 0xFF
+        raw[0x24000 + 0x3400 + 0x20] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        self.assertEqual(set(fix_ids(rep)), {"g5_recalc_4"})
+        self.assertFalse(fix_ids(rep)["g5_recalc_4"]["default"])
+
+    def test_stale_table_mirror_is_safe_fix(self):
+        raw = F.make_gen5("B2W2")
+        raw[0x25F00 + 8] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON W2")
+        self.assertEqual(set(fix_ids(rep)), {"g5_table"})
+        self.assertTrue(fix_ids(rep)["g5_table"]["default"])
+
+    def test_corrupt_backup_only_is_info(self):
+        raw = F.make_gen5("BW")
+        raw[0x24000 + 0x3400 + 0x20] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        self.assertEqual((rep["state"], rep["fixes"]), ("ok", []))
+
+
 if __name__ == "__main__":
     unittest.main()

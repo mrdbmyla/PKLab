@@ -86,7 +86,54 @@ def _nds(rep, raw, game_key, table, pockets):
             return _gen4(rep, raw, fam, table, pockets)
     if _blank(raw):
         return _set_blank(rep)
+    if game_key in SE.GEN5_FAMILY:
+        return _gen5(rep, raw, SE.GEN5_FAMILY[game_key], table, pockets)
+    for fam in ("BW", "B2W2"):
+        d = SE.GEN5_BLOCKS[fam]["backup"]
+        if any(SE.gen5_block_ok(raw, base, SE.gen5_blocks(fam)[-1]) for base in (0, d)):
+            return _gen5(rep, raw, fam, table, pockets)
     _refuse(rep, "Sauvegarde DS non reconnue.")
+
+
+def g5_block_name(i):
+    if i == 0:
+        return "noms des boîtes"
+    if i <= 24:
+        return f"boîte {i}"
+    return {25: "sac", 26: "équipe", 27: "dresseur"}.get(i, f"n° {i}")
+
+
+def _gen5(rep, raw, fam, table, pockets):
+    rep["gen"], rep["family"] = 5, fam
+    blocks = SE.gen5_blocks(fam)
+    d = SE.GEN5_BLOCKS[fam]["backup"]
+    table_bad, backup_bad = False, 0
+    for i, block in enumerate(blocks[:-1]):
+        o, ln, chk, mirror = block
+        c = SE._crc16_ccitt(raw[o:o + ln])
+        name = g5_block_name(i)
+        if c != struct.unpack_from("<H", raw, chk)[0]:
+            if SE.gen5_block_ok(raw, d, block):
+                _issue(rep, f"g5_{i}", "error", f"Bloc {name} abîmé ; sa copie de secours est saine.")
+                _fix(rep, f"g5_restore_{i}", f"Bloc {name} : reprendre la copie de secours", True)
+            else:
+                _issue(rep, f"g5_{i}", "error", f"Bloc {name} abîmé, sans copie de secours saine.")
+                _fix(rep, f"g5_recalc_{i}", f"Bloc {name} : recalculer la somme de contrôle (données acceptées telles quelles)")
+            continue
+        if struct.unpack_from("<H", raw, mirror)[0] != c:
+            table_bad = True
+        if not SE.gen5_block_ok(raw, d, block):
+            backup_bad += 1
+    if not SE.gen5_block_ok(raw, 0, blocks[-1]):
+        table_bad = True
+    if table_bad:
+        _issue(rep, "g5_table", "error", "Table des sommes de contrôle incohérente (données des blocs intactes).")
+        _fix(rep, "g5_table", "Réécrire la table des sommes de contrôle", True, "sûr")
+    if backup_bad:
+        _issue(rep, "g5_secours", "info",
+               f"Copie de secours abîmée pour {backup_bad} bloc(s) : elle sera réécrite à la prochaine sauvegarde.")
+    if not rep["structure"]:
+        _issue(rep, "g5_ok", "info", f"Les {len(blocks)} blocs de la sauvegarde sont valides.")
 
 
 def _gen4(rep, raw, fam, table, pockets):
