@@ -7,6 +7,13 @@ class AutoUpdateUiTests(unittest.TestCase):
     def setUp(self):
         self.text = (Path(__file__).resolve().parents[1] / "pklab.html").read_text(encoding="utf-8")
 
+    def test_full_page_gate_hides_the_app_until_the_check_is_done(self):
+        body = self.text[self.text.index("<body>"):]
+        self.assertTrue(body[len("<body>"):].lstrip().startswith('<div id="majGate"'))
+        self.assertIn("Vérification de mise à jour en cours...", body[:800])
+        self.assertIn("#majGate { position: fixed; inset: 0; z-index: 10000;", self.text)
+        self.assertRegex(self.text, r"\nmajGateLock\(true\);")
+
     def test_startup_forces_update_and_installs_once_per_version(self):
         body = re.search(r"async function autoUpdate\(\) \{(.*?)\n\}", self.text, re.S)
         self.assertIsNotNone(body)
@@ -16,11 +23,10 @@ class AutoUpdateUiTests(unittest.TestCase):
         self.assertNotIn('id="majLater"', self.text)
         self.assertIn("d.newer", body)
         self.assertIn("d.light", body)
-        self.assertLess(body.index('classList.add("maj-forced")'), body.index("installUpdate()"))
+        self.assertLess(body.index("majGateLock(false)"), body.index('setItem("pklab.majForced"'))
         self.assertLess(body.index('setItem("pklab.majForced"'), body.index("installUpdate()"))
+        self.assertIn("majGateBlock(r.error)", body)
         self.assertIn('fetch("/api/check-update", ', self.text)
-        self.assertRegex(self.text, r'const close = \(\) => \{ if \(!modal\.classList\.contains\("maj-forced"\)\)')
-        self.assertIn("#majModal.maj-forced .tm-close { display: none; }", self.text)
         self.assertRegex(self.text, r"\nautoUpdate\(\);")
         self.assertNotRegex(self.text, r"\ncheckUpdate\(false\);")
 

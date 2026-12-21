@@ -1936,8 +1936,6 @@ if (I18N) {
     #majModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex; align-items: center;
         justify-content: center; padding: 24px; }
     #majModal[hidden] { display: none; }
-#majModal.maj-forced { z-index: 9000; }
-#majModal.maj-forced .tm-close { display: none; }
     #majModal .tm-card { --c: #3fbf6a; width: min(620px, 100%); }
     html[data-fond="clair"] #majModal .tm-card { --c: #23803c; }
     #majModal #majPanel { display: flex; flex-direction: column; gap: 14px; padding: 16px 22px 20px; overflow: auto; min-height: 0;
@@ -2140,6 +2138,32 @@ if (I18N) {
     @keyframes pk-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
     @keyframes pk-scene { from { background-position-x: 0; } to { background-position-x: 5px; } }
     @media (prefers-reduced-motion: reduce) { #toolModal .tm-head::before, #toolModal .tm-head::after { animation: none; } }
+</style>
+
+<style id="majGateCss">
+    #majGate { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 24px;
+        background: var(--bg-grad), linear-gradient(var(--lab-grid) 1px, transparent 1px) 0 0 / 28px 28px,
+        linear-gradient(90deg, var(--lab-grid) 1px, transparent 1px) 0 0 / 28px 28px, var(--bg);
+        color: var(--text); transition: opacity .35s ease; }
+    #majGate.mg-out { opacity: 0; pointer-events: none; }
+    #majGate[hidden] { display: none; }
+    #majGate .mg-card { width: min(440px, 100%); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center;
+        padding: 34px 30px 30px; border-radius: 20px; background: var(--card-bg); border: 1px solid var(--card-border);
+        border-left: 4px solid var(--accent); box-shadow: var(--lab-shadow); animation: lab-rise .45s ease-out both; }
+    #majGate .mg-logo { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); animation: lab-bob 2.4s ease-in-out infinite; }
+    #majGate h1 { margin: 0; font: 700 21px/1.25 var(--cond); letter-spacing: .01em; }
+    #majGate .mg-vers { padding: 3px 12px; border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); font: 600 13px var(--mono); color: var(--text-dim); }
+    #majGate .mg-vers b { color: var(--accent); }
+    #majGate .mg-bar { position: relative; width: 100%; height: 8px; border-radius: 999px; background: var(--plate); overflow: hidden; }
+    #majGate .mg-bar span { position: absolute; inset: 0; border-radius: inherit;
+        background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat 0 0 / 40% 100%; animation: bar-run 1.3s ease-in-out infinite; }
+    #majGate .mg-bar[hidden] { display: none; }
+    #majGate .mg-state { margin: 0; min-height: 1.4em; font-size: 13.5px; color: var(--text-dim); }
+    #majGate .mg-state:empty { display: none; }
+    #majGate .mg-go { padding: 10px 28px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-tx); font: 700 15px var(--cond); cursor: pointer; }
+    #majGate .mg-go:is(:hover, :focus-visible) { filter: brightness(1.1); outline: 2px solid var(--accent); outline-offset: 3px; }
+    #majGate .mg-go[hidden] { display: none; }
+    @media (prefers-reduced-motion: reduce) { #majGate .mg-card, #majGate .mg-logo, #majGate .mg-bar span { animation: none; } #majGate .mg-bar span { background-size: 100% 100%; opacity: .6; } }
 </style>
 
 <style id="labTheme">
@@ -3041,6 +3065,16 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
 <link rel="stylesheet" href="/data/social.css">
 </head>
 <body>
+    <div id="majGate" role="alertdialog" aria-modal="true" aria-labelledby="majGateTitle" aria-describedby="majGateState">
+        <div class="mg-card">
+            <img class="mg-logo" src="favicon.png" alt="PKLab">
+            <h1 id="majGateTitle">Vérification de mise à jour en cours...</h1>
+            <div class="mg-vers" id="majGateVers" translate="no" hidden></div>
+            <div class="mg-bar" id="majGateBar"><span></span></div>
+            <p class="mg-state" id="majGateState" aria-live="polite"></p>
+            <button type="button" class="mg-go" id="majGateGo" hidden>Télécharger</button>
+        </div>
+    </div>
     <div id="topbar">
         <button id="reopenLibraryBtn" class="bar-btn" type="button">&larr; Retour</button>
         <button id="sidebarToggle" class="bar-btn" type="button" title="Replier/déplier la colonne"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="1"/><line x1="9" y1="4" x2="9" y2="20"/><polyline class="sb-chev" points="16 9 13 12 16 15"/></svg></button>
@@ -5226,20 +5260,39 @@ maj("majGo").addEventListener("click", () => {
     if (!majLight) { fetch("/api/open-update", { method: "POST" }); return; }
     installUpdate();
 });
+const majGate = maj("majGate");
+const majGateLock = on => document.querySelectorAll("body > *:not(#majGate)").forEach(el => { el.inert = on; });
+majGateLock(true);
+maj("majGateGo").addEventListener("click", () => fetch("/api/open-update", { method: "POST" }));
+function majGateSay(title, state, done) {
+    maj("majGateTitle").textContent = tr(title);
+    maj("majGateState").textContent = state ? tr(state) : "";
+    maj("majGateBar").hidden = !!done;
+}
+function majGateBlock(state) {
+    majGateSay("Mise à jour obligatoire", state || "Une nouvelle version de PKLab est disponible. Télécharge-la pour continuer.", true);
+    maj("majGateGo").hidden = false;
+    maj("majGateGo").focus();
+}
 async function autoUpdate() {
     const d = await checkUpdate(false);
-    if (!d || !d.ok || !d.newer || !d.latest) return;
-    const modal = maj("majModal");
-    modal.classList.add("maj-forced");
-    modal.hidden = false;
+    if (!d || !d.ok || !d.newer || !d.latest) {
+        majGateLock(false);
+        majGate.classList.add("mg-out");
+        setTimeout(() => { majGate.hidden = true; }, 400);
+        return;
+    }
+    const vers = maj("majGateVers");
+    vers.innerHTML = `${escapeAttr(d.version)} &rarr; <b>${escapeAttr(d.latest)}</b>`;
+    vers.hidden = false;
     let tried = "";
     try { tried = sessionStorage.getItem("pklab.majForced") || ""; } catch (e) {  }
-    const install = d.light && tried !== d.latest;
-    maj("majState").textContent = tr(install ? "Une nouvelle version de PKLab est disponible. Installation..." :
-        "Une nouvelle version de PKLab est disponible. Télécharge-la pour continuer.");
-    if (!install) return;
+    if (!d.light || tried === d.latest) return majGateBlock();
     try { sessionStorage.setItem("pklab.majForced", d.latest); } catch (e) {  }
-    await installUpdate();
+    majGateSay("Installation de la mise à jour...", "Ne ferme pas PKLab.");
+    const r = await installUpdate();
+    if (!r.ok) return majGateBlock(r.error);
+    majGateSay("Mise à jour installée", r.reload ? "La page se recharge..." : r.restart ? "PKLab redémarre..." : "Ferme et relance PKLab pour l'utiliser.", true);
 }
 function reloadInLibrary() {
     const screen = document.getElementById("libraryScreen");
@@ -7843,7 +7896,7 @@ try {
         <b class="tm-title" translate="no">${name}</b><button type="button" class="tm-close" aria-label="×">×</button></div></div>`;
     modal.querySelector(".tm-card").appendChild(document.getElementById("majPanel"));
     document.body.appendChild(modal);
-    const close = () => { if (!modal.classList.contains("maj-forced")) modal.hidden = true; };
+    const close = () => { modal.hidden = true; };
     btn.addEventListener("click", () => { modal.hidden = false; });
     modal.querySelector(".tm-close").addEventListener("click", close);
     modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
