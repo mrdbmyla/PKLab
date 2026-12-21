@@ -196,6 +196,17 @@ class AppRepairApiTests(unittest.TestCase):
                 ns["osdep"] = SimpleNamespace(LINUX_EMU_NAMES={"mgba": ("mgba",)}, find_process=lambda names: None)
                 self.assertFalse(ns["_emulators_running"]())
 
+    def test_gba_rom_title_reaches_editor_and_repairer(self):
+        node = next(n for n in ast.parse(APP.read_bytes()).body
+                    if isinstance(n, ast.FunctionDef) and n.name == "_save_rom")
+        stem = os.path.join(self.dir.name, "Emeraude")
+        Path(stem + ".gba").write_bytes(b"\0" * 0xA0 + b"POKEMON EMER" + b"\0" * 0x60)
+        gba_title = lambda p: Path(p).read_bytes()[0xA0:0xAC].split(b"\0")[0].decode("latin-1")
+        ns = {"os": os, "_ctr_saves": dict, "GBC_EXTS": (".gbc",), "GBA_RANDO_KEYS": {"POKEMON EMER": "EMERALD"},
+              "randomizer": SimpleNamespace(R3=SimpleNamespace(gba_title=gba_title))}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "app.py", "exec"), ns)
+        self.assertEqual(ns["_save_rom"](stem + ".sav"), (stem + ".gba", "EMERALD", "POKEMON EMER"))
+
     def test_invalid_request_is_refused(self):
         ns = load_app(self.path)
         for body in ({"path": self.path, "sha256": "x", "fixes": "g5_restore_4"},

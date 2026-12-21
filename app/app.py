@@ -1168,7 +1168,8 @@ def _save_rom(sav):
         key = gen4_maps._rom_title(stem + ".nds")
         return stem + ".nds", key, key
     if os.path.isfile(stem + ".gba"):
-        return stem + ".gba", GBA_RANDO_KEYS.get(randomizer.R3.gba_title(stem + ".gba")), None
+        title = randomizer.R3.gba_title(stem + ".gba")
+        return stem + ".gba", GBA_RANDO_KEYS.get(title), title
     for ext in GBC_EXTS:
         if os.path.isfile(stem + ext):
             key = gbc_game_key(stem + ext)

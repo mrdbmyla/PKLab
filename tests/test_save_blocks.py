@@ -138,6 +138,18 @@ class Gen5BackupTests(unittest.TestCase):
         self.assertTrue(all(SE.gen5_block_ok(out, d, b) for b in SE.gen5_blocks("BW")))
 
 
+def emerald_with_key_one():
+    raw = bytearray(b"\xFF" * 0x20000)
+    data = F.gen3_slot_data()
+    s1 = data[1]
+    s1[0x234:0x234 + 4 + 100] = s1[0x34:0x34 + 4 + 100]
+    s1[0x34:0x34 + 4 + 100] = bytes(104)
+    struct.pack_into("<HH", s1, 0x34, 0x12, 0x2A1)
+    for k in range(14):
+        F.gen3_sector(raw, 0, k, k, 1, data.get(k))
+    return raw
+
+
 class EditorIdentityTests(unittest.TestCase):
     def test_ds_family_comes_from_the_save_not_the_rom(self):
         raw = bytes(F.make_gen5("B2W2", party=[F.make_pk45(5)]))
@@ -164,6 +176,26 @@ class EditorIdentityTests(unittest.TestCase):
             SE.save_bytes(sv, raw)
         sv = SE.open_save_bytes(bytes(F.make_gen4("PT")), "POKEMON PL")
         self.assertEqual((sv.family, sv.read_only), ("PT", None))
+
+    def test_gen3_rom_contradiction_is_read_only(self):
+        raw = bytes(F.make_gen3())
+        for key, ro in (("POKEMON EMER", True), ("POKEMON RUBY", True), ("POKEMON FIRE", False),
+                        ("POKEMON LEAF", False), (None, False)):
+            sv = SE.open_save_bytes(raw, key)
+            self.assertEqual((sv.family, bool(sv.read_only)), ("FRLG", ro), key)
+        sv = SE.open_save_bytes(raw, "POKEMON EMER")
+        SE.set_money(sv, 1)
+        with self.assertRaises(ValueError):
+            SE.save_bytes(sv, raw)
+
+    def test_emerald_whose_random_key_is_one_is_not_written_as_frlg(self):
+        raw = bytes(emerald_with_key_one())
+        sv = SE.open_save_bytes(raw, None)
+        self.assertTrue(sv.read_only)
+        SE.set_money(sv, 1)
+        with self.assertRaises(ValueError):
+            SE.save_bytes(sv, raw)
+        self.assertTrue(SE.open_save_bytes(raw, "POKEMON EMER").read_only)
 
     def test_write_save_leaves_file_untouched_on_mismatch(self):
         import tempfile

@@ -42,8 +42,7 @@ def _set_blank(rep):
     _issue(rep, "vierge", "info", BLANK_TEXT)
 
 
-GEN3_KEYS = {"POKEMON FIRE": "FRLG", "POKEMON LEAF": "FRLG", "POKEMON RUBY": "RSE", "POKEMON SAPP": "RSE",
-             "POKEMON EMER": "RSE"}
+GEN3_KEYS = SE.GEN3_KEYS
 
 
 def key_family(key):
@@ -905,5 +904,7 @@ def _gen3(rep, raw, table, pockets):
             _issue(rep, f"g3_slot{other}", "info",
                    f"Ancien emplacement {other + 1} abîmé : sans conséquence, il sera remplacé à la prochaine sauvegarde.")
     sv = SE.Gen3Save(raw)
+    if SE.gen3_identity_problem(sv) == SE.GEN3_UNSURE:
+        return _refuse(rep, SE.GEN3_UNSURE)
     rep["family"] = sv.family
     _scan_345(rep, sv, table, pockets)

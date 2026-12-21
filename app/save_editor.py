@@ -405,7 +405,8 @@ def open_save_bytes(raw, game_key=None):
     if G2.SAVE_SIZE <= len(raw) <= G2.SAVE_SIZE + 0x40:
         return _opened(G2.open_save(raw, game_key))
     if len(raw) in (0x20000, 0x20010):
-        return _opened(Gen3Save(raw[:0x20000]))
+        sv = Gen3Save(raw[:0x20000])
+        return _opened(sv, gen3_identity_problem(sv, game_key))
     if len(raw) == 0x80000:
         found = nds_identify(raw)
         expected = ((4, GEN4_FAMILY[game_key]) if game_key in GEN4_FAMILY else
@@ -424,6 +425,35 @@ def open_save_bytes(raw, game_key=None):
 
 ROM_MISMATCH = "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié."
 NDS_UNKNOWN = "Sauvegarde DS non reconnue avec certitude : lecture seule."
+
+
+GEN3_KEYS = {"POKEMON FIRE": "FRLG", "POKEMON LEAF": "FRLG", "POKEMON RUBY": "RSE", "POKEMON SAPP": "RSE",
+             "POKEMON EMER": "RSE"}
+GEN3_UNSURE = "Rouge Feu/Vert Feuille ou Rubis/Saphir/Émeraude : jeu incertain, lecture seule."
+
+
+def gen3_key_family(key):
+    if not isinstance(key, str):
+        return None
+    return next((fam for k, fam in GEN3_KEYS.items() if key.startswith(k)), None)
+
+
+def _g3_party_plausible(s1, off):
+    n = struct.unpack_from("<I", s1, off)[0]
+    if n > 6:
+        return False
+    return all((m := decode_pk3(s1[off + 4 + 100 * i:off + 4 + 100 * (i + 1)])) and not m["bad"] for i in range(n))
+
+
+def gen3_identity_problem(sv, game_key=None):
+    expected = gen3_key_family(game_key)
+    if expected and expected != sv.family:
+        return ROM_MISMATCH
+    s1 = sv.sections[1][1]
+    if sv.family == "FRLG" and struct.unpack_from("<I", s1, 0x234)[0] and _g3_party_plausible(s1, 0x234) and not (
+            struct.unpack_from("<I", s1, 0x34)[0] and _g3_party_plausible(s1, 0x34)):
+        return GEN3_UNSURE
+    return None
 
 
 def _opened(sv, read_only=None):

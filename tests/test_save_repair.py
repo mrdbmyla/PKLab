@@ -67,6 +67,14 @@ class Gen3DiagnoseTests(unittest.TestCase):
         rep = R.diagnose_bytes(bytes(raw))
         self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []))
 
+    def test_emerald_whose_random_key_is_one_is_refused(self):
+        from test_save_blocks import emerald_with_key_one
+        raw = bytes(emerald_with_key_one())
+        for key in (None, "POKEMON EMER"):
+            rep = R.diagnose_bytes(raw, key)
+            self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []), key)
+        self.assertEqual(R.diagnose_bytes(bytes(F.make_gen3()), "POKEMON FIRE")["state"], "ok")
+
     def test_frlg_with_seven_party_members_is_not_taken_for_rse(self):
         raw = F.make_gen3((1, 2), count=7)
         self.assertEqual(SE.Gen3Save(raw).family, "FRLG")
