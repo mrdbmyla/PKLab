@@ -40,6 +40,21 @@ def _set_blank(rep):
     _issue(rep, "vierge", "info", BLANK_TEXT)
 
 
+GEN3_KEYS = {"POKEMON FIRE": "FRLG", "POKEMON LEAF": "FRLG", "POKEMON RUBY": "RSE", "POKEMON SAPP": "RSE",
+             "POKEMON EMER": "RSE"}
+
+
+def key_family(key):
+    if not isinstance(key, str):
+        return None
+    for gen, names in ((2, G2.FAMILY_BY_GAME), (3, GEN3_KEYS), (4, SE.GEN4_FAMILY), (5, SE.GEN5_FAMILY),
+                       (6, G6.TITLES), (7, G7.TITLES)):
+        for k, fam in names.items():
+            if key == k or (gen == 3 and key.startswith(k)):
+                return gen, fam
+    return None
+
+
 def diagnose_bytes(raw, game_key=None, table=None, pockets=None):
     raw = bytes(raw)
     rep = _new()
@@ -47,6 +62,13 @@ def diagnose_bytes(raw, game_key=None, table=None, pockets=None):
         _dispatch(rep, raw, game_key, table, pockets)
     except Exception as e:
         _refuse(rep, f"Analyse impossible : {e}")
+    expected = key_family(game_key)
+    if expected and rep["gen"] and rep["state"] != "non_pris_en_charge" and (
+            expected[0] != rep["gen"] or (rep["family"] and expected[1] != rep["family"])):
+        gen = rep["gen"]
+        rep = _new()
+        rep["gen"] = gen
+        _refuse(rep, ROM_MISMATCH)
     if rep["state"] == "ok":
         errors = any(i["level"] == "error" for i in rep["structure"]) or any(
             i["level"] == "error" for m in rep["mons"] for i in m["issues"])
@@ -95,16 +117,15 @@ def _gen2(rep, raw, game_key, table, pockets):
     rep["gen"] = 2
     if _blank(raw):
         return _set_blank(rep)
-    fams = [G2.FAMILY_BY_GAME[game_key]] if game_key in G2.FAMILY_BY_GAME else ["C", "GS"]
-    checks = [lambda f: g2_main_ok(g2_shell(raw, f)) and raw[G2_CHECK2[f]] == 0x7F,
-              lambda f: g2_main_ok(g2_shell(raw, f)),
-              lambda f: g2_shell(raw, f)._backup_ok() and raw[G2_CHECK2[f]] == 0x7F,
-              lambda f: g2_shell(raw, f)._backup_ok(),
-              lambda f: raw[0x2008] == 99 and raw[G2_CHECK2[f]] == 0x7F]
-    fam = next((f for check in checks for f in fams if check(f)), None)
-    if fam is None:
+    fams = [f for f in ("C", "GS") if raw[0x2008] == 99 and raw[G2_CHECK2[f]] == 0x7F]
+    if len(fams) > 1:
+        fams = [f for f in fams if g2_main_ok(g2_shell(raw, f)) or g2_shell(raw, f)._backup_ok()]
+    if len(fams) > 1:
+        return _refuse(rep, "Sauvegarde 2G ambiguë : rien n'est modifié.")
+    if not fams:
         rep["state"] = "vierge"
         return _issue(rep, "g2_inconnu", "info", G2_UNKNOWN)
+    fam = fams[0]
     rep["family"] = fam
     sv = g2_shell(raw, fam)
     main_ok, backup_ok = g2_main_ok(sv), sv._backup_ok()
@@ -533,9 +554,9 @@ def _g4_raw_footer(raw, fam, name, copy):
     o = copy * 0x40000 + start
     if fam == "HGSS":
         count, fsize, magic, bid, _ = struct.unpack_from("<IIIHH", raw, o + size - 0x10)
-        return count, 0, fsize == size and magic == GEN4_MAGIC and bid == SE.GEN4_BLOCK_ID[name]
+        return count, 0, fsize == size and magic in SE.GEN4_MAGICS and bid == SE.GEN4_BLOCK_ID[name]
     count, block, fsize, magic, bid, _, _ = struct.unpack_from("<IIIIBBH", raw, o + size - 0x14)
-    return count, block, fsize == size and magic == GEN4_MAGIC and bid == SE.GEN4_BLOCK_ID[name]
+    return count, block, fsize == size and magic in SE.GEN4_MAGICS and bid == SE.GEN4_BLOCK_ID[name]
 
 
 def _g4_crc_only(raw, fam, name, copy):
@@ -548,25 +569,40 @@ def _g4_order(raw, fam, name, a, b):
     return SE.counter_cmp(ca[0], cb[0]) or SE.counter_cmp(ca[1], cb[1])
 
 
+def _g5_identified(raw, fam):
+    blocks = SE.gen5_blocks(fam)
+    d = SE.GEN5_BLOCKS[fam]["backup"]
+    if not any(SE.gen5_block_ok(raw, base, blocks[-1]) for base in (0, d)):
+        return False
+    good = sum(1 for b in blocks[:-1] if SE.gen5_block_ok(raw, 0, b) or SE.gen5_block_ok(raw, d, b))
+    return 2 * good >= len(blocks) - 1
+
+
+def nds_identify(raw):
+    found = [(4, f) for f in ("DP", "PT", "HGSS")
+             if any(_g4_raw_footer(raw, f, n, c)[2] for n in ("general", "storage") for c in (0, 1))]
+    found += [(5, f) for f in ("BW", "B2W2") if _g5_identified(raw, f)]
+    return found[0] if len(found) == 1 else None
+
+
+ROM_MISMATCH = "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié."
+
+
 def _nds(rep, raw, game_key, table, pockets):
-    if game_key in SE.GEN4_FAMILY:
-        fams = [SE.GEN4_FAMILY[game_key]]
-    elif game_key in SE.GEN5_FAMILY:
-        fams = []
-    else:
-        fams = ["PT", "HGSS", "DP"]
-    for fam in fams:
-        if _g4_magic(raw, fam) is not None or game_key in SE.GEN4_FAMILY:
-            return _gen4(rep, raw, fam, table, pockets)
     if _blank(raw):
+        rep["gen"] = 5 if game_key in SE.GEN5_FAMILY else 4
         return _set_blank(rep)
-    if game_key in SE.GEN5_FAMILY:
-        return _gen5(rep, raw, SE.GEN5_FAMILY[game_key], table, pockets)
-    for fam in ("BW", "B2W2"):
-        d = SE.GEN5_BLOCKS[fam]["backup"]
-        if any(SE.gen5_block_ok(raw, base, SE.gen5_blocks(fam)[-1]) for base in (0, d)):
-            return _gen5(rep, raw, fam, table, pockets)
-    _refuse(rep, "Sauvegarde DS non reconnue.")
+    found = nds_identify(raw)
+    if found is None:
+        return _refuse(rep, "Sauvegarde DS non reconnue.")
+    gen, fam = found
+    expected = SE.GEN4_FAMILY.get(game_key) or SE.GEN5_FAMILY.get(game_key)
+    if game_key in SE.GEN4_FAMILY or game_key in SE.GEN5_FAMILY:
+        if (gen, fam) != (4 if game_key in SE.GEN4_FAMILY else 5, expected):
+            return _refuse(rep, ROM_MISMATCH)
+    if gen == 4:
+        return _gen4(rep, raw, fam, table, pockets)
+    return _gen5(rep, raw, fam, table, pockets)
 
 
 def g5_block_name(i):

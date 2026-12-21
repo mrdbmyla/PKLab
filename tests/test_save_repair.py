@@ -143,6 +143,43 @@ class Gen4DiagnoseTests(unittest.TestCase):
         self.assertEqual(rep["state"], "non_pris_en_charge")
 
 
+class NdsIdentificationTests(unittest.TestCase):
+    def test_black2_save_with_black_rom_is_refused_untouched(self):
+        raw = F.make_gen5("B2W2")
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []))
+        with self.assertRaises(ValueError):
+            R.repair_bytes(bytes(raw), ["g5_table"], "POKEMON B")
+
+    def test_black2_is_identified_without_rom(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen5("B2W2")))
+        self.assertEqual((rep["family"], rep["state"]), ("B2W2", "ok"))
+
+    def test_arbitrary_512k_file_is_never_repairable(self):
+        rnd = random.Random(3)
+        raw = bytes(rnd.getrandbits(8) for _ in range(0x80000))
+        for key in (None, "POKEMON B", "POKEMON B2", "POKEMON PL", "POKEMON HG", "POKEMON D"):
+            rep = R.diagnose_bytes(raw, key)
+            self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []), key)
+
+    def test_gen4_family_contradicting_rom_is_refused(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen4("PT")), "POKEMON HG")
+        self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []))
+
+    def test_gen2_and_gen3_contradicting_rom_are_refused(self):
+        cases = ((F.make_gen2("C"), "GOLD"), (F.make_gen3((1, 2)), "POKEMON RUBY"),
+                 (F.make_gen3((1, 2)), "POKEMON PL"), (F.make_gen5("BW"), "POKEMON FIRE"))
+        for raw, key in cases:
+            rep = R.diagnose_bytes(bytes(raw), key)
+            self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []), key)
+        self.assertEqual(R.diagnose_bytes(bytes(F.make_gen3((1, 2))), "POKEMON FIRE")["state"], "ok")
+        self.assertEqual(R.diagnose_bytes(bytes(F.make_gen2("C")), "CRYSTAL")["state"], "ok")
+
+    def test_gen4_save_with_gen5_rom_is_refused(self):
+        rep = R.diagnose_bytes(bytes(F.make_gen4("DP")), "POKEMON W")
+        self.assertEqual((rep["state"], rep["fixes"]), ("non_pris_en_charge", []))
+
+
 class Gen5DiagnoseTests(unittest.TestCase):
     def test_valid_save_is_ok(self):
         for fam, key in (("BW", None), ("BW", "POKEMON W"), ("B2W2", "POKEMON B2")):
