@@ -1771,7 +1771,17 @@ def get_embedded_menu():
     return _menu_tree(user32, CURRENT_EMBEDDED_HMENU)
 
 
+def _menu_ids(items):
+    for item in items:
+        if "items" in item:
+            yield from _menu_ids(item["items"])
+        elif "id" in item and not item.get("disabled"):
+            yield item["id"]
+
+
 def send_embedded_menu_command(item_id):
+    if not isinstance(item_id, int) or item_id not in set(_menu_ids(get_embedded_menu())):
+        return False
     if CURRENT_ENGINE_KEY == "melonds":
         for label, load in (("Load State", True), ("Save State", False)):
             if item_id == _find_save_state_slot1_id(_user32(), CURRENT_EMBEDDED_HMENU, label):
@@ -7139,7 +7149,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def _read_json_body(self):
-        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except ValueError:
+            return {}
+        if not 0 <= length <= 32 << 20:
+            return {}
         body = self.rfile.read(length) if length else b""
         try:
             data = json.loads(body.decode("utf-8")) if body else {}
@@ -7551,7 +7566,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/embedded-menu-command":
             data = self._read_json_body()
-            ok = send_embedded_menu_command(int(data.get("id", 0)))
+            item_id = data.get("id")
+            ok = send_embedded_menu_command(item_id if isinstance(item_id, int) and not isinstance(item_id, bool) else 0)
             self._send_json({"ok": ok})
             return
         self.send_response(404)
