@@ -1840,3 +1840,38 @@ Vérification arrêtée : {0} sur {1}.	Check stopped: {0} of {1}.
 Aucune sauvegarde trouvée.	No save found.
 {0} sauvegardes vérifiées, {1} à regarder.	{0} saves checked, {1} to look at.
 {0} sauvegardes vérifiées, aucun problème.	{0} saves checked, no problems.
+Anciennes copies	Older copies
+Copie d'origine, avant le premier changement	Original copy, before the first change
+Avant une restauration de l'original	Before restoring the original
+Avant une Chasse Shiny	Before a Shiny Hunt
+Avant une réparation	Before a repair
+Avant un retour à une ancienne copie	Before going back to an older copy
+Copie de sécurité automatique	Automatic safety copy
+Un échange en ligne est en attente avec cette sauvegarde : termine-le ou annule-le d'abord.	An online trade is pending with this save: finish or cancel it first.
+Identique à la sauvegarde actuelle	Identical to the current save
+Revenir à cette copie	Go back to this copy
+Recherche des anciennes copies...	Looking for older copies...
+Aucune ancienne copie à côté de cette sauvegarde.	No older copy next to this save.
+{0} anciennes copies de {1}.	{0} older copies of {1}.
+{0} ancienne copie de {1}.	{0} older copy of {1}.
+Enregistre ou annule les changements dans l'éditeur avant de revenir à une copie.	Save or cancel your changes in the editor before going back to a copy.
+Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir de la même façon.	Your current game is copied next to it first: you can go back to it the same way.
+Retour à la copie...	Going back to the copy...
+Retour effectué. Ta partie d'avant est gardée à côté, dans	Done. Your previous game is kept next to it, in
+Cette copie n'existe plus ou a changé : affiche de nouveau les anciennes copies.	This copy no longer exists or has changed: show the older copies again.
+La sauvegarde a changé entre-temps : rien n'a été modifié, affiche de nouveau les anciennes copies.	The save changed in the meantime: nothing was modified, show the older copies again.
+Cette copie vient d'un autre jeu.	This copy comes from another game.
+Impossible de confirmer que cette copie vient du même jeu.	Cannot confirm that this copy comes from the same game.
+Cette copie est abîmée.	This copy is damaged.
+Cette copie ne contient aucune partie.	This copy contains no game.
+Cette copie n'est pas reconnue.	This copy is not recognized.
+Cette copie est illisible.	This copy cannot be read.
+Cette copie est identique à la sauvegarde actuelle.	This copy is identical to the current save.
+Le jeu chargera une version plus ancienne contenue dans cette copie.	The game will load an older version contained in this copy.
+Des Pokémon de cette copie ont des problèmes à corriger.	Some Pokémon in this copy have problems to fix.
+Le dresseur n'est pas le même que dans la sauvegarde actuelle.	The Trainer is not the same as in the current save.
+Cette sauvegarde est un raccourci vers un autre fichier : rien n'est modifié.	This save is a shortcut to another file: nothing is modified.
+La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été modifié.	The copy of the current save could not be verified: nothing was modified.
+La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.	The save reads back differently: your previous game is kept in the copy created next to it.
+Quitte le jeu ou l'émulateur avant de revenir à une ancienne copie.	Quit the game or emulator before going back to an older copy.
+Demande invalide	Invalid request

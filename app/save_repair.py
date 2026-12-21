@@ -448,8 +448,8 @@ def diagnose_file(path, game_key=None, table=None, pockets=None):
     return rep
 
 
-def _write_backup(path, raw, now=None):
-    base = f"{path}.avant_reparation-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
+def _write_backup(path, raw, now=None, tag="avant_reparation"):
+    base = f"{path}.{tag}-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
     n = 1
     while True:
         cand = base if n == 1 else f"{base}-{n}"
@@ -468,7 +468,7 @@ def _write_backup(path, raw, now=None):
 CHANGED = "La sauvegarde a changé pendant la réparation : rien n'a été écrit, relance le diagnostic."
 
 
-def _replace_if_unchanged(path, out, sha256):
+def _replace_if_unchanged(path, out, sha256, check=None, changed=CHANGED):
     fd, temporary = tempfile.mkstemp(prefix=".pklab-", dir=os.path.dirname(os.path.abspath(path)))
     try:
         with os.fdopen(fd, "wb") as f:
@@ -477,7 +477,9 @@ def _replace_if_unchanged(path, out, sha256):
             os.fsync(f.fileno())
         with open(path, "rb") as f:
             if _sha(f.read()) != sha256:
-                raise ValueError(CHANGED)
+                raise ValueError(changed)
+        if check:
+            check()
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):

@@ -2049,3 +2049,38 @@ Vérification arrêtée : {0} sur {1}.	Comprobación detenida: {0} de {1}.
 Aucune sauvegarde trouvée.	No se ha encontrado ninguna partida.
 {0} sauvegardes vérifiées, {1} à regarder.	{0} partidas comprobadas, {1} por revisar.
 {0} sauvegardes vérifiées, aucun problème.	{0} partidas comprobadas, sin problemas.
+Anciennes copies	Copias anteriores
+Copie d'origine, avant le premier changement	Copia original, antes del primer cambio
+Avant une restauration de l'original	Antes de restaurar el original
+Avant une Chasse Shiny	Antes de una caza de shinies
+Avant une réparation	Antes de una reparación
+Avant un retour à une ancienne copie	Antes de volver a una copia anterior
+Copie de sécurité automatique	Copia de seguridad automática
+Un échange en ligne est en attente avec cette sauvegarde : termine-le ou annule-le d'abord.	Hay un intercambio en línea pendiente con esta partida: termínalo o cancélalo primero.
+Identique à la sauvegarde actuelle	Idéntica a la partida actual
+Revenir à cette copie	Volver a esta copia
+Recherche des anciennes copies...	Buscando copias anteriores...
+Aucune ancienne copie à côté de cette sauvegarde.	No hay copias anteriores junto a esta partida.
+{0} anciennes copies de {1}.	{0} copias anteriores de {1}.
+{0} ancienne copie de {1}.	{0} copia anterior de {1}.
+Enregistre ou annule les changements dans l'éditeur avant de revenir à une copie.	Guarda o cancela los cambios en el editor antes de volver a una copia.
+Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir de la même façon.	Tu partida actual se copia primero al lado: podrás volver a ella de la misma forma.
+Retour à la copie...	Volviendo a la copia...
+Retour effectué. Ta partie d'avant est gardée à côté, dans	Hecho. Tu partida anterior se conserva al lado, en
+Cette copie n'existe plus ou a changé : affiche de nouveau les anciennes copies.	Esta copia ya no existe o ha cambiado: vuelve a mostrar las copias anteriores.
+La sauvegarde a changé entre-temps : rien n'a été modifié, affiche de nouveau les anciennes copies.	La partida ha cambiado mientras tanto: no se ha modificado nada, vuelve a mostrar las copias anteriores.
+Cette copie vient d'un autre jeu.	Esta copia es de otro juego.
+Impossible de confirmer que cette copie vient du même jeu.	No se puede confirmar que esta copia sea del mismo juego.
+Cette copie est abîmée.	Esta copia está dañada.
+Cette copie ne contient aucune partie.	Esta copia no contiene ninguna partida.
+Cette copie n'est pas reconnue.	Esta copia no se reconoce.
+Cette copie est illisible.	Esta copia no se puede leer.
+Cette copie est identique à la sauvegarde actuelle.	Esta copia es idéntica a la partida actual.
+Le jeu chargera une version plus ancienne contenue dans cette copie.	El juego cargará una versión anterior contenida en esta copia.
+Des Pokémon de cette copie ont des problèmes à corriger.	Algunos Pokémon de esta copia tienen problemas por corregir.
+Le dresseur n'est pas le même que dans la sauvegarde actuelle.	El Entrenador no es el mismo que en la partida actual.
+Cette sauvegarde est un raccourci vers un autre fichier : rien n'est modifié.	Esta partida es un acceso directo a otro archivo: no se modifica nada.
+La copie de la sauvegarde actuelle n'a pas pu être vérifiée : rien n'a été modifié.	No se ha podido verificar la copia de la partida actual: no se ha modificado nada.
+La sauvegarde relue est différente : ta partie d'avant est gardée dans la copie créée à côté.	La partida releída es diferente: tu partida anterior se conserva en la copia creada al lado.
+Quitte le jeu ou l'émulateur avant de revenir à une ancienne copie.	Sal del juego o del emulador antes de volver a una copia anterior.
+Demande invalide	Solicitud no válida

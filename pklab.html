@@ -2518,6 +2518,10 @@ if (I18N) {
     .rp-row b { overflow-wrap: anywhere; }
     .rp-row .rp-sub { grid-column: 1; color: var(--text-dim); font-size: 12px; overflow-wrap: anywhere; }
     .rp-row .rp-side { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+    .rp-row .rp-file { grid-column: 1; color: var(--text-dim); font-size: 11.5px; overflow-wrap: anywhere; }
+    .rp-row .rp-warn { grid-column: 1; font-size: 12px; font-weight: 700; }
+    .rp-row .rando-small-btn { grid-column: 2; grid-row: 1 / span 4; }
+    .rp-row .rp-side.rp-wide { grid-row: 1 / span 4; max-width: 240px; }
     .rp-row.sr-ok { border-color: #3fbf6a; } .rp-row.sr-warn { border-color: #e0a82e; } .rp-row.sr-bad { border-color: #e8455a; }
     html #toolModal .tm-head::after { image-rendering: pixelated; animation: none; opacity: .95; }
     html #toolModal .tm-head::before { display: none; }
@@ -3721,7 +3725,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <div class="rando-actions"><button id="repairGo" type="button" disabled aria-haspopup="dialog">Diagnostiquer</button>
                     <span id="repairHint" role="status"></span></div>
                 <div id="repairMore">
-                    <div class="rando-actions"><button id="repairAll" type="button" class="rando-small-btn">Tout vérifier</button></div>
+                    <div class="rando-actions"><button id="repairAll" type="button" class="rando-small-btn">Tout vérifier</button>
+                        <button id="repairCopies" type="button" class="rando-small-btn" disabled>Anciennes copies</button></div>
                     <div id="repairOut" hidden>
                         <div id="repairOutStatus" role="status"></div>
                         <progress id="repairOutBar" hidden aria-labelledby="repairOutStatus"></progress>
@@ -6848,7 +6853,9 @@ const repairGo = document.getElementById("repairGo");
 const repairHint = document.getElementById("repairHint");
 
 function repairSelect() {
-    repairGo.disabled = !repairFile.value;
+    repairGo.disabled = repairBusy || !repairFile.value;
+    repairCopies.disabled = repairGo.disabled;
+    if (repairOut.dataset.mode && repairOut.dataset.mode !== "all" && repairOut.dataset.path !== repairFile.value) repairClear();
     repairHint.className = "";
     repairHint.textContent = "";
 }
@@ -6867,6 +6874,7 @@ async function repairLoadList(picked) {
 }
 
 const repairAll = document.getElementById("repairAll");
+const repairCopies = document.getElementById("repairCopies");
 const repairOut = document.getElementById("repairOut");
 const repairOutStatus = document.getElementById("repairOutStatus");
 const repairOutBar = document.getElementById("repairOutBar");
@@ -6880,23 +6888,153 @@ const RP_STATES = {
     ok: ["Aucun problème", "sr-ok", 5],
     vierge: ["Partie jamais enregistrée", "", 6],
 };
+const RP_KINDS = {
+    origine: "Copie d'origine, avant le premier changement",
+    restauration: "Avant une restauration de l'original",
+    chasse: "Avant une Chasse Shiny",
+    reparation: "Avant une réparation",
+    retour: "Avant un retour à une ancienne copie",
+    lecture: "Copie de sécurité automatique",
+};
 let repairRun = null;
+let repairTask = null;
+let repairBusy = false;
 
 async function repairPost(url, body, signal) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
     if (!r.ok) throw new Error(tr("Lecture impossible"));
     const d = await r.json();
-    if (!d.ok) throw new Error(d.error || tr("Lecture impossible"));
+    if (!d.ok) throw new Error(d.error === "coop_trade_pending"
+        ? "Un échange en ligne est en attente avec cette sauvegarde : termine-le ou annule-le d'abord." : d.error || tr("Lecture impossible"));
     return d;
 }
 
 function repairShow(mode, text, error) {
     repairOut.hidden = !mode;
     repairOut.dataset.mode = mode;
+    repairOut.dataset.path = mode && mode !== "all" ? repairFile.value : "";
     repairOutStatus.className = error ? "error" : "";
     repairOutStatus.textContent = text || "";
     repairOutBar.hidden = true;
 }
+
+function repairClear() {
+    if (repairTask) repairTask.abort();
+    repairTask = null;
+    repairOutList.innerHTML = "";
+    repairShow("");
+}
+
+function repairLock(busy) {
+    repairBusy = busy;
+    [repairAll, repairFile, document.getElementById("repairPick"), ...repairOutList.querySelectorAll("button")]
+        .forEach(el => { el.disabled = busy; });
+    repairGo.disabled = repairCopies.disabled = busy || !repairFile.value;
+}
+
+async function repairConfirm(title, html, okLabel) {
+    const opener = document.activeElement;
+    const answer = seAsk(title, html, okLabel, true);
+    const modal = document.getElementById("seAskModal"), card = modal.querySelector(".tm-card");
+    const trap = e => {
+        if (e.key !== "Tab") return;
+        const items = [...modal.querySelectorAll("button")], at = items.indexOf(document.activeElement);
+        e.preventDefault();
+        e.stopPropagation();
+        items[(at + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
+    };
+    modal.addEventListener("keydown", trap);
+    card.setAttribute("aria-label", title);
+    modal.querySelector(".sa-no").textContent = tr("Annuler");
+    modal.querySelector(".sa-no").focus();
+    const yes = await answer;
+    modal.removeEventListener("keydown", trap);
+    card.removeAttribute("aria-label");
+    if (opener && opener.isConnected) opener.focus();
+    return yes;
+}
+
+function repairSize(bytes) {
+    return new Intl.NumberFormat(PKLAB_LANG, { style: "unit", unit: "kilobyte", maximumFractionDigits: 0 }).format(bytes / 1024);
+}
+
+function repairDate(ms) {
+    return new Intl.DateTimeFormat(PKLAB_LANG, { dateStyle: "long", timeStyle: "short" }).format(new Date(ms));
+}
+
+function repairCopyRow(path, sha, copy) {
+    const row = document.createElement("div");
+    row.className = "rp-row " + (copy.identical ? "" : copy.refusal ? "sr-bad" : copy.warnings.length ? "sr-warn" : "sr-ok");
+    const time = copy.player?.playtime;
+    const player = copy.player?.name ? [copy.player.name, time ? `${time[0]} h ${String(time[1]).padStart(2, "0")}` : ""] : [];
+    const facts = [tr(RP_KINDS[copy.kind] || RP_KINDS.lecture), ...player, repairSize(copy.size)].filter(Boolean).join(" · ");
+    row.innerHTML = `<b translate="no">${escapeAttr(repairDate(copy.date))}</b><span class="rp-sub" translate="no">${escapeAttr(facts)}</span>`
+        + `<span class="rp-file" translate="no">${escapeAttr(copy.name)}</span>`
+        + copy.warnings.map(w => `<span class="rp-warn">${escapeAttr(srT(w))}</span>`).join("")
+        + (copy.refusal ? `<span class="rp-side rp-wide">${escapeAttr(copy.identical ? tr("Identique à la sauvegarde actuelle") : srT(copy.refusal))}</span>` : "");
+    if (!copy.refusal) {
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "rando-small-btn";
+        go.textContent = tr("Revenir à cette copie");
+        go.setAttribute("aria-haspopup", "dialog");
+        go.addEventListener("click", () => repairCopyRestore(path, sha, copy, go));
+        row.appendChild(go);
+    }
+    return row;
+}
+
+async function repairCopyList(path, message) {
+    repairStop();
+    repairClear();
+    const task = repairTask = new AbortController();
+    repairShow("copies", tr("Recherche des anciennes copies..."));
+    try {
+        const d = await repairPost("/api/save-copies", { path }, task.signal);
+        if (repairTask !== task) return;
+        const n = d.copies.length, name = path.split(/[\\/]/).pop();
+        repairOutStatus.textContent = message || (!n ? tr("Aucune ancienne copie à côté de cette sauvegarde.")
+            : tr(n > 1 ? "{0} anciennes copies de {1}." : "{0} ancienne copie de {1}.").replace("{0}", n).replace("{1}", () => name));
+        repairOutList.append(...d.copies.map(copy => repairCopyRow(path, d.sha256, copy)));
+    } catch (e) {
+        if (repairTask === task) repairShow("copies", srT(e.message), true);
+    }
+}
+
+async function repairCopyRestore(path, sha, copy, button) {
+    if (repairBusy) return;
+    if (path === sePath && seData && seIsDirty())
+        return repairShow("copies", tr("Enregistre ou annule les changements dans l'éditeur avant de revenir à une copie."), true);
+    const ok = await repairConfirm(tr("Revenir à cette copie"),
+        `<div class="sa-h">${escapeAttr(repairDate(copy.date))}</div><div translate="no">${escapeAttr(copy.name)}</div>
+         <div class="sa-h">${tr("À savoir")}</div><ul>${copy.warnings.map(w => `<li><b>${escapeAttr(srT(w))}</b></li>`).join("")}
+         <li>${tr("Tout ce que tu as fait depuis, en jeu comme dans l'éditeur, sera perdu.")}</li>
+         <li>${tr("Ta partie actuelle est d'abord copiée à côté : tu pourras y revenir de la même façon.")}</li>
+         <li>${tr("Ferme le jeu avant, sinon l'émulateur peut réécrire la sauvegarde en quittant.")}</li></ul>`,
+        tr("Revenir à cette copie"));
+    if (!ok) return;
+    const task = repairTask;
+    repairShow("copies", tr("Retour à la copie..."));
+    repairLock(true);
+    let error = null, done = null;
+    try {
+        done = await repairPost("/api/save-copy-restore", { path, name: copy.name, sha256: sha, copySha256: copy.sha256 });
+    } catch (e) {
+        error = e;
+    }
+    repairLock(false);
+    if (done && path === sePath) seOpen(path);
+    if (repairTask !== task || !task) return;
+    if (error) {
+        repairShow("copies", srT(error.message), true);
+        button.focus();
+        return;
+    }
+    repairCopies.focus();
+    await repairCopyList(path, `${tr("Retour effectué. Ta partie d'avant est gardée à côté, dans")} ${done.backup}`);
+}
+
+repairCopies.addEventListener("click", () => repairCopyList(repairFile.value));
 
 function repairStop() {
     if (!repairRun) return;
@@ -6941,9 +7079,9 @@ function repairRowUpdate(path, rep) {
 }
 
 async function repairCheckAll() {
+    repairClear();
     const run = repairRun = { ctl: new AbortController(), done: 0, total: 0 };
     const signal = run.ctl.signal;
-    repairOutList.innerHTML = "";
     repairAll.textContent = tr("Arrêter");
     repairShow("all", tr("Recherche des sauvegardes..."));
     try {
@@ -6983,8 +7121,7 @@ repairAll.addEventListener("click", () => repairRun ? repairStop() : repairCheck
 new MutationObserver(() => {
     if (repairDock.classList.contains("expanded")) return;
     repairStop();
-    repairOutList.innerHTML = "";
-    repairShow("");
+    repairClear();
 }).observe(repairDock, { attributes: true, attributeFilter: ["class"] });
 
 document.getElementById("repairToggle").addEventListener("click", () => {

@@ -71,6 +71,7 @@ import gen5_maps
 import randomizer
 import randomizer_gen6
 import randomizer_gen7
+import save_copies
 import save_editor
 import save_repair
 import shiny_patch
@@ -1360,6 +1361,37 @@ def save_repair_request(data):
         res = save_repair.repair_file(path, sha, fixes, title, table, pockets)
         return {"ok": True, "changed": res["changed"], "backup": res["backup"] and os.path.basename(res["backup"]),
                 "sha256": res["sha256"], "report": res["report"]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def save_copies_list(data):
+    path = data.get("path") or ""
+    if not isinstance(path, str) or not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+    try:
+        _, title, table, pockets = _repair_context(path)
+        return {"ok": True, **save_copies.list_copies(path, title, table, pockets)}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def save_copy_restore(data):
+    path, name, sha, copy_sha = (data.get(k) for k in ("path", "name", "sha256", "copySha256"))
+    if not all(isinstance(v, str) and v for v in (path, name, sha, copy_sha)):
+        return {"ok": False, "error": "Demande invalide"}
+    if not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+
+    def check():
+        if _emulators_running():
+            raise ValueError("Quitte le jeu ou l'émulateur avant de revenir à une ancienne copie.")
+
+    try:
+        check()
+        _, title, table, pockets = _repair_context(path)
+        res = save_copies.restore_copy(path, name, sha, copy_sha, title, table, pockets, check=check)
+        return {"ok": True, "backup": os.path.basename(res["backup"]), "sha256": res["sha256"]}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -7544,6 +7576,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/save-repair":
             self._send_json(_save_editor_mutation(save_repair_request, self._read_json_body() or {}))
+            return
+        if self.path == "/api/save-copies":
+            self._send_json(save_copies_list(self._read_json_body() or {}))
+            return
+        if self.path == "/api/save-copy-restore":
+            self._send_json(_save_editor_mutation(save_copy_restore, self._read_json_body() or {}))
             return
         if self.path == "/api/save-pick":
             path = pick_save_dialog()

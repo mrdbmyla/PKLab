@@ -104,6 +104,15 @@ class SaveRepairDialog(unittest.TestCase):
             if answer:
                 return route.fulfill(json=answer)
             return route.fulfill(json={"ok": True, "game": "W2", "sha256": "abc", "report": REPORT})
+        if path == "/api/save-copies":
+            self.posts.append(("copies", body))
+            return route.fulfill(json=self.copies)
+        if path == "/api/save-copy-restore":
+            self.posts.append(("restore", body))
+            if self.restored == "attente":
+                self.held.append(route)
+                return
+            return route.fulfill(json=self.restored)
         if path == "/api/save-repair":
             self.posts.append(("repair", body))
             return route.fulfill(json={"ok": True, "changed": True, "backup": BACKUP, "sha256": "def", "report": FIXED})
@@ -411,7 +420,155 @@ class SaveRepairDialog(unittest.TestCase):
                 page.click("#repairAll")
                 expect(page.locator("#repairOutStatus")).to_have_text(status)
                 expect(page.locator('.rp-row[data-path="C:/s/saine.sav"]')).to_contain_text(state)
-                self.assert_no_french(page, "#repairPanel", ("sauvegarde", "vérifi", "problème", "lecture", "jamais", "copie"))
+                self.assert_no_french(page, "#repairPanel", ("sauvegarde", "vérifi", "problème", "lecture", "jamais", "copie ", "ancienne"))
+
+    def with_copies(self):
+        def row(name, kind, date, **kw):
+            return {"name": name, "kind": kind, "size": 524288, "date": date, "state": "ok", "problems": 0,
+                    "identical": False, "refusal": None, "warnings": [], "sha256": "s-" + kind,
+                    "player": {"name": "Ash", "tid": 1, "sid": 0, "playtime": [12, 5]}, **kw}
+        day = 86400000
+        self.held = []
+        self.copies = {"ok": True, "sha256": "cur", "player": {"name": "Ash", "tid": 1, "sid": 0, "playtime": [20, 0]}, "copies": [
+            row("test.sav.avant_retour-20261220-120000", "retour", 1782000000000 + 2 * day, identical=True,
+                refusal="Cette copie est identique à la sauvegarde actuelle."),
+            row("test.sav.avant_reparation-20261219-120000", "reparation", 1782000000000 + day, state="reparable", problems=2,
+                warnings=["Des Pokémon de cette copie ont des problèmes à corriger.",
+                          "Le dresseur n'est pas le même que dans la sauvegarde actuelle."]),
+            row("test.sav.bak", "origine", 1782000000000),
+            row("test.sav.avant_restauration", "restauration", 1781000000000, state="irrecuperable", problems=1,
+                refusal="Cette copie est abîmée.", player=None)]}
+        self.restored = {"ok": True, "backup": "test.sav.avant_retour-20261221-120000", "sha256": "new"}
+
+    def open_copies(self, page):
+        self.open_tool(page)
+        page.select_option("#repairFile", SAVE)
+        page.click("#repairCopies")
+        expect(page.locator("#repairOutList .rp-row")).to_have_count(4)
+
+    def restores(self):
+        return [b for kind, b in self.posts if kind == "restore"]
+
+    def test_copies_are_listed_and_restored_after_confirmation(self):
+        self.with_copies()
+        page = self.open_page("fr")
+        self.open_copies(page)
+        expect(page.locator("#repairOutStatus")).to_have_text("4 anciennes copies de test.sav.")
+        rows = page.locator("#repairOutList .rp-row")
+        for text in ("Identique à la sauvegarde actuelle", "test.sav.avant_retour-20261220-120000", "Ash", "12 h 05", "512"):
+            expect(rows.nth(0)).to_contain_text(text)
+        expect(rows.nth(3)).to_contain_text("Cette copie est abîmée.")
+        self.assertEqual([rows.nth(i).locator("button").count() for i in range(4)], [0, 1, 1, 0])
+        page.screenshot(path=str(OUT / "repair_copies.png"))
+        button = rows.nth(1).locator("button")
+        button.focus()
+        page.keyboard.press("Enter")
+        dialog = page.locator("#seAskModal")
+        expect(dialog).to_be_visible()
+        for text in ("sera perdu", "Des Pokémon de cette copie ont des problèmes", "Le dresseur n'est pas le même", "Ferme le jeu avant"):
+            expect(dialog).to_contain_text(text)
+        expect(page.locator("#seAskModal .sa-no")).to_be_focused()
+        expect(page.locator("#seAskModal .sa-no")).to_have_text("Annuler")
+        page.screenshot(path=str(OUT / "repair_copies_confirm.png"))
+        for _ in range(4):
+            page.keyboard.press("Tab")
+            self.assertTrue(page.evaluate("document.getElementById('seAskModal').contains(document.activeElement)"))
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#toolModal")).to_be_visible()
+        expect(button).to_be_focused()
+        self.assertEqual(self.restores(), [])
+        page.keyboard.press("Enter")
+        page.click("#saOk")
+        expect(page.locator("#repairOutStatus")).to_contain_text("test.sav.avant_retour-20261221-120000")
+        expect(page.locator("#repairOutStatus")).to_contain_text("Retour effectué")
+        expect(page.locator("#repairCopies")).to_be_focused()
+        self.assertEqual(self.restores(), [{"path": SAVE, "name": "test.sav.avant_reparation-20261219-120000",
+                                            "sha256": "cur", "copySha256": "s-reparation"}])
+        self.assertEqual([k for k, _ in self.posts].count("copies"), 2)
+
+    def test_copies_refusals_are_readable(self):
+        self.with_copies()
+        page = self.open_page("fr")
+        self.open_copies(page)
+        for error, shown in (("coop_trade_pending", "Un échange en ligne est en attente avec cette sauvegarde"),
+                             ("Quitte la partie avant de modifier cette sauvegarde.", "Quitte la partie")):
+            self.restored = {"ok": False, "error": error}
+            page.locator("#repairOutList button").first.click()
+            page.click("#saOk")
+            expect(page.locator("#repairOutStatus")).to_contain_text(shown)
+            expect(page.locator("#repairOutStatus")).to_have_class("error")
+            expect(page.locator("#repairOutList .rp-row")).to_have_count(4)
+            expect(page.locator("#repairOutList button").first).to_be_focused()
+        self.copies = {"ok": True, "sha256": "cur", "player": None, "copies": []}
+        page.click("#repairCopies")
+        expect(page.locator("#repairOutStatus")).to_contain_text("Aucune ancienne copie")
+        page.select_option("#repairFile", SAVE2)
+        expect(page.locator("#repairOut")).to_be_hidden()
+        page.select_option("#repairFile", "")
+        expect(page.locator("#repairCopies")).to_be_disabled()
+
+    def test_copies_lock_the_panel_while_writing(self):
+        self.with_copies()
+        self.restored = "attente"
+        page = self.open_page("fr")
+        self.open_copies(page)
+        page.locator("#repairOutList button").first.click()
+        page.click("#saOk")
+        expect(page.locator("#repairCopies")).to_be_disabled()
+        for sel in ("#repairGo", "#repairAll", "#repairFile", "#repairPick"):
+            expect(page.locator(sel)).to_be_disabled()
+        self.assertEqual(page.locator("#repairOutList button:not(:disabled)").count(), 0)
+        page.keyboard.press("Escape")
+        expect(page.locator("#toolModal")).to_be_hidden()
+        self.held.pop().fulfill(json={"ok": True, "backup": "b", "sha256": "new"})
+        page.wait_for_timeout(200)
+        page.click("#repairToggle")
+        expect(page.locator("#repairOut")).to_be_hidden()
+        expect(page.locator("#repairCopies")).to_be_enabled()
+
+    def test_copies_refuse_unsaved_editor_changes(self):
+        self.with_copies()
+        self.loads = {SAVE: loaded(False)}
+        page = self.open_page("fr")
+        page.evaluate("path => seOpen(path)", SAVE)
+        expect(page.locator("#saveBody")).to_be_visible()
+        page.evaluate("seIsDirty = () => true")
+        self.open_copies(page)
+        page.locator("#repairOutList button").first.click()
+        expect(page.locator("#repairOutStatus")).to_contain_text("Enregistre ou annule les changements")
+        expect(page.locator("#seAskModal")).to_have_count(0)
+        self.assertEqual(self.restores(), [])
+
+    def test_copies_with_the_gamepad(self):
+        self.with_copies()
+        page = self.open_page("fr")
+        self.open_copies(page)
+        page.locator("#repairOutList button").first.focus()
+        self.press(page, 0)
+        expect(page.locator("#seAskModal")).to_be_visible()
+        self.press(page, 1)
+        expect(page.locator("#seAskModal")).to_be_hidden()
+        expect(page.locator("#toolModal")).to_be_visible()
+        expect(page.locator("#repairOutList button").first).to_be_focused()
+        self.assertEqual(self.restores(), [])
+
+    def test_copies_are_translated(self):
+        for lang, status, button in (("en", "4 older copies of test.sav.", "Go back to this copy"),
+                                     ("es", "4 copias anteriores de test.sav.", "Volver a esta copia")):
+            with self.subTest(lang=lang):
+                self.with_copies()
+                page = self.open_page(lang)
+                self.open_copies(page)
+                expect(page.locator("#repairOutStatus")).to_have_text(status)
+                expect(page.locator("#repairOutList button").first).to_have_text(button)
+                words = ("sauvegarde", "cette", "avant une", "identique", "abîm", "dresseur", "jeu", "perdu", "gardée")
+                self.assert_no_french(page, "#repairPanel", words)
+                page.locator("#repairOutList button").first.click()
+                self.assert_no_french(page, "#seAskModal", words)
+                page.click("#saOk")
+                expect(page.locator("#repairOutStatus")).to_contain_text("20261221")
+                self.assert_no_french(page, "#repairOutStatus", words)
 
     def test_english_and_spanish_rendering(self):
         for lang, state, issue, warn in (
