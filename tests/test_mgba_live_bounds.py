@@ -19,6 +19,14 @@ class LiveBoundsTests(unittest.TestCase):
         self.assertRegex(swap, r"#new\s*%\s*2")
         self.assertIsNone(re.search(r"return true, livePeek\(tonumber", body))
 
+    def test_gen3_heal_and_trade_refuse_unknown_battle_state(self):
+        text = (ROOT / "mgba_gen3_bridge.lua").read_text(encoding="utf-8")
+        heal = text[text.index("local function healParty"):]
+        heal = heal[:heal.index("\nend")]
+        live = text[text.index('cheatKey == "livelayout"'):text.index('"^peek:')]
+        self.assertIn("inBattle(cfg) ~= false", heal)
+        self.assertIn("inBattle(cfg) ~= false", live)
+
 
 if __name__ == "__main__":
     unittest.main()

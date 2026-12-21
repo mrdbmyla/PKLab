@@ -503,7 +503,7 @@ local function healMon(addr, base)
 end
 
 local function healParty(cfg, arg)
-    if inBattle(cfg) == true then return false, "pas pendant un combat" end
+    if inBattle(cfg) ~= false then return false, "pas pendant un combat" end
     local base = {}
     for mv, pp in (arg or ""):gmatch("(%d+)=(%d+)") do base[tonumber(mv)] = tonumber(pp) end
     local saveBlock1 = resolveSaveBlock1(cfg)
@@ -655,7 +655,7 @@ end
 
 local function liveRequest(cfg, cheatKey)
     if cheatKey == "livelayout" then
-        if inBattle(cfg) then return false, "combat" end
+        if inBattle(cfg) ~= false then return false, "combat" end
         local name
         for k, v in pairs(GEN3_CONFIG) do if v == cfg then name = k end end
         local sb1 = resolveSaveBlock1(cfg)
