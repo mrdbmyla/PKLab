@@ -1819,3 +1819,6 @@ Bloc n° {0} : réécrire sa somme de contrôle	Block no. {0}: rewrite its check
 Bloc n° {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block no. {0}: restore the backup copy (progress saved since will be lost)
 Rouge Feu/Vert Feuille ou Rubis/Saphir/Émeraude : jeu incertain, lecture seule.	FireRed/LeafGreen or Ruby/Sapphire/Emerald: game uncertain, read-only.
 Sauvegarde DS non reconnue avec certitude : lecture seule.	DS save not recognised with certainty: read-only.
+Réparateur de sauvegarde	Save repairer
+Vérifie une sauvegarde et propose des corrections.	Checks a save and suggests fixes.
+Le diagnostic ne modifie rien. Tu choisis ensuite les corrections à appliquer.	The diagnosis changes nothing. You then choose which fixes to apply.

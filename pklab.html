@@ -663,7 +663,7 @@ if (I18N) {
         border: 1px solid var(--card-border); border-radius: 6px; padding: 5px 8px; font-family: inherit; }
     .rando-choices { display: flex; flex-direction: column; gap: 5px; }
     #saveDock.expanded { flex: 0 0 auto; min-height: 0; }
-    .tool-dock.expanded #savePanel { display: flex; }
+    .tool-dock.expanded #savePanel, .tool-dock.expanded #repairPanel { display: flex; }
     #shinyDock.expanded { flex: 0 0 auto; min-height: 0; }
     .rando-row select:disabled { opacity: 0.4; cursor: not-allowed; }
     #shinyCustomRow[hidden] { display: none; }
@@ -1497,6 +1497,8 @@ if (I18N) {
     #randoToggle, .welcome-tool[data-dock="randoDock"] { --c: #9b6bff; }
     #shinyToggle, .welcome-tool[data-dock="shinyDock"] { --c: #f2b22e; }
     #saveToggle, .welcome-tool[data-dock="saveDock"] { --c: #3d8bff; }
+    #repairToggle { --c: #3fbf6a; }
+    html[data-fond="clair"] #repairToggle { --c: #1f7a3f; }
     html[data-fond="clair"] :is(#randoToggle, .welcome-tool[data-dock="randoDock"]) { --c: #6a3fd0; }
     html[data-fond="clair"] :is(#shinyToggle, .welcome-tool[data-dock="shinyDock"]) { --c: #a87400; }
     html[data-fond="clair"] :is(#saveToggle, .welcome-tool[data-dock="saveDock"]) { --c: #2463c9; }
@@ -2493,6 +2495,11 @@ if (I18N) {
     html #toolModal:has(#randoPanel) .tm-head { --pk-scene: url("/data/ui/rando.png") 50% 42% / cover no-repeat; }
     html #toolModal:has(#shinyPanel) .tm-head { --pk-scene: url("/data/ui/shiny.png") 50% 48% / cover no-repeat; }
     html #toolModal:has(#savePanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
+    html #toolModal:has(#repairPanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
+    html :is(#seSave, #repairGo) { background: var(--accent); color: #0b1220; border: 0; border-radius: 999px; padding: 9px 20px; font: 700 14px var(--cond); cursor: pointer; }
+    html :is(#seSave, #repairGo):disabled { opacity: .45; cursor: not-allowed; }
+    #repairHint { font-size: 12px; color: var(--text-dim); }
+    #repairHint.error { color: var(--bad); }
     html #toolModal .tm-head::after { image-rendering: pixelated; animation: none; opacity: .95; }
     html #toolModal .tm-head::before { display: none; }
     html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 92%, transparent) 0%, color-mix(in srgb, var(--window) 62%, transparent) 45%, color-mix(in srgb, var(--window) 15%, transparent) 100%), var(--last-shot) center 40% / cover no-repeat; image-rendering: pixelated; }
@@ -3676,6 +3683,24 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <button id="seRestore" type="button" class="rando-small-btn" hidden>Restaurer l'original</button>
                     <span id="seHint"></span></div>
                 <datalist id="seSpeciesList"></datalist><datalist id="seMoveList"></datalist><datalist id="seItemList"></datalist>
+            </div>
+        </div>
+        <div id="repairDock" class="tool-dock">
+            <button id="repairToggle" class="tool-toggle" type="button">
+                <span class="lab-app"><span class="lab-scene sc-pc"></span><span class="lab-inst lab-lens"><img src="/data/sprites/113.png" alt=""></span></span>
+                <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></span>
+                <div class="tool-toggle-text">
+                    <span class="tool-toggle-title">Réparateur de sauvegarde</span>
+                    <span class="tool-toggle-desc">Vérifie une sauvegarde et propose des corrections.</span>
+                </div>
+                <span class="tool-toggle-arrow">&rsaquo;</span>
+            </button>
+            <div id="repairPanel" class="rando-panel">
+                <div class="rando-row"><span><label for="repairFile">Sauvegarde</label></span><select id="repairFile"></select>
+                    <button id="repairPick" type="button" class="rando-small-btn">Choisir une sauvegarde...</button></div>
+                <div class="se-dim">Le diagnostic ne modifie rien. Tu choisis ensuite les corrections à appliquer.</div>
+                <div class="rando-actions"><button id="repairGo" type="button" disabled aria-haspopup="dialog">Diagnostiquer</button>
+                    <span id="repairHint" role="status"></span></div>
             </div>
         </div>
         </div>
@@ -4935,7 +4960,7 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null,
         }
         lastLaunchNewGame = !!(data.ok && data.newGame);
         if (data.ok) {
-            ["randoDock", "shinyDock", "saveDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
+            ["randoDock", "shinyDock", "saveDock", "repairDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
 
             const launchedRom = data.rom || rom;
             saveLastLaunch(engineKey, launchedRom, label || launchedRom.split(/[\\/]/).pop().replace(/\.[^.]+$/, ""), game);
@@ -5956,13 +5981,17 @@ function seSetLocation(path) {
     document.getElementById("seSavePath").textContent = path;
 }
 
+function seSaveOptions(saves) {
+    return `<option value="">Choisis une sauvegarde</option>` + saves.map(x =>
+        `<option value="${escapeAttr(x.path)}">${escapeAttr(x.name)}${x.game ? " (" + escapeAttr(gameLabel(x.game)) + ")" : ""}</option>`).join("");
+}
+
 async function seLoadList(picked) {
     const d = await (await fetch("/api/saves", { cache: "no-store" })).json();
     const keep = picked || saveFile.value;
     const previous = saveFile.selectedOptions[0];
     const dirty = seData && seIsDirty();
-    saveFile.innerHTML = `<option value="">Choisis une sauvegarde</option>` + d.saves.map(x =>
-        `<option value="${escapeAttr(x.path)}">${escapeAttr(x.name)}${x.game ? " (" + escapeAttr(gameLabel(x.game)) + ")" : ""}</option>`).join("");
+    saveFile.innerHTML = seSaveOptions(d.saves);
     if (dirty && previous?.value === keep && !d.saves.some(x => x.path === keep)) saveFile.append(previous);
     saveFile.value = d.saves.some(x => x.path === keep) || (dirty && previous?.value === keep) ? keep : "";
 }
@@ -6441,6 +6470,10 @@ function seResetDraft() {
     seLockReadOnly();
 }
 
+function seVersionGroup(game, gen, family) {
+    return GAME_VG[game] || { 2: 4, 3: 6, 4: 9, 5: 14, 6: family === "ORAS" ? 16 : 15, 7: family === "SM" ? 17 : 18 }[gen];
+}
+
 async function seOpen(path, keepSelection = false) {
     const request = ++seLoadId;
     const slot = keepSelection && path === sePath ? seSel : null;
@@ -6464,8 +6497,7 @@ async function seOpen(path, keepSelection = false) {
         const d = await (await fetch("/api/save-load", { method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ path }) })).json();
         if (!d.ok) throw new Error(d.error || "erreur");
-        const vg = GAME_VG[d.game] || { 2: 4, 3: 6, 4: 9, 5: 14, 6: d.family === "ORAS" ? 16 : 15, 7: d.family === "SM" ? 17 : 18 }[d.gen];
-        const fiche = await loadFicheData(vg);
+        const fiche = await loadFicheData(seVersionGroup(d.game, d.gen, d.family));
         if (request !== seLoadId) return;
         seData = d;
         seBox = Math.min(box, d.boxes.length - 1);
@@ -6653,7 +6685,7 @@ const SR_LEVELS = { error: "Erreur", warning: "Avertissement", info: "Info" };
 const SR_RISKS = { "sûr": "sûr", attention: "à vérifier", destructif: "irréversible sans la copie" };
 const SR_FOCUSABLE = 'button:not(:disabled),input:not(:disabled),[tabindex]:not([tabindex^="-"])';
 const srModal = document.getElementById("seRepairModal");
-let srCtx = null;
+let srCtx = null, srFiche = null;
 
 function srT(s) {
     const nums = [];
@@ -6663,11 +6695,11 @@ function srT(s) {
 
 function srPlace(where) {
     if (where[0] === "party") return `${tr("Équipe")} ${where[1] + 1}`;
-    return `${seData?.boxNames?.[where[1]] || tr("Boîte") + " " + (where[1] + 1)}, ${tr("place")} ${where[2] + 1}`;
+    return `${(srCtx?.path === sePath && seData?.boxNames?.[where[1]]) || tr("Boîte") + " " + (where[1] + 1)}, ${tr("place")} ${where[2] + 1}`;
 }
 
 function srMonLabel(where, species) {
-    return `${srPlace(where)} · ${species ? seName("sp", species) : "?"}`;
+    return `${srPlace(where)} · ${species ? srFiche?.species[String(species)]?.name || "#" + species : "?"}`;
 }
 
 const SR_SAFE = /^(g5_checksum_\d+|g5_table|g2_restore_main|mon:(party|box)(\.\d+)+:(exp|level))$/;
@@ -6745,12 +6777,11 @@ document.getElementById("srFixList").addEventListener("change", srUpdateButton);
 document.getElementById("srClose").addEventListener("click", srClose);
 document.getElementById("srCancel").addEventListener("click", srClose);
 
-async function srOpen() {
-    const path = saveFile.value;
+async function srOpen(path, hint) {
     if (!path) return;
-    if (seData && seIsDirty()) {
-        seHint.className = "error";
-        seHint.textContent = tr("Enregistre ou annule les changements avant le diagnostic.");
+    if (path === sePath && seData && seIsDirty()) {
+        hint.className = "error";
+        hint.textContent = tr("Enregistre ou annule les changements avant le diagnostic.");
         return;
     }
     srCtx = { path, sha: null, busy: true, opener: document.activeElement };
@@ -6768,6 +6799,10 @@ async function srOpen() {
             body: JSON.stringify({ path }) })).json();
         if (!srCtx || srCtx.path !== path) return;
         if (!d.ok) throw new Error(d.error || "erreur");
+        const fiche = d.report.mons.length
+            ? await loadFicheData(seVersionGroup(d.game, d.report.gen, d.report.family)).catch(() => null) : null;
+        if (!srCtx || srCtx.path !== path) return;
+        srFiche = fiche;
         srCtx.sha = d.sha256;
         srRender(d.report);
     } catch (e) {
@@ -6778,7 +6813,46 @@ async function srOpen() {
     (srFocusables().find(el => el.matches("#srFixList input")) || document.getElementById("srCancel")).focus();
 }
 
-document.getElementById("seDiagnose").addEventListener("click", srOpen);
+document.getElementById("seDiagnose").addEventListener("click", () => srOpen(saveFile.value, seHint));
+
+const repairDock = document.getElementById("repairDock");
+const repairFile = document.getElementById("repairFile");
+const repairGo = document.getElementById("repairGo");
+const repairHint = document.getElementById("repairHint");
+
+function repairSelect() {
+    repairGo.disabled = !repairFile.value;
+    repairHint.className = "";
+    repairHint.textContent = "";
+}
+
+async function repairLoadList(picked) {
+    const keep = picked || repairFile.value || saveFile.value;
+    try {
+        const d = await (await fetch("/api/saves", { cache: "no-store" })).json();
+        repairFile.innerHTML = seSaveOptions(d.saves);
+        repairFile.value = d.saves.some(x => x.path === keep) ? keep : "";
+        repairSelect();
+    } catch (error) {
+        repairHint.className = "error";
+        repairHint.textContent = error.message;
+    }
+}
+
+document.getElementById("repairToggle").addEventListener("click", () => {
+    if (repairDock.classList.toggle("expanded")) repairLoadList();
+});
+repairFile.addEventListener("change", repairSelect);
+document.getElementById("repairPick").addEventListener("click", async () => {
+    try {
+        const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
+        if (d.ok) await repairLoadList(d.path);
+    } catch (error) {
+        repairHint.className = "error";
+        repairHint.textContent = error.message;
+    }
+});
+repairGo.addEventListener("click", () => srOpen(repairFile.value, repairHint));
 document.getElementById("srRepair").addEventListener("click", async () => {
     const fixes = srChosen();
     if (!srCtx || srCtx.busy || !srCtx.sha || !fixes.length) return;
@@ -6800,6 +6874,7 @@ document.getElementById("srRepair").addEventListener("click", async () => {
     } finally {
         ctx.busy = false;
         srUpdateButton();
+        if (document.getElementById("srRepair").disabled) document.getElementById("srCancel").focus();
         document.getElementById("srResult").scrollIntoView({ block: "nearest" });
     }
 });
@@ -7990,7 +8065,7 @@ try {
         modal.hidden = true;
         d.classList.remove("expanded");
     }
-    ["randoDock", "shinyDock", "saveDock"].forEach(id => {
+    ["randoDock", "shinyDock", "saveDock", "repairDock"].forEach(id => {
         const dock = document.getElementById(id), tg = dock.querySelector(".tool-toggle");
         parts.set(dock, [...dock.children].filter(el => el !== tg));
         new MutationObserver(() => {
@@ -8360,24 +8435,27 @@ const LIB_T = ({
     fr: { games: "Jeux", count: "jeux", search: "Rechercher un jeu…", all: "Toutes les consoles", gen: "Par génération", az: "Nom (A → Z)", za: "Nom (Z → A)",
           grid: "Grille", list: "Liste", none: "Aucun jeu ne correspond.", tools: "Outils", roms: "Tes ROMs", seeAll: "Tout voir", romsTitle: "Mes ROMs",
           noRoms: "Aucune ROM pour l’instant : utilise un outil au-dessus.", settings: "Paramètres", help: "Aide", play: "Jouer", shiny: "Chance de shiny",
-          dRando: "Une version aléatoire de ton jeu, en quelques clics.", dShiny: "Plus de Pokémon chromatiques, jusqu’à 100 %.", dSave: "Argent, sac, Pokédex, équipe et PC.", back: "Retour aux jeux",
+          dRando: "Une version aléatoire de ton jeu, en quelques clics.", dShiny: "Plus de Pokémon chromatiques, jusqu’à 100 %.", dSave: "Argent, sac, Pokédex, équipe et PC.", dRepair: "Vérifie une sauvegarde et propose des corrections.", back: "Retour aux jeux",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Mode simple ou détaillé", "Pokémon, dresseurs, objets, magasins", "ROM d’origine jamais modifiée"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "De 1/8192 jusqu’à 1/1", "Garde ta sauvegarde", "Rien d’autre ne change"],
-          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Argent · Sac · Pokédex", "Équipe et PC : niveau, nature, attaques, IV / EV", "Copie .bak automatique"] },
+          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Argent · Sac · Pokédex", "Équipe et PC : niveau, nature, attaques, IV / EV", "Copie .bak automatique"],
+          tRepair: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Diagnostic sans rien modifier", "Tu choisis les corrections", "Copie datée avant réparation"] },
     en: { games: "Games", count: "games", search: "Search a game…", all: "All consoles", gen: "By generation", az: "Name (A → Z)", za: "Name (Z → A)",
           grid: "Grid", list: "List", none: "No game matches.", tools: "Tools", roms: "Your ROMs", seeAll: "See all", romsTitle: "My ROMs",
           noRoms: "No ROM yet: use a tool above.", settings: "Settings", help: "Help", play: "Play", shiny: "Shiny odds",
-          dRando: "A random version of your game, in a few clicks.", dShiny: "More shiny Pokémon, up to 100%.", dSave: "Money, bag, Pokédex, party and PC.", back: "Back to games",
+          dRando: "A random version of your game, in a few clicks.", dShiny: "More shiny Pokémon, up to 100%.", dSave: "Money, bag, Pokédex, party and PC.", dRepair: "Checks a save and suggests fixes.", back: "Back to games",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Simple or detailed mode", "Pokémon, trainers, items, shops", "Original ROM never changed"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "From 1/8192 up to 1/1", "Keeps your save", "Nothing else changes"],
-          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Money · Bag · Pokédex", "Party and PC: level, nature, moves, IVs / EVs", "Automatic .bak copy"] },
+          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Money · Bag · Pokédex", "Party and PC: level, nature, moves, IVs / EVs", "Automatic .bak copy"],
+          tRepair: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Diagnosis changes nothing", "You choose the fixes", "Dated copy before repair"] },
     es: { games: "Juegos", count: "juegos", search: "Buscar un juego…", all: "Todas las consolas", gen: "Por generación", az: "Nombre (A → Z)", za: "Nombre (Z → A)",
           grid: "Cuadrícula", list: "Lista", none: "Ningún juego coincide.", tools: "Herramientas", roms: "Tus ROM", seeAll: "Ver todo", romsTitle: "Mis ROM",
           noRoms: "Aún no hay ROM: usa una herramienta de arriba.", settings: "Ajustes", help: "Ayuda", play: "Jugar", shiny: "Prob. shiny",
-          dRando: "Una versión aleatoria de tu juego, en pocos clics.", dShiny: "Más Pokémon variocolor, hasta el 100 %.", dSave: "Dinero, mochila, Pokédex, equipo y PC.", back: "Volver a los juegos",
+          dRando: "Una versión aleatoria de tu juego, en pocos clics.", dShiny: "Más Pokémon variocolor, hasta el 100 %.", dSave: "Dinero, mochila, Pokédex, equipo y PC.", dRepair: "Comprueba una partida y propone correcciones.", back: "Volver a los juegos",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Modo simple o detallado", "Pokémon, entrenadores, objetos, tiendas", "La ROM original no se toca"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "De 1/8192 hasta 1/1", "Conserva tu partida", "Nada más cambia"],
-          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Dinero · Mochila · Pokédex", "Equipo y PC: nivel, naturaleza, movimientos, IV / EV", "Copia .bak automática"] },
+          tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Dinero · Mochila · Pokédex", "Equipo y PC: nivel, naturaleza, movimientos, IV / EV", "Copia .bak automática"],
+          tRepair: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "El diagnóstico no cambia nada", "Tú eliges las correcciones", "Copia fechada antes de reparar"] },
 })[PKLAB_LANG] || null;
 
 function libT(k) { return (LIB_T || { })[k] || k; }
@@ -8411,7 +8489,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
     $("setBtn").removeAttribute("title"); $("setBtn").dataset.tip = libT("settings");
     $("helpBtn").removeAttribute("title"); $("helpBtn").dataset.tip = libT("help");
     $("sideToolsTitle").textContent = libT("tools");
-    if (LIB_T) [["randoToggle", "dRando"], ["shinyToggle", "dShiny"], ["saveToggle", "dSave"]].forEach(([id, k]) => {
+    if (LIB_T) [["randoToggle", "dRando"], ["shinyToggle", "dShiny"], ["saveToggle", "dSave"], ["repairToggle", "dRepair"]].forEach(([id, k]) => {
         const dd = $(id).querySelector(".tool-toggle-desc"); dd.textContent = libT(k); dd.setAttribute("translate", "no");
         const tags = document.createElement("span"); tags.className = "tt-tags"; tags.setAttribute("translate", "no");
         tags.innerHTML = libT("t" + k.slice(1)).map(x => `<i>${x}</i>`).join("");

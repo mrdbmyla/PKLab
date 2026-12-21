@@ -220,6 +220,68 @@ class SaveRepairDialog(unittest.TestCase):
         expect(page.locator("#seSave")).to_be_enabled()
         self.assert_locked(page, "#seSave", locked=False)
 
+    def open_tool(self, page):
+        page.locator("#toolModal .tm-close").click()
+        expect(page.locator("#toolModal")).to_be_hidden()
+        page.click("#repairToggle")
+        expect(page.locator("#toolModal #repairPanel")).to_be_visible()
+        expect(page.locator(f'#repairFile option[value="{SAVE2}"]')).to_be_attached()
+
+    def test_repair_tool_from_tools_section(self):
+        page = self.open_page("fr")
+        self.open_tool(page)
+        expect(page.locator("#toolModal .tm-title")).to_have_text("Réparateur de sauvegarde")
+        page.select_option("#repairFile", "")
+        expect(page.locator("#repairGo")).to_be_disabled()
+        page.select_option("#repairFile", SAVE2)
+        page.screenshot(path=str(OUT / "repair_tool_panel.png"))
+        page.click("#repairGo")
+        expect(page.locator("#srState")).to_have_text("Problèmes détectés : des corrections sont possibles.")
+        expect(page.locator("#srMons")).to_contain_text("Pikachu")
+        page.click("#srRepair")
+        expect(page.locator("#srResult")).to_contain_text(BACKUP)
+        self.assertEqual([b["path"] for kind, b in self.posts], [SAVE2, SAVE2])
+        self.assertEqual(page.input_value("#saveFile"), SAVE)
+        page.keyboard.press("Escape")
+        expect(page.locator("#seRepairModal")).to_be_hidden()
+        expect(page.locator("#repairGo")).to_be_focused()
+        expect(page.locator("#repairPanel")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator("#toolModal")).to_be_hidden()
+        for width, height in ((1920, 1009), (1280, 720), (1000, 720)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.wait_for_timeout(200)
+            page.locator("#repairToggle").scroll_into_view_if_needed()
+            page.screenshot(path=str(OUT / f"repair_tool_{width}.png"))
+            boxes = [page.locator(s).bounding_box() for s in ("#saveToggle", "#repairToggle", "#sideRoms")]
+            for above, below in zip(boxes, boxes[1:]):
+                self.assertLessEqual(above["y"] + above["height"], below["y"] + 1)
+
+    def test_repair_tool_refuses_save_with_unsaved_edits(self):
+        self.loads = {SAVE: loaded(False), SAVE2: loaded(False)}
+        page = self.open_page("fr")
+        expect(page.locator("#seTabs")).to_be_visible()
+        page.fill("#seMoney", "900")
+        self.open_tool(page)
+        page.select_option("#repairFile", SAVE)
+        page.click("#repairGo")
+        expect(page.locator("#repairHint")).to_contain_text("Enregistre ou annule")
+        expect(page.locator("#seRepairModal")).to_be_hidden()
+        self.assertEqual(self.posts, [])
+        page.select_option("#repairFile", SAVE2)
+        expect(page.locator("#repairHint")).to_have_text("")
+        page.click("#repairGo")
+        expect(page.locator("#seRepairModal")).to_be_visible()
+
+    def test_repair_tool_is_translated(self):
+        for lang, title, button in (("en", "Save repairer", "Diagnose"), ("es", "Reparador de partidas", "Diagnosticar")):
+            with self.subTest(lang=lang):
+                page = self.open_page(lang)
+                self.open_tool(page)
+                expect(page.locator("#toolModal .tm-title")).to_have_text(title)
+                expect(page.locator("#repairGo")).to_have_text(button)
+                self.assertNotIn("sauvegarde", page.locator("#repairPanel").inner_text().lower())
+
     def test_english_and_spanish_rendering(self):
         for lang, state, issue, warn in (
                 ("en", "Problems found: fixes are available.", "Block box 3 damaged; its backup copy is sound.", "Warning"),
