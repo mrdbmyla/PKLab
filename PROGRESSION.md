@@ -19,10 +19,10 @@ Aucune, aucun test RED.
 Correctif natif melonDS NON validé : `app/app.py` (écart 13/1 avec le dépôt, ne jamais recopier le fichier entier ; modifier les deux copies par script, modèles `_3dstest/save_fix_tools/patch_*.py`), `app/shiny4.py`, `app/PKLab.spec`, `app/melonds_runtime.py`, `app/melonDS-1.1-state-rom.patch`, `app/melonds_bundle/melonds_guard.zip` hors dépôt.
 
 ## Commits et déploiement
-Non poussés depuis `origin/main` (`3449610`) : `c9d4608` … `4a4696c` (7 commits). Push = accord utilisateur.
-Relais : déployé le 21/12 avec `coop_kick` (sauvegarde `/root/pklab-relais.WwoCyO`). À REDÉPLOYER avec `social_crash.py` (accord utilisateur) AVANT de diffuser la 1.0.7, sinon les rapports sont refusés (sans gêne pour le joueur).
+Poussé jusqu'à `c3ee7a5` le 21/12 (accord utilisateur).
+Relais déployé le 21/12 avec `social_crash.py` (`e1da763252ad4124`) et `social_relay.py` (`03aec9df31f2faa4`), sauvegarde `/root/pklab-relais.0VW7Pm`. `deploy_relais.sh crashes` répond (vide).
 
 ## Problèmes ouverts et prochaine étape
-- Accord utilisateur : déployer le relais, pousser, publier la 1.0.7 (fichiers aux noms exacts `PKLab.exe`, `PKLab-x86_64.AppImage`), puis `check_release.py --online`.
+- L'utilisateur publie la 1.0.7 (fichiers aux noms exacts `PKLab.exe`, `PKLab-x86_64.AppImage`), puis `check_release.py --online`.
 - HUD BW2 vide contre 2 dresseurs : capture `_3dstest/diag_multi/diag.py` pendant un tel combat requise.
 - À valider en réel : captures envoyées au PC, enterrement, retrait coop, mises à jour, rapports d'erreur.
