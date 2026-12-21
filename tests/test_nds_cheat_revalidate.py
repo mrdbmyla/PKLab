@@ -33,10 +33,10 @@ class FakeReader:
     def __init__(self, valid):
         self.valid = valid
 
-    def _party_at(self, party):
-        return self.valid
+    def _party_at(self, party, empty=False):
+        return self.valid == ("empty" if empty else True)
 
-    def _save_data_plausible(self, party):
+    def _save_data_plausible(self, party, empty=False):
         return True
 
     def save_addr(self, party, field):
@@ -63,6 +63,11 @@ class NdsCheatRevalidateTests(unittest.TestCase):
 
     def test_valid_party_still_writes(self):
         (ok, _), writes = self.run_cheat(True, {"money": True})
+        self.assertTrue(ok)
+        self.assertEqual(len(writes), 1)
+
+    def test_empty_party_save_still_accepts_money(self):
+        (ok, _), writes = self.run_cheat("empty", {"money": True})
         self.assertTrue(ok)
         self.assertEqual(len(writes), 1)
 

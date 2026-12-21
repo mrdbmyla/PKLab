@@ -5981,7 +5981,8 @@ def _give_item_host(pm, pocket_host_addr, item_id, add_qty, cap=BAG_STACK_CAP):
 
 def _nds_party_valid(reader, party):
     try:
-        return bool(reader._party_at(party) and reader._save_data_plausible(party))
+        return bool(any(reader._party_at(party, empty) and reader._save_data_plausible(party, empty)
+                        for empty in (False, True)))
     except Exception:
         _log_ignored()
         return False
