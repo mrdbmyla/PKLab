@@ -3052,7 +3052,7 @@ def set_emulator_speed(speed):
         CURRENT_SPEED = speed
     finally:
         _SPEED_LOCK.release()
-    _set_emulator_priority(speed > 1)
+    _set_emulator_priority(speed >= 100)
     _speed_log(f"x{speed} appliqué ({CURRENT_ENGINE_KEY}, cible 0x{t['addr']:X}, {time.time() - t0:.2f} s)")
     return True
 
