@@ -141,3 +141,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `_emulators_running` connaît aussi RetroArch, DeSmuME (`desmume*.exe`) et NO$GBA, sans les ajouter à `EMULATOR_BUNDLES` / `LINUX_EMU_NAMES` (qui servent aussi au lancement). `save_write` ne l'appelle pas.
 - `build_i18n.py` n'est pas déterministe sur l'ordre des clés : comparer le JSON, pas le texte.
 - Ne jamais lancer en parallèle des étapes qui modifient et commitent les mêmes fichiers (22/12 : trois corrections mélangées dans un commit local, défait puis rejoué).
+- Ajustement sans défilement (`fitLibSide`, `fitLibGrid` dans `pklab.html`) : une grille en `align-content: start` écrase les lignes dont l'élément est en `overflow: hidden` ; mettre `grid-auto-rows: max-content`. Mesurer le défilement ne suffit pas (bandeau écrasé, titres coupés passent) : contrôler aussi chaque titre et regarder les captures.
