@@ -18,7 +18,7 @@ Ligne locale « Tokens (21/12) » de `agents/connaissances.md` conservée hors c
 
 ## Commits et exécutables
 - `origin/main` local : `5f9b12c`. NON poussés : `3b59666`, `b846180`, `2bdbfe1`, `4e01562`, `f8cf2e2`, `1da6ac3`, `210e474` et ce relais.
-- Aucun build. `_3dstest/exe_107j/` et antérieurs PÉRIMÉS : `PKLab.exe` `9756e130bcd7…`, `PKLab-x86_64.AppImage` `cb68cfeabcb4…`. Ne pas publier ces livrables.
+- Livrables 1.0.7 NON publiés : `_3dstest/exe_107k/` — HEAD `7604bca` (bouton Amis, pseudo coop Jersey 10, récupération .mlN.sav durcie après revue Astra + relecture Sonnet), `PKLab.exe` `a1097ee017ae…`, `PKLab-x86_64.AppImage` `d1f7623362fb…`, `notes_1.0.7_en.md`. `check_release.py` = RELEASE OK, smoke AppImage OK. `exe_107j` et antérieurs périmés.
 - `_3dstest/exe2m/cap_sram_*` (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
