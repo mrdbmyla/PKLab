@@ -31,9 +31,9 @@ class LaunchTests(unittest.TestCase):
     def setUpClass(cls):
         source = ast.parse((ROOT / "app/app.py").read_bytes())
         cls.code = compile(ast.Module([node for node in source.body if getattr(node, "name", "") in
-                                       ("launch_emulator", "_launch_emulator")], []), "app.py", "exec")
+                                       ("launch_emulator", "_launch_emulator", "_discard_cap_folder")], []), "app.py", "exec")
 
-    def launch(self, engine, color):
+    def launch(self, engine, color, setup=None, expect=(True, None)):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)
         path = Path(root.name, "game.nds" if engine == "melonds" else "game.gba")
@@ -55,10 +55,30 @@ class LaunchTests(unittest.TestCase):
         env["bw2_coop_patch"].for_launch.return_value = None
         env["_ensure_bundled_extracted"].return_value = "exe"
         env["_bridge_script"].return_value = "bridge"
+        if setup:
+            setup(env)
         exec(self.code, env)
-        self.assertEqual(env["launch_emulator"](engine, str(path), cap=color), (True, None))
+        self.assertEqual(env["launch_emulator"](engine, str(path), cap=color), expect)
+        if expect != (True, None):
+            return env, None, path, temp
         self.assertEqual(env["CURRENT_ROM_PATH"], str(path))
         return env, env["osdep"].popen_emulator.call_args.args[0], path, temp
+
+    def test_unexpected_prepare_error_launches_without_cap(self):
+        def broken(env):
+            env["cap_color"].prepare.side_effect = AttributeError("TexSet")
+        for engine, name in (("melonds", "game.nds"), ("mgba", "game.gba")):
+            env, args, path, _ = self.launch(engine, "blue", broken)
+            self.assertEqual(args[:2], ["exe", str(path)])
+            self.assertNotIn("--patch", args)
+            self.assertNotIn("cap_folder", vars(env["CURRENT_EMULATOR_PROC"]))
+
+    def test_config_failure_removes_the_prepared_copy(self):
+        def refuse(env):
+            env["_ensure_melonds_keyboard_defaults"].return_value = False
+        env, _, _, _ = self.launch("melonds", "blue", refuse, (False, "Impossible de préparer les états rapides de melonDS"))
+        env["cap_color"].prepare.return_value.cleanup.assert_called_once()
+        env["osdep"].popen_emulator.assert_not_called()
 
     def test_ds_redirects_battery_to_original_only(self):
         env, args, path, temp = self.launch("melonds", "blue")

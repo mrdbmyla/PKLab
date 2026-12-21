@@ -5566,6 +5566,15 @@ def _run_white2_coop_game(proc, exe, rom_path, session, direct):
     return None, None
 
 
+def _discard_cap_folder(folder):
+    if folder is None:
+        return
+    try:
+        folder.cleanup()
+    except Exception:
+        _log_ignored()
+
+
 def launch_emulator(engine_key, rom_path, load_state=False, *, coop_session=None, cap=""):
     with _SAVE_LAUNCH_LOCK:
         return _launch_emulator(engine_key, rom_path, load_state, coop_session=coop_session, cap=cap)
@@ -5667,6 +5676,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
     if not exe:
         return False, "Exécutable introuvable dans l'appli"
     direct = None
+    cap_folder = None
     try:
         if coop_party is not None:
             direct = CoopPartyMovement(SOCIAL, coop_party)
@@ -5682,14 +5692,13 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
                 rom_arg = os.path.join(folder.name, os.path.basename(rom_path))
             elif bw2_coop and STATE:
                 STATE.log("[Coop] ROM ou état sans crochet statique : JIT désactivé.")
-        cap_folder = None
         if (cap and not load_state and coop_session is None and hunt is None and folder is None
                 and engine_key in ("mgba", "melonds")):
             try:
                 cap_folder = cap_color.prepare(rom_path, BASE_DIR, engine_key, cap)
                 if engine_key == "melonds":
                     rom_arg = os.path.join(cap_folder.name, os.path.basename(rom_path))
-            except (OSError, ValueError, LookupError, TypeError, struct.error, OverflowError):
+            except Exception:
                 _log_ignored()
         if IS_WIN and engine_key == "melonds" and not rom_arg.isascii() and os.path.basename(rom_arg).isascii():
             cwd, name = os.path.split(os.path.abspath(rom_arg))
@@ -5731,6 +5740,7 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             jit = _melonds_jit(direct, coop_generic, hunt, folder is not None)
             save_dir = Path(rom_path).absolute().parent if folder is not None or cap_folder else None
             if not _ensure_melonds_keyboard_defaults(config, jit=jit, state_dir=state_dir, save_dir=save_dir):
+                _discard_cap_folder(cap_folder)
                 return False, "Impossible de préparer les états rapides de melonDS"
         if engine_key == "mgba":
             _set_mgba_input_lock(False)
@@ -5782,6 +5792,8 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             direct = None
         return True, None
     except Exception as e:
+        if getattr(CURRENT_EMULATOR_PROC, "cap_folder", None) is not cap_folder:
+            _discard_cap_folder(cap_folder)
         return False, str(e)
     finally:
         if direct is not None:
