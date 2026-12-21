@@ -1539,6 +1539,16 @@
             button("Retirer", "remove_friend", peer.id));
     }
 
+    function renderPartyCard() {
+        const session = tradePanel?.peer === activePeer ? coop.sessions.find(row => row.id === tradePanel.session) : null;
+        const member = session?.members?.[activePeer];
+        if (!member?.joined) return renderFriendCard(null);
+        $("socialFriendCard").hidden = false;
+        $("socialMainView").classList.add("social-has-card");
+        update("socialFriendCardBody", '<div class="social-card-head"><b>' + safe(member.nickname || "") + '</b></div>');
+        update("socialFriendCardFooter", button("Bloquer", "block", activePeer));
+    }
+
     function render() {
         const data = current;
         $("socialSetup").hidden = true;
@@ -1570,7 +1580,8 @@
         $("socialChat").hidden = !hasConversation;
         $("socialGroupHint").hidden = hasConversation;
         renderCoop(peer);
-        renderFriendCard(peer?.state === "friend" ? peer : null);
+        if (peer?.state === "friend") renderFriendCard(peer);
+        else renderPartyCard();
         renderSoulLink();
         if (!hasConversation) return;
 
