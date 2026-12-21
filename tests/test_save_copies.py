@@ -240,6 +240,13 @@ class RestoreTests(Base):
         self.assertEqual(Path(self.path).read_bytes(), self.current)
         self.assertFalse([n for n in os.listdir(self.dir) if n.startswith(".pklab-")])
 
+    def test_save_written_during_the_emulator_check_is_kept(self):
+        self.put("Noire.sav.bak")
+        with self.assertRaises(ValueError):
+            self.restore("Noire.sav.bak", check=lambda: Path(self.path).write_bytes(b"E" * 0x80000))
+        self.assertEqual(Path(self.path).read_bytes(), b"E" * 0x80000)
+        self.assertFalse([n for n in os.listdir(self.dir) if n.startswith(".pklab-")])
+
     def test_failed_replace_keeps_the_save(self):
         self.put("Noire.sav.bak")
         with patch.object(os, "replace", side_effect=OSError("injected")), self.assertRaises(OSError):

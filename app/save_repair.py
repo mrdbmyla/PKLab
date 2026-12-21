@@ -483,11 +483,11 @@ def _replace_if_unchanged(path, out, sha256, check=None, changed=CHANGED):
             f.write(out)
             f.flush()
             os.fsync(f.fileno())
+        if check:
+            check()
         with open(path, "rb") as f:
             if _sha(f.read()) != sha256:
                 raise ValueError(changed)
-        if check:
-            check()
         os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
