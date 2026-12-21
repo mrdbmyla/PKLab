@@ -1,0 +1,162 @@
+import ast
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import save_fixtures as F
+import save_repair as R
+
+APP = Path(__file__).resolve().parents[1] / "app" / "app.py"
+
+
+def corrupt_gen5():
+    raw = F.make_gen5("BW")
+    raw[0x3400 + 0x20] ^= 0xFF
+    return bytes(raw)
+
+
+class RepairFileTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "Noire.sav")
+        Path(self.path).write_bytes(corrupt_gen5())
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_diagnose_file_reports_sha256(self):
+        rep = R.diagnose_file(self.path, "POKEMON B")
+        self.assertEqual(rep["sha256"], hashlib.sha256(Path(self.path).read_bytes()).hexdigest())
+        self.assertEqual(rep["state"], "reparable")
+
+    def test_stale_diagnosis_is_refused(self):
+        before = Path(self.path).read_bytes()
+        with self.assertRaises(ValueError):
+            R.repair_file(self.path, "0" * 64, ["g5_restore_4"], "POKEMON B")
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertEqual(os.listdir(self.dir.name), ["Noire.sav"])
+
+    def test_repair_writes_unique_backup_and_keeps_bak(self):
+        before = Path(self.path).read_bytes()
+        Path(self.path + ".bak").write_bytes(b"original-bak")
+        sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
+        res = R.repair_file(self.path, sha, ["g5_restore_4"], "POKEMON B", now=1_700_000_000)
+        self.assertTrue(res["changed"])
+        self.assertEqual(res["report"]["state"], "ok")
+        self.assertEqual(Path(res["backup"]).read_bytes(), before)
+        self.assertIn(".avant_reparation-", os.path.basename(res["backup"]))
+        self.assertEqual(Path(self.path + ".bak").read_bytes(), b"original-bak")
+        self.assertEqual(res["sha256"], hashlib.sha256(Path(self.path).read_bytes()).hexdigest())
+        Path(self.path).write_bytes(before)
+        res2 = R.repair_file(self.path, sha, ["g5_restore_4"], "POKEMON B", now=1_700_000_000)
+        self.assertNotEqual(res2["backup"], res["backup"])
+        self.assertEqual(Path(res["backup"]).read_bytes(), before)
+
+    def test_missing_bak_is_created_from_original(self):
+        before = Path(self.path).read_bytes()
+        sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
+        R.repair_file(self.path, sha, ["g5_restore_4"], "POKEMON B")
+        self.assertEqual(Path(self.path + ".bak").read_bytes(), before)
+
+    def test_failed_replace_keeps_original(self):
+        before = Path(self.path).read_bytes()
+        sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
+        with patch.object(os, "replace", side_effect=OSError("injected")):
+            with self.assertRaises(OSError):
+                R.repair_file(self.path, sha, ["g5_restore_4"], "POKEMON B")
+        self.assertEqual(Path(self.path).read_bytes(), before)
+        self.assertFalse([n for n in os.listdir(self.dir.name) if n.startswith(".pklab-")])
+
+    def test_no_fix_chosen_is_refused(self):
+        sha = R.diagnose_file(self.path, "POKEMON B")["sha256"]
+        with self.assertRaises(ValueError):
+            R.repair_file(self.path, sha, [], "POKEMON B")
+
+
+NAMES = {"_save_identity", "_battery_save_path", "_save_editor_mutation", "_repair_context", "save_diagnose",
+         "save_repair_request"}
+
+
+class Proc:
+    def __init__(self, alive):
+        self.alive = alive
+
+    def poll(self):
+        return None if self.alive else 0
+
+
+def load_app(path, running=False):
+    import threading
+    nodes = [n for n in ast.parse(APP.read_bytes()).body if isinstance(n, ast.FunctionDef) and n.name in NAMES]
+    events = []
+    ns = {
+        "os": os, "threading": threading, "save_repair": R, "save_editor": F.SE,
+        "_SAVE_LAUNCH_LOCK": threading.Lock(), "CURRENT_EMULATOR_PROC": Proc(True) if running else None,
+        "CURRENT_ENGINE_KEY": "melonds", "CURRENT_ROM_PATH": os.path.splitext(path)[0] + ".nds",
+        "_TRADE_FILES": SimpleNamespace(pending=lambda p: False), "_record_save_edit": events.append,
+        "_log_ignored": lambda: None, "_allowed_save": lambda p: p == path,
+        "_save_rom": lambda p: (None, "Noire", "POKEMON B"), "events": events,
+    }
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), ns)
+    return ns
+
+
+class AppRepairApiTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = os.path.join(self.dir.name, "Noire.sav")
+        Path(self.path).write_bytes(corrupt_gen5())
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_diagnose_flags_missing_rom_and_returns_sha(self):
+        ns = load_app(self.path)
+        r = ns["save_diagnose"]({"path": self.path})
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["sha256"], r["report"]["sha256"])
+        self.assertIn("rom", [i["id"] for i in r["report"]["structure"]])
+        self.assertFalse(ns["save_diagnose"]({"path": self.path + "x"})["ok"])
+
+    def test_repair_goes_through_running_game_guard(self):
+        ns = load_app(self.path, running=True)
+        before = Path(self.path).read_bytes()
+        sha = ns["save_diagnose"]({"path": self.path})["sha256"]
+        r = ns["_save_editor_mutation"](ns["save_repair_request"],
+                                        {"path": self.path, "sha256": sha, "fixes": ["g5_restore_4"]})
+        self.assertFalse(r["ok"])
+        self.assertIn("Quitte", r["error"])
+        self.assertEqual(Path(self.path).read_bytes(), before)
+
+    def test_repair_writes_backup_and_records_edit(self):
+        ns = load_app(self.path)
+        sha = ns["save_diagnose"]({"path": self.path})["sha256"]
+        r = ns["_save_editor_mutation"](ns["save_repair_request"],
+                                        {"path": self.path, "sha256": sha, "fixes": ["g5_restore_4"]})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["changed"])
+        self.assertTrue(os.path.isfile(os.path.join(self.dir.name, r["backup"])))
+        self.assertEqual(r["report"]["state"], "ok")
+        self.assertEqual(ns["events"], [self.path])
+
+    def test_invalid_request_is_refused(self):
+        ns = load_app(self.path)
+        for body in ({"path": self.path, "sha256": "x", "fixes": "g5_restore_4"},
+                     {"path": self.path, "sha256": None, "fixes": []},
+                     {"path": self.path, "sha256": "x", "fixes": [1]}):
+            self.assertFalse(ns["save_repair_request"](body)["ok"])
+
+    def test_routes_are_wired_with_guard(self):
+        source = APP.read_text(encoding="utf-8")
+        self.assertTrue('"/api/save-diagnose"' in source)
+        self.assertTrue("_save_editor_mutation(save_repair_request," in source)
+
+
+if __name__ == "__main__":
+    unittest.main()

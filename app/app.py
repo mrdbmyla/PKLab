@@ -72,6 +72,7 @@ import randomizer
 import randomizer_gen6
 import randomizer_gen7
 import save_editor
+import save_repair
 import shiny_patch
 import shiny4
 import melonds_states
@@ -1309,6 +1310,52 @@ def save_restore(data):
         save_editor.atomic_write(path + ".avant_restauration", Path(path).read_bytes())
         save_editor.atomic_write(path, Path(bak).read_bytes())
         return {"ok": True, "kept": os.path.basename(path) + ".avant_restauration"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def _repair_context(path):
+    rom, game, title = _save_rom(path)
+    table = pockets = None
+    if rom:
+        try:
+            sv = save_editor.open_save(path, title)
+            key = (os.path.normcase(rom), os.path.getmtime(rom))
+            _save_table(path, sv.gen)
+            _save_pockets(path, sv)
+            table, pockets = _SAVE_TABLES.get(key), _SAVE_POCKETS.get(key)
+        except Exception:
+            _log_ignored()
+    return game, title, table, pockets
+
+
+def save_diagnose(data):
+    path = data.get("path") or ""
+    if not isinstance(path, str) or not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+    try:
+        game, title, table, pockets = _repair_context(path)
+        rep = save_repair.diagnose_file(path, title, table, pockets)
+        if table is None and rep["gen"]:
+            rep["structure"].append({"id": "rom", "level": "info", "text": (
+                "ROM introuvable ou illisible : les Pokémon ne sont contrôlés que sur leur structure "
+                "(espèces, objets et niveaux non vérifiés contre la ROM).")})
+        return {"ok": True, "game": game, "sha256": rep["sha256"], "report": rep}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def save_repair_request(data):
+    path, sha, fixes = data.get("path") or "", data.get("sha256"), data.get("fixes")
+    if not isinstance(path, str) or not _allowed_save(path):
+        return {"ok": False, "error": "Sauvegarde introuvable"}
+    if not isinstance(sha, str) or not isinstance(fixes, list) or not all(isinstance(f, str) for f in fixes):
+        return {"ok": False, "error": "Requête de réparation invalide"}
+    try:
+        _, title, table, pockets = _repair_context(path)
+        res = save_repair.repair_file(path, sha, fixes, title, table, pockets)
+        return {"ok": True, "changed": res["changed"], "backup": res["backup"] and os.path.basename(res["backup"]),
+                "sha256": res["sha256"], "report": res["report"]}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 
@@ -7476,6 +7523,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/save-restore":
             self._send_json(_save_editor_mutation(save_restore, self._read_json_body()))
+            return
+        if self.path == "/api/save-diagnose":
+            self._send_json(save_diagnose(self._read_json_body() or {}))
+            return
+        if self.path == "/api/save-repair":
+            self._send_json(_save_editor_mutation(save_repair_request, self._read_json_body() or {}))
             return
         if self.path == "/api/save-pick":
             path = pick_save_dialog()

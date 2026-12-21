@@ -1,4 +1,7 @@
+import hashlib
+import os
 import struct
+import time
 
 import save_editor as SE
 import save_gen2 as G2
@@ -291,6 +294,58 @@ def repair_bytes(raw, fix_ids, game_key=None, table=None, pockets=None):
     if new:
         raise ValueError("Réparation annulée : elle ferait apparaître de nouvelles erreurs.")
     return out, after
+
+
+def _sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+
+def diagnose_file(path, game_key=None, table=None, pockets=None):
+    with open(path, "rb") as f:
+        raw = f.read()
+    rep = diagnose_bytes(raw, game_key, table, pockets)
+    rep["sha256"] = _sha(raw)
+    return rep
+
+
+def _write_backup(path, raw, now=None):
+    base = f"{path}.avant_reparation-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}"
+    n = 1
+    while True:
+        cand = base if n == 1 else f"{base}-{n}"
+        try:
+            fd = os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0))
+        except FileExistsError:
+            n += 1
+            continue
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        return cand
+
+
+def repair_file(path, sha256, fix_ids, game_key=None, table=None, pockets=None, now=None):
+    with open(path, "rb") as f:
+        raw = f.read()
+    if _sha(raw) != sha256:
+        raise ValueError("La sauvegarde a changé depuis le diagnostic : relance le diagnostic.")
+    if not fix_ids:
+        raise ValueError("Aucune correction choisie.")
+    out, after = repair_bytes(raw, fix_ids, game_key, table, pockets)
+    if out == raw:
+        return {"changed": False, "backup": None, "sha256": _sha(raw), "report": after}
+    backup = _write_backup(path, raw, now)
+    if not os.path.exists(path + ".bak"):
+        SE.atomic_write(path + ".bak", raw)
+    SE.atomic_write(path, out)
+    with open(path, "rb") as f:
+        written = f.read()
+    if written != out:
+        raise OSError("Relecture de la sauvegarde réparée différente : copie d'avant réparation conservée.")
+    report = diagnose_bytes(written, game_key, table, pockets)
+    report["sha256"] = _sha(written)
+    return {"changed": True, "backup": backup, "sha256": report["sha256"], "report": report}
 
 
 def _apply(raw, rep, chosen, table):
