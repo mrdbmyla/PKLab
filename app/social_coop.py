@@ -476,7 +476,7 @@ def request(db, me, action, data):
             raise CoopError("coop_trade_unavailable")
         active = _saved_revisions(_members(db, row)) if row is not None else {}
         allowed = (row is not None and not row["closed"] and valid_game(row["game"])
-                   and me in active and peer in active and is_friend(db, me, peer))
+                   and me in active and peer in active and not is_blocked(db, me, peer))
         return coop_trade_store.request(db, session, me, peer, action, data, CoopError, can_trade=allowed)
     row = _find(db, session, me)
     if action == "coop_state":

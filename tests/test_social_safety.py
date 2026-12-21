@@ -218,6 +218,19 @@ class SocialSafetyTests(unittest.TestCase):
                         {"trade": committed["id"], "revision": committed["revision"]},
                         social_coop.CoopError, can_trade=True)
 
+    def test_two_guests_who_are_not_friends_can_trade_unless_blocked(self):
+        first, second = self.ids[1:]
+        started = self.store.request(self.tokens[1], "coop_trade_begin", {"session": self.session, "peer": second})["trade"]
+        self.assertEqual(started["phase"], "open")
+        seen = self.store.request(self.tokens[2], "coop_trade_state", {"session": self.session, "peer": first})["trade"]
+        self.assertEqual(seen["id"], started["id"])
+        self.store.request(self.tokens[2], "block", {"code": first})
+        for token, peer in ((self.tokens[1], second), (self.tokens[2], first)):
+            with self.assertRaises((SocialError, social_coop.CoopError)):
+                self.store.request(token, "coop_trade_offer", {"session": self.session, "peer": peer,
+                                                               "trade": started["id"], "revision": started["revision"],
+                                                               "offer": {"kind": "money", "count": 1}})
+
     def test_non_member_cannot_read_or_close_a_coop_session(self):
         token = "d" * 43
         self.store.request(token, "register", {"nickname": "outsider"})
