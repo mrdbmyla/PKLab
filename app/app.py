@@ -4160,9 +4160,19 @@ def _finish_coop_hunt(hunt, target=None):
         hunt.wake.set()
 
 
-def _coop_hunt_standby(hunt, direct, story):
+def _coop_hunt_standby(hunt, direct, story, soul=None):
     refresh = None
     next_refresh = 0.0
+
+    def refresh_state():
+        state = story._state()
+        if soul is not None:
+            try:
+                soul.pulse(state)
+            except (SocialError, OSError, ValueError):
+                _log_ignored()
+        return state
+
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix="pklab-coop-hunt") as relay:
         while not hunt.wake.is_set():
             now = time.monotonic()
@@ -4180,7 +4190,7 @@ def _coop_hunt_standby(hunt, direct, story):
                 refresh = None
             if refresh is None and now >= next_refresh:
                 next_refresh = now + 1.0
-                refresh = relay.submit(story._state)
+                refresh = relay.submit(refresh_state)
             try:
                 direct.exchange(time.time_ns() // 1000, None)
             except OSError:
@@ -4526,7 +4536,7 @@ def white2_coop_menu(data):
     if isinstance(action, str) and action.startswith("soul_"):
         soul = _COOP_SOUL_LINK
         kind = action.removeprefix("soul_")
-        if (soul is None or soul[0] is not CURRENT_EMULATOR_PROC or
+        if (soul is None or soul[0] not in (CURRENT_EMULATOR_PROC, _COOP_HUNT) or
                 soul[1].session != data.get("session") or kind not in ("state", "join", "leave", "starter", "team", "fix")):
             raise SocialError("coop_soul_duo")
         return soul[1].menu(kind, data.get("starter"), data)
@@ -5229,20 +5239,25 @@ def _run_generic_coop(proc, exe, rom_path, session, direct, game):
 
 
 def _run_white2_coop(proc, exe, rom_path, session, direct):
-    global _WHITE2_COOP_PROCESS, _COOP_HUNT
+    global _WHITE2_COOP_PROCESS, _COOP_HUNT, _COOP_SOUL_LINK
     try:
         while proc is CURRENT_EMULATOR_PROC and proc.poll() is None:
             handoff, story = _run_white2_coop_game(proc, exe, rom_path, session, direct)
             if handoff is None:
                 break
             handoff.ready.set()
+            soul = SoulLink(SOCIAL, TRACKER, session, rom_path, faint=soul_faint)
+            _COOP_SOUL_LINK = handoff, soul
             try:
-                target = _coop_hunt_standby(handoff, direct, story)
+                target = _coop_hunt_standby(handoff, direct, story, soul)
                 if target is None or target is not CURRENT_EMULATOR_PROC or target.poll() is not None:
                     break
                 proc, exe = target, target.args[0]
                 _WHITE2_COOP_PROCESS = proc, session
             finally:
+                soul.close()
+                if _COOP_SOUL_LINK == (handoff, soul):
+                    _COOP_SOUL_LINK = None
                 if _COOP_HUNT is handoff:
                     _COOP_HUNT = None
     finally:
@@ -5901,14 +5916,53 @@ def _in_battle():
     return bool(STATE and getattr(STATE, "cur_battle", None) and time.time() - STATE.cur_battle_t < 5)
 
 
+_X4_SOUL_READERS = {}
+
+
+def _x4_soul_reader(proc):
+    found = _X4_SOUL_READERS.get(proc.pid)
+    if found is None:
+        mem = NdsMemory(os.path.basename(proc.args[0]), proc.pid, require_pid=True)
+        mem.attach()
+        base = NdsReader.find_main_ram(mem)
+        if base is None:
+            mem.pm.close_process()
+            return None
+        found = _X4_SOUL_READERS[proc.pid] = mem, NdsReader(mem, *base)
+    return found[1]
+
+
+def _x4_soul_forget(keep=()):
+    for pid in [pid for pid in _X4_SOUL_READERS if pid not in keep]:
+        mem, _ = _X4_SOUL_READERS.pop(pid)
+        try:
+            mem.pm.close_process()
+        except Exception:
+            _log_ignored()
+
+
 def soul_faint(identities):
     if STATE is None or STATE.mem is None or STATE.nds is None or STATE.nds_party_addr is None or _in_battle():
         return set()
-    try:
-        done = STATE.nds.faint_party(STATE.nds_party_addr, identities)
-    except Exception:
-        _log_ignored()
-        return set()
+    if shiny4.active():
+        procs = [proc for proc in list(shiny4.S["procs"]) if proc.poll() is None]
+        _x4_soul_forget({proc.pid for proc in procs})
+        done = set()
+        for proc in procs:
+            try:
+                reader = _x4_soul_reader(proc)
+                if reader is not None:
+                    done |= reader.faint_party(STATE.nds_party_addr, identities)
+            except Exception:
+                _x4_soul_forget({pid for pid in _X4_SOUL_READERS if pid != proc.pid})
+                _log_ignored()
+    else:
+        _x4_soul_forget()
+        try:
+            done = STATE.nds.faint_party(STATE.nds_party_addr, identities)
+        except Exception:
+            _log_ignored()
+            return set()
     if done:
         STATE.log(f"[Soul Link] {len(done)} Pokémon d'un groupe perdu mis K.O.")
     return done

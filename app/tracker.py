@@ -475,7 +475,7 @@ class Tracker:
             ]
             starters = [{"id": key, "species": species} for key, species in self.soul_party.items()
                         if key not in occupied] if "starter" not in run else []
-            faint = [entry["id"] for entry in run.values() if entry["st"] == "retired" and entry.get("id")]
+            faint = [entry["id"] for entry in run.values() if entry["st"] in ("retired", "dead") and entry.get("id")]
             return {"encounters": encounters, "starters": starters, "starter": run.get("starter", {}).get("sp"), "faint": faint,
                     "teamFree": sum(f"t{slot}" not in run for slot in range(1, 7)),
                     "party": [{"id": key, "species": species, "used": key in occupied} for key, species in self.soul_party.items()]}
