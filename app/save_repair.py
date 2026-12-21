@@ -2,6 +2,7 @@ import hashlib
 import os
 import struct
 import time
+from collections import Counter
 
 import save_editor as SE
 import save_gen2 as G2
@@ -304,11 +305,107 @@ def _scan_generic(rep, sv, table, pockets):
                                 "issues": issues})
 
 
-def _error_keys(rep):
-    out = {("s", i["id"]) for i in rep["structure"] if i["level"] == "error"}
+def _error_counter(rep, removed_party=()):
+    out = Counter(("s", i["id"], i["text"]) for i in rep["structure"] if i["level"] == "error")
     for m in rep["mons"]:
-        out |= {("m", m["species"], m["name"], i["text"]) for i in m["issues"] if i["level"] == "error"}
+        where = tuple(m["where"])
+        if where[0] == "party":
+            if where[1] in removed_party:
+                continue
+            where = ("party", where[1] - sum(1 for r in removed_party if r < where[1]))
+        out.update(("m", where, i["text"]) for i in m["issues"] if i["level"] == "error")
     return out
+
+
+def new_errors(before, after, removed_party=()):
+    return +(_error_counter(after) - _error_counter(before, removed_party))
+
+
+INTACT = "Réparation annulée : des données censées rester intactes auraient changé."
+
+
+def _zones(raw, rep, chosen):
+    gen, fam = rep["gen"], rep["family"]
+    indiv = any(is_individual(f) for f in chosen)
+    structure = [f for f in chosen if not is_individual(f)]
+    z = []
+    if gen == 3:
+        for fid in structure:
+            z += [(o + 0xFF6, o + 0xFF8) for o, _ in g3_slot(raw, int(fid[-1]))["sectors"]]
+        if indiv:
+            sv = SE.Gen3Save(raw[:0x20000])
+            z += [(sv.sections[s][0], sv.sections[s][0] + 0x1000) for s in [1] + list(range(5, 14))]
+    elif gen == 4:
+        L = SE.GEN4_LAYOUT[fam]
+        for fid in structure:
+            _, _, name, copy = fid.split("_")
+            start, size = L[name]
+            o = int(copy) * 0x40000 + start
+            z.append((o + size - 2, o + size))
+        if indiv:
+            sv = SE.Gen4Save(raw, fam)
+            z += [(sv.blocks[n], sv.blocks[n] + L[n][1]) for n in ("general", "storage")]
+    elif gen == 5:
+        blocks = SE.gen5_blocks(fam)
+        d = SE.GEN5_BLOCKS[fam]["backup"]
+        t0, _, tchk, _ = blocks[-1]
+        if structure:
+            z.append((t0, tchk + 2))
+        for fid in structure:
+            if fid != "g5_table":
+                o, _, chk, _ = blocks[int(fid.split("_")[-1])]
+                z.append((o, chk + 2) if fid.startswith("g5_restore_") else (chk, chk + 2))
+        if indiv:
+            po, pln, pchk, _ = blocks[26]
+            z += [(0x400, 0x18400), (po, pchk + 2), (t0, tchk + 2), (d, 2 * d)]
+    elif gen == 2:
+        sv = g2_shell(raw[:G2.SAVE_SIZE], fam)
+        a, b, c = sv.L["main"]
+        z += [(s, s + w1 - w0) for w0, w1, s in sv.L["blocks"]] + [(c, c + 2)]
+        z += [(s, s + w1 - w0) for _, w0, w1, s in sv._backup_parts()]
+        z.append((sv.L["backup_sum"], sv.L["backup_sum"] + 2))
+        z += [(sv.box_base(int(f.split("_")[-1])), sv.box_base(int(f.split("_")[-1])) + 1)
+              for f in chosen if f.startswith("g2_box_count_")]
+    elif gen in (6, 7):
+        z.append((len(raw) - 0x200, len(raw)))
+    return z
+
+
+def _outside(before, after, zones):
+    if len(before) != len(after):
+        return True
+    for s in range(0, len(before), 4096):
+        if before[s:s + 4096] != after[s:s + 4096]:
+            for i in range(s, min(s + 4096, len(before))):
+                if before[i] != after[i] and not any(a <= i < b for a, b in zones):
+                    return True
+    return False
+
+
+def _open_345(raw, rep):
+    if rep["gen"] == 3:
+        return SE.Gen3Save(raw[:0x20000])
+    return (SE.Gen4Save if rep["gen"] == 4 else SE.Gen5Save)(raw, rep["family"])
+
+
+def _other_mons_intact(before, after, rep, chosen):
+    if rep["gen"] not in (3, 4, 5) or not any(f.startswith("mon:") for f in chosen):
+        return True
+    targets = {_parse_where(f)[0] for f in chosen if f.startswith("mon:")}
+    removed = {_parse_where(f)[0][1] for f in chosen if f.startswith("mon:party.") and f.endswith(":remove")}
+    sv0, sv1 = _open_345(before, rep), _open_345(after, rep)
+    buf, off = SE._party_count_at(sv0)
+    n0 = min(struct.unpack_from("<I", buf, off)[0], 6)
+    kept = [i for i in range(n0) if i not in removed]
+    for k, i in enumerate(kept):
+        if ("party", i) not in targets and SE.read_mon(sv0, ("party", i)) != SE.read_mon(sv1, ("party", k)):
+            return False
+    for b in range(BOXES[rep["gen"]]):
+        for i in range(30):
+            w = ("box", b, i)
+            if w not in targets and SE.read_mon(sv0, w) != SE.read_mon(sv1, w):
+                return False
+    return True
 
 
 def repair_bytes(raw, fix_ids, game_key=None, table=None, pockets=None):
@@ -326,9 +423,11 @@ def repair_bytes(raw, fix_ids, game_key=None, table=None, pockets=None):
     if len({is_individual(f) for f in chosen}) > 1:
         raise ValueError(MIXED)
     out = _apply(raw, before, chosen, table)
+    if _outside(raw, out, _zones(raw, before, chosen)) or not _other_mons_intact(raw, out, before, chosen):
+        raise ValueError(INTACT)
     after = diagnose_bytes(out, game_key, table, pockets)
-    new = _error_keys(after) - _error_keys(before)
-    if new:
+    removed = {_parse_where(f)[0][1] for f in chosen if f.startswith("mon:party.") and f.endswith(":remove")}
+    if new_errors(before, after, removed):
         raise ValueError("Réparation annulée : elle ferait apparaître de nouvelles erreurs.")
     return out, after
 

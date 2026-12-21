@@ -1,7 +1,9 @@
 import random
+import struct
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import save_fixtures as F
@@ -412,6 +414,42 @@ class MonScanTests(unittest.TestCase):
         self.assertFalse(any(f["default"] for f in rep5["fixes"] if f["id"].startswith("mon:")))
         with self.assertRaises(ValueError):
             R.repair_bytes(bytes(raw5), ["g5_restore_4", "mon:party.0:item"], "POKEMON B", pockets={1: 1})
+
+    def test_new_error_counts_by_place_and_occurrence(self):
+        issue = {"level": "error", "text": "Données illisibles (somme de contrôle fausse)."}
+        before = {"structure": [], "mons": [{"where": ["box", 0, 1], "species": 1, "name": "", "issues": [issue]}]}
+        moved = {"structure": [], "mons": [{"where": ["box", 0, 2], "species": 1, "name": "", "issues": [issue]}]}
+        twice = {"structure": [], "mons": [{"where": ["box", 0, 1], "species": 1, "name": "", "issues": [issue, issue]}]}
+        self.assertTrue(R.new_errors(before, moved))
+        self.assertTrue(R.new_errors(before, twice))
+        self.assertFalse(R.new_errors(before, before))
+
+    def test_bytes_outside_fixed_zones_must_stay_identical(self):
+        raw = F.make_gen5("BW", party=[F.make_pk45(5, item=999), F.make_pk45(5, pid=0x22222222)])
+        args = (bytes(raw), ["mon:party.0:item"], "POKEMON B")
+        kw = {"pockets": {1: 1}}
+        real = R._apply
+
+        def outside(raw, rep, chosen, table):
+            out = bytearray(real(raw, rep, chosen, table))
+            out[0x19400 + 0x10] ^= 1
+            F.gen5_seal(out, "BW")
+            return bytes(out)
+
+        def other_mon(raw, rep, chosen, table):
+            out = bytearray(real(raw, rep, chosen, table))
+            head, blk, extra = SE.pk45_unpack(bytes(out[0x18E08 + 220:0x18E08 + 440]))
+            struct.pack_into("<I", blk["A"], 8, 1234)
+            out[0x18E08 + 220:0x18E08 + 440] = SE.pk45_pack(head, blk, extra)
+            F.gen5_seal(out, "BW")
+            return bytes(out)
+
+        for bad in (outside, other_mon):
+            with mock.patch.object(R, "_apply", bad):
+                with self.assertRaises(ValueError):
+                    R.repair_bytes(*args, **kw)
+        out, after = R.repair_bytes(*args, **kw)
+        self.assertEqual(after["mons"], [])
 
     def test_removal_is_never_default(self):
         pk = bytearray(F.make_pk45(5))
