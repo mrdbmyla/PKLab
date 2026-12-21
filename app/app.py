@@ -6252,7 +6252,8 @@ class State:
         loc = self.nds.read_location(party_addr)
         zone = loc["zone"] if loc is not None and self.nds_game_key in ("POKEMON B2", "POKEMON W2") else None
         self.coop_look_ds = self._ds_look(loc, party_addr, now)
-        self._write_output(self.nds_game_key, entries, player_entries, battle_type, soul_zone=zone)
+        self._write_output(self.nds_game_key, entries, player_entries, battle_type, soul_zone=zone,
+                           box_source=(self.nds, party_addr))
         self.game_clock = self.nds.game_clock()
         month = self.game_clock[0] if self.game_clock and self.nds.gen == 5 else None
         chosen = _season5_choice(self.nds_game_key) if self.nds.gen == 5 else None
@@ -6475,7 +6476,7 @@ class State:
             self.log(f"Erreur rendu minimap: {e}")
             self.minimap_bundle = None
 
-    def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None, *, soul_zone=None):
+    def _write_output(self, active_key, entries, player_entries, battle_type, hack_mode=None, *, soul_zone=None, box_source=None):
         if battle_type and not getattr(self, "cur_battle", None):
             self.battle_marker = object()
         self.cur_battle, self.cur_battle_t, self.cur_battle_proc = battle_type, time.time(), CURRENT_EMULATOR_PROC
@@ -6489,7 +6490,7 @@ class State:
             TRACKER.update(CURRENT_ROM_PATH, entries, player_entries, battle_type, b.get("displayName") or b.get("name"), active_key,
                            getattr(self, "hist_foes", None), getattr(self, "hist_trainer", None) if battle_type == "trainer" else None,
                            visible=visible, soul_zone=soul_zone if soul_zone is not None else _soul_area(b),
-                           soul_field=field_visible,
+                           soul_field=field_visible, box_source=box_source,
                            soul_label=(b.get("displayName") if b.get("name") == f"G5_ZONE_{soul_zone}" else None)
                            if soul_zone is not None else b.get("displayName"))
         except Exception as e:

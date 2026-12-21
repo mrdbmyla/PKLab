@@ -411,6 +411,38 @@ class NdsReader:
             mons.append(mon)
         return mons
 
+    def boxed_matches(self, party, targets):
+        from save_editor import decode_pk45
+        if not targets:
+            return set()
+        if not isinstance(party, int) or "box_offset" not in self.game:
+            return None
+        start = party + self.game["box_offset"]
+        stride = self.game["box_stride"]
+        size = self.game["box_count"] * stride
+        if not self.in_ram(start) or not self.in_ram(start + size - 1):
+            return None
+        try:
+            if not self._party_at(party) or not self._save_data_plausible(party):
+                return None
+            data = self.pm.read_bytes(self.host(start), size)
+        except Exception:
+            return None
+        if not data or len(data) != size:
+            return None
+        found = set()
+        for box in range(0, size, stride):
+            for pos in range(box, box + 30 * 136, 136):
+                pid = struct.unpack_from("<I", data, pos)[0]
+                if pid not in targets:
+                    continue
+                mon = decode_pk45(data[pos:pos + 136], self.gen)
+                if not mon or mon["bad"]:
+                    return None
+                if mon["species"] == targets[pid] and not mon["egg"]:
+                    found.add(pid)
+        return found
+
     def _battle_state(self, ptr):
         g = self.game
         if self.gen == 4:

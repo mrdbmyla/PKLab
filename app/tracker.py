@@ -138,7 +138,7 @@ class Tracker:
             return f"#{species}"
 
     def update(self, rom_path, entries, player_entries, battle_type, area, game=None, foes=None, trainer=None,
-               visible=None, *, soul_zone=None, soul_label=None, soul_field=False):
+               visible=None, *, soul_zone=None, soul_label=None, soul_field=False, box_source=None):
         with self.lock:
             try:
                 self._switch(rom_path)
@@ -196,6 +196,20 @@ class Tracker:
             if self.battle is None:
                 self._late_levels(party, now)
             self._party(party, now)
+            scan = self._box_scan(box_source, battle_type, now)
+            if scan is None:
+                self._nuz_expire(now)
+                self.save()
+                return
+
+        wild, entry, targets = scan
+        reader, address = box_source
+        found = reader.boxed_matches(address, targets)
+        with self.lock:
+            if self.rom != rom_path or self.soul_session != wild["soul_session"]:
+                return
+            if self._soul_run().get(wild["soul_new"]) is entry and entry["st"] == "pending":
+                self._boxed_capture(wild, entry, targets, found, battle_type)
             self._nuz_expire(now)
             self.save()
 
@@ -232,6 +246,8 @@ class Tracker:
                         continue
                     b["known"].append(k)
                     b.setdefault("sps", []).append(m["species"])
+                    if m.get("pid") is not None:
+                        b.setdefault("wildMons", {})[k] = {field: m.get(field) for field in ("pid", "species", "level", "shiny")}
                     if m.get("shiny"):
                         d["shiny"] += 1
                         self._event("shiny", sp=m["species"], name=self._name(m["species"]), area=area)
@@ -256,6 +272,15 @@ class Tracker:
                                      "wildId": _ident(first) if first.get("pid") is not None else None}
                     b["soul_new"] = area_key
                     self.dirty = True
+            if self.soul_session and b.get("soul_new") and b.get("soul_session") == self.soul_session:
+                entry = self._soul_run().get(b["soul_new"])
+                if entry and entry["st"] == "pending" and b.get("wildMons"):
+                    candidates = {key: mon["species"] for key, mon in b["wildMons"].items()}
+                    if entry.get("wildIds") != candidates:
+                        entry["wildIds"] = candidates
+                        entry["wildId"] = next(iter(candidates))
+                        b["boxNext"] = 0
+                        self.dirty = True
         elif self.battle is not None and now - self.battle["seen"] > BATTLE_GAP:
             self._end_battle(now)
 
@@ -335,6 +360,58 @@ class Tracker:
         keys = {mon_key(m) for _, m in entries if m}
         return bool(keys) and not keys & set(rec["foe"])
 
+    def _box_scan(self, source, battle_type, now):
+        if not source or not self.soul_session:
+            return None
+        wild = self.battle or self.last_battle
+        if (not wild or wild["type"] != "wild" or wild.get("soul_session") != self.soul_session
+                or not wild.get("soul_new") or now - wild.get("end", now) >= CAPTURE_WINDOW):
+            return None
+        entry = self._soul_run().get(wild["soul_new"])
+        if not entry or entry["st"] != "pending" or not entry.get("wildId"):
+            return None
+        reader, address = source
+        origin = (id(reader), address)
+        if wild.get("boxOrigin") != origin:
+            wild["boxOrigin"] = origin
+            wild["boxBefore"] = {}
+            wild["boxNext"] = 0
+        if now < wild["boxNext"]:
+            return None
+        targets = {m["pid"]: m["species"] for m in wild["wildMons"].values()
+                   if battle_type == "wild" or m["pid"] in wild["boxBefore"]}
+        if not targets:
+            return None
+        wild["boxNext"] = now + 0.4
+        return wild, entry, targets
+
+    def _boxed_capture(self, wild, entry, targets, found, battle_type):
+        if found is None:
+            return
+        before = wild["boxBefore"]
+        added = [pid for pid in found if before.get(pid) is False]
+        if battle_type == "wild":
+            for pid in targets:
+                before.setdefault(pid, pid in found)
+        if len(added) != 1:
+            return
+        identity = f"p{added[0]}"
+        mon = wild["wildMons"][identity]
+        entry.update(st="alive", id=identity, wildId=identity, sp=mon["species"])
+        if identity not in self.data["seen"]:
+            self.data["seen"].append(identity)
+        self._record_capture(mon, identity, wild)
+
+    def _record_capture(self, mon, identity, wild):
+        species = mon["species"]
+        self._mark_capture(species)
+        self.data["captures"] += 1
+        self._event("capture", sp=species, name=self._name(species), area=wild.get("area"),
+                    shiny=bool(mon.get("shiny")), level=mon.get("level"))
+        route = self.data["routes"].get(wild.get("area") or "")
+        if self.data["nuzlocke"] and route and route["st"] == "pending" and route["sp"] == species:
+            route.update(st="alive", id=identity)
+
     def _party(self, party, now):
         d = self.data
         for m in party:
@@ -346,13 +423,7 @@ class Tracker:
                 caught = (wild is not None and wild["type"] == "wild" and m["species"] in (wild.get("sps") or [wild["species"]])
                           and now - wild.get("end", now) < CAPTURE_WINDOW)
                 if caught:
-                    self._mark_capture(m["species"])
-                    d["captures"] += 1
-                    self._event("capture", sp=m["species"], name=self._name(m["species"]), area=wild.get("area"),
-                                shiny=bool(m.get("shiny")), level=m.get("level"))
-                    r = d["routes"].get(wild.get("area") or "")
-                    if d["nuzlocke"] and r and r["st"] == "pending" and r["sp"] == m["species"]:
-                        r.update(st="alive", id=i)
+                    self._record_capture(m, i, wild)
                 else:
                     self._event("gift", sp=m["species"], name=self._name(m["species"]))
                 if self.soul_session:
@@ -401,12 +472,14 @@ class Tracker:
         run = self._soul_run()
         entry = run.get(wild.get("soul_new")) if wild and wild.get("soul_session") == self.soul_session else None
         if mon.get("pid") is not None:
-            match = next((row for row in run.values()
-                          if row["st"] == "pending" and row.get("wildId") == identity), None)
-            if match is not None:
-                entry = match
-        if (entry and entry["st"] == "pending" and entry["sp"] == mon["species"] and
-                (not entry.get("wildId") or entry["wildId"] == identity)):
+            for row in run.values():
+                if row["st"] != "pending":
+                    continue
+                candidates = row.get("wildIds") or {row.get("wildId"): row["sp"]}
+                if candidates.get(identity) == mon["species"]:
+                    row.update(st="alive", id=identity, wildId=identity, sp=mon["species"])
+                    return
+        if entry and entry["st"] == "pending" and not entry.get("wildId") and entry["sp"] == mon["species"]:
             entry.update(st="alive", id=identity)
 
     def _soul_ko(self, identity):
