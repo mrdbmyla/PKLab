@@ -905,14 +905,17 @@ local function coopStep()
             local sy = math.floor(COOP_ORIGIN_Y + (p.py - camY) * 16 + 0.5) + COOP_HEIGHT - fh
             if not p.layer then
                 p.layer = canvas:newLayer(32, 32)
-                if p.layer then p.layer:setPosition(COOP_HIDDEN, COOP_HIDDEN) end
+                if p.layer then
+                    p.layerImage = p.layer.image
+                    p.layer:setPosition(COOP_HIDDEN, COOP_HIDDEN)
+                end
             end
             if p.layer then
                 local mask, maskKey = nil, ""
                 if coopMask then mask, maskKey = coopMask(sx, sy, fw, fh) end
                 local stamp = tostring(frames) .. "|" .. p.facing .. "|" .. index .. "|" .. maskKey
                 if stamp ~= p.layerStamp then
-                    local layer = p.layer
+                    local target = p.layerImage
                     local keep = COOP_KEEP_DRAWN and image.new(32, 32) or nil
                     for yy = 0, 31 do
                         for xx = 0, 31 do
@@ -920,7 +923,7 @@ local function coopStep()
                             if xx < fw and yy < fh and not (mask and mask[yy * 32 + xx]) then
                                 c = img:getPixel(xx, yy)
                             end
-                            layer.image:setPixel(xx, yy, c)
+                            target:setPixel(xx, yy, c)
                             if keep and c ~= 0 then keep:setPixel(xx, yy, c) end
                         end
                     end
