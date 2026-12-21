@@ -4880,9 +4880,9 @@ async function launchGame(engineKey, rom, label, loadState = false, game = null,
         }
         lastLaunchNewGame = !!(data.ok && data.newGame);
         if (data.capIgnored) alert({
-            fr: "Couleur de la casquette indisponible pour cette ROM. Le jeu démarre avec ses couleurs d’origine.",
-            en: "Cap color unavailable for this ROM. The game will use its original colors.",
-            es: "Color de la gorra no disponible para esta ROM. El juego usará sus colores originales."
+            fr: "Couleur non appliquée pour ce lancement. Le jeu démarre avec ses couleurs d’origine.",
+            en: "Color not applied for this launch. The game uses its original colors.",
+            es: "Color no aplicado en este inicio. El juego usa sus colores originales."
         }[PKLAB_LANG]);
         if (data.ok) {
             ["randoDock", "shinyDock", "saveDock"].forEach(id => document.getElementById(id).classList.remove("expanded"));
@@ -8043,11 +8043,11 @@ try {
     const btn = document.getElementById("setBtn");
     const capKeys = ["", "red", "orange", "gold", "green", "teal", "blue", "purple", "pink", "white", "slate"];
     const [capLabel, capHelp, ...capNames] = {
-        fr: ["Couleur de la casquette", "Au lancement solo, de GBC à DS, hors état rapide et chasse ×4. Certaines tenues partagent cette couleur, ainsi que des PNJ sur GBC.",
+        fr: ["Couleur de la casquette", "Au lancement solo, de GBC à DS, hors état rapide et chasse ×4. Certaines tenues partagent cette couleur, ainsi que des PNJ sur GBC. Sur certains personnages, seul l’accent du couvre-chef change.",
              "Origine", "Rouge", "Orange", "Or", "Vert", "Turquoise", "Bleu", "Violet", "Rose", "Blanc", "Ardoise"],
-        en: ["Cap color", "For solo launches from GBC to DS, excluding save states and ×4 hunts. Some outfits share this color, as do some NPCs on GBC.",
+        en: ["Cap color", "For solo launches from GBC to DS, excluding save states and ×4 hunts. Some outfits share this color, as do some NPCs on GBC. On some characters, only the headwear accent changes.",
              "Original", "Red", "Orange", "Gold", "Green", "Teal", "Blue", "Purple", "Pink", "White", "Slate"],
-        es: ["Color de la gorra", "Al iniciar en solitario, de GBC a DS, salvo estados rápidos y caza ×4. Algunas prendas comparten el color, así como ciertos PNJ en GBC.",
+        es: ["Color de la gorra", "Al iniciar en solitario, de GBC a DS, salvo estados rápidos y caza ×4. Algunas prendas comparten el color, así como ciertos PNJ en GBC. En algunos personajes solo cambia el detalle del sombrero.",
              "Original", "Rojo", "Naranja", "Oro", "Verde", "Turquesa", "Azul", "Morado", "Rosa", "Blanco", "Pizarra"]
     }[PKLAB_LANG];
     btn.title = t[2];
