@@ -4157,21 +4157,42 @@ ndsStateButtons.forEach((button, index) => {
 });
 const shiny4Bar = document.getElementById("shiny4Bar");
 const shiny4Slots = document.getElementById("shiny4Slots");
+let detectGeneration = 0;
+function guardedRefresh(read) {
+    let busy = null, revision = 0;
+    const refresh = async () => {
+        if (busy) return busy;
+        const gen = detectGeneration, version = revision;
+        try {
+            const signal = typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(6500) : undefined;
+            busy = read(() => gen === detectGeneration && version === revision, signal);
+            return await busy;
+        } finally {
+            busy = null;
+        }
+    };
+    refresh.invalidate = () => { revision++; };
+    return refresh;
+}
+
 let shiny4Busy = false;
 let shiny4SeenAt = 0;
 function s4esc(t) {
     return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 async function shiny4Post(path, body) {
+    shiny4Refresh.invalidate();
     try {
         return await (await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })).json();
     } catch (e) {
         return { ok: false, error: "erreur" };
     }
 }
-async function shiny4Refresh() {
+const shiny4Refresh = guardedRefresh(async (current, signal) => {
+    if (shiny4Busy) return;
     let d;
-    try { d = await (await fetch("/api/shiny4-status")).json(); } catch (e) { return; }
+    try { d = await (await fetch("/api/shiny4-status", { signal })).json(); } catch (e) { return; }
+    if (!current()) return;
     shiny4Btn.hidden = !d.available || d.active;
     ndsStateButtons.forEach(button => { button.hidden = !d.quickState; });
     shiny4Bar.hidden = !d.active;
@@ -4193,7 +4214,7 @@ async function shiny4Refresh() {
         await shiny4Post("/api/shiny4-keep", { i: sh });
         shiny4Busy = false;
     }
-}
+});
 const s4Info = document.getElementById("s4Info");
 const s4InfoHide = document.getElementById("s4InfoHide");
 let s4InfoDone = null;
@@ -4688,8 +4709,6 @@ async function launchFromLibrary(gameValue, platform, card, loadState) {
 
 const DETECT_POLL_MS = 500;
 const DETECT_GIVE_UP_HINT_AFTER_MS = 20000;
-
-let detectGeneration = 0;
 
 function waitForDetectButtonClick() {
     let cleanup = () => {};
@@ -6724,30 +6743,26 @@ async function sendSpeed(i) {
     drawSpeed(i);
     if (!speedAvailable || SPEED_STEPS[i] === currentSpeed) return;
     const want = SPEED_STEPS[i];
-    speedSending = want;
+    refreshSpeed.invalidate();
+    const request = speedSending = { gen: detectGeneration };
     try {
         const res = await fetch("/api/fast-forward", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ speed: want }),
         });
         const data = await res.json();
-        if (speedSending !== want) return;
+        if (speedSending !== request || request.gen !== detectGeneration) return;
         renderSpeedUI(data.ok ? data.speed : currentSpeed, data.ok ? true : undefined);
     } catch (e) {
-        if (speedSending === want) renderSpeedUI(currentSpeed);
+        if (speedSending === request && request.gen === detectGeneration) renderSpeedUI(currentSpeed);
     } finally {
-        if (speedSending === want) speedSending = null;
+        if (speedSending === request) speedSending = null;
     }
 }
 
 async function watchSpeedAvailability(gen) {
     for (let i = 0; i < 120 && gen === detectGeneration; i++) {
-        try {
-            const d = await (await fetch("/api/fast-forward", { cache: "no-store" })).json();
-            if (gen !== detectGeneration) return;
-            renderSpeedUI(d.speed, d.available);
-            if (d.available) return;
-        } catch (e) {}
+        if (await refreshSpeed()) return;
         await new Promise(r => setTimeout(r, 1000));
     }
 }
@@ -6782,21 +6797,23 @@ speedTrack.addEventListener("keydown", e => {
     if (e.key === "Home") { e.preventDefault(); sendSpeed(0); }
 });
 renderSpeedUI(1, false);
-setInterval(async () => {
-    if (speedDrag || document.hidden) return;
+const refreshSpeed = guardedRefresh(async (current, signal) => {
+    if (speedDrag || speedSending !== null || document.hidden) return;
     try {
-        const d = await (await fetch("/api/fast-forward", { cache: "no-store" })).json();
+        const d = await (await fetch("/api/fast-forward", { cache: "no-store", signal })).json();
+        if (!current() || speedDrag || speedSending !== null) return;
         if (!d.available) { if (speedAvailable) renderSpeedUI(d.speed, false); return; }
-        if (speedDrag || speedSending !== null) return;
-        if (!speedAvailable) { renderSpeedUI(d.speed, true); return; }
+        if (!speedAvailable) { renderSpeedUI(d.speed, true); return true; }
         if (d.speed !== currentSpeed) {
             renderSpeedUI(d.speed, true);
             if (d.autoReset) speedWrap.querySelector(".sp-val span").textContent = tr("PC saturé : x1");
-            return;
+            return true;
         }
         if (d.fps) speedWrap.querySelector(".sp-val span").textContent = (currentSpeed > 1 ? "≈ " : "") + d.fps + " " + tr("i/s");
+        return true;
     } catch (e) {}
-}, 1500);
+});
+setInterval(refreshSpeed, 1500);
 
 const STALE_AFTER_SEC = 6;
 
@@ -6979,17 +6996,18 @@ document.getElementById("jmNuz").addEventListener("change", async e => {
         body: JSON.stringify({ rom: journalModalRom, nuzlocke: e.target.checked }) }).catch(() => {});
     refreshJournal(true);
 });
-async function poll() {
+const poll = guardedRefresh(async (current, signal) => {
     const statusEl = document.getElementById("status");
     const statusText = document.getElementById("statusText");
     const monsEl = document.getElementById("mons");
     const playerMonsEl = document.getElementById("player-mons");
 
     try {
-        const res = await fetch("pokemon_battle_data.json?_=" + Date.now(), { cache: "no-store" });
+        const res = await fetch("pokemon_battle_data.json?_=" + Date.now(), { cache: "no-store", signal });
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
 
+        if (!current()) return;
         const now = Date.now();
         if (data.tick !== lastTick) {
             lastTick = data.tick;
@@ -7018,6 +7036,10 @@ async function poll() {
             return;
         }
 
+        if (currentGameKey !== data.game) {
+            hideCheats();
+            hideMinimap();
+        }
         currentGameKey = data.game || currentGameKey;
         currentRomFiche = data.romFiche || null;
         statusText.textContent = "Jeu : " + gameLabel(data.game) + " - connecté";
@@ -7032,6 +7054,7 @@ async function poll() {
         refreshCheats();
         refreshMinimap();
     } catch (e) {
+        if (!current()) return;
         statusText.textContent = "Pas de données (le script Lua tourne-t-il ? un combat a-t-il eu lieu ?)";
         statusEl.classList.remove("live");
         statusEl.classList.add("stale");
@@ -7040,21 +7063,23 @@ async function poll() {
         hideCheats();
         hideMinimap();
     }
-}
+});
 
 let lastCheatsKey = null;
 
 function hideCheats() {
+    refreshCheats.invalidate();
     if (lastCheatsKey === null) return;
     lastCheatsKey = null;
     document.getElementById("cheatPanel").hidden = true;
     document.getElementById("cheatButtons").innerHTML = "";
 }
 
-async function refreshCheats() {
+const refreshCheats = guardedRefresh(async (current, signal) => {
     try {
-        const res = await fetch("/api/cheats", { cache: "no-store" });
+        const res = await fetch("/api/cheats", { cache: "no-store", signal });
         const data = await res.json();
+        if (!current()) return;
         const cheats = data.cheats || [];
         const key = cheats.map(c => c.key + (c.off ? "-" : "") + (c.on ? "+" : "")).join(",");
         if (key === lastCheatsKey) return;
@@ -7080,7 +7105,7 @@ async function refreshCheats() {
         };
         buttonsEl.innerHTML = group(["exp_share"], "", "") + group(["heal", "repel"], "Utiliser maintenant", "") + group(["master_ball", "rare_candy", "money"], "Recevoir", "cheat-get");
     } catch (e) {  }
-}
+});
 
 document.getElementById("cheatButtons").addEventListener("click", async (e) => {
     const btn = e.target.closest(".cheat-btn");
@@ -7108,6 +7133,7 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
     setTimeout(() => {
         btn.classList.remove("ok", "error");
         btn.disabled = false;
+        refreshCheats.invalidate();
         lastCheatsKey = null;
         refreshCheats();
         msg.className = "cheat-msg";
@@ -7147,6 +7173,7 @@ let lastMinimapData = null;
 const mapModal = document.getElementById("mapModal");
 
 function hideMinimap() {
+    refreshMinimap.invalidate();
     if (lastMinimapName === null) return;
     lastMinimapName = null;
     minimapPanel.hidden = true;
@@ -7202,10 +7229,11 @@ function renderMinimapPartners(data, noImage) {
     }
 }
 
-async function refreshMinimap() {
+const refreshMinimap = guardedRefresh(async (current, signal) => {
     try {
-        const res = await fetch("/api/minimap", { cache: "no-store" });
+        const res = await fetch("/api/minimap", { cache: "no-store", signal });
         const data = await res.json();
+        if (!current()) return;
         if (!data || !data.name) {
             hideMinimap();
             return;
@@ -7237,8 +7265,8 @@ async function refreshMinimap() {
             sizeModalImage(data);
             positionDot(document.getElementById("mapModalDot"), data);
         }
-    } catch (e) { hideMinimap(); }
-}
+    } catch (e) { if (current()) hideMinimap(); }
+});
 
 const ENCOUNTER_SECTION_LABELS = {
     land: "À pied (herbes)", water: "Surf", rockSmash: "Éclate-Roc",
@@ -7325,6 +7353,7 @@ async function openMapModal() {
         pick.addEventListener("change", async () => {
             await fetch("/api/season5", {method: "POST", headers: {"Content-Type": "application/json"},
                 body: JSON.stringify({season: pick.value === "auto" ? null : Number(pick.value)})});
+            refreshMinimap.invalidate();
             const wanted = pick.value === "auto" ? null : Number(pick.value);
             for (let i = 0; i < 10; i++) {
                 await new Promise(resolve => setTimeout(resolve, 600));

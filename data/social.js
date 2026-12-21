@@ -262,6 +262,7 @@
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({...data, action}),
+            signal: typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(6500) : undefined,
         });
         const result = await response.json();
         if (!result.ok) throw new Error(result.error);
