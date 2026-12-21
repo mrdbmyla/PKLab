@@ -1275,18 +1275,12 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .social-soul-stats b { font: 700 22px var(--cond); color: var(--text, #eef2f6); }
 #socialDialog:not(.social-battle-live) .social-soul-starter { display: flex; gap: 8px; margin-top: 10px; }
 #socialDialog:not(.social-battle-live) .social-soul-starter select { flex: 1; min-width: 0; }
-#socialDialog:not(.social-battle-live) .social-soul-team { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--sx-btn); }
-#socialDialog:not(.social-battle-live) .social-soul-team p { margin: 0; }
 #socialDialog:not(.social-battle-live) .social-soul-add { margin-top: 10px; padding: 8px 12px; border-radius: 12px; background: var(--sx-btn); }
 #socialDialog:not(.social-battle-live) .social-soul-add summary { cursor: pointer; font-weight: 600; }
 #socialDialog:not(.social-battle-live) .social-soul-add p { margin: 6px 0; }
 #socialDialog:not(.social-battle-live) .social-soul-add .social-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 #socialDialog:not(.social-battle-live) .social-soul-add input { flex: 2 1 160px; min-width: 0; }
 #socialDialog:not(.social-battle-live) .social-soul-add select { flex: 1 1 120px; min-width: 0; }
-#socialDialog:not(.social-battle-live) .social-soul-team-auto { display: flex; justify-content: flex-end; }
-#socialDialog:not(.social-battle-live) .social-soul-team-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 8px; }
-#socialDialog:not(.social-battle-live) .social-soul-team-picks label { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--sx-dim); font-size: 11px; }
-#socialDialog:not(.social-battle-live) .social-soul-team-picks select { width: 100%; min-width: 0; height: 28px; padding: 0 6px; border-radius: 7px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.28); color: var(--text, #eef2f6); font: inherit; font-size: 12px; }
 #socialDialog:not(.social-battle-live) .soul-duos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
 #socialDialog:not(.social-battle-live) .soul-duo { padding: 10px 12px; border-radius: 14px; background: var(--sx-card); border: 1px solid var(--sx-line); }
 #socialDialog:not(.social-battle-live) .soul-duo[data-state=linked] { border-color: color-mix(in srgb, var(--sx-teal) 55%, transparent); }

@@ -793,15 +793,8 @@
                     '<option value="' + safe(mon.id) + '">' + safe(I18N?.names[mon.name] || tr(mon.name)) +
                     "</option>").join("") + "</select>" + button("Lier mon starter", "soul_starter", session.id, true) + "</div>" : "";
             const freeMons = (view?.party || []).filter(mon => !mon.used);
-            const slots = Math.min(view?.teamFree || 0, freeMons.length);
             const teamOptions = '<option value="">—</option>' + freeMons.map(mon =>
                 '<option value="' + safe(mon.id) + '">' + safe(I18N?.names[mon.name] || tr(mon.name)) + "</option>").join("");
-            const team = slots ? '<div class="social-soul-team"><p class="social-muted">' +
-                renderText("Lie ton équipe : la place 1 de chaque joueur est liée à la place 1 des autres, et ainsi de suite.") + "</p>" +
-                '<div class="social-soul-team-auto">' + button("Lier mon équipe dans l’ordre", "soul_team_auto", session.id, true) + "</div>" +
-                '<div class="social-soul-team-picks">' + Array.from({length: slots}, (_, index) => '<label><small>' +
-                    safe(tr("Place {n}").replace("{n}", index + 1)) + '</small><select class="soul-team-pick">' + teamOptions + "</select></label>").join("") +
-                "</div>" + '<div class="social-soul-team-auto">' + button("Lier ces Pokémon", "soul_team_pick", session.id) + "</div></div>" : "";
             const addGroup = freeMons.length ? '<details class="social-soul-add"><summary>' + renderText("Ajouter un groupe") + '</summary>' +
                 '<p class="social-muted">' + renderText("Capture non détectée ? Crée le groupe avec ton Pokémon : les autres joueurs y lieront le leur avec « Corriger ».") + '</p>' +
                 '<div class="social-line"><input id="socialSoulAddName" maxlength="60" placeholder="' + safe(tr("Nom de la zone")) + '" aria-label="' +
@@ -839,7 +832,7 @@
             const tiles = pairs.filter(pair => pair.status !== "lost").map(tile).join("");
             const graves = pairs.filter(pair => pair.status === "lost");
             content = '<div class="social-soul-stats"><span><b>' + count("linked") + '</b>' + renderText("Liés") + '</span><span><b>' + count("waiting") + '</b>' +
-                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + warnings + starter + team + addGroup +
+                renderText("En attente") + '</span><span><b>' + count("lost") + '</b>' + renderText("Perdus") + '</span></div>' + warnings + starter + addGroup +
                 (tiles ? '<div class="soul-duos">' + tiles + '</div>' : empty(graves.length ? "Aucun groupe en vie" : "Aucun lien enregistré", 25)) +
                 (graves.length ? '<details class="social-soul-grave"' + (graveOpen ? " open" : "") + '><summary>' + uiIcon("balls/dusk_ball") + renderText("Cimetière") +
                     ' <span class="social-count">' + graves.length + '</span></summary><div class="soul-duos">' + graves.map(tile).join("") + '</div></details>' : "") +
@@ -2048,14 +2041,6 @@
             if (!pair) return;
             const kind = command === "soul_grave_alive" ? "alive" : "clear";
             run(() => refreshSoulLink("soul_fix", undefined, {area: pair.area, label: pair.label, kind}));
-        } else if (command === "soul_team_auto" || command === "soul_team_pick") {
-            let team = "auto";
-            if (command === "soul_team_pick") {
-                team = [...document.querySelectorAll(".soul-team-pick")].map(select => select.value).filter(Boolean);
-                if (!team.length) return status("Choisis au moins un Pokémon.");
-                if (new Set(team).size !== team.length) return status("Chaque Pokémon ne peut être choisi qu’une fois.");
-            }
-            run(() => refreshSoulLink("soul_team", undefined, {team}));
         } else if (command.startsWith("soul_")) {
             const starter = command === "soul_starter" ? $("socialSoulStarter")?.value : undefined;
             if (command === "soul_starter" && !starter) return;
