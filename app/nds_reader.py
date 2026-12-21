@@ -125,6 +125,7 @@ class NdsReader:
         self.coop_system_scan_at = 0.0
         self.dialogue5_core = None
         self.dialogue5_scan_at = 0.0
+        self.dialogue5_delay = 0.3
         self.dialogue5_last = None
         self.announced5 = set()
         self.field5 = set()
@@ -623,6 +624,7 @@ class NdsReader:
             self.live_miss = {}
             self.dialogue5_core = None
             self.dialogue5_scan_at = 0.0
+            self.dialogue5_delay = 0.3
             self.dialogue5_last = None
             self.announced5.clear()
             self.field5.clear()
@@ -841,9 +843,10 @@ class NdsReader:
                 return text
             self.dialogue5_core = None
         now = time.monotonic()
-        if now - self.dialogue5_scan_at < 0.3:
+        if now < self.dialogue5_scan_at:
             return None
-        self.dialogue5_scan_at = now
+        self.dialogue5_scan_at = now + self.dialogue5_delay
+        self.dialogue5_delay = min(2.4, self.dialogue5_delay * 2)
         try:
             ram = self.pm.read_bytes(self.host(NDS_RAM), NDS_RAM_SIZE)
         except Exception:
@@ -855,6 +858,8 @@ class NdsReader:
             text = self._dialogue_from_core5(core)
             if text is not None:
                 self.dialogue5_core = core
+                self.dialogue5_delay = 0.3
+                self.dialogue5_scan_at = now + self.dialogue5_delay
                 return text
         return None
 
@@ -931,7 +936,8 @@ class NdsReader:
             bpp = self.live_hp.get(pp)
             got = self._live_at(bpp, pp, mon) if bpp else None
             if got is None:
-                missing.append((pp, mon))
+                if self.live_miss.get(pp, 0) < 3:
+                    missing.append((pp, mon))
             else:
                 self._put5(mon, got)
         if not missing:
@@ -945,8 +951,6 @@ class NdsReader:
         except Exception:
             return
         for pp, mon in missing:
-            if self.live_miss.get(pp, 0) >= 3:
-                continue
             i = self._find_bpp5(ram, pp, mon)
             if i is None and mon.get("pid") is not None:
                 pid = struct.pack("<I", mon["pid"])
