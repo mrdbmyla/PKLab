@@ -345,11 +345,21 @@ class MonScanTests(unittest.TestCase):
         rep = R.diagnose_bytes(bytes(F.make_gen5("BW", party=[bytes(pk)])), "POKEMON B")
         self.assertEqual(set(mon_fixes(rep, ("party", 0))), {"remove"})
 
-    def test_unknown_move_is_safe_default_fix(self):
-        rep = R.diagnose_bytes(bytes(F.make_gen3(party=[F.make_pk3(moves=(33, 999))])))
-        fixes = mon_fixes(rep, ("party", 0))
-        self.assertTrue(fixes["moves"]["default"])
-        self.assertNotIn("remove", fixes)
+    def test_move_beyond_vanilla_is_never_removed_by_default(self):
+        for table in (None, SE.base_table(3)):
+            rep = R.diagnose_bytes(bytes(F.make_gen3(party=[F.make_pk3(moves=(33, 355))])), table=table)
+            fixes = mon_fixes(rep, ("party", 0))
+            self.assertFalse(fixes["moves"]["default"])
+            self.assertNotIn("remove", fixes)
+        rep = R.diagnose_bytes(bytes(F.make_gen3(party=[F.make_pk3(moves=(33, 355))])))
+        self.assertFalse(any(i["level"] == "error" for m in rep["mons"] for i in m["issues"]))
+        self.assertEqual(rep["state"], "ok")
+
+    def test_without_rom_no_pokemon_fix_is_pre_checked(self):
+        pk = bytearray(F.make_pk3(nat=1, level=5))
+        raw = F.make_gen3(party=[bytes(pk)])
+        rep = R.diagnose_bytes(bytes(raw))
+        self.assertFalse(any(f["default"] for f in rep["fixes"] if f["id"].startswith("mon:")))
 
     def test_unknown_item_only_checked_against_rom_pockets(self):
         raw = bytes(F.make_gen3(party=[F.make_pk3(item=500)]))

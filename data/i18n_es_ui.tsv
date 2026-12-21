@@ -1999,3 +1999,30 @@ Bloc n° {0} : reprendre la copie de secours	Bloque n.º {0}: recuperar la copia
 Bloc n° {0} abîmé, sans copie de secours saine.	Bloque n.º {0} dañado, sin copia de seguridad intacta.
 Bloc n° {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque n.º {0}: recalcular la suma de control (datos aceptados tal cual)
 ~Mauvais	Pícara
+La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié.	La partida no corresponde al juego de la ROM asociada: no se modifica nada.
+Sauvegarde {0}G ambiguë : rien n'est modifié.	Partida de {0}.ª gen. ambigua: no se modifica nada.
+Les blocs général et boîtes ne concordent pas : le jeu annoncera une sauvegarde corrompue.	Los bloques general y de cajas no concuerdan: el juego indicará que la partida está dañada.
+Les copies les plus récentes des blocs général et boîtes ne concordent pas : le jeu chargera la sauvegarde précédente.	Las copias más recientes de los bloques general y de cajas no concuerdan: el juego cargará la partida anterior.
+Applique d'abord les corrections de structure seules, puis relance le diagnostic pour les autres.	Aplica primero solo las correcciones de estructura y vuelve a diagnosticar para las demás.
+Bloc de sauvegarde abîmé : lance « Diagnostiquer » et répare la sauvegarde avant de la modifier.	Bloque de partida dañado: pulsa «Diagnosticar» y repara la partida antes de modificarla.
+La sauvegarde a changé pendant la réparation : rien n'a été écrit, relance le diagnostic.	La partida ha cambiado durante la reparación: no se ha escrito nada, vuelve a diagnosticar.
+Quitte le jeu ou l'émulateur avant de réparer la sauvegarde.	Sal del juego o del emulador antes de reparar la partida.
+Réparation annulée : des données censées rester intactes auraient changé.	Reparación cancelada: habrían cambiado datos que debían quedar intactos.
+Bloc noms des boîtes : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque nombres de las cajas: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc noms des boîtes : réécrire sa somme de contrôle	Bloque nombres de las cajas: reescribir su suma de control
+Bloc noms des boîtes : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque nombres de las cajas: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Bloc boîte {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque caja {0}: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc boîte {0} : réécrire sa somme de contrôle	Bloque caja {0}: reescribir su suma de control
+Bloc boîte {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque caja {0}: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Bloc sac : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque mochila: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc sac : réécrire sa somme de contrôle	Bloque mochila: reescribir su suma de control
+Bloc sac : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque mochila: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Bloc équipe : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque equipo: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc équipe : réécrire sa somme de contrôle	Bloque equipo: reescribir su suma de control
+Bloc équipe : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque equipo: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Bloc dresseur : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque entrenador: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc dresseur : réécrire sa somme de contrôle	Bloque entrenador: reescribir su suma de control
+Bloc dresseur : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque entrenador: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)
+Bloc n° {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Bloque n.º {0}: suma de control dañada, datos intactos (confirmados por la tabla).
+Bloc n° {0} : réécrire sa somme de contrôle	Bloque n.º {0}: reescribir su suma de control
+Bloc n° {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Bloque n.º {0}: recuperar la copia de seguridad (se perderá el progreso guardado desde entonces)

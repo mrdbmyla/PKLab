@@ -194,12 +194,13 @@ def _repacked(gen, raw):
 
 def _hard_errors(gen, m, table, pockets):
     out = []
-    if not 1 <= m["species"] <= SE.DEX_MAX[gen] or (table and m["species"] not in table):
-        out.append(f"Espèce n° {m['species']} inexistante dans ce jeu.")
+    proof = "error" if table else "warning"
+    if (table and m["species"] not in table) or not table and not 1 <= m["species"] <= SE.DEX_MAX[gen]:
+        out.append((proof, f"Espèce n° {m['species']} inexistante dans ce jeu."))
     if any(x > SE.MOVE_MAX[gen] for x in m["moves"]):
-        out.append("Attaque inconnue (n° " + ", ".join(str(x) for x in m["moves"] if x > SE.MOVE_MAX[gen]) + ").")
+        out.append((proof, "Attaque inconnue (n° " + ", ".join(str(x) for x in m["moves"] if x > SE.MOVE_MAX[gen]) + ")."))
     if m["item"] and pockets is not None and m["item"] not in pockets:
-        out.append(f"Objet tenu inconnu (n° {m['item']}).")
+        out.append(("error", f"Objet tenu inconnu (n° {m['item']})."))
     return out
 
 
@@ -235,16 +236,16 @@ def _scan_one(rep, sv, where, raw, table, pockets):
         fx("remove", remove, risk="destructif")
     else:
         hard = _hard_errors(gen, m, table, pockets)
-        species_ok = not hard or not hard[0].startswith("Espèce")
-        for text in hard:
-            add("error", text)
+        species_ok = not hard or not hard[0][1].startswith("Espèce")
+        for level, text in hard:
+            add(level, text)
         if not species_ok:
             fx("remove", remove, risk="destructif")
         else:
             good = [x for x in m["moves"] if x and x <= SE.MOVE_MAX[gen]]
             if any(x > SE.MOVE_MAX[gen] for x in m["moves"]):
                 if good:
-                    fx("moves", "Retirer les attaques inconnues", True, "sûr")
+                    fx("moves", "Retirer les attaques inconnues")
             else:
                 if not good and not m.get("egg"):
                     add("warning", "Aucune attaque.")

@@ -9,6 +9,8 @@ SAVE = "C:/s/test.sav"
 REPORT = {
     "gen": 5, "family": "B2W2", "state": "reparable", "sha256": "abc",
     "structure": [
+        {"id": "g5_5", "level": "error",
+         "text": "Bloc boîte 5 : somme de contrôle abîmée, données intactes (confirmées par la table)."},
         {"id": "g5_3", "level": "error", "text": "Bloc boîte 3 abîmé ; sa copie de secours est saine."},
         {"id": "g5_4", "level": "error", "text": "Bloc boîte 4 abîmé, sans copie de secours saine."},
     ],
@@ -19,10 +21,12 @@ REPORT = {
             {"level": "error", "text": "Marqué « Mauvais Œuf » par le jeu : ses données ont été altérées."}]},
     ],
     "fixes": [
-        {"id": "g5_restore_3", "label": "Bloc boîte 3 : reprendre la copie de secours", "default": True, "risk": "sûr"},
+        {"id": "g5_checksum_5", "label": "Bloc boîte 5 : réécrire sa somme de contrôle", "default": True, "risk": "sûr"},
+        {"id": "g5_restore_3", "label": "Bloc boîte 3 : reprendre la copie de secours (la progression enregistrée depuis "
+                                        "sera perdue)", "default": True, "risk": "sûr"},
         {"id": "g5_recalc_4", "label": "Bloc boîte 4 : recalculer la somme de contrôle (données acceptées telles quelles)",
          "default": False, "risk": "attention"},
-        {"id": "mon:party.0:level", "label": "Recalculer niveau et stats depuis l'expérience", "default": True, "risk": "sûr",
+        {"id": "mon:party.0:level", "label": "Recalculer niveau et stats depuis l'expérience", "default": False, "risk": "sûr",
          "where": ["party", 0]},
         {"id": "mon:box.1.3:remove", "label": "Retirer ce Pokémon (il reste dans la copie faite avant réparation)",
          "default": True, "risk": "destructif", "where": ["box", 1, 3]},
@@ -88,9 +92,11 @@ class SaveRepairDialog(unittest.TestCase):
         dialog = page.locator('#seRepairModal [role="dialog"][aria-modal="true"]')
         expect(dialog).to_be_visible()
         expect(page.locator("#srState")).to_have_text("Problèmes détectés : des corrections sont possibles.")
-        self.assertEqual(self.checked(page), [["g5_restore_3", True], ["g5_recalc_4", False], ["mon:party.0:level", True],
-                                              ["mon:box.1.3:remove", False], ["ctr_recalc", False]])
-        self.assertEqual(page.locator("#srFixList label").count(), 5)
+        self.assertEqual(self.checked(page), [["g5_checksum_5", True], ["g5_restore_3", False], ["g5_recalc_4", False],
+                                              ["mon:party.0:level", False], ["mon:box.1.3:remove", False],
+                                              ["ctr_recalc", False]])
+        self.assertEqual(page.locator("#srFixList label").count(), 6)
+        expect(page.locator("#srMixed")).to_be_hidden()
         expect(page.locator("#srFix0")).to_be_focused()
         page.screenshot(path=str(OUT / "repair_fr.png"))
 
@@ -112,15 +118,19 @@ class SaveRepairDialog(unittest.TestCase):
         self.assertTrue(page.evaluate("document.querySelector('#seRepairModal').contains(document.activeElement)"))
         self.assertFalse(page.evaluate("document.activeElement.id === 'srFix0'"))
 
-        page.uncheck("#srFix2")
-        page.check("#srFix2")
+        page.check("#srFix3")
+        expect(page.locator("#srMixed")).to_be_visible()
+        expect(page.locator("#srRepair")).to_be_disabled()
+        page.uncheck("#srFix3")
+        expect(page.locator("#srMixed")).to_be_hidden()
+        expect(page.locator("#srRepair")).to_be_enabled()
         page.click("#srRepair")
         expect(page.locator("#srResult")).to_contain_text(BACKUP)
         expect(page.locator("#srState")).to_have_text("Aucun problème détecté.")
         expect(page.locator("#srFixes")).to_be_hidden()
         expect(page.locator("#srRepair")).to_be_disabled()
         repair = [b for kind, b in self.posts if kind == "repair"]
-        self.assertEqual(repair, [{"path": SAVE, "sha256": "abc", "fixes": ["g5_restore_3", "mon:party.0:level"]}])
+        self.assertEqual(repair, [{"path": SAVE, "sha256": "abc", "fixes": ["g5_checksum_5"]}])
         self.assertEqual([b for kind, b in self.posts if kind == "diagnose"], [{"path": SAVE}, {"path": SAVE}])
         page.screenshot(path=str(OUT / "repair_fr_result.png"))
 

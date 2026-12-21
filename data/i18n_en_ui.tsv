@@ -1790,3 +1790,30 @@ Bloc n° {0} : reprendre la copie de secours	Block no. {0}: restore the backup c
 Bloc n° {0} abîmé, sans copie de secours saine.	Block no. {0} damaged, with no sound backup copy.
 Bloc n° {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block no. {0}: recompute the checksum (data accepted as is)
 ~Mauvais	Naughty
+La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié.	The save does not match the game of the linked ROM: nothing is changed.
+Sauvegarde {0}G ambiguë : rien n'est modifié.	Ambiguous Gen {0} save: nothing is changed.
+Les blocs général et boîtes ne concordent pas : le jeu annoncera une sauvegarde corrompue.	The general and box blocks do not match: the game will report a corrupted save.
+Les copies les plus récentes des blocs général et boîtes ne concordent pas : le jeu chargera la sauvegarde précédente.	The most recent copies of the general and box blocks do not match: the game will load the previous save.
+Applique d'abord les corrections de structure seules, puis relance le diagnostic pour les autres.	Apply the structure fixes on their own first, then run the diagnosis again for the others.
+Bloc de sauvegarde abîmé : lance « Diagnostiquer » et répare la sauvegarde avant de la modifier.	Damaged save block: run "Diagnose" and repair the save before changing it.
+La sauvegarde a changé pendant la réparation : rien n'a été écrit, relance le diagnostic.	The save changed during the repair: nothing was written, run the diagnosis again.
+Quitte le jeu ou l'émulateur avant de réparer la sauvegarde.	Quit the game or the emulator before repairing the save.
+Réparation annulée : des données censées rester intactes auraient changé.	Repair cancelled: data that should stay untouched would have changed.
+Bloc noms des boîtes : somme de contrôle abîmée, données intactes (confirmées par la table).	Block box names: checksum damaged, data intact (confirmed by the table).
+Bloc noms des boîtes : réécrire sa somme de contrôle	Block box names: rewrite its checksum
+Bloc noms des boîtes : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block box names: restore the backup copy (progress saved since will be lost)
+Bloc boîte {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Block box {0}: checksum damaged, data intact (confirmed by the table).
+Bloc boîte {0} : réécrire sa somme de contrôle	Block box {0}: rewrite its checksum
+Bloc boîte {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block box {0}: restore the backup copy (progress saved since will be lost)
+Bloc sac : somme de contrôle abîmée, données intactes (confirmées par la table).	Block bag: checksum damaged, data intact (confirmed by the table).
+Bloc sac : réécrire sa somme de contrôle	Block bag: rewrite its checksum
+Bloc sac : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block bag: restore the backup copy (progress saved since will be lost)
+Bloc équipe : somme de contrôle abîmée, données intactes (confirmées par la table).	Block party: checksum damaged, data intact (confirmed by the table).
+Bloc équipe : réécrire sa somme de contrôle	Block party: rewrite its checksum
+Bloc équipe : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block party: restore the backup copy (progress saved since will be lost)
+Bloc dresseur : somme de contrôle abîmée, données intactes (confirmées par la table).	Block trainer: checksum damaged, data intact (confirmed by the table).
+Bloc dresseur : réécrire sa somme de contrôle	Block trainer: rewrite its checksum
+Bloc dresseur : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block trainer: restore the backup copy (progress saved since will be lost)
+Bloc n° {0} : somme de contrôle abîmée, données intactes (confirmées par la table).	Block no. {0}: checksum damaged, data intact (confirmed by the table).
+Bloc n° {0} : réécrire sa somme de contrôle	Block no. {0}: rewrite its checksum
+Bloc n° {0} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)	Block no. {0}: restore the backup copy (progress saved since will be lost)

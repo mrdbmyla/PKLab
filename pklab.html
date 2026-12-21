@@ -3195,6 +3195,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <div id="srMons"></div>
                 <fieldset id="srFixes" hidden><legend class="sa-h">Corrections proposées</legend>
                     <div id="srFixList"></div>
+                    <p id="srMixed" class="sa-note" role="alert" hidden>Applique d'abord les corrections de structure seules, puis relance le diagnostic pour les autres.</p>
                     <p class="sa-note">Ferme le jeu avant de réparer. Une copie de la sauvegarde actuelle est créée à côté ; la copie .bak n'est pas modifiée.</p></fieldset>
                 <div id="srResult" role="status" aria-live="polite"></div>
             </div>
@@ -6646,8 +6647,11 @@ function srMonLabel(where, species) {
     return `${srPlace(where)} · ${species ? seName("sp", species) : "?"}`;
 }
 
+const SR_SAFE = /^(g5_checksum_\d+|g5_table|g2_restore_main|mon:(party|box)(\.\d+)+:(item|exp|level))$/;
+const SR_INDIVIDUAL = /^(mon:|party_count|g2_party_count|g2_box_count_)/;
+
 function srSafeDefault(f) {
-    return !!f.default && f.risk !== "destructif" && !/(:remove|recalc)$|recalc_|^ctr_/.test(f.id);
+    return !!f.default && f.risk === "sûr" && SR_SAFE.test(f.id);
 }
 
 function srIssue(i) {
@@ -6680,7 +6684,10 @@ function srChosen() {
 }
 
 function srUpdateButton() {
-    document.getElementById("srRepair").disabled = !srCtx || srCtx.busy || !srChosen().length;
+    const chosen = srChosen();
+    const mixed = new Set(chosen.map(id => SR_INDIVIDUAL.test(id))).size > 1;
+    document.getElementById("srMixed").hidden = !mixed;
+    document.getElementById("srRepair").disabled = !srCtx || srCtx.busy || !chosen.length || mixed;
 }
 
 function srResult(text, error) {
