@@ -2498,6 +2498,51 @@ if (I18N) {
     html #toolModal:has(#repairPanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
     html :is(#seSave, #repairGo) { background: var(--accent); color: #0b1220; border: 0; border-radius: 999px; padding: 9px 20px; font: 700 14px var(--cond); cursor: pointer; }
     html :is(#seSave, #repairGo):disabled { opacity: .45; cursor: not-allowed; }
+    html #libraryScreen #libSide:not([data-fit="0"]) { gap: 12px; padding-bottom: 12px; }
+    html #libraryScreen #libSide:not([data-fit="0"]) .tt-tags { display: none; }
+    html #libraryScreen #libSide:not([data-fit="0"]) .tool-toggle { grid-template-areas: "app t a" "app d d"; }
+    html #libraryScreen #libSide:not([data-fit="0"]) .tool-toggle-desc { display: block; align-self: start; padding: 3px 0 0; }
+    html #libraryScreen #libSide:is([data-fit="2"], [data-fit="3"]) #toolRow { gap: 6px; }
+    html #libraryScreen #libSide:is([data-fit="2"], [data-fit="3"]) .tool-toggle { grid-template-columns: 56px minmax(0, 1fr) auto; padding: 6px 8px; column-gap: 10px; }
+    #libSide:is([data-fit="2"], [data-fit="3"]) .lab-app { width: 56px; height: 56px; border-radius: 9px; }
+    #libSide:is([data-fit="2"], [data-fit="3"]) .lab-inst { display: none; }
+    #libSide:is([data-fit="2"], [data-fit="3"]) .tool-toggle-title { font-size: 15px; white-space: nowrap; padding-right: 0; }
+    #libSide:is([data-fit="2"], [data-fit="3"]) .lab-panel { padding: 10px; gap: 8px; }
+    html #libSide:is([data-fit="2"], [data-fit="3"]) #sideRoms { min-height: 128px; padding: 10px; gap: 8px; }
+    html #libraryScreen #libSide:is([data-fit="2"], [data-fit="3"]) #sideRoms .ls-h { height: 44px; }
+    html #libraryScreen #libSide:is([data-fit="2"], [data-fit="3"]) #socialLibrary { height: 64px; min-height: 0; }
+    html #libraryScreen #libSide[data-fit="3"] { gap: 8px; padding-bottom: 8px; }
+    html #libraryScreen #libSide[data-fit="3"] .tool-toggle { grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-areas: "app t a"; grid-template-rows: auto; padding: 4px 8px; }
+    html #libraryScreen #libSide[data-fit="3"] .tool-toggle-desc { display: none; }
+    #libSide[data-fit="3"] .lab-app { width: 34px; height: 34px; border-radius: 7px; }
+    html #libraryScreen #libSide[data-fit="3"] :is(.tool-toggle-title, .tool-toggle-arrow) { align-self: center; }
+    html #libraryScreen #libSide[data-fit="3"] #socialLibrary { height: 48px; }
+    html #libSide[data-fit="3"] #sideRoms { min-height: 60px; padding: 8px; }
+    html #libraryScreen > #libMain { grid-auto-rows: max-content; }
+    html #libraryScreen > #libMain[data-fit="1"] { row-gap: 10px; padding-bottom: 10px; }
+    html #libraryScreen #libMain[data-fit="1"] #libraryHeader { min-height: 0; padding: 8px 16px; }
+    #libMain[data-fit="1"] #libraryHeader::before { width: 40px; height: 40px; }
+    #libMain[data-fit="1"] #libraryHeader h1 { font-size: 22px; margin-bottom: 2px; }
+    html #libraryGrid.fit .lib-art { aspect-ratio: auto; height: auto; flex: 1 1 0; min-height: 0; }
+    html #libraryGrid.fit .lib-info { flex: none; }
+    html #libraryGrid.fit .lib-title { font-size: 13px; min-height: 2.3em; }
+    html #libraryGrid.fit .lib-card { min-height: 0; padding-bottom: 6px; gap: 5px; }
+    #libraryGrid.fit .lib-back .lb-shot { min-height: 0; }
+    #libraryGrid.fit .lib-back button { height: auto; min-height: 20px; flex: 0 1 30px; }
+    html #libraryScreen #libraryGrid.small:not(.lib-list) { gap: 8px; }
+    html #libraryGrid.small:not(.lib-list) .lib-card { padding: 4px 4px 5px; gap: 3px; }
+    html #libraryGrid.small:not(.lib-list) .lib-info { padding: 0 2px; }
+    html #libraryGrid.small:not(.lib-list) .lib-title { font-size: 11px; line-height: 1.15; min-height: 3.45em; margin: 0; }
+    html #libraryGrid.small:not(.lib-list) .lib-meta { display: none; }
+    html #libraryGrid.small .lib-art { font-size: 20px; }
+    #libraryGrid.small:not(.lib-list) .lib-back .lb-shot { display: none; }
+    #libraryGrid.small:not(.lib-list) .lib-back { gap: 3px; padding: 4px; justify-content: center; }
+    html #libraryScreen #libraryGrid.lib-list.small { gap: 5px; }
+    html #libraryGrid.lib-list.small .lib-card { padding: 3px; }
+    html #libraryGrid.lib-list.small .lib-art { width: 30px; height: 34px; font-size: 11px; }
+    html #libraryGrid.lib-list.small .lib-info { padding: 0 4px; }
+    html #libraryGrid.lib-list.small .lib-status { min-height: 0; margin: 0; }
+    html #libraryGrid.lib-list.small .lib-title { font-size: 12px; min-height: 0; margin: 0; }
     #repairHint { font-size: 12px; color: var(--text-dim); }
     #repairHint.error { color: var(--bad); }
     #repairMore { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--card-border); }
@@ -5195,9 +5240,66 @@ const randoGo = document.getElementById("randoGo");
 function pklabFit() {
     if (libraryScreen.hidden) return;
     pklabZoom();
-    const grid = document.getElementById("libraryGrid");
-    grid.style.gridTemplateColumns = "";
-    grid.classList.remove("small");
+    if (libraryScreen.dataset.view === "roms") return;
+    fitLibSide();
+    fitLibGrid();
+}
+function fitsHeight(el) { return el.scrollHeight <= el.clientHeight + 1; }
+function fitLibSide() {
+    const side = document.getElementById("libSide");
+    for (let level = 0; level < 4; level++) {
+        side.dataset.fit = level;
+        if (fitsHeight(side)) break;
+    }
+    fitSideRoms();
+}
+function fitLibGrid() {
+    const grid = document.getElementById("libraryGrid"), main = document.getElementById("libMain");
+    const list = grid.classList.contains("lib-list"), count = grid.querySelectorAll(":scope > .lib-card:not([hidden])").length;
+    const reset = () => {
+        grid.style.removeProperty("grid-template-columns");
+        grid.style.gridAutoRows = "";
+        grid.classList.remove("small", "fit");
+    };
+    const columns = c => grid.style.setProperty("grid-template-columns", `repeat(${c}, minmax(0, 1fr))`, "important");
+    reset();
+    main.dataset.fit = 0;
+    if (!count || fitsHeight(main)) return;
+    for (const [compact, small, least] of [[0, false, 84], [1, false, 74], [1, true, 26]]) {
+        reset();
+        main.dataset.fit = compact;
+        grid.classList.toggle("small", small);
+        if (fitsHeight(main)) return;
+        const css = getComputedStyle(grid), px = k => parseFloat(css[k]) || 0, gap = px("rowGap");
+        const width = grid.clientWidth - px("paddingLeft") - px("paddingRight");
+        const first = css.gridTemplateColumns.split(" ").length;
+        if (list) {
+            for (let c = first; c <= count && (width - gap * (c - 1)) / c >= (small ? 150 : 210); c++) {
+                columns(c);
+                if (fitsHeight(main)) return;
+            }
+            continue;
+        }
+        grid.classList.add("fit");
+        const zoom = grid.getBoundingClientRect().width / grid.offsetWidth || 1;
+        const top = (grid.getBoundingClientRect().top - main.getBoundingClientRect().top) / zoom + main.scrollTop;
+        const room = main.clientHeight - top - parseFloat(getComputedStyle(main).paddingBottom)
+            - px("paddingTop") - px("paddingBottom") - 1;
+        const card = grid.querySelector(":scope > .lib-card:not([hidden])");
+        const extra = card.offsetHeight - card.querySelector(".lib-art").offsetHeight;
+        let best = null;
+        for (let c = first; c <= count; c++) {
+            const w = (width - gap * (c - 1)) / c, rows = Math.ceil(count / c), h = (room - gap * (rows - 1)) / rows;
+            const size = Math.min(w - 14, (h - extra) / 1.13);
+            if (w < (small ? 74 : 104)) break;
+            if (!best || size > best.size) best = { c, size, h: Math.min(h, (w - 14) * 1.13 + extra) };
+        }
+        if (!best || best.size < least) continue;
+        columns(best.c);
+        grid.style.gridAutoRows = Math.floor(best.h) + "px";
+        if (fitsHeight(main)) return;
+    }
+    reset();
 }
 function fitWelcome() {
     const w = document.getElementById("welcomeScreen");
@@ -5218,6 +5320,7 @@ new MutationObserver(pklabFitSoon).observe(libraryScreen, { attributes: true, at
 ["toolRow", "libraryManualWrap"].forEach(id => new MutationObserver(pklabFitSoon).observe(document.getElementById(id),
     { attributes: true, subtree: true, attributeFilter: ["hidden", "class"] }));
 document.fonts && document.fonts.ready.then(pklabFitSoon);
+new ResizeObserver(pklabFitSoon).observe(document.getElementById("socialLibrary"));
 
 const createdList = document.getElementById("createdList");
 const createdFilt = document.getElementById("createdFilt");
@@ -8415,11 +8518,35 @@ try {
         const z = parseFloat(getComputedStyle(card).zoom) || 1, h = Math.ceil(card.getBoundingClientRect().height / z);
         if (h > lockH) { lockH = h; card.style.minHeight = h + "px"; }
     }).observe(card);
+    function fit() {
+        if (!cur) return;
+        const top = body.scrollTop, over = () => body.scrollHeight > body.clientHeight + 1;
+        card.style.minHeight = "";
+        card.style.removeProperty("--ui-zoom");
+        const base = parseFloat(getComputedStyle(card).zoom) || 1;
+        let z = base;
+        while (over() && z * .97 >= .8) {
+            z *= .97;
+            card.style.setProperty("--ui-zoom", z.toFixed(3));
+        }
+        if (over()) {
+            z = base;
+            card.style.removeProperty("--ui-zoom");
+        }
+        lockH = Math.min(lockH, Math.floor((innerHeight - 48) / z));
+        if (lockH) card.style.minHeight = lockH + "px";
+        body.scrollTop = top;
+    }
+    let fitFrame = 0;
+    const fitLater = () => { cancelAnimationFrame(fitFrame); fitFrame = requestAnimationFrame(fit); };
+    new MutationObserver(fitLater).observe(body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    window.addEventListener("resize", fitLater);
     function close() {
         if (!cur) return;
         const d = cur;
         cur = null;
         lockH = 0;
+        card.style.removeProperty("--ui-zoom");
         card.style.minHeight = "";
         parts.get(d).forEach(el => d.appendChild(el));
         modal.hidden = true;
