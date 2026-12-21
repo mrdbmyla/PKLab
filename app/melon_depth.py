@@ -228,7 +228,7 @@ class MelonDepth:
                     if offset is not None:
                         origin = candidate
                         break
-                if origin is None:
+                if origin is None and self.origins:
                     origins = _layers(self.kernel, handle)
                     for candidate in origins:
                         offset = _align(self.kernel, handle, candidate, screen)
