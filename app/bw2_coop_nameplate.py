@@ -1,3 +1,5 @@
+import ctypes
+import functools
 import math
 from pathlib import Path
 import struct
@@ -24,6 +26,64 @@ DS_NAME = (56, 104, 200)
 TRANSPARENT_KEY = (255, 0, 255)
 TRADE_ICON_SIZE = (25, 21)
 TRADE_ICON_MOTION = ((0, 0), (-1, 1), (-2, 1), (-1, 0), (0, 0), (1, -1), (1, -2), (0, -1))
+PLAIN_FONT = ("data", "fonts", "Jersey10-Regular.ttf")
+PLAIN_SIZE = 18
+PLAIN_STROKE = 2
+PLAIN_OUTLINE = (28, 32, 46)
+PLAIN_ALPHA = 248
+
+
+@functools.lru_cache(maxsize=4)
+def plain_name_font(path=None):
+    try:
+        from PIL import ImageFont
+        if path is None:
+            from paths import res
+            path = res(*PLAIN_FONT)
+        return ImageFont.truetype(str(path), PLAIN_SIZE)
+    except Exception:
+        return None
+
+
+def _missing_glyph(font):
+    return bytes(font.getmask("\uffff"))
+
+
+def plain_name_covers(font, label):
+    blank = _missing_glyph(font)
+    return all(ch.isspace() or bytes(font.getmask(ch)) != blank for ch in label)
+
+
+def render_plain_name(label, color, font, max_width=None):
+    from PIL import Image, ImageDraw, ImageFilter
+    stroke = PLAIN_STROKE
+    pad = 3 * stroke + 2
+    line = font.getbbox("\u00c0\u00c9\u00c5gjpqy", stroke_width=stroke)
+    text = label
+    while True:
+        box = font.getbbox(text, stroke_width=stroke)
+        width = box[2] - box[0] + 2 * pad
+        if max_width is None or width <= max_width or len(text) <= 1:
+            break
+        text = text.rstrip("\u2026")[:-1].rstrip() + "\u2026"
+    size = width, line[3] - line[1] + 2 * pad
+    origin = pad - box[0], pad - line[1]
+    shadow = Image.new("RGBA", size)
+    ImageDraw.Draw(shadow).text((origin[0], origin[1] + stroke), text, font=font, fill=(0, 0, 0, 150),
+                                stroke_width=stroke, stroke_fill=(0, 0, 0, 150))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(max(.6, stroke * .8)))
+    layer = Image.new("RGBA", size)
+    ImageDraw.Draw(layer).text(origin, text, font=font, fill=(*color, 255),
+                               stroke_width=stroke, stroke_fill=(*PLAIN_OUTLINE, 255))
+    return Image.alpha_composite(shadow, layer)
+
+
+def premultiplied_bgra(image):
+    import numpy
+    pixels = numpy.asarray(image.convert("RGBA"), dtype=numpy.uint16)
+    alpha = pixels[..., 3:4]
+    colors = (pixels[..., 2::-1] * alpha + 127) // 255
+    return numpy.concatenate([colors, alpha], axis=2).astype(numpy.uint8).tobytes()
 
 
 def trade_icon_frame(now):
@@ -154,6 +214,9 @@ class PartnerNameplate:
     plain_name = False
     name_font = None
     name_color = (246, 245, 240)
+    smooth = False
+    smooth_failed = False
+    name_image = None
 
     def __init__(self, emulator, message_handlers=None):
         import win32api
@@ -246,11 +309,74 @@ class PartnerNameplate:
         finally:
             win.SelectObject(dc, font)
 
+    def _render_plate(self, width, height):
+        from PIL import Image, ImageDraw
+        image = Image.new("RGBA", (width, height))
+        draw = ImageDraw.Draw(image)
+
+        def fill(box, color):
+            if box[2] > box[0] and box[3] > box[1]:
+                draw.rectangle((box[0], box[1], box[2] - 1, box[3] - 1), fill=(*color, 255))
+
+        cap, facing, unit, badge_height, gap = self.appearance
+        accent = CAP_COLORS[cap] or BADGE_ACCENT
+        battle = self.battle_frame is not None
+        if battle:
+            left = (width - BATTLE_ICON_SIZE * unit) // 2
+            for (x1, y1, x2, y2), color in battle_icon_tiles(self.battle_frame):
+                fill((left + x1 * unit, y1 * unit, left + x2 * unit, y2 * unit), color)
+        elif self.invitation_frame is not None:
+            for box, color in trade_icon_tiles(self.invitation_frame):
+                fill(tuple(value * unit for value in box), color)
+        if self.label:
+            name_y = BATTLE_ICON_SIZE * unit + 2 if battle else 0
+            name = self.name_image
+            if name.width > width:
+                name = render_plain_name(self.label, self.name_color, plain_name_font(), width)
+            image.alpha_composite(name, ((width - name.width) // 2, name_y))
+        if cap:
+            x, y = width // 2, badge_height + gap
+            fill((x - 3 * unit, y, x + 3 * unit, y + 3 * unit), (27, 24, 35))
+            fill((x - 2 * unit, y, x + 2 * unit, y + 2 * unit), accent)
+            bill = -unit if facing == 2 else unit if facing == 3 else 0
+            fill((x - 3 * unit + bill, y + 2 * unit, x + 3 * unit + bill, y + 3 * unit),
+                 tuple(value * 3 // 4 for value in accent))
+        return image
+
+    def _present(self, image, bounds):
+        from coop_ds_walk import _Blend, _BitmapHeader, _gdi
+        from ctypes import wintypes
+        pixels = premultiplied_bgra(image)
+        user, gdi = _gdi()
+        screen = user.GetDC(None)
+        memory = gdi.CreateCompatibleDC(screen)
+        header = _BitmapHeader(ctypes.sizeof(_BitmapHeader), image.width, -image.height, 1, 32, 0, 0, 0, 0, 0, 0)
+        bits = ctypes.c_void_p()
+        bitmap = gdi.CreateDIBSection(screen, ctypes.byref(header), 0, ctypes.byref(bits), None, 0)
+        try:
+            if not bitmap or not bits:
+                return False
+            ctypes.memmove(bits, pixels, len(pixels))
+            previous = gdi.SelectObject(memory, bitmap)
+            blend = _Blend(0, 0, PLAIN_ALPHA, 1)
+            done = user.UpdateLayeredWindow(self.hwnd, screen, ctypes.byref(wintypes.POINT(*bounds[:2])),
+                                            ctypes.byref(wintypes.SIZE(*bounds[2:])), memory,
+                                            ctypes.byref(wintypes.POINT(0, 0)), 0, ctypes.byref(blend), 2)
+            gdi.SelectObject(memory, previous)
+            return bool(done)
+        finally:
+            if bitmap:
+                gdi.DeleteObject(bitmap)
+            gdi.DeleteDC(memory)
+            user.ReleaseDC(None, screen)
+
     def _paint(self, hwnd, *_):
         win = self.win
         flags = self.constants
         dc, paint = win.BeginPaint(hwnd)
         try:
+            if self.smooth:
+                return 0
             _, _, width, height = win.GetClientRect(hwnd)
             self._fill(dc, (0, 0, width, height), TRANSPARENT_KEY)
             if self.appearance is None:
@@ -324,8 +450,9 @@ class PartnerNameplate:
         styles = flags.WS_EX_LAYERED | flags.WS_EX_TRANSPARENT | flags.WS_EX_TOOLWINDOW | 0x08000000
         self.hwnd = win.CreateWindowEx(styles, self.class_name, "", flags.WS_POPUP, 0, 0, 1, 1,
                                        0, 0, self.instance, None)
-        win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), 248,
-                                       flags.LWA_ALPHA | flags.LWA_COLORKEY)
+        if not self.smooth:
+            win.SetLayeredWindowAttributes(self.hwnd, self.api.RGB(*TRANSPARENT_KEY), PLAIN_ALPHA,
+                                           flags.LWA_ALPHA | flags.LWA_COLORKEY)
 
     def _game_viewport(self, canvas):
         win = self.win
@@ -388,6 +515,17 @@ class PartnerNameplate:
         if min(top_width, top_height) < 70:
             self.hide()
             return
+        battle = battle_frame is not None
+        label = "" if invitation_frame is not None and not battle else (nickname or "")[:24]
+        font = plain_name_font() if plain_name and not self.smooth_failed else None
+        smooth = font is not None and plain_name_covers(font, label)
+        if smooth != self.smooth and self.hwnd:
+            self.hide()
+            if win.IsWindow(self.hwnd):
+                win.DestroyWindow(self.hwnd)
+            self.hwnd = None
+            self.bounds = None
+        self.smooth = smooth
         self._open()
         style = win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
         transparent = bool(style & flags.WS_EX_TRANSPARENT)
@@ -396,14 +534,8 @@ class PartnerNameplate:
         self.on_talk = on_talk
         icon_size = ((BATTLE_ICON_SIZE, BATTLE_ICON_SIZE) if battle_frame is not None
                      else TRADE_ICON_SIZE if invitation_frame is not None else None)
-        battle = battle_frame is not None
-        label = "" if invitation_frame is not None and not battle else (nickname or "")[:24]
         unit = max(1, round(top_width / 256))
         icon_height = icon_size[1] * unit if icon_size else 0
-        name_height = (19 if plain_name else 22) + (2 if battle else 0)
-        badge_height = icon_height + (name_height if label else 0)
-        gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
-        appearance = cap, facing if cap else 0, unit, badge_height, gap
         color = PartnerNameplate.name_color
         if isinstance(name_color, str) and len(name_color) == 7 and name_color.startswith("#"):
             try:
@@ -412,6 +544,14 @@ class PartnerNameplate:
                     color = (254, 0, 255) if rgb == TRANSPARENT_KEY else rgb
             except ValueError:
                 pass
+        if smooth and label and (self.name_image is None or (label, color) != (self.label, self.name_color)
+                                 or not self.visible):
+            self.name_image = render_plain_name(label, color, font)
+        plain_height = self.name_image.height if smooth and label else 19
+        name_height = (plain_height if plain_name else 22) + (2 if battle else 0)
+        badge_height = icon_height + (name_height if label else 0)
+        gap = max(1, round(2 * top_width / 256)) if battle_frame is not None else 11 * unit if badge_height else 0
+        appearance = cap, facing if cap else 0, unit, badge_height, gap
         style_changed = self.plain_name != plain_name
         changed = style_changed or self.name_color != color or (label, appearance, invitation_frame, battle_frame) != (
             self.label, self.appearance, self.invitation_frame, self.battle_frame)
@@ -419,7 +559,9 @@ class PartnerNameplate:
         self.battle_frame = battle_frame
         self.plain_name = plain_name
         self.name_color = color
-        if label and (self.bounds is None or label != self.label or style_changed):
+        if smooth and label:
+            self.label_width = self.name_image.width
+        elif label and (self.bounds is None or label != self.label or style_changed):
             dc = win.GetDC(self.hwnd)
             font = win.SelectObject(dc, self._name_font() if plain_name else self._font())
             try:
@@ -452,10 +594,19 @@ class PartnerNameplate:
         self.battle_body = (origin_x + left + px * top_width, origin_y + menu + top + py * top_height,
                             top_width / 256, origin_y + menu + top + top_height) if battle_frame is not None else None
         after, placed = self._stack(owner)
+        if smooth and (changed or not self.visible or bounds[2:] != (self.bounds or (0, 0, 0, 0))[2:]):
+            try:
+                presented = self._present(self._render_plate(*bounds[2:]), bounds)
+            except Exception:
+                presented = False
+            if not presented:
+                self.smooth_failed = True
+                self.hide()
+                return
         if bounds != self.bounds or not self.visible or not placed:
             win.SetWindowPos(self.hwnd, after, *bounds, flags.SWP_NOACTIVATE | flags.SWP_SHOWWINDOW)
             self.bounds = bounds
-        if changed or not self.visible:
+        if not smooth and (changed or not self.visible):
             win.InvalidateRect(self.hwnd, None, False)
         self.visible = True
         win.PumpWaitingMessages()
