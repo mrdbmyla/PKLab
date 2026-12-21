@@ -410,6 +410,9 @@ def _apply(raw, rep, chosen, table):
             o, ln, chk, mirror = blocks[int(fid.split("_")[-1])]
             if fid.startswith("g5_restore_"):
                 buf[o:chk + 2] = buf[d + o:d + chk + 2]
+            elif fid.startswith("g5_checksum_") and struct.unpack_from("<H", buf, mirror)[0] != SE._crc16_ccitt(
+                    bytes(buf[o:o + ln])):
+                raise ValueError("Correction non applicable à cette sauvegarde.")
             else:
                 struct.pack_into("<H", buf, chk, SE._crc16_ccitt(bytes(buf[o:o + ln])))
             buf[mirror:mirror + 2] = buf[chk:chk + 2]
@@ -620,14 +623,20 @@ def _gen5(rep, raw, fam, table, pockets):
     blocks = SE.gen5_blocks(fam)
     d = SE.GEN5_BLOCKS[fam]["backup"]
     table_bad, backup_bad = False, 0
+    table_ok = SE.gen5_block_ok(raw, 0, blocks[-1])
     for i, block in enumerate(blocks[:-1]):
         o, ln, chk, mirror = block
         c = SE._crc16_ccitt(raw[o:o + ln])
         name = g5_block_name(i)
         if c != struct.unpack_from("<H", raw, chk)[0]:
-            if SE.gen5_block_ok(raw, d, block):
+            if table_ok and struct.unpack_from("<H", raw, mirror)[0] == c:
+                _issue(rep, f"g5_{i}", "error",
+                       f"Bloc {name} : somme de contrôle abîmée, données intactes (confirmées par la table).")
+                _fix(rep, f"g5_checksum_{i}", f"Bloc {name} : réécrire sa somme de contrôle", True, "sûr")
+            elif SE.gen5_block_ok(raw, d, block):
                 _issue(rep, f"g5_{i}", "error", f"Bloc {name} abîmé ; sa copie de secours est saine.")
-                _fix(rep, f"g5_restore_{i}", f"Bloc {name} : reprendre la copie de secours", True)
+                _fix(rep, f"g5_restore_{i}",
+                     f"Bloc {name} : reprendre la copie de secours (la progression enregistrée depuis sera perdue)")
             else:
                 _issue(rep, f"g5_{i}", "error", f"Bloc {name} abîmé, sans copie de secours saine.")
                 _fix(rep, f"g5_recalc_{i}", f"Bloc {name} : recalculer la somme de contrôle (données acceptées telles quelles)")

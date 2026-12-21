@@ -190,12 +190,30 @@ class Gen5DiagnoseTests(unittest.TestCase):
         rep = R.diagnose_bytes(bytes(F.make_gen5("B2W2")))
         self.assertEqual(rep["family"], "B2W2")
 
-    def test_corrupt_main_block_with_sane_backup_offers_restore(self):
+    def test_corrupt_main_block_with_sane_backup_offers_restore_never_checked(self):
         raw = F.make_gen5("BW")
         raw[0x3400 + 0x20] ^= 0xFF
         rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
         self.assertEqual(rep["state"], "reparable")
-        self.assertTrue(fix_ids(rep)["g5_restore_4"]["default"])
+        self.assertFalse(fix_ids(rep)["g5_restore_4"]["default"])
+        self.assertNotIn("g5_checksum_4", fix_ids(rep))
+
+    def test_only_the_stored_crc_is_damaged_keeps_recent_data(self):
+        party = [F.make_pk45(level=30)]
+        raw = F.make_gen5("BW", party=party)
+        d = SE.GEN5_BLOCKS["BW"]["backup"]
+        o, ln, chk, _ = SE.gen5_blocks("BW")[26]
+        raw[d + o + 8:d + o + 8 + 220] = F.make_pk45(level=5)
+        F.gen5_seal(raw, "BW", d)
+        recent = bytes(raw[o:o + ln])
+        raw[chk] ^= 0xFF
+        rep = R.diagnose_bytes(bytes(raw), "POKEMON B")
+        fixes = fix_ids(rep)
+        self.assertTrue(fixes["g5_checksum_26"]["default"])
+        self.assertFalse(fixes.get("g5_restore_26", {"default": False})["default"])
+        out, after = R.repair_bytes(bytes(raw), [f["id"] for f in rep["fixes"] if f["default"]], "POKEMON B")
+        self.assertEqual(out[o:o + ln], recent)
+        self.assertEqual(after["state"], "ok")
 
     def test_corrupt_main_and_backup_is_opt_in_recalc(self):
         raw = F.make_gen5("BW")
