@@ -7717,6 +7717,10 @@ def main():
         _set_mgba_input_lock(False)
     except OSError:
         _log_ignored()
+    try:
+        cap_color.recover_orphans(BASE_DIR)
+    except Exception:
+        _log_ignored()
     state = State()
     STATE = state
     threading.Thread(target=poll_loop, args=(state,), daemon=True).start()

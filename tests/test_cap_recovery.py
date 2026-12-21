@@ -44,6 +44,17 @@ class Recovery(unittest.TestCase):
         self.assertTrue(ns["_ensure_melonds_keyboard_defaults"](str(self.base), state_dir=self.base))
         self.assertEqual(tomllib.loads(config.read_text(encoding="utf-8"))["RecentROM"], ["D:/a.nds"])
 
+    def test_startup_recovers_orphans_before_the_emulator_threads(self):
+        import ast
+        source = ast.parse((Path(__file__).resolve().parents[1] / "app" / "app.py").read_bytes())
+        main = next(n for n in source.body if getattr(n, "name", "") == "main")
+        calls = [n for n in ast.walk(main) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+        recover = [n for n in calls if n.func.attr == "recover_orphans" and getattr(n.func.value, "id", "") == "cap_color"]
+        state = [n for n in ast.walk(main) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "State"]
+        self.assertEqual(len(recover), 1)
+        self.assertEqual(ast.unparse(recover[0].args[0]), "BASE_DIR")
+        self.assertLess(recover[0].lineno, state[0].lineno)
+
     def test_restart_recovers_then_removes_only_cap_files(self):
         write(self.folder / "game.2.ml1.sav", b"ZZZZ", 300)
         other = self.base / "bw2-other"
