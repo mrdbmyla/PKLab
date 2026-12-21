@@ -2158,6 +2158,15 @@ if (I18N) {
     #majGate .mg-bar span { position: absolute; inset: 0; border-radius: inherit;
         background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat 0 0 / 40% 100%; animation: bar-run 1.3s ease-in-out infinite; }
     #majGate .mg-bar[hidden] { display: none; }
+    #whatsNewModal { position: fixed; inset: 0; z-index: 2500; background: rgba(0, 0, 0, .62); display: flex; align-items: center; justify-content: center; padding: 24px; }
+    #whatsNewModal .tm-card { --c: var(--accent); width: min(560px, 100%); }
+    #whatsNewModal .wn-body { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 16px 22px 22px; }
+    #whatsNewModal .mg-vers { padding: 3px 12px; border-radius: 999px; background: var(--plate); border: 1px solid var(--card-border); font: 600 13px var(--mono); color: var(--text-dim); }
+    #whatsNewModal .mg-vers b { color: var(--accent); }
+    #whatsNewModal ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; }
+    #whatsNewModal .wn-go { align-self: flex-end; padding: 9px 24px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-tx); font: 700 14px var(--cond); cursor: pointer; }
+    #whatsNewModal .wn-go:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    #majGate .mg-bar.mg-known span { right: auto; width: 0; background: var(--accent); background-size: auto; animation: none; transition: width .4s ease; }
     #majGate .mg-state { margin: 0; min-height: 1.4em; font-size: 13.5px; color: var(--text-dim); }
     #majGate .mg-state:empty { display: none; }
     @media (prefers-reduced-motion: reduce) { #majGate .mg-card, #majGate .mg-logo, #majGate .mg-bar span { animation: none; } #majGate .mg-bar span { background-size: 100% 100%; opacity: .6; } }
@@ -5265,11 +5274,49 @@ function majGateSay(title, state, done) {
     maj("majGateBar").hidden = !!done;
 }
 const majTries = n => { try { if (n === undefined) return Number(sessionStorage.getItem("pklab.majTries")) || 0; sessionStorage.setItem("pklab.majTries", String(n)); } catch (e) {  } return 0; };
+function whatsNew(d) {
+    let seen = "";
+    try { seen = localStorage.getItem("pklab.seenVersion") || ""; localStorage.setItem("pklab.seenVersion", d.version); } catch (e) { return; }
+    if (!seen || seen === d.version || d.latest !== d.version || !(d.notes || []).length) return;
+    const modal = document.createElement("div");
+    modal.id = "whatsNewModal";
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle"><div class="tm-head">
+        <b class="tm-title" id="whatsNewTitle"></b><button type="button" class="tm-close" aria-label="×">×</button></div>
+        <div class="wn-body"><span class="mg-vers" translate="no">${escapeAttr(seen)} &rarr; <b>${escapeAttr(d.version)}</b></span>
+        <ul translate="no">${d.notes.map(n => `<li>${escapeAttr(n)}</li>`).join("")}</ul>
+        <button type="button" class="wn-go"></button></div></div>`;
+    modal.querySelector("#whatsNewTitle").textContent = tr("Quoi de neuf dans PKLab");
+    modal.querySelector(".wn-go").textContent = tr("C'est parti !");
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector(".tm-close").addEventListener("click", close);
+    modal.querySelector(".wn-go").addEventListener("click", close);
+    modal.addEventListener("mousedown", e => { if (e.target === modal) close(); });
+    modal.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    setTimeout(() => modal.querySelector(".wn-go").focus(), 450);
+}
+async function majGateProgress(run) {
+    const bar = maj("majGateBar"), fill = bar.firstElementChild, st = maj("majGateState");
+    const tick = async () => {
+        try {
+            const p = await (await fetch("/api/update-progress", { cache: "no-store" })).json();
+            if (!p.total) return;
+            const pct = Math.min(100, Math.round(p.done * 100 / p.total));
+            bar.classList.add("mg-known");
+            fill.style.width = pct + "%";
+            st.textContent = `${pct} % · ${(p.done / 1048576).toFixed(1)} / ${(p.total / 1048576).toFixed(1)} Mo`;
+        } catch (e) {  }
+    };
+    const timer = setInterval(tick, 500);
+    try { return await run(); } finally { clearInterval(timer); bar.classList.remove("mg-known"); fill.style.width = ""; }
+}
 async function autoUpdate() {
+    fetch("/api/update-ok", { method: "POST" }).catch(() => {});
     for (;;) {
         const d = await checkUpdate(false);
         if (!d || !d.ok || !d.newer || !d.latest || !d.canUpdate) {
             majTries(0);
+            if (d && d.ok) whatsNew(d);
             majGateLock(false);
             majGate.classList.add("mg-out");
             setTimeout(() => { majGate.hidden = true; }, 400);
@@ -5282,7 +5329,7 @@ async function autoUpdate() {
         if (n) await new Promise(ok => setTimeout(ok, Math.min(60, 5 * 2 ** (n - 1)) * 1000));
         majTries(n + 1);
         majGateSay("Installation de la mise à jour...", "Ne ferme pas PKLab.");
-        const r = d.light ? await installUpdate() : { ok: false };
+        const r = d.light ? await majGateProgress(installUpdate) : { ok: false };
         if (r.ok) {
             majGateSay("Mise à jour installée", r.reload ? "La page se recharge..." : "PKLab redémarre...", true);
             return;
@@ -5292,11 +5339,12 @@ async function autoUpdate() {
 }
 function reloadInLibrary() {
     const screen = document.getElementById("libraryScreen");
-    if (!screen.hidden) return setTimeout(() => location.reload(), 1200);
+    const reload = () => fetch("/api/update-reloading", { method: "POST" }).catch(() => {}).finally(() => location.reload());
+    if (!screen.hidden) return setTimeout(reload, 1200);
     new MutationObserver((_, obs) => {
         if (screen.hidden) return;
         obs.disconnect();
-        location.reload();
+        reload();
     }).observe(screen, { attributes: true, attributeFilter: ["hidden"] });
 }
 async function installUpdate() {

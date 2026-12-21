@@ -961,9 +961,12 @@ def check_update():
         elif a.get("name") == updater.APPIMAGE_NAME and info["digest"].startswith("sha256:"):
             UPDATE_INFO["appimage"] = info
     auto = (paths.UPDATABLE and bool(UPDATE_INFO["zip"] or UPDATE_INFO["exe"])) or bool(paths.APPIMAGE and UPDATE_INFO["appimage"])
+    rejected = updater.rejected_version()
+    rejected = bool(rejected) and paths.ver_tuple(latest) <= paths.ver_tuple(rejected)
+    optional = "pklab:optional" in str(rel.get("body") or "")
     return {"ok": True, "version": APP_VERSION, "configured": True, "latest": latest,
             "newer": paths.ver_tuple(latest) > paths.ver_tuple(APP_VERSION), "notes": notes, "light": auto,
-            "canUpdate": bool(paths.UPDATABLE or paths.APPIMAGE)}
+            "canUpdate": bool(paths.UPDATABLE or paths.APPIMAGE) and not rejected and not optional}
 
 
 def _game_busy():
@@ -987,19 +990,58 @@ def apply_update():
             STATE.log(f"Mise à jour installée : {z['version'] if light else e['version']}")
         if light:
             APP_VERSION = r.get("version") or z["version"]
+            LIGHT_PENDING.clear()
+            LIGHT_PENDING["version"] = APP_VERSION
             r["reload"] = True
         else:
+            UPDATE_INFO["installed"] = e["version"]
             r["restart"] = True
             r["deferred"] = _game_busy()
             threading.Thread(target=_restart_after_update, daemon=True).start()
     return r
 
 
+LIGHT_PENDING = {}
+
+
+def _light_guard(version, wait=90):
+    global APP_VERSION
+    time.sleep(wait)
+    if LIGHT_PENDING.get("version") != version or not LIGHT_PENDING.get("reloading"):
+        return
+    LIGHT_PENDING.clear()
+    paths._drop_light_update()
+    updater.reject_version(version)
+    APP_VERSION = paths.APP_VERSION
+    if STATE:
+        STATE.log(f"Mise à jour {version} annulée : la page ne démarrait pas")
+    try:
+        import webview
+        webview.windows[0].load_url(f"http://localhost:{PORT}/pklab.html?v={int(time.time())}")
+    except Exception:
+        pass
+
+
+def update_reloading():
+    version = LIGHT_PENDING.get("version")
+    if version and not LIGHT_PENDING.get("reloading"):
+        LIGHT_PENDING["reloading"] = True
+        threading.Thread(target=_light_guard, args=(version,), daemon=True).start()
+    return {"ok": True}
+
+
+def update_ok():
+    light = bool(LIGHT_PENDING.get("reloading"))
+    if light:
+        LIGHT_PENDING.clear()
+    return {"ok": True, "confirmed": updater.confirm_started() or light}
+
+
 def _restart_after_update():
     time.sleep(1.0)
     while _game_busy():
         time.sleep(2.0)
-    cmd, env = updater.restart_command()
+    cmd, env = updater.guard_command(UPDATE_INFO.get("installed") or "")
     try:
         subprocess.Popen(cmd, env=env, close_fds=True, creationflags=osdep.DETACHED,
                          start_new_session=not IS_WIN)
@@ -6936,6 +6978,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/created-roms":
             self._send_json({"roms": created_roms()})
             return
+        if self.path == "/api/update-progress":
+            self._send_json(dict(updater.PROGRESS))
+            return
         if self.path.startswith("/api/check-update"):
             self._send_json({"ok": True, "version": APP_VERSION, "configured": bool(UPDATE_REPO)}
                             if "local=1" in self.path else check_update())
@@ -7371,6 +7416,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/api/apply-update":
             self._send_json(apply_update())
             return
+        if self.path == "/api/update-ok":
+            self._send_json(update_ok())
+            return
+        if self.path == "/api/update-reloading":
+            self._send_json(update_reloading())
+            return
         if self.path == "/api/open-update":
             if UPDATE_INFO.get("url"):
                 webbrowser.open(UPDATE_INFO["url"])
@@ -7502,6 +7553,12 @@ def _watch_exit_signals():
 
 def main():
     global STATE
+    if "--update-guard" in sys.argv:
+        i = sys.argv.index("--update-guard")
+        args = sys.argv[i + 1:i + 3]
+        if len(args) == 2 and args[0].isdigit():
+            updater.run_guard(int(args[0]), args[1])
+        return
     if not IS_WIN:
         _watch_exit_signals()
     if "--wait-pid" in sys.argv:

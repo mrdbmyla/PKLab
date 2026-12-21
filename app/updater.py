@@ -16,6 +16,7 @@ MAX_ZIP = 150 * 1024 * 1024
 ALLOWED_FILES = ("pklab.html", "mgba_gen3_bridge.lua", "mgba_gen2_bridge.lua", "favicon.png")
 ALLOWED_DIRS = ("data/", "boxart/")
 _LOCK = threading.Lock()
+PROGRESS = {"done": 0, "total": 0}
 
 
 def allowed_path(rel):
@@ -264,9 +265,14 @@ def apply_exe_update(url, digest):
     new, old = exe + ".new", exe + ".old"
     h = hashlib.sha256()
     size = 0
+    PROGRESS.update(done=0, total=0)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "PKLab", "Accept": "application/octet-stream"})
         with urllib.request.urlopen(req, timeout=60) as r, open(new, "wb") as f:
+            try:
+                PROGRESS["total"] = max(0, int(r.headers.get("Content-Length") or 0))
+            except (AttributeError, TypeError, ValueError):
+                PROGRESS["total"] = 0
             first = b""
             while True:
                 chunk = r.read(1024 * 1024)
@@ -275,6 +281,7 @@ def apply_exe_update(url, digest):
                 if len(first) < len(magic):
                     first = (first + chunk)[:len(magic)]
                 size += len(chunk)
+                PROGRESS["done"] = size
                 if size > MAX_EXE_SIZE:
                     raise ValueError("Fichier de mise à jour trop gros")
                 h.update(chunk)
@@ -323,7 +330,7 @@ def cleanup_old_exe(wait_pid=None):
     if wait_pid:
         import osdep
         osdep.wait_pid(wait_pid)
-    if not (paths.FROZEN or paths.APPIMAGE):
+    if not (paths.FROZEN or paths.APPIMAGE) or guard_active():
         return
     exe = _self_file()
     old = exe + ".old"
@@ -333,13 +340,155 @@ def cleanup_old_exe(wait_pid=None):
         _rm(old)
         time.sleep(0.25)
     _rm(exe + ".new")
+    _rm(exe + ".bad")
+
+
+GUARD_FILE, OK_FILE, REJECT_FILE = "maj_garde.json", "maj_ok", "maj_rejet.json"
+GUARD_WAIT = 180
+GUARD_STALE = 600
+
+
+def _state(name):
+    return os.path.join(paths.BASE_DIR, name)
+
+
+def _read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _write_json(path, value):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(value, f)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def guard_active(now=None):
+    import time
+    t = _read_json(_state(GUARD_FILE)).get("t")
+    return isinstance(t, (int, float)) and 0 <= (now if now is not None else time.time()) - t < GUARD_STALE
+
+
+def rejected_version():
+    v = _read_json(_state(REJECT_FILE)).get("version")
+    return v if isinstance(v, str) else ""
+
+
+def reject_version(version):
+    try:
+        _write_json(_state(REJECT_FILE), {"version": str(version)})
+    except OSError:
+        pass
+
+
+def confirm_started(cleanup=True):
+    if not guard_active():
+        return False
+    with open(_state(OK_FILE), "w", encoding="utf-8") as f:
+        f.write("1")
+    if cleanup:
+        threading.Thread(target=_cleanup_after_guard, daemon=True).start()
+    return True
+
+
+def _cleanup_after_guard():
+    import time
+    for _ in range(60):
+        if not os.path.exists(_state(GUARD_FILE)):
+            break
+        time.sleep(0.5)
+    cleanup_old_exe()
+
+
+def _kill_tree(proc):
+    import subprocess
+    import osdep
+    if osdep.IS_WIN:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, creationflags=0x08000000)
+    else:
+        osdep.stop_tree(proc)
+
+
+def guard_command(version):
+    return [_self_file() + ".old", "--update-guard", str(os.getpid()), str(version)], _launch_env()
+
+
+def run_guard(parent_pid, version, popen=None, sleep=None, clock=None, kill=None, wait_pid=None):
+    import subprocess
+    import time
+    import osdep
+    popen, sleep, clock = popen or subprocess.Popen, sleep or time.sleep, clock or time.time
+    kill, wait_pid = kill or _kill_tree, wait_pid or osdep.wait_pid
+    old = _self_file()
+    if not old.endswith(".old"):
+        return
+    exe = old[:-4]
+    wait_pid(parent_pid)
+    _write_json(_state(GUARD_FILE), {"t": time.time(), "version": version})
+    _rm(_state(OK_FILE))
+    env = _launch_env()
+
+    def launch():
+        return popen([exe], env=env, close_fds=True, creationflags=osdep.DETACHED, start_new_session=not osdep.IS_WIN)
+
+    try:
+        proc = launch()
+    except OSError:
+        proc = None
+    ok, end = False, clock() + GUARD_WAIT
+    while proc is not None and clock() < end:
+        if os.path.exists(_state(OK_FILE)):
+            ok = True
+            break
+        code = proc.poll()
+        if code is not None:
+            ok = code == 0
+            break
+        sleep(1)
+    if not ok:
+        if proc is not None:
+            kill(proc)
+        for _ in range(20):
+            try:
+                os.replace(exe, exe + ".bad")
+                break
+            except OSError:
+                sleep(0.5)
+        else:
+            _rm(_state(GUARD_FILE))
+            return
+        os.replace(old, exe)
+        _write_json(_state(REJECT_FILE), {"version": version})
+        _rm(exe + ".bad")
+        _rm(_state(GUARD_FILE))
+        _rm(_state(OK_FILE))
+        try:
+            launch()
+        except OSError:
+            pass
+        return
+    _rm(_state(GUARD_FILE))
+    _rm(_state(OK_FILE))
+
+
+def _launch_env():
+    drop = ("PKLAB_BASE_DIR", "PKLAB_RES_DIR", "APPIMAGE", "APPDIR", "ARGV0", "OWD") if paths.APPIMAGE else ("PKLAB_BASE_DIR",)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS")) and k not in drop}
+    if not paths.APPIMAGE:
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
 
 
 def restart_command():
     import sys
-    drop = ("PKLAB_BASE_DIR", "PKLAB_RES_DIR", "APPIMAGE", "APPDIR", "ARGV0", "OWD") if paths.APPIMAGE else ("PKLAB_BASE_DIR",)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("_PYI", "_MEIPASS")) and k not in drop}
+    env = _launch_env()
     if paths.APPIMAGE:
         return [paths.APPIMAGE, "--wait-pid", str(os.getpid())], env
-    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     return [sys.executable, "--wait-pid", str(os.getpid())], env
