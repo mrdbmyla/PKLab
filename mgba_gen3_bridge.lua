@@ -383,6 +383,7 @@ local function resolveKey(cfg, saveBlock1)
 end
 
 local bagCache = {sb1 = nil, key = nil, sb2 = nil}
+local bagMiss = {sb1 = nil, at = 0}
 local function resolveBag(cfg, saveBlock1)
     if bagCache.sb1 == saveBlock1 and bagCache.key ~= nil and checkKeyCandidate(cfg, saveBlock1, bagCache.key & 0xFFFF) then
         return bagCache.key, bagCache.sb2
@@ -401,6 +402,7 @@ local function resolveBag(cfg, saveBlock1)
             if checkKeyCandidate(cfg, saveBlock1, key & 0xFFFF) then bagCache.key, bagCache.sb2 = key, live2 end
             return bagCache.key, bagCache.sb2
         end
+        if bagMiss.sb1 == saveBlock1 and math.abs(os.time() - bagMiss.at) < 3 then return nil end
         for addr = 0x03000000, 0x03007FFC, 4 do
             local v = emu:read32(addr)
             if v >= 0x02000000 and v < 0x02040000 then
@@ -411,6 +413,7 @@ local function resolveBag(cfg, saveBlock1)
                 end
             end
         end
+        if bagCache.key == nil then bagMiss = {sb1 = saveBlock1, at = os.time()} end
     end
     return bagCache.key, bagCache.sb2
 end
