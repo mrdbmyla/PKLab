@@ -3344,10 +3344,19 @@ EMULATOR_PID_FILE = os.path.join(BASE_DIR, ".emulator_pid")
 
 def _write_emulator_pid_file(pid, exe_path):
     try:
+        start = osdep.process_start(pid)
         with open(EMULATOR_PID_FILE, "w") as f:
-            f.write(f"{pid}:{os.path.basename(exe_path)}")
+            f.write(f"{pid}:{os.path.basename(exe_path)}" + ("" if start is None else f":{start}"))
     except Exception:
         _log_ignored()
+
+
+def _read_emulator_pid_file():
+    with open(EMULATOR_PID_FILE, "r") as f:
+        parts = f.read().strip().split(":")
+    if len(parts) not in (2, 3):
+        raise ValueError("pid file")
+    return int(parts[0]), parts[1], int(parts[2]) if len(parts) == 3 else None
 
 
 def _own_melon_pid():
@@ -3355,10 +3364,9 @@ def _own_melon_pid():
     if proc is not None and CURRENT_ENGINE_KEY == "melonds" and proc.poll() is None:
         return proc.pid
     try:
-        with open(EMULATOR_PID_FILE, "r") as f:
-            pid_str, exe_name = f.read().strip().split(":", 1)
+        pid, exe_name, _ = _read_emulator_pid_file()
         if exe_name.lower() == "melonds.exe":
-            return int(pid_str)
+            return pid
     except Exception:
         _log_ignored()
     return None
@@ -3388,14 +3396,15 @@ def _clear_emulator_pid_file():
 
 def _kill_stale_emulator():
     try:
-        with open(EMULATOR_PID_FILE, "r") as f:
-            pid_str, exe_name = f.read().strip().split(":", 1)
+        pid, exe_name, start = _read_emulator_pid_file()
     except Exception:
         _log_ignored()
         return
     _clear_emulator_pid_file()
+    if start is not None and osdep.process_start(pid) != start:
+        return
     try:
-        osdep.kill_pid(pid_str, exe_name)
+        osdep.kill_pid(pid, exe_name)
     except Exception:
         _log_ignored()
 

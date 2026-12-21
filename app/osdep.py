@@ -228,6 +228,36 @@ def kill_pid(pid, exe_name):
         _signal_all(pid, descendants(pid), 9)
 
 
+def process_start(pid):
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if IS_WIN:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.restype = wintypes.HANDLE
+        k.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        hp = k.OpenProcess(0x1000, False, pid)
+        if not hp:
+            return None
+        try:
+            t = [wintypes.FILETIME() for _ in range(4)]
+            if not k.GetProcessTimes(hp, *[ctypes.byref(x) for x in t]):
+                return None
+            return (t[0].dwHighDateTime << 32) | t[0].dwLowDateTime
+        finally:
+            k.CloseHandle(hp)
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as f:
+            st = f.read()
+        return int(st[st.rindex(b")") + 2:].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def wait_pid(pid, timeout=30.0):
     if IS_WIN:
         import ctypes
