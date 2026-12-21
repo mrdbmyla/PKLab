@@ -3,15 +3,17 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app"))
 import melonds_states
+import shiny4
 
 
 def touch(path, data, age):
@@ -150,6 +152,62 @@ class AdoptRelocatedSaveTests(unittest.TestCase):
 
 
 class MelondsConfigTests(unittest.TestCase):
+    def test_prepare_disables_relocation_in_all_four_instances(self):
+        with tempfile.TemporaryDirectory() as work, patch.dict(os.environ, PKLAB_BASE_DIR=work), patch.dict(shiny4.KEYS):
+            root = Path(work)
+            exe = root / "melonDS.exe"
+            exe.write_bytes(b"fixture")
+            (root / "melonDS.toml").write_text("[Savestate]\nRelocSRAM = true\n", encoding="utf-8")
+            (root / "game.sav").write_bytes(b"original")
+            _, folders = shiny4.prepare(work, str(exe), str(root / "game.nds"), None)
+            self.assertEqual(len(set(folders)), 4)
+            for folder in folders:
+                config = tomllib.loads(Path(folder, "melonDS.toml").read_text(encoding="utf-8"))
+                self.assertIs(config["Savestate"]["RelocSRAM"], False)
+                self.assertEqual(Path(config["Instance0"]["SaveFilePath"]), Path(folder))
+                self.assertEqual(Path(folder, "game.sav").read_bytes(), b"original")
+
+    def test_launch_recovers_under_lock_after_stop_before_spawn(self):
+        names = {"launch_emulator", "_launch_emulator", "_battery_save_path"}
+        nodes = [n for n in ast.parse((ROOT / "app/app.py").read_bytes()).body
+                 if isinstance(n, ast.FunctionDef) and n.name in names]
+        with tempfile.TemporaryDirectory() as work:
+            rom = Path(work, "test.nds")
+            rom.write_bytes(b"fixture")
+            touch(rom.with_suffix(".sav"), b"A"*512, 100)
+            touch(rom.with_suffix(".ml1.sav"), b"B"*512, 50)
+            lock = threading.Lock()
+            events = []
+            state = Mock()
+
+            def recover(path, **kwargs):
+                events.append(("recover", lock.locked(), path))
+                return melonds_states.adopt_relocated_save(path, **kwargs)
+
+            ns = dict(os=os, Path=Path, BASE_DIR=work, IS_WIN=True, _SAVE_LAUNCH_LOCK=lock,
+                      EMULATOR_BUNDLES={"melonds": {"needs_script": False}},
+                      _path_in_test_library=lambda _: True, _TRADE_FILES=Mock(pending=lambda _: None),
+                      _ensure_bundled_extracted=lambda _: "melonDS.exe", bw2_coop_patch=Mock(for_launch=lambda *_: None),
+                      _ml1_main_ram=None, _kill_stale_emulator=Mock(), _stop_emulator=lambda **kw: events.append("stop"),
+                      STATE=state, _EMBED_OVERLAY=False, gen4_maps=Mock(REPO_BY_GAME=[]), gen5_maps=Mock(GAMES=[]),
+                      load_rom_side_data=Mock(), _melonds_jit=Mock(), _ensure_melonds_keyboard_defaults=lambda *a, **k: True,
+                      melonds_states=Mock(adopt_relocated_save=recover), _melonds_running=lambda: False,
+                      CURRENT_EMULATOR_PROC=None, osdep=Mock())
+            ns["osdep"].popen_emulator.side_effect = OSError("spawn")
+            exec(compile(ast.Module(body=nodes, type_ignores=[]), "app.py", "exec"), ns)
+            launch = ns["launch_emulator"]
+            self.assertEqual(launch("melonds", str(rom)), (False, "spawn"))
+            self.assertEqual(events, ["stop", ("recover", True, str(rom.with_suffix(".sav")))])
+            self.assertEqual(rom.with_suffix(".sav").read_bytes(), b"B"*512)
+            touch(rom.with_suffix(".ml1.sav"), b"C"*512, 5)
+            ns["_melonds_running"] = lambda: True
+            ok, error = launch("melonds", str(rom))
+            self.assertFalse(ok)
+            self.assertIn("encore actif", error)
+            self.assertIn("encore actif", str(state.log.call_args))
+            self.assertEqual(rom.with_suffix(".sav").read_bytes(), b"B"*512)
+            ns["osdep"].popen_emulator.assert_called_once()
+
     def test_main_config_disables_separate_savefiles(self):
         app = ROOT / "app" / "app.py"
         names = {"_ensure_melonds_keyboard_defaults", "_toml_line_key", "_toml_force", "_atomic_write_text"}
