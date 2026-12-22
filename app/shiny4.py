@@ -1,7 +1,6 @@
 import ctypes
 import ctypes.wintypes as W
 import os
-import random
 import shutil
 import subprocess
 import threading
@@ -13,7 +12,6 @@ MENU = 25
 LAYOUTS = ("Natural", "Vertical", "Horizontal", "Hybrid")
 DS = {1: (256, 384), 2: (512, 192), "gba": (240, 160), "gb": (160, 144), "ctr": (400, 480)}
 GRIDS = ((2, 2),)
-STAGGER = (0.5, 1.2)
 DEFAULT_KEYS = {"A": 0x58, "B": 0x5A, "X": 0x53, "Y": 0x41, "L": 0x51, "R": 0x57, "Start": 0x0D, "Select": 0x08,
                 "Left": 0x25, "Up": 0x26, "Right": 0x27, "Down": 0x28}
 KEYS = dict(DEFAULT_KEYS)
@@ -25,7 +23,6 @@ VK_F1, VK_SHIFT = 0x70, 0x10
 PAD_MAP = ((0x2000, "A"), (0x1000, "B"), (0x8000, "X"), (0x4000, "Y"), (0x0100, "L"), (0x0200, "R"),
            (0x0010, "Start"), (0x0020, "Select"), (0x0001, "Up"), (0x0002, "Down"), (0x0004, "Left"), (0x0008, "Right"))
 STICK = 16000
-JITTER = 0.0
 START_PATIENCE = 15
 
 AFTER_LOAD = None
@@ -676,15 +673,11 @@ def _input_loop(g):
     f1 = False
     pads_ok = [True] * 4
     next_pad_scan = 0.0
-    queue = []
-    delays = {}
     while S["gen"] == g and S["active"]:
         try:
             want = set()
             blocked = S.get("input_blocked")
             blocked = blocked is not None and blocked()
-            if blocked:
-                queue = [event for event in queue if event[3]]
             if not blocked and _ours(u):
                 for vk in set(KEYS.values()):
                     if u.GetAsyncKeyState(vk) & 0x8000:
@@ -707,30 +700,14 @@ def _input_loop(g):
                 if now >= next_pad_scan:
                     next_pad_scan = now + 2.0
             hs = list(S["hwnds"])
-            now = time.time()
-            for vk in want - held:
-                for h in hs:
-                    d = random.uniform(0, JITTER)
-                    delays[(h, vk)] = d
-                    queue.append((now + d, h, vk, False))
-            for vk in held - want:
-                for h in hs:
-                    queue.append((now + delays.pop((h, vk), 0.0), h, vk, True))
-            held = want
-            if queue:
-                queue.sort(key=lambda e: e[0])
-                while queue and queue[0][0] <= now:
-                    _, h, vk, up = queue.pop(0)
-                    _post_key([h], vk, up)
+            pressed, released, held = want - held, held - want, want
+            for vk in pressed:
+                _post_key(hs, vk, False)
+            for vk in released:
+                _post_key(hs, vk, True)
         except Exception as e:
             _log_once("boucle des touches", e)
         time.sleep(0.004)
-    for _, h, vk, up in queue:
-        if up:
-            try:
-                _post_key([h], vk, True)
-            except Exception:
-                pass
     if held:
         try:
             for vk in held:
@@ -796,10 +773,6 @@ def status():
         return {"active": S["active"], "found": S["found"], "loading": S["loading"],
                 "kept": S["kept"]["index"] if S["kept"] else None,
                 "slots": [{k: v for k, v in s.items() if k not in ("base", "shinyKey", "shinySeen")} for s in S["slots"]]}
-
-
-def state_file(i):
-    return os.path.join(S["dirs"][i], S["stem"] + (".ss1" if S.get("engine") == "mgba" else ".ml1"))
 
 
 def _kill(p):

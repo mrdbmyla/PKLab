@@ -300,7 +300,6 @@ def gen2_odds(rom_path, species, hp, hpmax, status, balls, env=None):
     return {"gen": 2, "rate": rate, "status": gen2_status_name(status), "balls": out}
 
 
-MODERN_MAX = {4: 493, 5: 649, 6: 721}
 WATER, BUG = 10, 6
 MOON4 = {29, 30, 31, 32, 33, 34, 35, 36, 173, 39, 40, 174, 300, 301}
 MOON7 = {30, 33, 35, 39, 300, 517}

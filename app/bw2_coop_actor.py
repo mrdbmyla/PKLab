@@ -436,6 +436,3 @@ class BW2Partner:
                 self.actor = None
                 raise RuntimeError("The White 2 partner actor was not initialized")
         return self._queue_move(scene, (x, height, z, direction, gait))
-
-
-White2Partner = BW2Partner

@@ -224,6 +224,3 @@ class BW2LiveStory(BW2Story):
             state = self._publish_wins(self._state(), self.local_wins())
             self.apply_received_story(state)
             return self._confirm(state)
-
-
-White2LiveStory = BW2LiveStory

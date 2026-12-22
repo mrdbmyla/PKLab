@@ -33,12 +33,6 @@ class _NdsView:
     def __init__(self, reader):
         self.r = reader
 
-    def read_u32(self, a):
-        return self.r.pm.read_uint(self.r.host(a))
-
-    def read_u16(self, a):
-        return self.r.pm.read_ushort(self.r.host(a))
-
     def read_bytes(self, a, n):
         return self.r.pm.read_bytes(self.r.host(a), n)
 

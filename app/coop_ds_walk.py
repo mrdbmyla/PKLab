@@ -644,7 +644,6 @@ class SpriteWindow(PartnerNameplate):
         super().__init__(emulator)
         self.bitmap = None
         self.sprite_key = None
-        self.layered = None
         self.view = None
 
     def _paint(self, hwnd, *_):
@@ -672,7 +671,6 @@ class SpriteWindow(PartnerNameplate):
         style = self.win.GetWindowLong(self.hwnd, flags.GWL_EXSTYLE)
         self.win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style & ~flags.WS_EX_LAYERED)
         self.win.SetWindowLong(self.hwnd, flags.GWL_EXSTYLE, style | flags.WS_EX_LAYERED | flags.WS_EX_TRANSPARENT)
-        self.layered = None
 
     @staticmethod
     def _bitmap(image, box, size, turn):

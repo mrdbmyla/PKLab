@@ -648,18 +648,6 @@ def write_ips(out_path, records, src_path):
         f.write(body)
 
 
-def read_ips(path):
-    with open(path, "rb") as f:
-        b = f.read()
-    out, p = [], 5
-    while b[p:p + 3] != b"EOF":
-        o = int.from_bytes(b[p:p + 3], "big")
-        n = int.from_bytes(b[p + 3:p + 5], "big")
-        out.append((o, b[p + 5:p + 5 + n]))
-        p += 5 + n
-    return out
-
-
 def fiche_update(fiche, base, d, labels, R):
     if not base or "species" not in fiche:
         return

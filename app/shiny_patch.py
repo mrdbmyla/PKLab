@@ -249,7 +249,6 @@ def threshold(value, ds=False):
 CTR_ROLL = bytes.fromhex("2300d4e50050a0e3000050e3")
 CTR_LOOP = bytes.fromhex("2300d4e5015085e2050050e1")
 CTR_TEST = bytes.fromhex("7030ffe6200823e07120ffe6210820e0020020e0100050e30100a033")
-CTR_BASE = 0x100000
 CTR_MAX_ROLLS = 0x10000
 
 

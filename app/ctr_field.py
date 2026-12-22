@@ -44,11 +44,6 @@ def in_front(matrix, point, spread=0.6):
     return -5000.0 < v[2] < -20.0 and abs(v[0]) < spread * -v[2] and abs(v[1]) < spread * -v[2]
 
 
-def yaw_of(matrix):
-    back = matrix[2, :3]
-    return math.atan2(back[0], back[2])
-
-
 class Memory:
     def __init__(self, reader):
         self.reader = reader

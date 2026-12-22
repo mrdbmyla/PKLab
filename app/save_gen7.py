@@ -9,7 +9,6 @@ TITLES = {"POKEMON S": "SM", "POKEMON M": "SM", "POKEMON US": "USUM", "POKEMON U
 DEX_MAX = {"SM": 802, "USUM": 807}
 MOVE_MAX = {"SM": 719, "USUM": 728}
 VERSION = {"POKEMON S": 30, "POKEMON M": 31, "POKEMON US": 32, "POKEMON UM": 33}
-VG = {"SM": 17, "USUM": 18}
 HELD_Z = {"SM": set(range(776, 795)) | set(range(798, 807)) | {836},
           "USUM": set(range(776, 795)) | set(range(798, 807)) | {836} | set(range(921, 927))}
 BOXES = 32

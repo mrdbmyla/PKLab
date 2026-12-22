@@ -272,10 +272,6 @@ def foot_offset(pitch):
     return SIZE / 2, SIZE / 2 - ground / SPAN * SIZE
 
 
-def pixels_per_unit():
-    return SIZE / SPAN
-
-
 class Avatars:
     def __init__(self):
         self.cache = OrderedDict()

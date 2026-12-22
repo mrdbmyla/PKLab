@@ -220,7 +220,6 @@ class Gen6Rom:
                        if n in fs.files}
         finally:
             fs.close()
-        self.zone_at = self.at[z["garc"]]
         self.tr_poke = ctr_rom.garc(self.tr_poke_garc)
         self.gift_offsets = self._gifts()
         self.static_offsets = self._statics()

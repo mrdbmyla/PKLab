@@ -8,7 +8,6 @@ from save_editor import GEN5_BLOCKS, Gen5Save, _crc16_ccitt, _gen5_fix
 from social_client import SocialError
 
 
-ROM_GAMES = {revision.digest: game for game, revision in BW2_REVISIONS.items()}
 EVENT_WORK = (0x1FF00, 0x4E0, 0x5A)
 GYM_WORK = EVENT_WORK[0] + 0xA9 * 2
 FLAG_BASE = EVENT_WORK[0] + 0x35E
