@@ -47,6 +47,25 @@ def _content_end(rom):
     return max(ends)
 
 
+def _new_place(rom, size):
+    new = (_content_end(rom) + 0x1FF) & ~0x1FF
+    total = len(rom)
+    while total < new + size:
+        total *= 2
+    rom.extend(b"\xFF" * (total - len(rom)))
+    return new
+
+
+def keep_readable(rom, end):
+    if not rom[0x12] & 2:
+        return
+    units = (end + 0x7FFFF) // 0x80000
+    limits = struct.unpack_from("<HH", rom, 0x90)
+    if units > min(limits):
+        struct.pack_into("<HH", rom, 0x90, *(max(units, limit) for limit in limits))
+        struct.pack_into("<H", rom, 0x15E, crc16(rom[:0x15E]))
+
+
 def replace_file(rom, path, data):
     fid = file_id(rom, path)
     fat_off, fat = _fat(rom)
@@ -57,16 +76,13 @@ def replace_file(rom, path, data):
         if start + len(data) < end:
             rom[start + len(data):end] = b"\xFF" * (end - start - len(data))
         struct.pack_into("<II", rom, fat_off + 8 * fid, start, start + len(data))
+        keep_readable(rom, start + len(data))
         return "en place"
-    new = (_content_end(rom) + 0x1FF) & ~0x1FF
-    if new + len(data) > len(rom):
-        size = len(rom)
-        while size < new + len(data):
-            size *= 2
-        rom.extend(b"\xFF" * (size - len(rom)))
+    new = _new_place(rom, len(data))
     rom[new:new + len(data)] = data
     rom[start:end] = b"\xFF" * (end - start)
     struct.pack_into("<II", rom, fat_off + 8 * fid, new, new + len(data))
+    keep_readable(rom, new + len(data))
     return "déplacé"
 
 
@@ -252,16 +268,12 @@ def arm9_write(rom, a9, mp):
     nxt = min([s for s, e in _fat(rom)[1] if s >= off + size and e > s] + [struct.unpack_from("<I", rom, 0x50)[0]])
     rom[off:off + size] = b"\xFF" * size
     if off + len(new) > nxt:
-        off = (_content_end(rom) + 0x1FF) & ~0x1FF
-        if off + len(new) > len(rom):
-            new_size = len(rom)
-            while new_size < off + len(new):
-                new_size *= 2
-            rom.extend(b"\xFF" * (new_size - len(rom)))
+        off = _new_place(rom, len(new))
     rom[off:off + len(new)] = new
     struct.pack_into("<I", rom, 0x20, off)
     struct.pack_into("<I", rom, 0x2C, len(new))
     struct.pack_into("<H", rom, 0x15E, crc16(rom[:0x15E]))
+    keep_readable(rom, off + len(new))
 
 
 def overlay_read(rom, index):
@@ -415,9 +427,10 @@ def overlay_write_compressed(rom, index, raw):
     rom[start:end] = b"\xFF" * (end - start)
     new = start
     if start + len(data) > nxt:
-        new = (_content_end(rom) + 0x1FF) & ~0x1FF
+        new = _new_place(rom, len(data))
     rom[new:new + len(data)] = data
     struct.pack_into("<II", rom, fat_off + 8 * fid, new, new + len(data))
+    keep_readable(rom, new + len(data))
     old = struct.unpack_from("<I", rom, ovt + 28)[0]
     struct.pack_into("<I", rom, ovt + 28, (old & 0xFF000000) | (len(data) & 0xFFFFFF) | 0x01000000)
 
