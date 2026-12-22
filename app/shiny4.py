@@ -10,6 +10,7 @@ import time
 N = 4
 GAP = 0
 MENU = 25
+LAYOUTS = ("Natural", "Vertical", "Horizontal", "Hybrid")
 DS = {1: (256, 384), 2: (512, 192)}
 GRIDS = ((2, 2),)
 STAGGER = (0.5, 1.2)
@@ -246,6 +247,7 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocke
         for p in procs:
             _kill(p)
         return False, "Une des 4 fenêtres melonDS ne s'est pas ouverte"
+    pads = {h: frame_pad(h) for h in hwnds}
     for h in hwnds:
         _make_child(h, own_hwnd)
         _u().ShowWindow(h, 4)
@@ -253,7 +255,7 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocke
         S.update(active=True, procs=procs, hwnds=hwnds, dirs=dirs, rom=rom, stem=stem, own=own_hwnd, geom=geom,
                  input_blocked=input_blocked,
                  slots=[{} for _ in range(N)], found=None, gen=S["gen"] + 1, loading=False, focus=None,
-                 layout=layout, kept=None, booting=bool(state))
+                 layout=layout, kept=None, booting=bool(state), pads=pads)
     tile()
     g = S["gen"]
     threading.Thread(target=_input_loop, args=(g,), daemon=True).start()
@@ -306,7 +308,19 @@ def _u3():
     return _U3
 
 
-def _pad(hwnd, pads):
+def frame_pad(hwnd):
+    try:
+        u = _u3()
+        r = W.RECT()
+        style = u.GetWindowLongW(hwnd, -16) & 0xDEFFFFFF
+        if not u.AdjustWindowRectExForDpi(ctypes.byref(r), style, False, u.GetWindowLongW(hwnd, -20), u.GetDpiForWindow(hwnd)):
+            return 0, 0
+        return r.right - r.left, r.bottom - r.top
+    except Exception:
+        return 0, 0
+
+
+def measured_pad(hwnd):
     u = _u3()
     o = W.RECT()
     u.GetWindowRect(hwnd, ctypes.byref(o))
@@ -324,8 +338,15 @@ def _pad(hwnd, pads):
         kw, kb = max(kids)
         dw, dh = (o.right - o.left) - kw, o.bottom - kb
         if 0 <= dw < 80 and 0 <= dh < 120:
-            old = pads.get(hwnd, (0, 0))
-            pads[hwnd] = (max(old[0], dw), max(old[1], dh))
+            return dw, dh
+    return None
+
+
+def _pad(hwnd, pads):
+    found = measured_pad(hwnd)
+    if found:
+        old = pads.get(hwnd, (0, 0))
+        pads[hwnd] = (max(old[0], found[0]), max(old[1], found[1]))
     return pads.get(hwnd, (0, 0))
 
 
@@ -343,6 +364,11 @@ def unclip(hwnd):
 
 
 def tile():
+    with LOCK:
+        _tile()
+
+
+def _tile():
     if not S["active"] or not S["geom"] or not S["hwnds"]:
         return
     x, y, w, h = S["geom"]()
@@ -512,6 +538,7 @@ def _input_loop(g):
     u = _u()
     xi = _xinput()
     held = set()
+    hs = list(S["hwnds"])
     f1 = False
     pads_ok = [True] * 4
     next_pad_scan = 0.0
@@ -584,7 +611,7 @@ def _input_loop(g):
     if held:
         try:
             for vk in held:
-                _post_key(list(S["hwnds"]), vk, True)
+                _post_key(hs, vk, True)
         except Exception:
             pass
 
@@ -645,6 +672,13 @@ def state_file(i):
 
 
 def _kill(p):
+    try:
+        if p.poll() is None:
+            p.kill()
+            p.wait(2)
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     try:
         if p.poll() is None:
             subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True,

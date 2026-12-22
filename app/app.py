@@ -1743,6 +1743,7 @@ WS_MINIMIZEBOX = 0x00020000
 WS_MAXIMIZEBOX = 0x00010000
 SWP_NOZORDER = 0x0004
 SWP_FRAMECHANGED = 0x0020
+SWP_NOACTIVATE = 0x0010
 SW_HIDE = 0
 SW_SHOW = 5
 TOPBAR_HEIGHT_PX = 48
@@ -1990,8 +1991,11 @@ def send_save_state_hotkey(load=False, settle=None):
     with _SAVE_LAUNCH_LOCK:
         rom = CURRENT_ROM_PATH
         state = state1_path("melonds", rom)
-        if state is None or shiny4.active() or shiny4.kept():
+        if state is None or shiny4.active():
             return False
+        kept = shiny4.kept()
+        if kept:
+            return _shiny4_kept_state(kept, load, settle)
         if load:
             resume = _state1_for_resume("melonds", rom)
             if resume is None:
@@ -2524,13 +2528,31 @@ def _make_child(user32, hwnd, parent):
         user32.SetParent(hwnd, parent)
 
 
+_PAD_SEEN = [None, None]
+
+
+def _pad_drifted(hwnd):
+    if CURRENT_ENGINE_KEY != "melonds":
+        return False
+    found = shiny4.measured_pad(hwnd)
+    if found is None or found == shiny4.S.setdefault("pads", {}).get(hwnd, (0, 0)):
+        _PAD_SEEN[:] = None, None
+        return False
+    if _PAD_SEEN != [hwnd, found]:
+        _PAD_SEEN[:] = hwnd, found
+        return False
+    shiny4.S["pads"][hwnd] = found
+    _PAD_SEEN[:] = None, None
+    return True
+
+
 def _check_embed_placement(user32):
     global _LAST_RESIZE_PARAMS
     hwnd, placed = CURRENT_CANVAS_HWND, _EMBED_PLACED
     if not hwnd or not OWN_HWND or not placed or placed[0] != hwnd or not user32.IsWindow(hwnd):
         return
     now = _embed_geometry(user32, hwnd)
-    if now == placed[1]:
+    if now == placed[1] and not _pad_drifted(hwnd):
         return
     t = time.time()
     _EMBED_REFITS[:] = [x for x in _EMBED_REFITS if t - x < 10] + [t]
@@ -2542,9 +2564,20 @@ def _check_embed_placement(user32):
     resize_embedded_canvas()
 
 
+def _fit_melonds(user32, hwnd, x, y, w, h):
+    pad = shiny4.S.setdefault("pads", {}).get(hwnd, (0, 0))
+    user32.SetWindowPos(hwnd, 0, x, y, w + pad[0], h + pad[1], SWP_NOZORDER | SWP_FRAMECHANGED | SWP_NOACTIVATE)
+    left, top, right, bottom = _window_rect(user32, hwnd)
+    shiny4._clip(hwnd, right - left - pad[0], bottom - top - pad[1], any(pad))
+
+
 def _fit_and_center(user32, hwnd, x, y, w, h):
     global _EMBED_PLACED
     _EMBED_PLACED = None
+    if CURRENT_ENGINE_KEY == "melonds":
+        _fit_melonds(user32, hwnd, x, y, w, h)
+        _EMBED_PLACED = (hwnd, _embed_geometry(user32, hwnd))
+        return
     req_w, req_h = w, h
     actual_w, actual_h = w, h
     for _ in range(4):
@@ -2609,6 +2642,8 @@ def embed_emulator_window(engine_key, pid):
 
     CURRENT_EMBEDDED_HMENU = user32.GetMenu(emu_hwnd) or None
 
+    if engine_key == "melonds":
+        shiny4.S["pads"] = {emu_hwnd: shiny4.frame_pad(emu_hwnd)}
     _make_child(user32, emu_hwnd, own_hwnd)
     CURRENT_CANVAS_HWND = emu_hwnd
     if not EMBED_DESIRED_VISIBLE and engine_key != "melonds":
@@ -3719,7 +3754,26 @@ def _shiny4_mtime(path):
         return None
 
 
+_SHINY4_SYNC_LOCK = threading.Lock()
+
+
 def _shiny4_sync_once(k):
+    with _SHINY4_SYNC_LOCK:
+        _shiny4_sync_pairs(k)
+
+
+def _shiny4_kept_state(k, load, settle):
+    src = k["pairs"][1][0]
+    before = _shiny4_mtime(src)
+    if load:
+        return before is not None and _send_emulator_state_hotkey(True, settle)
+    if not _send_emulator_state_hotkey(False, settle) or not _wait_new_file(src, before):
+        return False
+    _shiny4_sync_once(k)
+    return k["seen"].get(src) == _shiny4_mtime(src)
+
+
+def _shiny4_sync_pairs(k):
     for src, dst in k.get("pairs", []):
         m = _shiny4_mtime(src)
         if m is None or m == k["seen"].get(src):
@@ -3743,19 +3797,47 @@ def _shiny4_sync_loop(k):
         time.sleep(1.0)
 
 
-def _shiny4_vertical(hwnd):
-    global _LAST_RESIZE_PARAMS
+def _melon_window(folder):
     try:
-        import melon_layout
-        ok = melon_layout.set_layout(hwnd, "Vertical")
-    except Exception as e:
-        ok = False
-        if STATE:
-            STATE.log(f"[Shiny x4] écrans en vertical impossible : {e!r}")
-    if ok and CURRENT_CANVAS_HWND == hwnd:
-        time.sleep(0.3)
-        _LAST_RESIZE_PARAMS = None
-        resize_embedded_canvas()
+        with open(os.path.join(folder, "melonDS.toml"), "rb") as file:
+            return dict(tomllib.load(file)["Instance0"]["Window0"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+
+
+def _shiny4_restore_layout(k):
+    global _LAST_RESIZE_PARAMS
+    want = _melon_window(os.path.join(BASE_DIR, "melonds")).get("ScreenLayout", 0)
+    if type(want) is not int or not 0 <= want < len(shiny4.LAYOUTS):
+        want = 0
+    settings = _melon_window(k["dir"])
+    if settings.get("ScreenLayout") == want:
+        return
+    user32 = _user32()
+    hwnd, name = k["hwnd"], shiny4.LAYOUTS[want]
+    while shiny4.kept() is k and k["proc"].poll() is None and user32.IsWindow(hwnd):
+        if not user32.IsWindowVisible(hwnd) or not user32.IsWindowEnabled(hwnd):
+            time.sleep(0.3)
+            continue
+        try:
+            import melon_layout
+            error = melon_layout.set_layout(hwnd, name)
+        except Exception as e:
+            error = repr(e)
+        if error:
+            if not user32.IsWindowVisible(hwnd) or not user32.IsWindowEnabled(hwnd):
+                continue
+            if STATE:
+                STATE.log(f"[Shiny x4] disposition {name} impossible : {error}")
+            return
+        break
+    else:
+        return
+    k["ratio"] = _ds_ratio({**settings, "ScreenLayout": want})
+    with _EMBED_LAYOUT_LOCK:
+        if CURRENT_CANVAS_HWND == hwnd:
+            _LAST_RESIZE_PARAMS = None
+            _resize_embedded_canvas()
 
 
 def _shiny4_promote(i, *, generation=None):
@@ -3801,12 +3883,18 @@ def _shiny4_promote_locked(i):
         _shiny4_sync_once(k)
     CURRENT_EMULATOR_PROC = k["proc"]
     CURRENT_CANVAS_HWND = k["hwnd"]
-    shiny4.unclip(k["hwnd"])
     _write_emulator_pid_file(k["proc"].pid, "melonDS.exe")
     _shiny4_unmute(k["proc"].pid)
     _LAST_RESIZE_PARAMS = None
     resize_embedded_canvas()
-    threading.Thread(target=_shiny4_vertical, args=(k["hwnd"],), daemon=True).start()
+    if OWN_HWND:
+        _user32().RedrawWindow(ctypes.c_void_p(OWN_HWND), None, None, 0x0185)
+    if OWN_HWND and EMBED_DESIRED_VISIBLE and _user32().GetForegroundWindow() == OWN_HWND:
+        try:
+            _focus_embedded(_user32())
+        except Exception:
+            _log_ignored()
+    threading.Thread(target=_shiny4_restore_layout, args=(k,), daemon=True).start()
     _set_emulator_priority(False)
     _shiny4_forget()
     threading.Thread(target=_shiny4_sync_loop, args=(k,), daemon=True).start()
@@ -4183,7 +4271,7 @@ def shiny4_status():
     d["speed"] = CURRENT_SPEED
     d["online"] = _COOP_HUNT is not None
     proc = CURRENT_EMULATOR_PROC
-    d["quickState"] = CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None and not d["active"] and not shiny4.kept()
+    d["quickState"] = CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None and not d["active"]
     d["available"] = d["active"] or (IS_WIN and CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None)
     return d
 
@@ -6326,7 +6414,7 @@ class State:
             print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
         except Exception:
             pass
-        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle", "[State", "[Coop]")):
+        if msg.startswith(("[NDS", "Erreur", "[Vitesse", "Boucle", "[State", "[Coop]", "[Shiny x4]")):
             try:
                 with open(DETECTION_LOG_PATH, "a", encoding="utf-8") as f:
                     f.write(f"[{time.strftime('%H:%M:%S')}] {msg}\n")
@@ -6890,6 +6978,9 @@ def _game_ratio(game_key):
         return 5 / 6
     if CURRENT_ENGINE_KEY != "melonds":
         return 10 / 9 if game_key in ("GOLD", "SILVER", "CRYSTAL") else 1.5
+    kept = shiny4.kept()
+    if kept and kept.get("ratio") and kept["proc"] is CURRENT_EMULATOR_PROC:
+        return kept["ratio"]
     try:
         path = os.path.join(os.path.dirname(CURRENT_EMULATOR_PROC.args[0]), "melonDS.toml")
         stamp = os.stat(path).st_mtime_ns

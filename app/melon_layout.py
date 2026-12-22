@@ -27,12 +27,19 @@ def _popups(pid):
     return out
 
 
-def set_layout(hwnd, name):
-    comtypes.CoInitialize()
+def _close_popups(pid):
+    for _ in range(20):
+        left = _popups(pid)
+        if not left:
+            return True
+        for h in left:
+            u.PostMessageW(h, 0x0010, 0, 0)
+        time.sleep(0.05)
+    return not _popups(pid)
+
+
+def _pick(hwnd, pid, path):
     ua = comtypes.client.CreateObject(UIA.CUIAutomation, interface=UIA.IUIAutomation)
-    pid = W.DWORD()
-    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    pid = pid.value
 
     def find(el, n):
         return el.FindFirst(UIA.TreeScope_Descendants, ua.CreatePropertyCondition(UIA.UIA_NamePropertyId, n))
@@ -40,28 +47,45 @@ def set_layout(hwnd, name):
     def in_popups(n):
         for _ in range(20):
             for h in _popups(pid):
-                el = find(ua.ElementFromHandle(h), n)
+                try:
+                    el = find(ua.ElementFromHandle(h), n)
+                except comtypes.COMError:
+                    continue
                 if el:
                     return el
             time.sleep(0.1)
         return None
 
-    def expand(el):
-        el.GetCurrentPattern(UIA.UIA_ExpandCollapsePatternId).QueryInterface(UIA.IUIAutomationExpandCollapsePattern).Expand()
-
-    view = find(ua.ElementFromHandle(hwnd), "View")
-    if not view:
-        return False
-    expand(view)
-    lay = in_popups("Screen layout")
-    if not lay:
-        return False
-    expand(lay)
-    item = in_popups(name)
-    if not item:
-        return False
-    item.GetCurrentPattern(UIA.UIA_InvokePatternId).QueryInterface(UIA.IUIAutomationInvokePattern).Invoke()
+    for i, name in enumerate(path):
+        el = in_popups(name) if i else find(ua.ElementFromHandle(hwnd), name)
+        if not el:
+            return f"menu « {name} » introuvable"
+        if i < len(path) - 1:
+            el.GetCurrentPattern(UIA.UIA_ExpandCollapsePatternId).QueryInterface(UIA.IUIAutomationExpandCollapsePattern).Expand()
+        else:
+            el.GetCurrentPattern(UIA.UIA_InvokePatternId).QueryInterface(UIA.IUIAutomationInvokePattern).Invoke()
     time.sleep(0.2)
-    for h in _popups(pid):
-        u.PostMessageW(h, 0x0010, 0, 0)
-    return True
+    return None
+
+
+def pick(hwnd, path, tries=3):
+    comtypes.CoInitialize()
+    pid = W.DWORD()
+    u.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    error = None
+    for n in range(tries):
+        if n:
+            time.sleep(0.5)
+        try:
+            error = _pick(hwnd, pid.value, path)
+        except Exception as e:
+            error = repr(e)
+        finally:
+            closed = _close_popups(pid.value)
+        if not error:
+            return None if closed else "menu resté ouvert"
+    return error
+
+
+def set_layout(hwnd, name):
+    return pick(hwnd, ("View", "Screen layout", name))
