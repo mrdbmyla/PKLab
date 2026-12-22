@@ -21,3 +21,7 @@ Dossiers : `C:\Users\xKiiN\.config\opencode\portable-skills\<nom>` + jonction `C
 - 20/12/2026 : suite de tests LSP Windows corrigée, 33/33 PASS (jonctions NTFS, URI et chemins). Apprentissage Auto renforcé avec rapprochement différé des quotas et vérifications indépendantes, testé dans un projet isolé. Aucun fichier de code PKLab modifié.
 
 - 21/12/2026 : lua5.4 (5.4.6, paquet officiel Ubuntu 24.04 via apt) installé dans WSL Ubuntu-24.04 pour vérifier la syntaxe des scripts mGBA : `_3dstest/verif_20dec/lua_check.sh` (`luac5.4 -p`). Retrait : `apt-get remove lua5.4` dans WSL.
+
+- 22/12/2026 : PyBoy (PyPI) dans `_3dstest/hardcore/venv` et unicorn (PyPI) dans `_3dstest/levelcap_ctr/venv`, bancs d'essai sans affichage du mode Hardcore et du niveau maximum. Données : sets de combats aléatoires Pokémon Showdown (data.pkmn.cc, licence MIT), compilés dans `data/strat_sets.json` par `app/build_strat_sets.py`. Retrait : supprimer ces dossiers venv.
+
+- 22/12/2026 : `_3dstest/levelcap_gb` : pyboy 2.9.1, capstone, unicorn, lupa, pillow (PyPI) et `mgba_libretro.dll` (buildbot officiel libretro), essais sans affichage du niveau maximum GB/GBA. Retrait : supprimer le dossier.

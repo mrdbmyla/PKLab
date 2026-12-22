@@ -146,3 +146,15 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - 22/12 · 5G : table des combattants (party+0x38F80 en N2/B2, 0x1C par groupe), groupe 0 = joueur, premier emplacement = Pokémon au combat ; en 4 ou 6 groupes les pairs sont le joueur et son partenaire. Les structures pointent vers une copie de l'équipe : comparer par pid/ot/hpMax, pas par adresse. `stages` ne désigne pas l'actif en 5G.
 - 22/12 · Interface autour de l'émulateur : la fenêtre native passe toujours au-dessus de la page. Mettre les éléments DANS `#gameViewPlaceholder` (sinon le contrôle de recouvrement cache l'émulateur) et réserver la place avec `band` de `/api/sidebar`.
 - 22/12 · Build : `prep_build.py` clone le dernier commit ; ne jamais le lancer en parallèle du commit, vérifier la ligne `HEAD` et comparer `pklab.html` extrait de l'exe à celui du disque.
+
+## Mode Hardcore et niveau maximum (22/12/2026)
+- 3DS : la fonction de code.bin appelée par le CRO de combat (`IsEgg`) permet de plafonner l'expérience sans toucher au CRO ; `static.crs` et la table d'import des CRO donnent ces adresses. La table d'exp. en mémoire commence à +8 dans son objet.
+- IA des dresseurs ORAS : octet 0x10 de trdata, XY : 0xC, 7G : 0xC (répartition des valeurs vérifiée sur les ROMs).
+- 2G : pas de place pour donner des attaques à chaque dresseur ; elles sont lues dans une table par espèce et palier de niveau, dans une banque vide. Table des IV par classe lue par une seule routine (vérifié Or et Cristal).
+- 7G, sauvages en mode `random` : la table de zone recompressée peut dépasser sa place ; repli sur un remplaçant par espèce pour ces zones.
+- Les natures des dresseurs ne sont réglables qu'en 7G (3G à 5G : tirées du PID ; 6G : pas de champ connu ; 2G : aucune).
+- DS 5G : le jeu ne lit rien au-delà de la zone NTR (en-tête 0x90 × 0x80000). Un fichier déplacé en fin de ROM doit rester en dessous.
+- DS 4G : l'overlay de combat est le dernier en mémoire ; l'agrandir demande de décaler une seule constante de l'ARM9. Ne pas charger un savestate d'avant le patch.
+- Combat immédiat pour un essai : en 3G, pointeur `mapScripts` en RAM vers une table de type 2 toujours vraie (à remettre dès le début du combat) ; en 2G, écrire `wScriptBank`, `wScriptPos`, `wScriptMode`, `wScriptRunning`. PyBoy sur Cristal : lire D000 avec `memory[1, adresse]`.
+- `Gen2Rom` ne relit pas une ROM aux dresseurs randomisés (signature = équipe d'Albert) : garder l'objet en mémoire.
+- py-desmume : une seule instance par processus.
