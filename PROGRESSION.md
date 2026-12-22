@@ -20,10 +20,12 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Limites : début de partie bien plus dur (sets complets dès le niveau 5) ; EV 7G d'origine ; Super Bonbon et pension non bloqués ; 7G : plafond par grande épreuve (USUM : 54 avant Paulie, Ultra-Necrozma est plus haut).
 - Réparateur NON testé : save réparée/restaurée/convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
 
-## Tranche en cours (pause pour redémarrage du PC, 22/12)
-- Fait et commité : halo derrière les Pokémon (choix 6), sprites shiny locaux, fiches Coup Critique 1G-9G adaptées, mode hack retiré (données gardées dans engine.py).
-- Chasse x4 : app/app.py, app/shiny4.py, app/melon_layout.py, tests/test_shiny4_exit.py NON commités. Détail et étape de reprise : _3dstest/REPRISE_X4.md. Agent à poursuivre : session ses_d622d64c5ffesfXNZLyTj1T3Ed.
-- Reste dans l'ordre : 1) chasse x4 et vitesse mesurée sur melonDS, mGBA (GB/GBC/GBA) et Azahar ; 2) à la fin, revue du code, suppression du superflu, mesures avant/après des lags et chutes de FPS puis optimisation ; 3) suite, Playwright, notes de version, exe et AppImage dans exe_107v ; 4) demander avant tout push.
+## Tranche en cours
+Aucune, aucun test RED.
+- Fait le 22/12 : chasse x4 et vitesse sur melonDS, mGBA (GBA/GBC) et Azahar (app/shiny4*.py) ; halo derrière les Pokémon, sprites shiny locaux ; fiches Coup Critique 1G-9G ; mode hack retiré (données gardées dans engine.py) ; cartes dessinées en arrière-plan (app/map_worker.py) ; interface allégée.
+- 770 tests OK (1 ignoré), 47 Playwright OK. Exe final essayé en bureau caché : Blanche et Platine lus, x4 complet sur VertFeuille (x5 = 300 i/s par fenêtre). Le x4 melonDS et Azahar est prouvé depuis les sources, pas depuis l'exe (touche rapide impossible en bureau caché).
+- NON testé : clavier, manette et son réels en x4, coop en x4, session x4 longue, X/Blanche/Or avec le code optimisé en jeu, Y/ROSA/Soleil/Ultra-Lune en x4.
+- Bancs : _3dstest/REPRISE_X4.md, _3dstest/exe2m/x4_exit, verif_20dec/game_exe*.py.
 
 ## Travail à préserver
 Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux copies par script, modèles _3dstest/save_fix_tools/patch_*.py), app/shiny4.py (écart 2 lignes), app/PKLab.spec, app/melonds_runtime.py, app/melonDS-1.1-state-rom.patch, app/melonds_bundle/melonds_guard.zip hors dépôt.
@@ -31,7 +33,7 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 ## Commits et exécutables
 - `origin/main` = `362cd81`, CI verte. Commits suivants NON poussés (git log origin/main..HEAD).
-- NE PAS PUBLIER exe_107u (périmé), remplacé par exe_107v à construire : _3dstest/exe_107u/, HEAD b83636c, PKLab.exe 502407042658, PKLab-x86_64.AppImage d7f631de211b, notes_1.0.7_en.md. exe_107t supprimé (ancien Hardcore).
+- Livrables 1.0.7 à publier : _3dstest/exe_107v/, HEAD c408bcc, PKLab.exe bdedf9aa1f48, PKLab-x86_64.AppImage c5cc24874dd8, notes_1.0.7_en.md. exe_107u supprimé.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
