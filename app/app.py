@@ -4,6 +4,7 @@ import ctypes
 import http.server
 import json
 import os
+import random
 import re
 import secrets
 import shutil
@@ -132,20 +133,29 @@ PLAYER_EMPTY_STREAK_TO_CLEAR = 4
 _GEN3_LAST_RAW = None
 
 
+def _bridge_file(path):
+    if shiny4.S.get("engine") != "mgba":
+        return path
+    kept, dirs = shiny4.kept(), shiny4.S["dirs"]
+    folder = kept["dir"] if kept else dirs[0] if shiny4.active() and dirs else None
+    return os.path.join(folder, os.path.basename(path)) if folder else path
+
+
 def read_gen3_raw():
     global _GEN3_LAST_RAW
+    path = _bridge_file(GEN3_RAW_PATH)
     try:
-        st = os.stat(GEN3_RAW_PATH)
+        st = os.stat(path)
     except OSError:
         return None
     if time.time() - st.st_mtime > GEN3_RAW_FRESH_SECONDS:
         return None
-    key = (st.st_mtime_ns, st.st_size)
+    key = (path, st.st_mtime_ns, st.st_size)
     if _GEN3_LAST_RAW is not None and _GEN3_LAST_RAW[0] == key:
         return _GEN3_LAST_RAW[1]
     for _ in range(3):
         try:
-            with open(GEN3_RAW_PATH, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 _GEN3_LAST_RAW = (key, json.load(f))
             return _GEN3_LAST_RAW[1]
         except Exception:
@@ -1986,6 +1996,10 @@ MELONDS_STATE_ERROR = "État rapide incompatible ou non vérifié. Charge ta sau
 
 
 def send_save_state_hotkey(load=False, settle=None):
+    if CURRENT_ENGINE_KEY == "mgba" and shiny4.kept():
+        with _SAVE_LAUNCH_LOCK:
+            kept = shiny4.kept()
+            return bool(kept) and _shiny4_kept_state(kept, load, settle)
     if CURRENT_ENGINE_KEY != "melonds":
         return _send_emulator_state_hotkey(load, settle)
     with _SAVE_LAUNCH_LOCK:
@@ -2023,6 +2037,8 @@ def send_save_state_hotkey(load=False, settle=None):
 
 
 def _send_emulator_state_hotkey(load=False, settle=None):
+    if CURRENT_ENGINE_KEY == "mgba" and shiny4.kept():
+        return _mgba_bridge_request("loadstate1" if load else "savestate1")[0]
     if not IS_WIN:
         return _linux_save_state_hotkey(load)
     if not CURRENT_CANVAS_HWND or CURRENT_EMULATOR_PROC is None or CURRENT_EMULATOR_PROC.poll() is not None:
@@ -2413,18 +2429,25 @@ def set_embed_visibility(visible=None, overlay=None):
 _MGBA_LOCK_STAMP = 0.0
 
 
+def _mgba_lock_files():
+    name = os.path.basename(_MGBA_SOCIAL_INPUT_LOCK)
+    if shiny4.active() and shiny4.S.get("engine") == "mgba":
+        return [os.path.join(d, name) for d in shiny4.S["dirs"]]
+    return [_bridge_file(_MGBA_SOCIAL_INPUT_LOCK)]
+
+
 def _set_mgba_input_lock(locked):
     global _MGBA_LOCK_STAMP
-    if locked:
-        with open(_MGBA_SOCIAL_INPUT_LOCK, "w", encoding="ascii") as f:
-            f.write(str(int(time.time())))
-        _MGBA_LOCK_STAMP = time.time()
-    else:
-        _MGBA_LOCK_STAMP = 0.0
-        try:
-            os.remove(_MGBA_SOCIAL_INPUT_LOCK)
-        except FileNotFoundError:
-            pass
+    for path in _mgba_lock_files():
+        if locked:
+            with open(path, "w", encoding="ascii") as f:
+                f.write(str(int(time.time())))
+        else:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass
+    _MGBA_LOCK_STAMP = time.time() if locked else 0.0
 
 
 def _refresh_mgba_input_lock():
@@ -2729,7 +2752,8 @@ def _focus_guard_loop():
 SPEED_STEPS = (1, 2, 5, 10, 20, 100)
 MELONDS_FPS = (60.0, 1000.0, 30.0)
 _MELONDS_FPS_SIG = struct.pack("<ddd", *MELONDS_FPS)
-_MGBA_SYNC_SIG = bytes.fromhex("d007000200000000")
+_MGBA_SYNC_SIG = bytes.fromhex("000200000000")
+_MGBA_MAX_WATER = 0x100000
 _MGBA_FPS60 = struct.pack("<f", 60.0)
 CURRENT_SPEED = 1
 _SPEED_TARGET = {"pid": None, "addr": None, "fmt": None, "base": None, "pm": None}
@@ -2925,6 +2949,14 @@ def _coop_melon_keys(proc):
         return None
 
 
+def _mgba_twin_lock(pm, data, start, a):
+    try:
+        twin = data[a - 0x48:a - 0x40] if a >= 0x48 else pm.read_bytes(start + a - 0x48, 8)
+    except Exception:
+        return False
+    return twin[2:] == _MGBA_SYNC_SIG
+
+
 def _find_speed_target(pm, engine_key):
     hits = []
     for base, size in _speed_regions(pm, engine_key):
@@ -2958,11 +2990,12 @@ def _find_speed_target(pm, engine_key):
                     i = data.find(_MGBA_FPS60, i + 1)
             else:
                 i = data.find(_MGBA_SYNC_SIG)
-                while 0 <= i < _SPEED_SCAN_CHUNK:
-                    if (off + i) % 4 == 0 and i + 0x14 <= len(data):
-                        fps = struct.unpack_from("<f", data, i + 0x10)[0]
-                        if 59.0 <= fps <= 61.0:
-                            hits.append((base + off + i + 0x10, "<f", fps))
+                while 0 <= i < _SPEED_SCAN_CHUNK + 2:
+                    a = i - 2
+                    if a >= 0 and (off + a) % 4 == 0 and a + 0x14 <= len(data):
+                        water, fps = struct.unpack_from("<Qf", data, a + 8)
+                        if water < _MGBA_MAX_WATER and 59.0 <= fps <= 61.0 and _mgba_twin_lock(pm, data, base + off, a):
+                            hits.append((base + off + a + 0x10, "<f", fps))
                     i = data.find(_MGBA_SYNC_SIG, i + 1)
             off += _SPEED_SCAN_CHUNK
             time.sleep(0)
@@ -3119,10 +3152,26 @@ def _write_speed(t, speed):
     want = struct.pack(t["fmt"], t["base"] * speed)
     cur = t["pm"].read_bytes(t["addr"], len(want))
     if cur == want:
+        if t["fmt"] == "<f":
+            _mgba_sound_wait(t, speed)
         return
     if cur not in {struct.pack(t["fmt"], t["base"] * s) for s in SPEED_STEPS}:
         raise _SpeedTargetLost(cur.hex())
     t["pm"].write_bytes(t["addr"], want, len(want))
+    if t["fmt"] == "<f":
+        _mgba_sound_wait(t, speed)
+
+
+def _mgba_sound_wait(t, speed):
+    if not IS_WIN:
+        return
+    flag, key = t["addr"] - 0x40, (t["pid"], t["addr"])
+    cur = t["pm"].read_bytes(flag, 1)
+    if t.get("sound", (None,))[0] != key:
+        t["sound"] = key, cur == b"\x01"
+    want = b"\x00" if speed == SPEED_STEPS[-1] else b"\x01"
+    if t["sound"][1] and cur != want:
+        t["pm"].write_bytes(flag, want, 1)
 
 
 def _speed_log(msg):
@@ -3159,11 +3208,15 @@ def _x4_speed_write(speed):
                 continue
             found = None
             for _ in range(8):
-                found = _find_speed_target(pm, "melonds")
+                found = _find_speed_target(pm, shiny4.S.get("engine") or "melonds")
                 if found:
                     break
                 time.sleep(0.2)
             if not found:
+                try:
+                    pm.close_process()
+                except Exception:
+                    _log_ignored()
                 ok = False
                 continue
             t = {"pid": p.pid, "addr": found[0], "fmt": found[1], "base": found[2], "pm": pm}
@@ -3286,6 +3339,8 @@ def connected_pads(api):
 
 
 def _restart_for_pad():
+    if shiny4.active():
+        return False
     engine_key, rom = CURRENT_ENGINE_KEY, CURRENT_ROM_PATH
     proc = CURRENT_EMULATOR_PROC
     state = state1_path(engine_key, rom)
@@ -3634,8 +3689,12 @@ def _shiny4_geom():
 
 def _shiny4_mon(m):
     sp = m.get("species")
+    pid = m.get("pid")
+    if pid is None and m.get("ivs"):
+        iv = m["ivs"]
+        pid = (sp or 0) << 16 | iv["atk"] << 12 | iv["def"] << 8 | iv["spe"] << 4 | iv["spa"]
     return {"species": sp, "name": TRACKER._name(sp) if sp else "", "level": m.get("level"), "shiny": bool(m.get("shiny")),
-            "pid": m.get("pid")}
+            "pid": pid}
 
 
 def _shiny4_forget(pid=None):
@@ -3643,6 +3702,71 @@ def _shiny4_forget(pid=None):
         r = SHINY4_READERS.pop(key, None)
         if r is not None:
             r.mem.close()
+
+
+def _shiny4_read_mgba(pid):
+    folder = next((d for p, d in zip(shiny4.S["procs"], shiny4.S["dirs"]) if p.pid == pid), None)
+    raw = _shiny4_raw(folder) if folder else None
+    if raw is None:
+        return {"party": [], "foes": [], "ready": False}
+    fix = finalize_gen2_mon if raw.get("gen") == 2 else gen3_engine.finalize_gen3_mon
+    party = [_shiny4_mon(fix(m)) for m in raw.get("player") or []]
+    return {"party": party, "foes": [_shiny4_mon(fix(m)) for m in raw.get("enemy") or []], "ready": bool(party)}
+
+
+def _shiny4_raw(folder):
+    path = os.path.join(folder, os.path.basename(GEN3_RAW_PATH))
+    for _ in range(3):
+        try:
+            if time.time() - os.stat(path).st_mtime > GEN3_RAW_FRESH_SECONDS:
+                return None
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except ValueError:
+            time.sleep(0.01)
+        except OSError:
+            return None
+    return None
+
+
+def _shiny4_mgba_ready(dirs):
+    return all(_shiny4_raw(d) for d in dirs)
+
+
+def _shiny4_mgba_ask(dirs, commands, alive, timeout=6.0):
+    request, answer = os.path.basename(GEN3_CHEAT_REQUEST_PATH), os.path.basename(GEN3_CHEAT_RESULT_PATH)
+    for d, command in zip(dirs, commands):
+        try:
+            os.remove(os.path.join(d, answer))
+        except OSError:
+            pass
+        _atomic_write_text(os.path.join(d, request), command)
+    got = {}
+    end = time.time() + timeout
+    while len(got) < len(dirs) and time.time() < end and alive():
+        for d in dirs:
+            if d not in got:
+                try:
+                    with open(os.path.join(d, answer), encoding="utf-8") as f:
+                        got[d] = f.read().strip()
+                    os.remove(os.path.join(d, answer))
+                except OSError:
+                    pass
+        time.sleep(0.02)
+    return [got.get(d, "") for d in dirs]
+
+
+def _shiny4_mgba_load(dirs, alive):
+    for mode in ("loadseed", "reseed"):
+        seeds = random.SystemRandom().sample(range(1, 0xFFFFFFFF), len(dirs))
+        with BRIDGE_LOCK:
+            got = _shiny4_mgba_ask(dirs, [f"{mode}:{s:x}" for s in seeds], alive)
+        bad = [i + 1 for i, r in enumerate(got) if not r.startswith("ok:")]
+        if bad and alive() and STATE:
+            STATE.log(f"[Shiny x4] {mode} sans effet dans les fenêtres {bad} : {got}")
+        if not alive():
+            return
+        time.sleep(0.4)
 
 
 def _shiny4_read(pid):
@@ -3873,9 +3997,9 @@ def _shiny4_promote_locked(i):
             CURRENT_SPEED = 1
     if slowed:
         SPEED_AUTO_RESET["pending"] = True
-    rom = k["rom"]
+    rom, mgba = k["rom"], CURRENT_ENGINE_KEY == "mgba"
     k["pairs"] = [(os.path.join(k["dir"], k["stem"] + ".sav"), os.path.splitext(rom)[0] + ".sav"),
-                  (os.path.join(k["dir"], k["stem"] + ".ml1"), state1_path("melonds", rom))]
+                  (os.path.join(k["dir"], k["stem"] + (".ss1" if mgba else ".ml1")), state1_path(CURRENT_ENGINE_KEY, rom))]
     k["seen"] = {src: _shiny4_mtime(src) for src, _ in k["pairs"]}
     k["backed"] = set()
     if _COOP_HUNT is not None:
@@ -3883,7 +4007,9 @@ def _shiny4_promote_locked(i):
         _shiny4_sync_once(k)
     CURRENT_EMULATOR_PROC = k["proc"]
     CURRENT_CANVAS_HWND = k["hwnd"]
-    _write_emulator_pid_file(k["proc"].pid, "melonDS.exe")
+    if mgba:
+        shiny4.unclip(k["hwnd"])
+    _write_emulator_pid_file(k["proc"].pid, EMULATOR_BUNDLES[CURRENT_ENGINE_KEY]["exe_name"])
     _shiny4_unmute(k["proc"].pid)
     _LAST_RESIZE_PARAMS = None
     resize_embedded_canvas()
@@ -3894,7 +4020,8 @@ def _shiny4_promote_locked(i):
             _focus_embedded(_user32())
         except Exception:
             _log_ignored()
-    threading.Thread(target=_shiny4_restore_layout, args=(k,), daemon=True).start()
+    if not mgba:
+        threading.Thread(target=_shiny4_restore_layout, args=(k,), daemon=True).start()
     _set_emulator_priority(False)
     _shiny4_forget()
     threading.Thread(target=_shiny4_sync_loop, args=(k,), daemon=True).start()
@@ -4092,7 +4219,7 @@ def _shiny4_loop(gen):
     while shiny4.active() and shiny4.S["gen"] == gen:
         try:
             t0 = time.time()
-            shiny4.update_slots(_shiny4_read)
+            shiny4.update_slots(_shiny4_read_mgba if shiny4.S.get("engine") == "mgba" else _shiny4_read)
             dt = time.time() - t0
             SHINY4_TIMING.update(last=dt, max=max(SHINY4_TIMING["max"], dt), n=SHINY4_TIMING["n"] + 1)
             found = shiny4.S["found"]
@@ -4127,6 +4254,24 @@ def shiny4_start():
         return _shiny4_start()
 
 
+def _shiny4_supported(engine_key, rom):
+    if not rom:
+        return False
+    if engine_key == "mgba":
+        hit = rom_finder.identify(rom)
+        return bool(hit) and hit[1] in SHINY4_MGBA_GAMES
+    return engine_key == "melonds"
+
+
+SHINY4_MGBA_GAMES = {"EMERALD", "FIRERED", "LEAFGREEN", "RUBY", "SAPPHIRE", "GOLD", "SILVER", "CRYSTAL"}
+
+
+def _shiny4_save_state():
+    if CURRENT_ENGINE_KEY == "mgba" and not shiny4.kept():
+        return _mgba_bridge_request("savestate1")[0]
+    return send_save_state_hotkey(load=False)
+
+
 def _shiny4_start():
     global CURRENT_EMULATOR_PROC, CURRENT_ENGINE_KEY, CURRENT_ROM_PATH, _COOP_HUNT
     if not IS_WIN:
@@ -4134,11 +4279,14 @@ def _shiny4_start():
     if shiny4.active():
         return {"ok": True}
     rom, proc = CURRENT_ROM_PATH, CURRENT_EMULATOR_PROC
-    if CURRENT_ENGINE_KEY != "melonds" or not rom or proc is None or proc.poll() is not None:
-        return {"ok": False, "error": "Lance d'abord un jeu DS dans PKLab"}
-    exe = _ensure_bundled_extracted("melonds")
+    engine_key = CURRENT_ENGINE_KEY
+    if not _shiny4_supported(engine_key, rom) or proc is None or proc.poll() is not None:
+        return {"ok": False, "error": "Lance d'abord un jeu compatible dans PKLab"}
+    if engine_key == "mgba" and os.path.exists(os.path.join(BASE_DIR, "mgba_coop_partners.txt")):
+        return {"ok": False, "error": "Termine la partie coop avant de lancer le ×4"}
+    exe = _ensure_bundled_extracted(engine_key)
     if not exe:
-        return {"ok": False, "error": "melonDS introuvable"}
+        return {"ok": False, "error": "Émulateur introuvable"}
     own = OWN_HWND or _find_window_containing(os.getpid(), "PKLab", timeout=5.0)
     if not own:
         return {"ok": False, "error": "Fenêtre PKLab introuvable"}
@@ -4155,14 +4303,14 @@ def _shiny4_start():
             _finish_coop_hunt(hunt, proc)
             return {"ok": False, "error": hunt.error or "Impossible de préparer la coop pour le ×4"}
     try:
-        st = state1_path("melonds", rom)
+        st = state1_path(engine_key, rom)
         before = os.path.getmtime(st) if os.path.isfile(st) else None
         if before is not None:
             try:
                 shutil.copy2(st, st + ".avant_shiny4")
             except OSError:
                 pass
-        if not send_save_state_hotkey(load=False) or not _wait_new_file(st, before):
+        if not _shiny4_save_state() or not _wait_new_file(st, before):
             if hunt is not None:
                 _finish_coop_hunt(hunt, proc)
             return {"ok": False, "error": "Sauvegarde rapide impossible : clique dans le jeu puis réessaie"}
@@ -4177,21 +4325,26 @@ def _shiny4_start():
                 shutil.copyfile(source, copy)
             else:
                 copy.unlink(missing_ok=True)
-        if not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=hunt is None or folder is not None):
+        if engine_key == "melonds" and not _ensure_melonds_keyboard_defaults(os.path.dirname(exe), jit=hunt is None or folder is not None):
             raise OSError("Impossible de préparer melonDS pour le ×4")
+        extra = {}
+        if engine_key == "mgba":
+            script = MGBA_GEN2_SCRIPT_PATH if rom.lower().endswith(GBC_EXTS) else MGBA_SCRIPT_PATH
+            extra = {"script": script, "loader": _shiny4_mgba_load, "ready": _shiny4_mgba_ready,
+                     "spawned": lambda p: threading.Thread(target=_hide_window_by_title, args=(p.pid, "Script", 20.0), daemon=True).start()}
         load_rom_side_data(rom)
         SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
         ok, err = shiny4.launch(launch_rom, own, _shiny4_geom, BASE_DIR, exe, st,
                                mute_others=not _PYCAW_AVAILABLE,
-                               input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None)
+                               input_blocked=lambda: _SOCIAL_GAME_LAYOUT is not None, engine=engine_key, **extra)
         if not ok:
-            recovered, recovery_error = _shiny4_restore(rom, hunt)
+            recovered, recovery_error = _shiny4_restore(rom, hunt, engine_key)
             return {"ok": False, "error": err if recovered else f"{err} · {recovery_error}"}
         if folder is not None:
             shiny4.S["rom"] = rom
             for child in shiny4.S["procs"]:
                 child.bw2_folder = folder
-        CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = "melonds", rom
+        CURRENT_ENGINE_KEY, CURRENT_ROM_PATH = engine_key, rom
         CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
         threading.Thread(target=_shiny4_loop, args=(shiny4.S["gen"],), daemon=True).start()
         if STATE:
@@ -4214,9 +4367,22 @@ def shiny4_keep(i):
         return {"ok": _shiny4_promote_locked(i)}
 
 
-def _shiny4_restore(rom, hunt):
-    ok, err = _launch_emulator("melonds", rom, load_state=True, hunt=hunt)
-    if ok and CURRENT_EMULATOR_PROC is not None:
+def _shiny4_speed_back(proc, speed):
+    end = time.time() + 40
+    while time.time() < end and CURRENT_EMULATOR_PROC is proc and proc.poll() is None:
+        if CURRENT_SPEED != 1:
+            return
+        ready = CURRENT_ENGINE_KEY == "mgba" or STATE is None or STATE.last_player_entries
+        if CURRENT_CANVAS_HWND and ready and set_emulator_speed(speed):
+            return
+        time.sleep(0.5)
+
+
+def _shiny4_restore(rom, hunt, engine_key="melonds", speed=1):
+    ok, err = _launch_emulator(engine_key, rom, load_state=True, hunt=hunt)
+    if ok and speed != 1 and CURRENT_EMULATOR_PROC is not None:
+        threading.Thread(target=_shiny4_speed_back, args=(CURRENT_EMULATOR_PROC, speed), daemon=True).start()
+    if ok and engine_key == "melonds" and CURRENT_EMULATOR_PROC is not None:
         threading.Thread(target=_shiny4_quit_load, args=(CURRENT_EMULATOR_PROC, hunt), daemon=True).start()
     elif hunt is not None:
         _finish_coop_hunt(hunt)
@@ -4229,9 +4395,9 @@ def shiny4_quit():
     with _SAVE_LAUNCH_LOCK:
         if not shiny4.active():
             return {"ok": True}
-        rom, hunt = shiny4.S["rom"], _COOP_HUNT
+        rom, hunt, speed, engine_key = shiny4.S["rom"], _COOP_HUNT, CURRENT_SPEED, CURRENT_ENGINE_KEY
         _stop_emulator(keep_coop_hunt=hunt is not None)
-        ok, err = _shiny4_restore(rom, hunt)
+        ok, err = _shiny4_restore(rom, hunt, engine_key, speed)
         return {"ok": ok, "error": err}
 
 
@@ -4272,7 +4438,8 @@ def shiny4_status():
     d["online"] = _COOP_HUNT is not None
     proc = CURRENT_EMULATOR_PROC
     d["quickState"] = CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None and not d["active"]
-    d["available"] = d["active"] or (IS_WIN and CURRENT_ENGINE_KEY == "melonds" and proc is not None and proc.poll() is None)
+    d["available"] = d["active"] or (IS_WIN and proc is not None and proc.poll() is None
+                                     and _shiny4_supported(CURRENT_ENGINE_KEY, CURRENT_ROM_PATH))
     return d
 
 
@@ -6153,22 +6320,23 @@ def _mgba_bridge_request(cheat_key):
 
 
 def _mgba_bridge_send(cheat_key):
-    for path in (GEN3_CHEAT_REQUEST_PATH, GEN3_CHEAT_RESULT_PATH):
+    ask, answer = _bridge_file(GEN3_CHEAT_REQUEST_PATH), _bridge_file(GEN3_CHEAT_RESULT_PATH)
+    for path in (ask, answer):
         try:
             os.remove(path)
         except FileNotFoundError:
             pass
-    _atomic_write_text(GEN3_CHEAT_REQUEST_PATH, cheat_key)
+    _atomic_write_text(ask, cheat_key)
     deadline = time.time() + GEN3_CHEAT_TIMEOUT
     while time.time() < deadline:
         try:
-            with open(GEN3_CHEAT_RESULT_PATH, "r", encoding="utf-8") as f:
+            with open(answer, "r", encoding="utf-8") as f:
                 result = f.read().strip()
         except FileNotFoundError:
             time.sleep(0.05)
             continue
         try:
-            os.remove(GEN3_CHEAT_RESULT_PATH)
+            os.remove(answer)
         except FileNotFoundError:
             pass
         if result == "ok" or result.startswith("ok:"):
@@ -6429,7 +6597,7 @@ class State:
         with STATE_LOCK:
             _GEN3_LAST_RAW = None
             try:
-                os.remove(GEN3_RAW_PATH)
+                os.remove(_bridge_file(GEN3_RAW_PATH))
             except OSError:
                 pass
             self.last_output_json = None

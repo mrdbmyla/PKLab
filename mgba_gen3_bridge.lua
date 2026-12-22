@@ -700,7 +700,63 @@ local function liveRequest(cfg, cheatKey)
     return nil
 end
 
+local RNG_ADDR = {BPE = 0x03005D80, BPR = 0x03005000, BPG = 0x03005000, AXV = 0x03004818, AXP = 0x03004818}
+local rng = {addr = nil, ok = false, seed = nil, frames = 0, words = nil}
+
+local function rngNext(v) return (v * 0x41C64E6D + 0x6073) & 0xFFFFFFFF end
+
+local function rngReach(from, to, steps)
+    for _ = 1, steps do
+        from = rngNext(from)
+        if from == to then return true end
+    end
+    return false
+end
+
+local function rngSeed(seed)
+    local code = (emu:getGameCode() or ""):gsub("AGB%-", ""):sub(1, 3)
+    rng.addr = rng.addr or RNG_ADDR[code]
+    if not rng.addr then return false, "hasard inconnu" end
+    rng.seed, rng.frames, rng.words = seed, 0, nil
+    emu:write32(rng.addr, seed)
+    return true, string.format("%x", rng.addr)
+end
+
+local function rngWatch()
+    if not rng.seed then return end
+    rng.frames = rng.frames + 1
+    if rng.ok then rng.seed = nil return end
+    if rng.frames < 120 then
+        if rngReach(rng.seed, emu:read32(rng.addr), 2000) then rng.ok, rng.seed = true, nil end
+        return
+    end
+    if not rng.words then
+        rng.words = {}
+        for a = 0x03000000, 0x03007DFC, 4 do rng.words[a] = emu:read32(a) end
+        return
+    end
+    local found, count = nil, 0
+    for a, v in pairs(rng.words) do
+        local now = emu:read32(a)
+        if now ~= v and rngReach(v, now, 40) then found, count = a, count + 1 end
+    end
+    rng.words = nil
+    if count == 1 then
+        rng.addr, rng.ok = found, true
+        emu:write32(found, rng.seed)
+        rng.seed = nil
+    elseif rng.frames > 1200 then
+        rng.seed = nil
+    end
+end
+callbacks:add("frame", function() pcall(rngWatch) end)
+
 local function runCheat(cheatKey)
+    local mode, seed = cheatKey:match("^(%a+)seed:(%x+)$")
+    if mode == "load" or mode == "re" then
+        if mode == "load" and not emu:loadStateSlot(1) then return false, "état absent" end
+        return rngSeed(tonumber(seed, 16) & 0xFFFFFFFF)
+    end
     if cheatKey == "savestate1" then return emu:saveStateSlot(1), "" end
     if cheatKey == "loadstate1" then return emu:loadStateSlot(1), "" end
     local cfg = currentConfig()
@@ -882,6 +938,7 @@ local function writeSnapshot()
 
         local parts = {}
         table.insert(parts, '"game":"' .. (emu:getGameCode() or "?") .. '"')
+        table.insert(parts, string.format('"frame":%d,"rng":%s', emu:currentFrame(), tostring(rng.ok)))
 
         if cfg then
             local posX = emu:read16(saveBlock1 + 0x00)

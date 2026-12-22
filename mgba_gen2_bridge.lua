@@ -244,7 +244,27 @@ local function liveRequest(cheatKey)
     return nil
 end
 
+local rng = {add = nil, sub = nil}
+
+local function rngSeed(seed)
+    if not rng.add then
+        local rom = emu:readRange(0, 0x4000)
+        rng.add = rom:match("\xF0\x04\x47\xF0(.)\x88\xE0%1")
+        rng.sub = rom:match("\xF0\x04\x47\xF0(.)\x98\xE0%1")
+    end
+    if not rng.add or not rng.sub then return false, "hasard inconnu" end
+    local add, take = 0xFF00 + rng.add:byte(), 0xFF00 + rng.sub:byte()
+    emu:write8(add, seed & 0xFF)
+    emu:write8(take, (seed >> 8) & 0xFF)
+    return emu:read8(add) == seed & 0xFF and emu:read8(take) == (seed >> 8) & 0xFF, string.format("%x,%x", add, take)
+end
+
 local function runCheat(cheatKey)
+    local mode, seed = cheatKey:match("^(%a+)seed:(%x+)$")
+    if mode == "load" or mode == "re" then
+        if mode == "load" and not emu:loadStateSlot(1) then return false, "état absent" end
+        return rngSeed(tonumber(seed, 16))
+    end
     if cheatKey == "savestate1" then return emu:saveStateSlot(1), "" end
     if cheatKey == "loadstate1" then return emu:loadStateSlot(1), "" end
     if not cfg then return false, "jeu non pris en charge" end
@@ -308,6 +328,7 @@ local function writeSnapshot()
         local enemy, kind = readEnemy()
         table.insert(parts, '"game":"GEN2:' .. cfg.key .. '"')
         table.insert(parts, '"gen":2')
+        table.insert(parts, string.format('"frame":%d,"rng":%s', emu:currentFrame(), tostring(rng.add ~= nil)))
         if #player > 0 then
             table.insert(parts, string.format('"pos":{"x":%d,"y":%d,"mapGroup":%d,"mapNum":%d}',
                 r8(cfg.mapGroup + 3), r8(cfg.mapGroup + 2), r8(cfg.mapGroup), r8(cfg.mapGroup + 1)))
