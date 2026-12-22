@@ -7,6 +7,7 @@ import threading
 import urllib.error
 import urllib.request
 
+import map_worker
 from ui_backgrounds import to_png
 
 _PT_NARCS = {
@@ -581,22 +582,18 @@ def _load_rom(game_key, scan_dirs):
     return data
 
 
+PT_FIRST_AREAS = bytes([0, 0, 2, 6, 22, 20, 21, 21, 31, 31, 31,
+                        34, 34, 34, 34, 34, 34, 34, 21, 31, 31, 31, 31, 20, 31, 31, 31, 31, 40, 31, 31, 20, 20, 15, 22, 24, 21, 21, 31, 31])
+
+
 def _pt_encounter_ids(rom, n_enc):
     try:
         import nds_rebuild
         a9 = nds_rebuild.arm9_read(rom)[0]
         headers = _lines("pokeplatinum", "generated/map_headers.txt", "map_headers.txt")
-        known = []
-        for z in range(min(40, len(headers))):
-            a = (_zone_header_json("POKEMON PL", z) or {}).get("areaData", "")
-            if a.startswith("area_data_"):
-                known.append((z, int(a.rsplit("_", 1)[1])))
-        if len(known) < 20:
-            return None
         n = len(headers)
-        z0, a0 = known[0]
-        for off in range(0, len(a9) - 24 * n):
-            if a9[off + 24 * z0] == a0 and all(a9[off + 24 * z] == a for z, a in known):
+        for off in range(0, len(a9) - 24 * n + 1):
+            if a9[off:off + 24 * len(PT_FIRST_AREAS):24] == PT_FIRST_AREAS:
                 ids = [struct.unpack_from("<H", a9, off + 24 * z + 14)[0] for z in range(n)]
                 if all(i == 0xFFFF or i < n_enc for i in ids):
                     return ids
@@ -870,7 +867,7 @@ def _render_zone(rom, game_key, cells_box, w, hdrs, lands, zone_id, out):
     _write_atomic(out, png)
 
 
-def zone_plan(game_key, zone_id, scan_dirs, progress=None):
+def zone_plan(game_key, zone_id, scan_dirs, progress=None, draw=True):
     rom = _load_rom(game_key, scan_dirs)
     if rom is None:
         return None
@@ -886,6 +883,8 @@ def zone_plan(game_key, zone_id, scan_dirs, progress=None):
     x0, x1 = min(c[0] for c in cells), max(c[0] for c in cells)
     z0, z1 = min(c[1] for c in cells), max(c[1] for c in cells)
     out = os.path.join(_cache_dir(repo), "images", f"{rom['key']}_{RENDER_VERSION}_zone_{zone_id}.png")
+    if not draw:
+        return os.path.exists(out)
     if not os.path.exists(out):
         if progress:
             progress(f"[Carte DS] rendu 3D de la zone {zone_id} ({len(cells)} bloc(s))")
@@ -899,7 +898,7 @@ def zone_plan(game_key, zone_id, scan_dirs, progress=None):
     return "/" + rel, cw, ch, x0 * 32 + cx, z0 * 32 + cy
 
 
-def get_zone_bundle(game_key, zone_id, progress=None, scan_dirs=()):
+def get_zone_bundle(game_key, zone_id, progress=None, scan_dirs=(), later=None):
     if game_key not in GAMES:
         return None
     header = zone_header(game_key, zone_id)
@@ -918,12 +917,6 @@ def get_zone_bundle(game_key, zone_id, progress=None, scan_dirs=()):
         "gen4Raw": _raw_encounters(game_key, zone_id, header, scan_dirs),
         "soulArea": soul_area(game_key, zone_id),
     }
-    try:
-        plan = zone_plan(game_key, zone_id, scan_dirs, progress)
-    except Exception as e:
-        plan = None
-        if progress:
-            progress(f"[Carte DS] plan indisponible : {e}")
-    if plan:
-        bundle["image"], bundle["width"], bundle["height"], bundle["originX"], bundle["originY"] = plan
-    return bundle
+    return map_worker.fill(bundle, lambda: zone_plan(game_key, zone_id, scan_dirs, draw=False) is not False,
+                           lambda: zone_plan(game_key, zone_id, scan_dirs, progress),
+                           lambda e: progress and progress(f"[Carte DS] plan indisponible : {e}"), later)

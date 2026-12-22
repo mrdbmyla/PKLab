@@ -409,7 +409,7 @@ class LoadTests(AzaharCase):
                                          write=lambda at, data: written.append(at) or True)
             reader = types.SimpleNamespace(pid=9, host=None, rpc=types.SimpleNamespace(read=lambda at, size: seen))
             with mock.patch.object(az.azahar_reader, "HostMem", lambda pid: host), \
-                    mock.patch.object(az, "_ram_zones", lambda host, z=zones: z), mock.patch.object(az.time, "sleep"):
+                    mock.patch.object(az.azahar_reader, "ram_zones", lambda host, z=zones: z), mock.patch.object(az.time, "sleep"):
                 write = az._host_write(reader, table)
             if expected:
                 self.assertTrue(write(table + 4, b"x"))

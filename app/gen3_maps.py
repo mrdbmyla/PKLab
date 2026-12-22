@@ -7,6 +7,7 @@ import urllib.request
 
 import numpy as np
 
+import map_worker
 from ui_backgrounds import to_png
 
 try:
@@ -257,6 +258,10 @@ def _metatile_image(metatile_id, primary, secondary):
             _draw_tile(img, px0, py0, src["tiles"][local_id], palette, hflip, vflip, transparent_zero=(layer == 1))
     _metatile_img_cache[cache_key] = img
     return img
+
+
+def _image_cached(repo, map_name):
+    return all(os.path.exists(_in_cache(os.path.join(_img_dir(repo), map_name + ext))) for ext in (".png", ".json"))
 
 
 def get_map_image(repo, map_name, progress=None):
@@ -528,7 +533,7 @@ def zone_display_name(game_key, map_name, scan_dirs=()):
     return display_name(map_name)
 
 
-def get_map_bundle(game_key, map_group, map_num, progress=None, scan_dirs=()):
+def get_map_bundle(game_key, map_group, map_num, progress=None, scan_dirs=(), later=None):
     repo = GEN3_REPO_BY_GAME.get(game_key)
     if repo is None:
         return None
@@ -546,24 +551,23 @@ def get_map_bundle(game_key, map_group, map_num, progress=None, scan_dirs=()):
         except Exception as e:
             if progress:
                 progress(f"Rencontres de la ROM aléatoire illisibles : {e}")
-    image, width, height = None, None, None
-    try:
-        img_path, width, height = get_map_image(repo, map_name, progress=progress)
-        image = "/" + os.path.relpath(img_path, _BASE_DIR).replace(os.sep, "/")
-    except Exception as e:
-        if progress:
-            progress(f"Erreur rendu minimap ({map_name}): {e}")
-        width = height = None
-    return {
+
+    def plan():
+        path, width, height = get_map_image(repo, map_name, progress=progress)
+        return "/" + os.path.relpath(path, _BASE_DIR).replace(os.sep, "/"), width, height
+
+    bundle = {
         "name": map_name,
         "displayName": zone_display_name(game_key, map_name, scan_dirs),
-        "image": image,
-        "width": width,
-        "height": height,
+        "image": None,
+        "width": None,
+        "height": None,
         "encounters": encounters,
         "underwater": map_json.get("map_type") == "MAP_TYPE_UNDERWATER",
         "soulArea": soul_area(repo, map_json),
     }
+    return map_worker.fill(bundle, lambda: _image_cached(repo, map_name), plan,
+                           lambda e: progress and progress(f"Erreur rendu minimap ({map_name}): {e}"), later)
 
 
 def soul_area(repo, map_json):

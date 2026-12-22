@@ -127,6 +127,21 @@ class _MBI(ctypes.Structure):
                 ("Protect", ctypes.c_ulong), ("Type", ctypes.c_ulong)]
 
 
+HOST_RAM = 0x10001000
+
+
+def ram_zones(host):
+    found, at, info = [], 0, _MBI()
+    while host.k.VirtualQueryEx(host.h, ctypes.c_void_p(at), ctypes.byref(info), ctypes.sizeof(info)):
+        base = info.BaseAddress or 0
+        if info.State == 0x1000 and info.Type == 0x20000 and info.Protect == 4 and info.RegionSize == HOST_RAM:
+            found.append(base)
+        at = base + info.RegionSize
+        if at >= 0x7FFFFFFF0000:
+            break
+    return found
+
+
 class HostMem:
     def __init__(self, pid):
         self.k = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -436,8 +451,16 @@ class AzaharReader:
             return None
         if key in self.host_delta and self.host.read((addr & ~0xF) + self.host_delta[key], 0x40) == cmp:
             return self.host_delta[key]
-        anchors = []
         g = self.game or {}
+        party = g.get("party", 0)
+        if key == party & 0xF0000000 == 0x30000000 and isinstance(self.host, HostMem):
+            mark = self.rpc.read(party, 0x40)
+            for zone in ram_zones(self.host) if mark and len(set(mark)) > 24 else ():
+                delta = zone + 0x40 - 0x30000000
+                if self.host.read(party + delta, 0x40) == mark and self.host.read((addr & ~0xF) + delta, 0x40) == cmp:
+                    self.host_delta[key] = delta
+                    return delta
+        anchors = []
         if g.get("party") and g["party"] & 0xF0000000 == key:
             anchors.append(g["party"])
         anchors += [(addr & ~0xFF) + d for d in range(0, 0x800, 0x100)] + [(addr & ~0xFF) - d for d in range(0x100, 0x800, 0x100)]

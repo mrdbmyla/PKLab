@@ -32,7 +32,6 @@ PROFILE_INI = (("[Data%20Storage]", "use_custom_storage", "false"), ("[Debugging
                ("[UI]", "enable_discord_presence", "false"), ("[UI]", "singleWindowMode", "true"))
 LAYOUT_KEYS = ("layout_option", "large_screen_proportion", "small_screen_position", "layouts_to_cycle")
 SWAP_KEY = "Shortcuts\\Main%20Window\\Toggle%20Screen%20Layout\\KeySeq"
-HOST_RAM = 0x10001000
 READERS = {}
 _KNOWN = {}
 
@@ -380,23 +379,11 @@ def player_layout(hwnd):
     shiny4._post_top(hwnd, 0x87, True)
 
 
-def _ram_zones(host):
-    found, at, info = [], 0, azahar_reader._MBI()
-    while host.k.VirtualQueryEx(host.h, ctypes.c_void_p(at), ctypes.byref(info), ctypes.sizeof(info)):
-        base = info.BaseAddress or 0
-        if info.State == 0x1000 and info.Type == 0x20000 and info.Protect == 4 and info.RegionSize == HOST_RAM:
-            found.append(base)
-        at = base + info.RegionSize
-        if at >= 0x7FFFFFFF0000:
-            break
-    return found
-
-
 def _host_write(reader, address):
     try:
         reader.host = reader.host or azahar_reader.HostMem(reader.pid)
         for _ in range(10):
-            for zone in _ram_zones(reader.host):
+            for zone in azahar_reader.ram_zones(reader.host):
                 delta = zone + 0x40 - 0x30000000
                 want = reader.rpc.read(address, 64)
                 if want and len(set(want)) > 16 and reader.host.read(address + delta, 64) == want:

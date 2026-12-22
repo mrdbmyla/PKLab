@@ -19,6 +19,7 @@ import time
 import webbrowser
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 try:
     from pycaw.pycaw import AudioUtilities
@@ -89,12 +90,14 @@ import azahar_setup
 import ctr_maps
 import ui_backgrounds
 import melon_screens
+import map_worker
 import tracker
 import tomllib
 import capture
 
 from paths import BASE_DIR, res
 
+MAP_WORKER = map_worker.MapWorker()
 TRACKER = tracker.Tracker(BASE_DIR, lambda sp: (engine.SPECIES.get(sp) or (None,))[0])
 DETECTION_LOG_PATH = os.path.join(BASE_DIR, "detection.log")
 _IGNORED_SEEN = set()
@@ -3869,13 +3872,15 @@ def _apply_volume_pref(vol, muted=None):
 
 
 def _shiny4_audio(only_pid):
-    pids = {p.pid for p in shiny4.S["procs"]}
+    pids, done = {p.pid for p in shiny4.S["procs"]}, set()
     for sess in _shiny4_sessions():
         try:
             if sess.ProcessId in pids:
                 _apply_volume_pref(sess.SimpleAudioVolume, True if sess.ProcessId != only_pid else None)
+                done.add(sess.ProcessId)
         except Exception:
             _log_ignored()
+    return done
 
 
 def _shiny4_audio_session():
@@ -4273,7 +4278,7 @@ def _shiny4_first_window():
 
 
 def _shiny4_loop(gen):
-    last_audio = 0.0
+    last_audio, muted = 0.0, set()
     while shiny4.active() and shiny4.S["gen"] == gen:
         try:
             _shiny4_first_window()
@@ -4285,9 +4290,10 @@ def _shiny4_loop(gen):
             if found is not None and shiny4.S["gen"] == gen:
                 _shiny4_promote(found, generation=gen)
                 break
-            if time.time() - last_audio > 1.0 and shiny4.S["procs"]:
+            procs = list(shiny4.S["procs"])
+            if procs and time.time() - last_audio > (5.0 if muted == {p.pid for p in procs} else 1.0):
                 last_audio = time.time()
-                _shiny4_audio(shiny4.S["procs"][0].pid)
+                muted = _shiny4_audio(procs[0].pid)
         except Exception as e:
             if STATE:
                 STATE.log(f"[Shiny x4] erreur dans la surveillance : {e!r}")
@@ -6889,9 +6895,10 @@ class State:
             loc = {"x": loc["x"], "y": loc["y"], "mapGroup": month or 0, "mapNum": loc["zone"]}
         self._update_minimap(self.nds_game_key, loc,
                              fetch_bundle=lambda key, pos: gen5_maps.get_zone_bundle(
-                                 key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs(), month=pos["mapGroup"] or None)
+                                 key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs(), month=pos["mapGroup"] or None,
+                                 later=MAP_WORKER)
                              if key in gen5_maps.GAMES else gen4_maps.get_zone_bundle(
-                                 key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs()))
+                                 key, pos["mapNum"], progress=self.log, scan_dirs=rom_scan_dirs(), later=MAP_WORKER))
         return True
 
     def _ds_look(self, loc, party_addr, now):
@@ -7097,7 +7104,7 @@ class State:
                 self.minimap_bundle = fetch_bundle(game_key, pos)
             else:
                 self.minimap_bundle = gen3_maps.get_map_bundle(game_key, pos["mapGroup"], pos["mapNum"], progress=self.log,
-                                                               scan_dirs=rom_scan_dirs())
+                                                               scan_dirs=rom_scan_dirs(), later=MAP_WORKER)
         except Exception as e:
             self.log(f"Erreur rendu minimap: {e}")
             self.minimap_bundle = None
@@ -7681,6 +7688,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             source, pos = (STATE.minimap_bundle, STATE.minimap_pos) if STATE else (None, None)
             if source and pos:
                 bundle = dict(source)
+                if bundle.pop("pending", False):
+                    bundle["name"] += "_"
                 bundle["playerX"] = pos["x"]
                 bundle["playerY"] = pos["y"]
                 hack_mode = STATE.hack_mode

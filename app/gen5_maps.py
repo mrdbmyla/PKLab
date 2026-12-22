@@ -6,6 +6,7 @@ import re
 import struct
 
 import gen4_maps
+import map_worker
 
 _BW_NARCS = {"zones": "a/0/1/2", "text": "a/0/0/2", "matrix": "a/0/0/9", "blocks": "a/0/0/8",
              "map_tex": "a/0/1/4", "packs_ext": "a/2/2/9", "packs_int": "a/2/3/0",
@@ -369,7 +370,7 @@ def _render(rom, zone, month, out):
     return out
 
 
-def zone_plan(game_key, zone, scan_dirs, month, progress=None):
+def zone_plan(game_key, zone, scan_dirs, month, progress=None, draw=True):
     rom = _load_rom(game_key, scan_dirs)
     if rom is None or not 0 <= zone < zone_count(rom):
         return None
@@ -379,6 +380,8 @@ def zone_plan(game_key, zone, scan_dirs, month, progress=None):
         return None
     season = _season(month) if _matrix(rom, matrix_id)[3] is not None else 0
     out = os.path.join(CACHE_DIR, "images", f"{rom['key']}_{RENDER_VERSION}_s{season}_zone_{zone}.png")
+    if not draw:
+        return os.path.exists(out)
     if not os.path.exists(out):
         if progress:
             progress(f"[Carte N/B] rendu 3D de la zone {zone}")
@@ -497,7 +500,7 @@ def _block_model_name(rom, block_id):
     return rom["models"][key]
 
 
-def get_zone_bundle(game_key, zone, progress=None, scan_dirs=(), month=None):
+def get_zone_bundle(game_key, zone, progress=None, scan_dirs=(), month=None, later=None):
     import time
     if game_key not in GAMES:
         return None
@@ -528,12 +531,6 @@ def get_zone_bundle(game_key, zone, progress=None, scan_dirs=(), month=None):
               "encounters": _encounters(rom, struct.unpack_from("<H", hdr, 20)[0], month),
               "cave": hdr[30] & 0x1F == 3, "timeOfDay": SEASON_LABELS[rom["lang"]][_season(month)],
               "season": _season(month), "soulArea": zone}
-    try:
-        plan = zone_plan(game_key, zone, scan_dirs, month, progress)
-    except Exception as e:
-        plan = None
-        if progress:
-            progress(f"[Carte N/B] plan indisponible : {e}")
-    if plan:
-        bundle["image"], bundle["width"], bundle["height"], bundle["originX"], bundle["originY"] = plan
-    return bundle
+    return map_worker.fill(bundle, lambda: zone_plan(game_key, zone, scan_dirs, month, draw=False) is not False,
+                           lambda: zone_plan(game_key, zone, scan_dirs, month, progress),
+                           lambda e: progress and progress(f"[Carte N/B] plan indisponible : {e}"), later)

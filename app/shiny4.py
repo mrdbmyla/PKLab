@@ -575,14 +575,13 @@ def load_all(g=None):
         if S.get("loader"):
             S["loaded"] = S["loader"](list(S["dirs"]), lambda: S["gen"] == g)
             hs = []
-        for h in hs:
-            if S["gen"] != g:
-                return False
-            _fake_activate(h)
+        if hs:
+            for h in hs:
+                _fake_activate(h)
             time.sleep(0.05)
-            _post_key([h], VK_F1, False)
+            _post_key(hs, VK_F1, False)
             time.sleep(0.08)
-            _post_key([h], VK_F1, True)
+            _post_key(hs, VK_F1, True)
         if AFTER_LOAD and not S.get("loader") and S["gen"] == g:
             time.sleep(0.3)
             try:
