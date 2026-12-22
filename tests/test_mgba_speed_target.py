@@ -89,6 +89,39 @@ class MgbaMaxSpeedTests(unittest.TestCase):
         t = self.target(0)
         self.assertEqual([0, 0, 0], [self.write(t, s)[1] for s in (1, 100, 2)])
 
+    def screen(self, waiting, video):
+        block = bytearray(8) + bytearray(sync(0x020007AA))
+        block[0x40], block[4] = waiting, video
+        self.pm = WritablePm(block)
+        t = {"pid": 7, "addr": BASE + 0x80, "fmt": "<f", "base": 60.0, "pm": self.pm}
+
+        def write(speed):
+            with mock.patch.object(app, "IS_WIN", True):
+                app._write_speed(t, speed)
+            return self.pm.data[0x40], self.pm.data[4]
+        return write
+
+    def test_fast_speeds_stop_waiting_for_the_screen_and_normal_speed_gives_it_back(self):
+        for sound in (0, 1):
+            write = self.screen(sound, 1)
+            self.assertEqual([(sound, 1), (1, 0), (1, 0), (0, 0), (1, 0), (sound, 1), (1, 0)],
+                             [write(s) for s in (1, 5, 5, 100, 20, 1, 2)])
+
+    def test_a_player_without_screen_sync_never_gets_it(self):
+        write = self.screen(1, 0)
+        self.assertEqual([(1, 0), (0, 0), (1, 0)], [write(s) for s in (5, 100, 1)])
+
+    def test_a_choice_made_in_the_mgba_menu_meanwhile_is_kept(self):
+        write = self.screen(0, 1)
+        write(5)
+        self.pm.data[0x40] = 0
+        self.assertEqual((0, 1), write(1))
+
+    def test_unknown_flags_are_left_alone(self):
+        write = self.screen(0, 1)
+        self.pm.data[4] = 7
+        self.assertEqual((0, 7), write(5))
+
     def test_a_new_process_is_read_again(self):
         t = self.target(0)
         self.write(t, 2)

@@ -3150,25 +3150,32 @@ def _write_speed(t, speed):
     cur = t["pm"].read_bytes(t["addr"], len(want))
     if cur == want:
         if t["fmt"] == "<f":
-            _mgba_sound_wait(t, speed)
+            _mgba_waits(t, speed)
         return
     if cur not in {struct.pack(t["fmt"], t["base"] * s) for s in SPEED_STEPS}:
         raise _SpeedTargetLost(cur.hex())
     t["pm"].write_bytes(t["addr"], want, len(want))
     if t["fmt"] == "<f":
-        _mgba_sound_wait(t, speed)
+        _mgba_waits(t, speed)
 
 
-def _mgba_sound_wait(t, speed):
+def _mgba_waits(t, speed):
     if not IS_WIN:
         return
-    flag, key = t["addr"] - 0x40, (t["pid"], t["addr"])
-    cur = t["pm"].read_bytes(flag, 1)
-    if t.get("sound", (None,))[0] != key:
-        t["sound"] = key, cur == b"\x01"
-    want = b"\x00" if speed == SPEED_STEPS[-1] else b"\x01"
-    if t["sound"][1] and cur != want:
-        t["pm"].write_bytes(flag, want, 1)
+    pm, key = t["pm"], (t["pid"], t["addr"])
+    flags = {"sound": t["addr"] - 0x40, "screen": t["addr"] - 0x7C}
+    if t.get("waits", (None,))[0] != key:
+        t["waits"] = key, {name: pm.read_bytes(at, 1) for name, at in flags.items()}
+    own = t["waits"][1]
+    screen = own["screen"] == b"\x01"
+    if speed == 1:
+        want = dict(own)
+    else:
+        sound = screen or own["sound"] == b"\x01"
+        want = {"sound": b"\x01" if sound and speed != SPEED_STEPS[-1] else b"\x00", "screen": b"\x00"}
+    for name in ("sound", "screen") if screen else ("sound",) if own["sound"] == b"\x01" else ():
+        if pm.read_bytes(flags[name], 1) in (b"\x00", b"\x01") and pm.read_bytes(flags[name], 1) != want[name]:
+            pm.write_bytes(flags[name], want[name], 1)
 
 
 def _speed_log(msg):
