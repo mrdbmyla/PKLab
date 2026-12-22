@@ -6654,6 +6654,13 @@ class State:
                           "owned": owned, "status": (enemy_raw[0].get("status") if enemy_raw else 0) or 0,
                           "fish": raw.get("fish"), "contest": raw.get("contest") is True, "safari": raw.get("safari") is True}
 
+    def _catch_shown(self, ctx, *args):
+        odds = self._catch_odds(ctx, *args)
+        if odds and not odds["balls"]:
+            ref = self._catch_odds({**ctx, "balls": [[5 if ctx["gen"] == 2 else 4, 1]]}, *args)
+            return ref and {**ref, "noBall": "unread" if ctx["balls"] is None else "none"}
+        return odds
+
     def _catch_odds(self, ctx, key, foe, player_entries, status):
         status = status if isinstance(status, int) else 0
         gen, rom = ctx["gen"], CURRENT_ROM_PATH
@@ -6817,11 +6824,11 @@ class State:
             ctx = self.catch_ctx
             targets = _catch_targets(entries) if battle_type == "wild" else []
             for target in targets:
-                if mons_json[target] and ctx and now - ctx["t"] < 3 and ctx["balls"] is not None:
+                if mons_json[target] and ctx and now - ctx["t"] < 3:
                     foe = entries[target][1]
                     status = ctx["status"] if len(targets) == 1 else foe.get("rawStatus", foe.get("status"))
                     try:
-                        mons_json[target]["catch"] = self._catch_odds(ctx, active_key, foe, player_entries, status)
+                        mons_json[target]["catch"] = self._catch_shown(ctx, active_key, foe, player_entries, status)
                     except Exception as e:
                         self.log(f"[Capture] {e!r}")
             player_json = [engine.serialize_mon(pe["label"], pe["mon"], hack_mode, None) for pe in player_entries]
