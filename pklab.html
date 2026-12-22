@@ -449,33 +449,6 @@ if (I18N) {
     #launchHint.error { color: var(--bad); }
     #launchHint.saved { color: var(--ok); }
 
-    #hackToggleWrap {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-    }
-    #hackToggleWrap label {
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--text-dim);
-    }
-    #hackToggle {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 999px;
-        padding: 7px 13px;
-        font-size: 12px;
-        font-weight: 700;
-        font-family: inherit;
-        color: var(--text-dim);
-        cursor: pointer;
-        transition: all 0.2s;
-    }
-    #hackToggle:hover { border-color: var(--accent-dim); }
     .lang-menu { position: relative; display: inline-block; }
     .lang-menu .flag { width: 24px; height: 16px; border-radius: 2px; display: block; flex: none;
         box-shadow: 0 0 0 1px rgba(255,255,255,0.25); }
@@ -491,18 +464,6 @@ if (I18N) {
     .lang-list button:hover, .lang-list button:focus-visible { background: rgba(255,255,255,0.07); color: var(--text); outline: none; }
     .lang-list button[aria-selected="true"] { color: var(--accent); }
     .lang-list button[aria-selected="true"] { background: rgba(255,255,255,0.10); }
-    #hackToggle .knob {
-        width: 9px; height: 9px;
-        border-radius: 50%;
-        background: var(--text-dim);
-        transition: background 0.2s;
-    }
-    #hackToggle.on {
-        color: var(--accent);
-        border-color: var(--accent-dim);
-        background: rgba(var(--accent-rgb), 0.08);
-    }
-    #hackToggle.on .knob { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
 
     #volumeWrap {
         display: flex;
@@ -1500,7 +1461,7 @@ if (I18N) {
     }
     html[data-fond="clair"] #welcomeScreen { background: rgba(60, 66, 80, 0.45); }
     html[data-fond="clair"] .welcome-card { box-shadow: 0 20px 50px rgba(30, 36, 50, 0.25); }
-    html[data-fond="clair"] .bar-btn.active, html[data-fond="clair"] #hackToggle.on { color: var(--accent); }
+    html[data-fond="clair"] .bar-btn.active { color: var(--accent); }
     html[data-fond="clair"] .lang-list button:hover, html[data-fond="clair"] .lang-list button:focus-visible,
     html[data-fond="clair"] .lang-list button[aria-selected="true"] { background: rgba(0,0,0,0.06); }
     html[data-fond="clair"] .lang-menu .flag { box-shadow: 0 0 0 1px rgba(0,0,0,0.2); }
@@ -1677,9 +1638,9 @@ if (I18N) {
     .fond-pick button:hover { border-color: #fff; }
     html, body { font-family: "Segoe UI", system-ui, sans-serif; }
 
-    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .dsm-item-label, .dsm-menu-label, .lang-list, .lang-list button, .tool-toggle, .tool-dock-area, .lib-card, .lib-platform-badge, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .fiche-chip.ability:hover::after, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 0; }
+    .bar-btn, #launchBtn, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .dsm-item-label, .dsm-menu-label, .lang-list, .lang-list button, .tool-toggle, .tool-dock-area, .lib-card, .lib-platform-badge, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .fiche-chip.ability:hover::after, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 0; }
 
-    .bar-btn, #launchBtn, #hackToggle, .dsm-menu-label, #hackToggleWrap label, #status, .accordion-header, .tool-toggle-title, .lib-title, .lib-platform-badge, .enc-cat-head, .map-modal-title, .fiche-name, .fiche-sec-title, .fiche-kicker, .cheat-btn, .minimap-name, .rando-mode button, .rando-level b, .rando-box legend, #randoGo, #shinyGo, .se-tabs button, #detectTitle, #detectBackBtn, #detectSkipBtn, .welcome-step h2, .welcome-section, .welcome-tool-title, .welcome-tool-go, .welcome-tool-tag, #welcomeOkBtn, .info-popover-title {
+    .bar-btn, #launchBtn, .dsm-menu-label, #status, .accordion-header, .tool-toggle-title, .lib-title, .lib-platform-badge, .enc-cat-head, .map-modal-title, .fiche-name, .fiche-sec-title, .fiche-kicker, .cheat-btn, .minimap-name, .rando-mode button, .rando-level b, .rando-box legend, #randoGo, #shinyGo, .se-tabs button, #detectTitle, #detectBackBtn, #detectSkipBtn, .welcome-step h2, .welcome-section, .welcome-tool-title, .welcome-tool-go, .welcome-tool-tag, #welcomeOkBtn, .info-popover-title {
         font-family: var(--cond);
     }
 
@@ -1692,20 +1653,18 @@ if (I18N) {
     #status { font-size: 14px; letter-spacing: 0.03em; }
     #langMenuBar { background: var(--bar); box-shadow: -10px 0 10px var(--bar); }
     #topbar { gap: 10px; scrollbar-width: thin; scrollbar-color: #26324d transparent; }
-    #topbar .bar-btn, #topbar #hackToggle { font-size: 14px; padding: 4px 16px 4px 10px; }
+    #topbar .bar-btn { font-size: 14px; padding: 4px 16px 4px 10px; }
     #status { font-size: 13px; }
 
-    .bar-btn, #launchBtn, #hackToggle, #detectBackBtn, #detectSkipBtn {
+    .bar-btn, #launchBtn, #detectBackBtn, #detectSkipBtn {
         font-size: 15px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase;
         padding: 5px 20px 5px 13px; clip-path: var(--slant); background: var(--plate); border-color: transparent;
     }
-    .bar-btn:hover:not(:disabled), #launchBtn:hover:not(:disabled), #hackToggle:hover, #detectBackBtn:hover, #detectSkipBtn:hover {
+    .bar-btn:hover:not(:disabled), #launchBtn:hover:not(:disabled), #detectBackBtn:hover, #detectSkipBtn:hover {
         background: var(--plate-hover); color: #fff; border-color: transparent; }
-    .bar-btn.active, #hackToggle.on { background: rgba(var(--accent-rgb), 0.18); color: #ff8a80; border-color: transparent; }
+    .bar-btn.active { background: rgba(var(--accent-rgb), 0.18); color: #ff8a80; border-color: transparent; }
     .lang-current { padding-right: 18px; text-transform: none; }
     #helpBtn { width: auto; height: auto; padding: 5px 18px 5px 13px; font-size: 16px; }
-    #hackToggleWrap label { font-size: 13px; }
-    #hackToggle .knob { border-radius: 0; transform: skewX(-15deg); }
     #muteToggle { background: var(--plate); border-color: transparent; }
     #pickRomBtn, #welcomeOkBtn, #randoGo, #shinyGo, #saOk {
         background: var(--accent); border: 0; color: #fff; text-shadow: none; box-shadow: none;
@@ -2200,7 +2159,7 @@ if (I18N) {
     html, body { font-family: Inter, "Segoe UI", system-ui, sans-serif;
         background: var(--bg-grad), linear-gradient(var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, linear-gradient(90deg, var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, var(--bg); }
     * { text-transform: none !important; }
-    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .lang-list, .lang-list button, .tool-dock-area, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 12px; }
+    .bar-btn, #launchBtn, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .lang-list, .lang-list button, .tool-dock-area, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 12px; }
     .cat-icon { clip-path: inset(0 round 10px); }
     #shinyGo,
     .rando-mode button.active,
@@ -2416,7 +2375,6 @@ if (I18N) {
     html #topbar { gap: 8px; padding: 8px 12px; }
     html #topbar .bar-btn { border-radius: 10px; clip-path: none; border: 1px solid var(--card-border); background: var(--plate); }
     html #topbar .bar-btn:hover { border-color: var(--accent); }
-    html #hackToggle { border-radius: 999px; clip-path: none; }
     html #speedWrap { border: 1px solid var(--card-border); border-radius: 10px; background: var(--plate); padding: 4px 10px; }
     html #columns { padding: 12px; gap: 10px; }
     html #columns .accordion-section { background: var(--window); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; clip-path: none; }
@@ -3110,12 +3068,6 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <button id="shiny4Quit" class="bar-btn" type="button" title="Revenir à une seule fenêtre, au point de départ">Quitter ×4</button>
         </div>
         <button id="shiny4Btn" class="bar-btn" type="button" hidden title="Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)"><img class="s4-ico" src="/data/ui/items/shiny_charm.png" alt="" draggable="false"><span class="s4-txt">Chasse</span><b class="s4-x">×4</b></button>
-        <div id="hackToggleWrap">
-            <label>Mode hack</label>
-            <button id="hackToggle" type="button" title="Type Fée + retypages (Blaze Black 2 Redux, etc.)">
-                <span class="knob"></span><span id="hackToggleLabel">...</span>
-            </button>
-        </div>
         <div id="volumeWrap" title="Volume de l'émulateur">
             <button id="muteToggle" type="button">&#128266;</button>
             <input id="volumeSlider" type="range" min="0" max="100" value="100">
@@ -7273,43 +7225,6 @@ launchBtn.addEventListener("click", async () => {
 });
 
 loadEngines();
-
-const hackToggle = document.getElementById("hackToggle");
-const hackToggleLabel = document.getElementById("hackToggleLabel");
-let hackModeOn = false;
-
-function renderHackToggle() {
-    hackToggle.classList.toggle("on", hackModeOn);
-    hackToggleLabel.textContent = hackModeOn ? "ON" : "OFF";
-}
-
-async function loadHackMode() {
-    try {
-        const res = await fetch("/api/hackmode", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        hackModeOn = data.hackMode === "on" || data.hackMode === "true";
-        renderHackToggle();
-    } catch (e) {  }
-}
-
-hackToggle.addEventListener("click", async () => {
-    hackModeOn = !hackModeOn;
-    renderHackToggle();
-    try {
-        const res = await fetch("/api/hackmode", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ hackMode: hackModeOn }),
-        });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-    } catch (e) {
-        hackToggleLabel.textContent = "erreur";
-    }
-});
-
-renderHackToggle();
-loadHackMode();
 
 const volumeSlider = document.getElementById("volumeSlider");
 const volumeLabel = document.getElementById("volumeLabel");

@@ -9,14 +9,12 @@ i/s	fps
 # Built into data/i18n_en.js by app/build_i18n.py (with the Pokémon/move/item/place names).
 
 # ---- header / library / launch
-Type Fée + retypages (Blaze Black 2 Redux, etc.)	Fairy type + retypes (Blaze Black 2 Redux, etc.)
 Volume de l'émulateur	Emulator volume
 Vitesse : non disponible pour le moment	Speed: not available right now
 ~Retour	Back
 En attente de données...	Waiting for data...
 Relancer la détection	Detect again
 Redétection...	Detecting again...
-Mode hack	Hack mode
 Choisis un jeu dans la bibliothèque pour commencer.	Pick a game in the library to start.
 Lancement...	Launching...
 lancement...	launching...
