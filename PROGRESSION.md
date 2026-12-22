@@ -20,19 +20,21 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Limites : début de partie bien plus dur (sets complets dès le niveau 5) ; EV 7G d'origine ; Super Bonbon et pension non bloqués ; 7G : plafond par grande épreuve (USUM : 54 avant Paulie, Ultra-Necrozma est plus haut).
 - Réparateur NON testé : save réparée/restaurée/convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
 
-## Tranche en cours
-Aucune, aucun test RED.
+## Tranche en cours (pause pour redémarrage du PC, 22/12)
+- Fait et commité : halo derrière les Pokémon (choix 6), sprites shiny locaux, fiches Coup Critique 1G-9G adaptées, mode hack retiré (données gardées dans engine.py).
+- Chasse x4 : app/app.py, app/shiny4.py, app/melon_layout.py, tests/test_shiny4_exit.py NON commités. Détail et étape de reprise : _3dstest/REPRISE_X4.md. Agent à poursuivre : session ses_d622d64c5ffesfXNZLyTj1T3Ed.
+- Reste dans l'ordre : 1) chasse x4 et vitesse mesurée sur melonDS, mGBA (GB/GBC/GBA) et Azahar ; 2) à la fin, revue du code, suppression du superflu, mesures avant/après des lags et chutes de FPS puis optimisation ; 3) suite, Playwright, notes de version, exe et AppImage dans exe_107v ; 4) demander avant tout push.
 
 ## Travail à préserver
 Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux copies par script, modèles _3dstest/save_fix_tools/patch_*.py), app/shiny4.py (écart 2 lignes), app/PKLab.spec, app/melonds_runtime.py, app/melonDS-1.1-state-rom.patch, app/melonds_bundle/melonds_guard.zip hors dépôt.
 
 
 ## Commits et exécutables
-- `origin/main` = `362cd81`, CI verte. Seul le commit de cette note est NON poussé.
-- Livrables 1.0.7 NON publiés : _3dstest/exe_107u/, HEAD b83636c, PKLab.exe 502407042658, PKLab-x86_64.AppImage d7f631de211b, notes_1.0.7_en.md. exe_107t supprimé (ancien Hardcore).
+- `origin/main` = `362cd81`, CI verte. Commits suivants NON poussés (git log origin/main..HEAD).
+- NE PAS PUBLIER exe_107u (périmé), remplacé par exe_107v à construire : _3dstest/exe_107u/, HEAD b83636c, PKLab.exe 502407042658, PKLab-x86_64.AppImage d7f631de211b, notes_1.0.7_en.md. exe_107t supprimé (ancien Hardcore).
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : à tester en vrai (save réellement abîmée, réparée par l'interface puis chargée en jeu). Émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publie la 1.0.7 depuis exe_107u (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
+- L'utilisateur publiera la 1.0.7 depuis exe_107v (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture _3dstest/diag_multi/diag.py requise.
