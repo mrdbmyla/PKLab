@@ -11,7 +11,7 @@ N = 4
 GAP = 0
 MENU = 25
 LAYOUTS = ("Natural", "Vertical", "Horizontal", "Hybrid")
-DS = {1: (256, 384), 2: (512, 192), "gba": (240, 160), "gb": (160, 144)}
+DS = {1: (256, 384), 2: (512, 192), "gba": (240, 160), "gb": (160, 144), "ctr": (400, 480)}
 GRIDS = ((2, 2),)
 STAGGER = (0.5, 1.2)
 DEFAULT_KEYS = {"A": 0x58, "B": 0x5A, "X": 0x53, "Y": 0x41, "L": 0x51, "R": 0x57, "Start": 0x0D, "Select": 0x08,
@@ -26,6 +26,7 @@ PAD_MAP = ((0x2000, "A"), (0x1000, "B"), (0x8000, "X"), (0x4000, "Y"), (0x0100, 
            (0x0010, "Start"), (0x0020, "Select"), (0x0001, "Up"), (0x0002, "Down"), (0x0004, "Left"), (0x0008, "Right"))
 STICK = 16000
 JITTER = 0.0
+START_PATIENCE = 15
 
 AFTER_LOAD = None
 LOCK = threading.RLock()
@@ -266,19 +267,78 @@ def _make_child(hwnd, parent):
     u.SetParent(hwnd, parent)
 
 
+def _window_of(p, limit=25):
+    end = time.time() + limit
+    while time.time() < end and p.poll() is None:
+        t = _tops(p.pid)
+        if t:
+            return t[0]
+        time.sleep(0.2)
+    return None
+
+
+def _restart(i, g):
+    procs, start, own = list(S["procs"]), S["start"], S["own"]
+    if S["gen"] != g or i >= len(procs):
+        return
+    _log(f"la fenêtre {i + 1} ne démarre pas : elle est relancée")
+    _kill(procs[i])
+    p = None
+    try:
+        p = start(i)
+        h = _window_of(p)
+    except OSError as e:
+        _log_once("relance", e)
+        h = None
+    if not h:
+        if p:
+            _kill(p)
+        return
+    pad = frame_pad(h)
+    _make_child(h, own)
+    _u().ShowWindow(h, 4)
+    with LOCK:
+        if S["gen"] == g:
+            S["pads"][h] = pad
+            S["procs"] = [p if j == i else x for j, x in enumerate(S["procs"])]
+            S["hwnds"] = [h if j == i else x for j, x in enumerate(S["hwnds"])]
+            p = None
+    if p:
+        _kill(p)
+    else:
+        tile()
+
+
+def _wait_windows(g, end):
+    ok, first, tried = [False] * N, None, set()
+    while time.time() < end and S["gen"] == g and not all(ok):
+        for i, proc in enumerate(list(S["procs"])):
+            ok[i] = ok[i] or S["window_ready"](i)
+            if ok[i]:
+                first = first or time.time()
+            elif i not in tried and (proc.poll() is not None or first and time.time() - first > START_PATIENCE):
+                tried.add(i)
+                _restart(i, g)
+        time.sleep(0.2)
+
+
 def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocked=None, engine="melonds", script=None,
-           loader=None, ready=None, spawned=None):
+           loader=None, ready=None, spawned=None, prepared=None, ports=None, window_ready=None):
     stop()
     x, y, w, h = geom()
-    layout = 2 if engine == "melonds" else "gb" if rom.lower().endswith((".gb", ".gbc")) else "gba"
-    S.update(engine=engine, title={"melonds": "melonDS", "mgba": "mGBA -"}[engine])
-    procs, hwnds = [], []
+    layout = 2 if engine == "melonds" else "ctr" if engine == "azahar" else "gb" if rom.lower().endswith((".gb", ".gbc")) else "gba"
+    S.update(engine=engine, title={"melonds": "melonDS", "mgba": "mGBA -", "azahar": "Azahar "}[engine], ports=ports)
+    procs = []
     try:
-        if engine == "mgba":
+        if prepared:
+            stem, dirs = prepared()
+        elif engine == "mgba":
             stem, dirs = prepare_mgba(root, exe, rom, state, script, mute_others)
         else:
             stem, dirs = prepare(root, exe, rom, state, layout, mute_others)
-        for d in dirs:
+
+        def start(i, known=lambda p: None):
+            d = dirs[i]
             si = subprocess.STARTUPINFO()
             si.dwFlags = 1
             si.wShowWindow = 7
@@ -287,23 +347,19 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocke
                 args += ["--script", os.path.join(d, "pont.lua")]
                 if state:
                     args += ["-t", os.path.join(d, stem + ".ss1")]
-            procs.append(subprocess.Popen(args, cwd=d, startupinfo=si))
+            p = subprocess.Popen(args, cwd=d, startupinfo=si)
+            known(p)
             if spawned:
-                spawned(procs[-1])
+                spawned(p, i)
+            return p
+
+        for i in range(len(dirs)):
+            start(i, procs.append)
     except OSError as error:
         for p in procs:
             _kill(p)
         return False, str(error)
-    for p in procs:
-        h = None
-        end = time.time() + 25
-        while time.time() < end and p.poll() is None:
-            t = _tops(p.pid)
-            if t:
-                h = t[0]
-                break
-            time.sleep(0.2)
-        hwnds.append(h)
+    hwnds = [_window_of(p) for p in procs]
     if not all(hwnds):
         for p in procs:
             _kill(p)
@@ -314,18 +370,22 @@ def launch(rom, own_hwnd, geom, root, exe, state, mute_others=True, input_blocke
         _u().ShowWindow(h, 4)
     with LOCK:
         S.update(active=True, procs=procs, hwnds=hwnds, dirs=dirs, rom=rom, stem=stem, own=own_hwnd, geom=geom,
-                 input_blocked=input_blocked, loader=loader, ready=ready,
+                 input_blocked=input_blocked, loader=loader, ready=ready, window_ready=window_ready, start=start,
                  slots=[{} for _ in range(N)], found=None, gen=S["gen"] + 1, loading=False, focus=None,
                  layout=layout, kept=None, booting=bool(state), pads=pads)
-    tile()
     g = S["gen"]
-    threading.Thread(target=_input_loop, args=(g,), daemon=True).start()
     if state:
         threading.Thread(target=_boot_then_load, args=(g,), daemon=True).start()
+    tile()
+    threading.Thread(target=_input_loop, args=(g,), daemon=True).start()
     return True, None
 
 
 _U2 = None
+
+
+def _shown_child(hwnd):
+    return S.get("engine") != "azahar" or bool(_u3().GetWindowLongW(hwnd, -16) & 0x10000000)
 
 
 def _menu_height(hwnd, f):
@@ -341,7 +401,7 @@ def _menu_height(hwnd, f):
     def cb(h, _):
         r = W.RECT()
         u.GetWindowRect(h, ctypes.byref(r))
-        if r.right - r.left > 50 and r.bottom - r.top > 50:
+        if r.right - r.left > 50 and r.bottom - r.top > 50 and _shown_child(h):
             ys.append(r.top - top.top)
         return True
     u.EnumChildWindows(hwnd, cb_t(cb), 0)
@@ -391,7 +451,7 @@ def measured_pad(hwnd):
     def cb(h, _):
         r = W.RECT()
         u.GetWindowRect(h, ctypes.byref(r))
-        if r.right - r.left > 50 and r.bottom - r.top > 50:
+        if r.right - r.left > 50 and r.bottom - r.top > 50 and _shown_child(h):
             kids.append((r.right - r.left, r.bottom))
         return True
     u.EnumChildWindows(hwnd, cb_t(cb), 0)
@@ -463,7 +523,8 @@ def promote(i):
         if not S["active"] or not 0 <= i < len(S["procs"]):
             return None
         procs, hwnds = list(S["procs"]), list(S["hwnds"])
-        k = {"index": i, "proc": procs[i], "hwnd": hwnds[i], "dir": S["dirs"][i], "stem": S["stem"], "rom": S["rom"]}
+        k = {"index": i, "proc": procs[i], "hwnd": hwnds[i], "dir": S["dirs"][i], "stem": S["stem"], "rom": S["rom"],
+             "port": S["ports"][i] if S.get("ports") else None}
         S.update(active=False, kept=k, gen=S["gen"] + 1, loading=False, found=None)
     for j, p in enumerate(procs):
         if j != i:
@@ -490,6 +551,11 @@ def _post_key(hwnds, vk, up):
             u.PostMessageW(h, 0x101 if up else 0x100, vk, lp)
 
 
+def _post_top(hwnd, vk, up):
+    u = _u()
+    u.PostMessageW(hwnd, 0x101 if up else 0x100, vk, 1 | (u.MapVirtualKeyW(vk, 0) << 16) | ((0xC0 << 24) if up else 0))
+
+
 def _fake_activate(hwnd):
     u = _u()
     u.PostMessageW(hwnd, 0x0086, 1, 0)
@@ -507,7 +573,7 @@ def load_all(g=None):
         if S["gen"] != g:
             return False
         if S.get("loader"):
-            S["loader"](list(S["dirs"]), lambda: S["gen"] == g)
+            S["loaded"] = S["loader"](list(S["dirs"]), lambda: S["gen"] == g)
             hs = []
         for h in hs:
             if S["gen"] != g:
@@ -541,16 +607,20 @@ def _running(hwnd):
 
 
 def _boot_then_load(g):
-    end = time.time() + 20
+    end = time.time() + (60 if S.get("engine") == "azahar" else 20)
     ready = S.get("ready")
+    if S.get("window_ready"):
+        _wait_windows(g, end)
+        ready = lambda dirs: True
     while time.time() < end and S["gen"] == g and not (ready(S["dirs"]) if ready else all(_running(h) for h in S["hwnds"])):
         time.sleep(0.2)
     time.sleep(1.5)
     if S["gen"] == g:
         load_all(g)
-    time.sleep(2.0)
-    if S["gen"] == g:
-        load_all(g)
+    if S.get("loaded") is not True:
+        time.sleep(2.0)
+        if S["gen"] == g:
+            load_all(g)
     if S["gen"] == g:
         S["booting"] = False
 
@@ -634,18 +704,7 @@ def _input_loop(g):
                         pads_ok[i] = False
                         continue
                     pads_ok[i] = True
-                    b = st.g.b
-                    for mask, name in PAD_MAP:
-                        if b & mask and name in KEYS:
-                            want.add(KEYS[name])
-                    if st.g.lx < -STICK:
-                        want.add(KEYS["Left"])
-                    if st.g.lx > STICK:
-                        want.add(KEYS["Right"])
-                    if st.g.ly > STICK:
-                        want.add(KEYS["Up"])
-                    if st.g.ly < -STICK:
-                        want.add(KEYS["Down"])
+                    want |= pad_keys(st.g)
                 if now >= next_pad_scan:
                     next_pad_scan = now + 2.0
             hs = list(S["hwnds"])
@@ -679,6 +738,14 @@ def _input_loop(g):
                 _post_key(hs, vk, True)
         except Exception:
             pass
+
+
+def pad_keys(g):
+    cross = "D" if S.get("engine") == "azahar" else ""
+    names = {cross + name if name in ("Up", "Down", "Left", "Right") else name for mask, name in PAD_MAP if g.b & mask}
+    names |= {name for name, on in (("Left", g.lx < -STICK), ("Right", g.lx > STICK), ("Up", g.ly > STICK),
+                                    ("Down", g.ly < -STICK)) if on}
+    return {KEYS[name] for name in names if name in KEYS}
 
 
 CONFIRM = 0.8

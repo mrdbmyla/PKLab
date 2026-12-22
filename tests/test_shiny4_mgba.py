@@ -234,6 +234,7 @@ class BridgeTests(MgbaCase):
 
 class AvailabilityTests(MgbaCase):
     def test_supported_games(self):
+        self.set("AZAHAR_DIR", str(self.root / "sans azahar"))
         for engine, key, expected in (("mgba", "EMERALD", True), ("mgba", "CRYSTAL", True), ("mgba", "RED", False),
                                       ("mgba", None, False), ("azahar", "POKEMON X", False), ("melonds", None, True)):
             with mock.patch.object(app.rom_finder, "identify", lambda rom, k=key, e=engine: (e, k) if k else None):

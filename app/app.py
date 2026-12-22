@@ -2,6 +2,7 @@ import atexit
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import http.server
+import filecmp
 import json
 import os
 import random
@@ -76,6 +77,7 @@ import save_convert
 import save_copies
 import save_editor
 import save_repair
+import shiny4_azahar
 import shiny_patch
 import shiny4
 import melonds_states
@@ -1996,7 +1998,7 @@ MELONDS_STATE_ERROR = "État rapide incompatible ou non vérifié. Charge ta sau
 
 
 def send_save_state_hotkey(load=False, settle=None):
-    if CURRENT_ENGINE_KEY == "mgba" and shiny4.kept():
+    if CURRENT_ENGINE_KEY in ("mgba", "azahar") and shiny4.kept():
         with _SAVE_LAUNCH_LOCK:
             kept = shiny4.kept()
             return bool(kept) and _shiny4_kept_state(kept, load, settle)
@@ -2109,8 +2111,20 @@ def _send_emulator_state_hotkey(load=False, settle=None):
 STATE1_EXT = {"mgba": ".ss1"}
 
 
+def _azahar_user():
+    kept = shiny4.kept()
+    return os.path.join(kept["dir"] if kept and kept.get("port") else AZAHAR_DIR, "user")
+
+
+def _azahar_port():
+    kept = shiny4.kept()
+    if shiny4.active() and shiny4.S.get("ports"):
+        return shiny4.S["ports"][0]
+    return kept and kept.get("port") or azahar_reader.RPC_PORT
+
+
 def _azahar_quicksaves():
-    d = os.path.join(AZAHAR_DIR, "user", "states")
+    d = os.path.join(_azahar_user(), "states")
     try:
         return {f: os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d) if f.endswith(".00.cst")}
     except OSError:
@@ -2203,7 +2217,7 @@ def _state_loaded_probe(engine_key, st, rom):
                     return 0.0
             return ram, 0.6
     if engine_key == "azahar":
-        log = os.path.join(AZAHAR_DIR, "user", "log", "azahar_log.txt")
+        log = os.path.join(_azahar_user(), "log", "azahar_log.txt")
         try:
             start = os.path.getsize(log)
         except OSError:
@@ -2388,8 +2402,9 @@ def set_social_game_layout(layout):
             if CURRENT_ENGINE_KEY == "mgba":
                 _set_mgba_input_lock(True)
             elif CURRENT_ENGINE_KEY == "azahar" and CURRENT_EMULATOR_PROC is not None:
-                if not _block_azahar_inputs(CURRENT_EMULATOR_PROC) and STATE:
-                    STATE.log("[Amis] Verrou des commandes Azahar indisponible")
+                for proc in shiny4.S["procs"] if shiny4.active() else [CURRENT_EMULATOR_PROC]:
+                    if not _block_azahar_inputs(proc) and STATE:
+                        STATE.log("[Amis] Verrou des commandes Azahar indisponible")
             elif CURRENT_ENGINE_KEY == "melonds":
                 processes = shiny4.S["procs"] if shiny4.active() else [CURRENT_EMULATOR_PROC]
                 for proc in processes:
@@ -3212,7 +3227,8 @@ def _x4_speed_write(speed):
                 continue
             found = None
             for _ in range(8):
-                found = _find_speed_target(pm, shiny4.S.get("engine") or "melonds")
+                engine_key = shiny4.S.get("engine") or "melonds"
+                found = _find_azahar_speed_target(pm) if engine_key == "azahar" else _find_speed_target(pm, engine_key)
                 if found:
                     break
                 time.sleep(0.2)
@@ -3708,6 +3724,15 @@ def _shiny4_forget(pid=None):
             r.mem.close()
 
 
+def _shiny4_read_azahar(pid):
+    port = next((n for p, n in zip(shiny4.S["procs"], shiny4.S["ports"]) if p.pid == pid), None)
+    found = shiny4_azahar.read(pid, port) if port else None
+    if found is None:
+        return None
+    party, foes, ready = found
+    return {"party": [_shiny4_mon(m) for m in party], "foes": [_shiny4_mon(m) for m in foes], "ready": ready}
+
+
 def _shiny4_read_mgba(pid):
     folder = next((d for p, d in zip(shiny4.S["procs"], shiny4.S["dirs"]) if p.pid == pid), None)
     raw = _shiny4_raw(folder) if folder else None
@@ -3907,10 +3932,14 @@ def _shiny4_sync_pairs(k):
         if m is None or m == k["seen"].get(src):
             continue
         try:
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
             if os.path.isfile(dst) and dst not in k["backed"]:
                 shutil.copy2(dst, dst + ".avant_shiny4_garde")
                 k["backed"].add(dst)
             shutil.copyfile(src, dst + ".part")
+            if _shiny4_mtime(src) != m:
+                os.remove(dst + ".part")
+                continue
             os.replace(dst + ".part", dst)
             if dst.endswith(".ml1"):
                 melonds_states.seal(dst)
@@ -3975,6 +4004,13 @@ def _shiny4_promote(i, *, generation=None):
         return _shiny4_promote_locked(i)
 
 
+def _same_file_content(a, b):
+    try:
+        return filecmp.cmp(a, b, shallow=False)
+    except OSError:
+        return False
+
+
 def _shiny4_promote_locked(i):
     global CURRENT_EMULATOR_PROC, CURRENT_CANVAS_HWND, _LAST_RESIZE_PARAMS, CURRENT_SPEED
     k = shiny4.promote(i)
@@ -4001,18 +4037,25 @@ def _shiny4_promote_locked(i):
             CURRENT_SPEED = 1
     if slowed:
         SPEED_AUTO_RESET["pending"] = True
-    rom, mgba = k["rom"], CURRENT_ENGINE_KEY == "mgba"
-    k["pairs"] = [(os.path.join(k["dir"], k["stem"] + ".sav"), os.path.splitext(rom)[0] + ".sav"),
-                  (os.path.join(k["dir"], k["stem"] + (".ss1" if mgba else ".ml1")), state1_path(CURRENT_ENGINE_KEY, rom))]
-    k["seen"] = {src: _shiny4_mtime(src) for src, _ in k["pairs"]}
+    rom, melonds = k["rom"], CURRENT_ENGINE_KEY == "melonds"
+    if CURRENT_ENGINE_KEY == "azahar":
+        saves = shiny4_azahar.save_pairs(k["dir"], AZAHAR_DIR, _ctr_title_id(rom))
+        k["pairs"] = [saves[0], (os.path.join(k["dir"], "user", "states", k["stem"] + ".cst"), state1_path("azahar", rom)), *saves[1:]]
+        k["seen"] = {src: _shiny4_mtime(src) for src, dst in k["pairs"] if _same_file_content(src, dst)}
+    else:
+        k["pairs"] = [(os.path.join(k["dir"], k["stem"] + ".sav"), os.path.splitext(rom)[0] + ".sav"),
+                      (os.path.join(k["dir"], k["stem"] + (".ml1" if melonds else ".ss1")), state1_path(CURRENT_ENGINE_KEY, rom))]
+        k["seen"] = {src: _shiny4_mtime(src) for src, _ in k["pairs"]}
     k["backed"] = set()
     if _COOP_HUNT is not None:
         k["seen"].pop(k["pairs"][0][0], None)
         _shiny4_sync_once(k)
     CURRENT_EMULATOR_PROC = k["proc"]
     CURRENT_CANVAS_HWND = k["hwnd"]
-    if mgba:
+    if not melonds:
         shiny4.unclip(k["hwnd"])
+    if CURRENT_ENGINE_KEY == "azahar" and shiny4.S.get("swap"):
+        shiny4_azahar.player_layout(k["hwnd"])
     _write_emulator_pid_file(k["proc"].pid, EMULATOR_BUNDLES[CURRENT_ENGINE_KEY]["exe_name"])
     _shiny4_unmute(k["proc"].pid)
     _LAST_RESIZE_PARAMS = None
@@ -4024,7 +4067,7 @@ def _shiny4_promote_locked(i):
             _focus_embedded(_user32())
         except Exception:
             _log_ignored()
-    if not mgba:
+    if melonds:
         threading.Thread(target=_shiny4_restore_layout, args=(k,), daemon=True).start()
     _set_emulator_priority(False)
     _shiny4_forget()
@@ -4218,12 +4261,24 @@ def _shiny4_reseed():
 shiny4.AFTER_LOAD = _shiny4_reseed
 
 
+def _shiny4_first_window():
+    global CURRENT_EMULATOR_PROC
+    if not _SAVE_LAUNCH_LOCK.acquire(blocking=False):
+        return
+    try:
+        if shiny4.active() and shiny4.S["procs"]:
+            CURRENT_EMULATOR_PROC = shiny4.S["procs"][0]
+    finally:
+        _SAVE_LAUNCH_LOCK.release()
+
+
 def _shiny4_loop(gen):
     last_audio = 0.0
     while shiny4.active() and shiny4.S["gen"] == gen:
         try:
+            _shiny4_first_window()
             t0 = time.time()
-            shiny4.update_slots(_shiny4_read_mgba if shiny4.S.get("engine") == "mgba" else _shiny4_read)
+            shiny4.update_slots({"mgba": _shiny4_read_mgba, "azahar": _shiny4_read_azahar}.get(shiny4.S.get("engine"), _shiny4_read))
             dt = time.time() - t0
             SHINY4_TIMING.update(last=dt, max=max(SHINY4_TIMING["max"], dt), n=SHINY4_TIMING["n"] + 1)
             found = shiny4.S["found"]
@@ -4238,6 +4293,7 @@ def _shiny4_loop(gen):
                 STATE.log(f"[Shiny x4] erreur dans la surveillance : {e!r}")
         time.sleep(0.25)
     _shiny4_forget()
+    shiny4_azahar.forget()
 
 
 def _wait_new_file(path, before, timeout=8.0):
@@ -4264,6 +4320,11 @@ def _shiny4_supported(engine_key, rom):
     if engine_key == "mgba":
         hit = rom_finder.identify(rom)
         return bool(hit) and hit[1] in SHINY4_MGBA_GAMES
+    if engine_key == "azahar":
+        hit = rom_finder.identify(rom)
+        return (bool(hit) and hit[1] in shiny4_azahar.RNG
+                and shiny4_azahar.known(os.path.join(AZAHAR_DIR, EMULATOR_BUNDLES["azahar"]["exe_name"]), _AZAHAR_2126_2_SHA256)
+                and not shiny4_azahar.custom_storage(AZAHAR_DIR))
     return engine_key == "melonds"
 
 
@@ -4274,6 +4335,21 @@ def _shiny4_save_state():
     if CURRENT_ENGINE_KEY == "mgba" and not shiny4.kept():
         return _mgba_bridge_request("savestate1")[0]
     return send_save_state_hotkey(load=False)
+
+
+def _process_ram(proc):
+    from ctypes import wintypes
+
+    class Counters(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [(n, ctypes.c_size_t) for n in (
+            "peak", "working", "a", "b", "c", "d", "pagefile", "peak_pagefile")]
+
+    counters = Counters(cb=ctypes.sizeof(Counters))
+    try:
+        ok = ctypes.WinDLL("psapi").GetProcessMemoryInfo(ctypes.c_void_p(int(proc._handle)), ctypes.byref(counters), counters.cb)
+        return counters.working if ok else 0
+    except (AttributeError, OSError):
+        return 0
 
 
 def _shiny4_start():
@@ -4288,7 +4364,15 @@ def _shiny4_start():
         return {"ok": False, "error": "Lance d'abord un jeu compatible dans PKLab"}
     if engine_key == "mgba" and os.path.exists(os.path.join(BASE_DIR, "mgba_coop_partners.txt")):
         return {"ok": False, "error": "Termine la partie coop avant de lancer le ×4"}
-    exe = _ensure_bundled_extracted(engine_key)
+    if engine_key == "azahar":
+        exe = os.path.join(AZAHAR_DIR, EMULATOR_BUNDLES["azahar"]["exe_name"])
+        state = state1_path("azahar", rom)
+        short = shiny4_azahar.shortage(BASE_DIR, AZAHAR_DIR, _ctr_title_id(rom),
+                                       os.path.getsize(state) if os.path.isfile(state) else 32 << 20, _process_ram(proc))
+        if short:
+            return {"ok": False, "error": short}
+    else:
+        exe = _ensure_bundled_extracted(engine_key)
     if not exe:
         return {"ok": False, "error": "Émulateur introuvable"}
     own = OWN_HWND or _find_window_containing(os.getpid(), "PKLab", timeout=5.0)
@@ -4335,7 +4419,18 @@ def _shiny4_start():
         if engine_key == "mgba":
             script = MGBA_GEN2_SCRIPT_PATH if rom.lower().endswith(GBC_EXTS) else MGBA_SCRIPT_PATH
             extra = {"script": script, "loader": _shiny4_mgba_load, "ready": _shiny4_mgba_ready,
-                     "spawned": lambda p: threading.Thread(target=_hide_window_by_title, args=(p.pid, "Script", 20.0), daemon=True).start()}
+                     "spawned": lambda p, i: threading.Thread(target=_hide_window_by_title, args=(p.pid, "Script", 20.0), daemon=True).start()}
+        if engine_key == "azahar":
+            _prepare_azahar_config()
+            tid, ports = _ctr_title_id(rom), shiny4_azahar.free_ports()
+            extra = {"ports": ports, "window_ready": lambda i: shiny4_azahar.ready(ports[i:i + 1], tid),
+                     "prepared": lambda: shiny4_azahar.prepare(BASE_DIR, exe, launch_rom, st, tid, _AZAHAR_2126_2_SHA256,
+                                                               not _PYCAW_AVAILABLE,
+                                                               _shiny4_geom()[3] / 2 / shiny4._dpi(own) - 34),
+                     "spawned": lambda p, i: shiny4_azahar.set_port(p._handle, ports[i]),
+                     "loader": lambda dirs, alive: shiny4_azahar.load(dirs, list(shiny4.S["hwnds"]), ports,
+                                                                      [p.pid for p in shiny4.S["procs"]], alive,
+                                                                      STATE.log if STATE else None)}
         load_rom_side_data(rom)
         SHINY4_TIMING.update(last=0.0, max=0.0, n=0)
         ok, err = shiny4.launch(launch_rom, own, _shiny4_geom, BASE_DIR, exe, st,
@@ -6641,7 +6736,7 @@ class State:
         if time.time() < azahar_reader.PAUSE["until"]:
             return
         if self.ctr is None:
-            self.ctr = azahar_reader.AzaharReader(pid=CURRENT_EMULATOR_PROC.pid if CURRENT_EMULATOR_PROC else None)
+            self.ctr = azahar_reader.AzaharReader(_azahar_port(), pid=CURRENT_EMULATOR_PROC.pid if CURRENT_EMULATOR_PROC else None)
         now = time.time()
         if self.ctr_game_key is None:
             if now - self.ctr_last_detect < 1.0:
