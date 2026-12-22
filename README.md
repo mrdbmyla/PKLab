@@ -88,3 +88,5 @@ The emulators shipped inside `PKLab.exe` are the official, unmodified releases o
 ## Credits
 
 Pokémon and all related names are trademarks of Nintendo, Game Freak and The Pokémon Company. PKLab is not affiliated with or endorsed by them.
+
+The move sets used by the randomizer's Hardcore mode (`data/strat_sets.json`) are derived from the random battle sets of [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) (MIT license), via [data.pkmn.cc](https://data.pkmn.cc).
