@@ -85,7 +85,9 @@ import azahar_reader
 import azahar_setup
 import ctr_maps
 import ui_backgrounds
+import melon_screens
 import tracker
+import tomllib
 import capture
 
 from paths import BASE_DIR, res
@@ -1764,6 +1766,7 @@ _SOCIAL_GAME_DISABLED = set()
 _SOCIAL_GAME_CLIPPED = None
 _EMBED_LAYOUT_LOCK = threading.RLock()
 CURRENT_SIDEBAR_PX = SIDEBAR_EXPANDED_PX
+CURRENT_BAND_PX = 0
 
 
 def _to_signed32(val):
@@ -2481,12 +2484,15 @@ def _resize_embedded_canvas():
         _LAST_RESIZE_PARAMS = None
         return
     width, height = _client_size(user32, OWN_HWND)
-    params = (CURRENT_CANVAS_HWND, width, height, CURRENT_SIDEBAR_PX, _SOCIAL_GAME_LAYOUT)
+    params = (CURRENT_CANVAS_HWND, width, height, CURRENT_SIDEBAR_PX, CURRENT_BAND_PX, _SOCIAL_GAME_LAYOUT)
     if params == _LAST_RESIZE_PARAMS:
         return
     _LAST_RESIZE_PARAMS = params
 
     embed_x, embed_w = _embed_width(width)
+    if _SOCIAL_GAME_LAYOUT is None:
+        band = max(0, min(CURRENT_BAND_PX, (embed_w - 200) // 2))
+        embed_x, embed_w = embed_x + band, embed_w - 2 * band
     embed_y = TOPBAR_HEIGHT_PX
     embed_h = max(height - TOPBAR_HEIGHT_PX, 50)
     _fit_and_center(user32, CURRENT_CANVAS_HWND, embed_x, embed_y, max(embed_w, 50), embed_h)
@@ -2559,8 +2565,9 @@ def _fit_and_center(user32, hwnd, x, y, w, h):
     _EMBED_PLACED = (hwnd, _embed_geometry(user32, hwnd))
 
 
-def set_sidebar_collapsed(collapsed):
-    global CURRENT_SIDEBAR_PX
+def set_sidebar_collapsed(collapsed, band=0):
+    global CURRENT_SIDEBAR_PX, CURRENT_BAND_PX
+    CURRENT_BAND_PX = int(band) if type(band) in (int, float) and 0 <= band <= 4000 else 0
     CURRENT_SIDEBAR_PX = SIDEBAR_COLLAPSED_PX if collapsed else SIDEBAR_EXPANDED_PX
     resize_embedded_canvas()
 
@@ -6787,12 +6794,20 @@ class State:
             else:
                 self.last_player_entries = []
 
+        me = TRACKER.fight()[1] if battle_type else None
+        foes_in, mine_in = _active_slots(visible, player_entries, battle_type, me)
+        seen = TRACKER.seen_foes() if battle_type == "trainer" else []
+        bench = [(label, m) for label, m in entries if tracker.mon_key(m) in seen and not any(m is v for _, v in visible)]
+        unseen = max(0, min(len(entries), 6) - len(visible) - len(bench))
         entries = visible
         signature = ",".join(f'{l}:{m["species"]}:{m.get("hpCur")}:{m.get("status")}' for l, m in entries) + f"|{(self.catch_ctx or {}).get('status')}|{(self.catch_ctx or {}).get('balls')}|" + ",".join(f'{pe["mon"]["species"]}:{pe["mon"].get("hpCur")}:{pe["mon"].get("status")}' for pe in player_entries)
 
         if battle_type and active_key in ("POKEMON B2", "POKEMON W2"):
             signature += repr([(item["mon"].get("moves"), item["mon"].get("pp")) for item in player_entries])
         signature += f"|{active_key}|{battle_type}|{TRACKER.fight() if battle_type == 'wild' else None}|{(self.minimap_bundle or {}).get('name')}"
+
+        signature += repr((foes_in, mine_in, unseen, [(m["species"], m.get("hpCur")) for _, m in bench],
+                           [(e["mon"]["species"], e["mon"].get("hpCur"), e["mon"].get("status")) for e in player_entries]))
 
         now = time.time()
         if signature != self.last_signature or (now - self.last_write_time) >= HEARTBEAT_INTERVAL:
@@ -6810,6 +6825,10 @@ class State:
                     except Exception as e:
                         self.log(f"[Capture] {e!r}")
             player_json = [engine.serialize_mon(pe["label"], pe["mon"], hack_mode, None) for pe in player_entries]
+            for rows, inside in ((mons_json, foes_in), (player_json, mine_in)):
+                for i in inside:
+                    if rows[i]:
+                        rows[i]["active"] = True
             data = {
                 "game": active_key,
                 "romFiche": os.path.basename(ROM_SIDE_PATH) if ROM_SIDE_PATH else None,
@@ -6818,6 +6837,9 @@ class State:
                 "battleType": battle_type,
                 "mons": [m for m in mons_json if m],
                 "playerMons": [m for m in player_json if m],
+                "foeBench": [m for m in (engine.serialize_mon(label, mon, hack_mode, None) for label, mon in bench) if m],
+                "foeUnseen": unseen,
+                "gameRatio": round(_game_ratio(active_key), 4),
             }
             self.last_output_json = json.dumps(data, ensure_ascii=False).encode("utf-8")
 
@@ -6877,6 +6899,43 @@ def _set_season5(game_key, season):
 
 def _game_month():
     return _game_clock()[0]
+
+
+_DS_RATIO = [None, 0, 2 / 3]
+
+
+def _ds_ratio(settings):
+    found = melon_screens.screen_matrices(100000, 384, settings)
+    if found is None:
+        return {2: 8 / 3, 3: 2.0}.get(settings.get("ScreenLayout", 0), 2 / 3)
+    rects = [melon_screens.matrix_rect(m) for m in found if m is not None]
+    return (max(r[0] + r[2] for r in rects) - min(r[0] for r in rects)) / 384
+
+
+def _game_ratio(game_key):
+    if CURRENT_ENGINE_KEY == "azahar":
+        return 5 / 6
+    if CURRENT_ENGINE_KEY != "melonds":
+        return 10 / 9 if game_key in ("GOLD", "SILVER", "CRYSTAL") else 1.5
+    try:
+        path = os.path.join(os.path.dirname(CURRENT_EMULATOR_PROC.args[0]), "melonDS.toml")
+        stamp = os.stat(path).st_mtime_ns
+        if _DS_RATIO[:2] != [path, stamp]:
+            with open(path, "rb") as file:
+                settings = tomllib.load(file).get("Instance0", {}).get("Window0", {})
+            _DS_RATIO[:] = path, stamp, _ds_ratio(settings)
+    except (AttributeError, IndexError, TypeError, ValueError, OSError):
+        pass
+    return _DS_RATIO[2]
+
+
+def _active_slots(visible, player_entries, battle_type, me):
+    if not battle_type:
+        return set(), set()
+    alive = [(i, m) for i, (_, m) in enumerate(visible) if (m.get("hpCur") or 0) > 0]
+    mine = [(i, e["mon"]) for i, e in enumerate(player_entries) if (e["mon"].get("hpCur") or 0) > 0]
+    foes = {i for i, m in alive if m.get("active")} or {i for i, _ in alive}
+    return foes, {i for i, m in mine if m.get("active")} or {i for i, m in mine if me is not None and tracker.mon_key(m) == me}
 
 
 def _visible_foes(entries, battle_type):
@@ -7743,7 +7802,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if self.path == "/api/sidebar":
             data = self._read_json_body()
-            set_sidebar_collapsed(bool(data.get("collapsed", False)))
+            set_sidebar_collapsed(bool(data.get("collapsed", False)), data.get("band", 0))
             self._send_json({"ok": True})
             return
         if self.path == "/api/nds-quick-state":
