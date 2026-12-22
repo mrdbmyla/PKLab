@@ -21,9 +21,9 @@ MAP = {"name": "X", "displayName": "Volucité", "width": 16, "height": 12, "x": 
        "image": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='256' height='300'><rect width='256' height='300' fill='green'/></svg>"}
 PARTY = [mon(3, "Florizarre", ("Plante", "Poison"), 158, 158, active=True, shiny=True), mon(643, "Reshiram", ("Dragon", "Feu"), 80, 200),
          mon(608, "Mélancolux", ("Spectre", "Feu"), 0, 144), mon(34, "Nidoking", ("Poison", "Sol"), 30, 181, status="par"),
-         mon(127, "Scarabrute", ("Insecte",), 140, 150), mon(355, "Skelénox", ("Spectre",), 67, 67)]
+         mon(127, "Scarabrute", ("Insecte",), 140, 150), mon(596, "Mygavolt", ("Insecte", "Electrik"), 67, 67)]
 BALLS = {"gen": 5, "status": None, "balls": [{"item": i, "pct": p, "qty": 3} for i, p in ((4, 21.7), (3, 32.5), (2, 43.4), (1, 100))]}
-FOES = [mon(248, "Tyranocif", ("Roche", "Tenebres"), 120, 201, active=True, weak4=["Combat"], immune=["Psy"]),
+FOES = [mon(248, "Tyranocif", ("Roche", "Tenebres"), 120, 201, active=True, weak4=["Combat"], immune=["Psy"], threat2=["Reshiram"]),
         mon(94, "Ectoplasma", ("Spectre", "Poison"), 90, 138, active=True)]
 SCENES = {
     "sauvage": dict(battleType="wild", mons=[{**FOES[0], "catch": BALLS}], foeBench=[], foeUnseen=0),
@@ -37,7 +37,7 @@ CHECK = """ratio => {
     for (const band of document.querySelectorAll('.tb-band:not([hidden])')) {
         const z = R(band);
         for (const e of band.querySelectorAll('.tb-card, .tb-sheet')) { const r = R(e); if (r.width && (r.left < z.left - 1 || r.right > z.right + 1 || r.top < z.top || r.bottom > z.bottom + 1)) bad.push('dehors ' + e.className + ' ' + Math.round(r.bottom - z.bottom)); }
-        for (const e of band.querySelectorAll('.tb-n, .tb-r, .tb-ty, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
+        for (const e of band.querySelectorAll('.tb-n, .tb-r, .type-badge, .tb-types, .tb-more, .section-title, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
         const s = band.querySelector('.tb-sheet'); if (s) { const k = R(s).width / s.offsetWidth; if (13 * k < 9) bad.push('petit ' + (13 * k).toFixed(1)); }
     }
     if (document.scrollingElement.scrollHeight > innerHeight || document.scrollingElement.scrollWidth > innerWidth) bad.push('page');
@@ -119,7 +119,7 @@ class Cards(unittest.TestCase):
 
     def test_hover_click_and_escape(self):
         page = self.open((1920, 1009), "sauvage")
-        card = page.locator("#teamMe .tb-card").nth(3)
+        card = page.locator("#teamMe .tb-hit").nth(3)
         card.hover()
         self.assertEqual(self.names(page, "teamMe"), ["Nidoking"])
         page.mouse.move(960, 500)
@@ -161,13 +161,25 @@ class Cards(unittest.TestCase):
         self.assertEqual(page.locator("#teamFoe .tb-card.ko").count(), 1)
 
     def test_languages_and_light_theme(self):
-        for lang, weak in (("en", "Weak to"), ("es", "Débil a")):
+        for lang, weak in (("en", "Weaknesses"), ("es", "Debilidades")):
             page = self.open((1366, 768), "double", lang=lang, fond="clair")
             page.screenshot(path=str(OUT / f"clair_{lang}.png"))
             self.assertIn(weak, page.locator("#teamFoe .tb-sheet").first.text_content())
-            self.assertNotIn("Craint", page.locator("#gameViewPlaceholder").text_content())
+            self.assertNotIn("Faiblesses", page.locator("#gameViewPlaceholder").text_content())
             self.assertEqual(page.evaluate(CHECK), [])
             page.close()
+
+    def test_types_sections_and_sheet_button(self):
+        page = self.open((1920, 1009), "sauvage")
+        cards = page.locator("#teamMe .tb-card")
+        self.assertEqual(cards.first.locator(".type-badge").all_text_contents(), ["PLANTE", "POISON"])
+        self.assertEqual(page.locator("#teamFoe .section-title").all_text_contents(),
+                         ["⚠ Faiblesses (subit plus de dégâts)", "🛡 Résistances (subit moins de dégâts)", "⊘ Immunisé (ne subit aucun dégât)"])
+        self.assertEqual(page.locator("#teamFoe .weak-section .matchup-label").all_text_contents(), ["×4", "×2"])
+        page.evaluate("window.openFiche = id => { window.asked = id; }")
+        self.assertEqual(cards.nth(3).locator(".tb-more").inner_text(), "Fiche technique")
+        cards.nth(3).locator(".tb-more").click()
+        self.assertEqual((page.evaluate("window.asked"), page.locator("#teamMe [aria-pressed=true]").count()), (34, 0))
 
     def test_second_generation(self):
         page = self.open((1920, 1009), "sauvage", 10 / 9)
@@ -176,7 +188,7 @@ class Cards(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('#teamMe .tb-card').length === 1")
         text = page.locator("#teamMe .tb-sheet").inner_text()
         self.assertIn("DV", text)
-        self.assertNotRegex(text, "EV|Talent|null|undefined|NaN")
+        self.assertNotRegex(text, r"\bEV\b|Talent|null|undefined|NaN")
 
 
 if __name__ == "__main__":

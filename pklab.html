@@ -300,28 +300,97 @@ if (I18N) {
     #gameViewPlaceholder.banded .ph-embed { display: none; }
     .tb-band { --u: 2px; position: absolute; top: 0; bottom: 0; padding: 12px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 10px; color: var(--text); font-family: Inter, "Segoe UI", sans-serif; }
     #teamMe { left: 0; align-items: flex-end; } #teamFoe { right: 0; align-items: flex-start; } .tb-band[hidden], .tb-box[hidden], body:has(#socialDialog[open]) .tb-band { display: none; }
-    .tb-team { flex: none; width: min(calc(var(--u)*92), 100%); display: grid; gap: calc(var(--u)*2.6); }
-    .tb-card { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: calc(var(--u)*4); width: 100%; min-width: 0; padding: calc(var(--u)*2.2); padding-right: calc(var(--u)*4.4); background: var(--plate); border: 1px solid var(--card-border); border-radius: calc(var(--u)*5.6); transition: background .15s, border-color .15s; }
-    button.tb-card { cursor: pointer; } button.tb-card:hover, .tb-card.sel { background: var(--plate-hover); border-color: var(--t); } .tb-card.act { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .tb-card.un { border-style: dashed; background: none; } .tb-card:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tb-team { flex: none; width: min(calc(var(--u)*116), 100%); display: grid; gap: calc(var(--u)*2.4); }
+    .tb-card { box-sizing: border-box; position: relative; display: flex; align-items: center; gap: calc(var(--u)*4); width: 100%; min-width: 0; padding: calc(var(--u)*2.2); padding-right: calc(var(--u)*4.4); background: var(--plate); border: 1px solid var(--card-border); border-radius: calc(var(--u)*5.6); transition: background .15s, border-color .15s; }
+    .tb-hit { all: unset; position: absolute; inset: 0; border-radius: inherit; cursor: pointer; } .tb-card[data-i]:hover, .tb-card.sel { background: var(--plate-hover); border-color: var(--t); } .tb-card.act { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .tb-card.un { border-style: dashed; background: none; } .tb-hit:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .tb-im { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: calc(var(--u)*24); height: calc(var(--u)*24); border-radius: calc(var(--u)*4); background: linear-gradient(135deg, color-mix(in srgb, var(--t, #888) 85%, #fff), color-mix(in srgb, var(--t, #888) 58%, #000)); }
     .tb-im img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; pointer-events: none; } .tb-im em { position: absolute; right: 6%; top: 2%; font: max(12px, calc(var(--u)*6))/1.2 sans-serif; color: #ffd84d; text-shadow: 0 1px 2px #000a; }
     .tb-card:is(.ko, .un) .tb-im { background: var(--card-border); } .un .tb-im img { width: 40%; height: 40%; filter: grayscale(1); opacity: .6; } .ko .tb-im img { filter: grayscale(1) brightness(.6); }
     .tb-x { flex: 1; min-width: 0; display: grid; gap: calc(var(--u)*1.4); } .tb-n { font: 700 max(12px, calc(var(--u)*6.4))/1.2 "Space Grotesk", "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tb-card:is(.ko, .un) .tb-n { color: var(--text-dim); } .un .tb-n { font-weight: 500; font-size: max(11px, calc(var(--u)*5.6)); }
     .tb-r { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; } .tb-lv, .tb-pv { font-size: max(10.5px, calc(var(--u)*5)); line-height: 1.2; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; } .ko .tb-pv { color: var(--bad-tx, #ff6b62); }
     .tb-card .mon-st { height: max(13px, calc(var(--u)*6)); min-width: 30px; font-size: max(9px, calc(var(--u)*4)); } .tb-hp { display: block; height: max(4px, calc(var(--u)*2.4)); border-radius: 9px; background: color-mix(in srgb, var(--text-dim) 28%, var(--bg)); overflow: hidden; } .tb-hp i { display: block; height: 100%; border-radius: 9px; transition: width .7s, background .7s; }
-    .nar .tb-card { gap: calc(var(--u)*3); padding-right: calc(var(--u)*3); } .nar .tb-im { width: calc(var(--u)*21); height: calc(var(--u)*21); } .nar .tb-n { font-size: max(11.5px, calc(var(--u)*5.4)); } .nar .tb-team .tb-lv:not(:has(.mon-st)) { display: none; }
-    .dense .tb-team { gap: 4px; width: min(100%, 260px); } .dense .tb-card { padding: 3px 7px 3px 3px; gap: 6px; border-radius: 9px; } .dense .tb-team .tb-im { width: 28px; height: 28px; border-radius: 7px; } .dense .tb-x { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 5px; align-items: center; } .dense .tb-hp { grid-row: 2; grid-column: 1 / -1; height: 4px; } .dense .tb-n { font-size: 11.5px; } .dense .tb-pv { font-size: 10.5px; word-spacing: -2px; } .dense .tb-lv:not(:has(.mon-st)) { display: none; } .dense .tb-r { gap: 3px; } .dense .un .tb-n { grid-column: 1 / -1; font-size: 11px; }
-    .dense.nar .tb-r:has(.mon-st) .tb-pv { display: none; }
+    .nar .tb-card { gap: calc(var(--u)*3); padding-right: calc(var(--u)*3); } .nar .tb-im { width: calc(var(--u)*21); height: calc(var(--u)*21); } .nar .tb-n { font-size: max(11.5px, calc(var(--u)*5.4)); } .nar .tb-more .lg { display: none; } .nar .tb-more .sh { display: inline; } .nar .tb-types { gap: 3px; } .nar .tb-types .type-badge { min-width: 0; height: 16px; padding: 0 5px; font-size: 9px; letter-spacing: 0; }
+    .dense .tb-team { gap: 4px; width: min(100%, 270px); } .dense .tb-card { padding: 3px 5px 3px 3px; gap: 6px; border-radius: 9px; } .dense .tb-team .tb-im { width: 34px; height: 34px; border-radius: 7px; }
+    .dense .tb-card:not(.un) .tb-x { grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 2px 5px; align-items: center; } .dense .tb-x .tb-r { display: contents; } .dense .tb-n { grid-area: 1 / 1 / 2 / 3; font-size: 11.5px; } .dense .tb-lv { position: absolute; left: 3px; bottom: 3px; width: 34px; display: grid; } .dense .tb-lv .mon-st { min-width: 0; height: 12px; } .dense .tb-lv:not(:has(.mon-st)) { display: none; } .dense .tb-pv { grid-area: 1 / 4; font-size: 10.5px; word-spacing: -2px; } .dense .tb-types { grid-area: 2 / 1 / 3 / 5; } .dense .tb-hp { grid-area: 3 / 1 / 4 / 5; height: 4px; } .dense .tb-more { grid-area: 1 / 5 / 4 / 6; padding: 4px 5px; font-size: 10px; } .dense .tb-more .lg { display: none; } .dense .tb-more .sh { display: inline; }
+    .dense .tb-types .type-badge { min-width: 0; height: 13px; padding: 0 4px; font-size: 8px; letter-spacing: 0; } .dense .un .tb-n { font-size: 11px; } .dense .un .tb-im { height: 24px !important; }
+    .tiny .tb-team .tb-im { display: none; } .tiny .tb-card { padding-left: 6px !important; } .tiny .tb-lv .mon-st { min-width: 0; width: 26px; } .tiny .tb-lv { position: static !important; width: 26px !important; grid-area: 1 / 3; } .tiny .tb-x:has(.mon-st) .tb-pv { display: none; } .tiny .tb-more { font-size: 0 !important; } .tiny .tb-more::before { content: "i"; font: italic 700 13px Georgia, serif; }
     .tb-box { flex: none; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 8px; align-items: start; }
     .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; border-radius: 11px; }
-    .tb-sheet h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .tb-more { all: unset; box-sizing: border-box; flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--card-border); color: var(--text-dim); text-align: center; font: italic 700 13px/22px Georgia, serif; cursor: pointer; } .tb-more:hover { color: var(--accent); border-color: var(--accent); }
-    .tb-k { color: var(--text-dim); margin-bottom: 5px; } .tb-r .tb-k { margin: 0; } .tb-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; } .tb-ty { font: 700 11.5px/20px Inter, "Segoe UI", sans-serif; padding: 0 7px; border-radius: 6px; color: #11151b; white-space: nowrap; } .tb-ty.w { color: #fff; } .tb-ty.x4 { box-shadow: 0 0 0 2px var(--text); margin: 2px; }
+    .tb-sheet h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tb-sheet h3 small { flex: none; font: 500 13px Inter, "Segoe UI", sans-serif; color: var(--text-dim); }
+    .tb-sheet .matchup-section, .tb-sheet .threat-box { margin: 0; } .tb-sheet .section-title, .tb-sheet .threat-title { flex-wrap: wrap; } .tb-sheet .section-title small { font: inherit; } .tb-sheet .type-tag { margin: 2px 3px 2px 0; } .tb-sheet .matchup-row:not(:has(.matchup-label)) { display: flex; flex-wrap: wrap; }
+    .tb-more { all: unset; box-sizing: border-box; position: relative; flex: none; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .14); color: var(--text); font: 600 max(10.5px, calc(var(--u)*4.4))/1.35 Inter, "Segoe UI", sans-serif; white-space: nowrap; cursor: pointer; } .tb-more:hover { background: rgba(var(--accent-rgb), .28); border-color: var(--accent); } .tb-more .sh { display: none; }
+    .tb-types .type-badge { height: max(17px, calc(var(--u)*6.4)); font-size: max(10px, calc(var(--u)*3.8)); } .tb-types { display: flex; gap: 4px; min-width: 0; position: relative; pointer-events: none; } .tb-r .tb-n { flex: 1; }
+    .tb-k { color: var(--text-dim); margin-bottom: 5px; } .tb-r .tb-k { margin: 0; } .tb-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     .tb-ball { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-variant-numeric: tabular-nums; } .tb-ball img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
     .tb-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 7px; } .tb-two div { background: var(--plate); border-radius: 10px; padding: 7px 10px; min-width: 0; } .tb-two .tb-k { display: block; margin: 0; font-size: 12px; } .tb-two b { font: 600 13.5px/1.25 "Space Grotesk", "Segoe UI", sans-serif; overflow-wrap: anywhere; }
     .tb-st { display: grid; grid-template-columns: 22px repeat(var(--n), minmax(0, 1fr)); row-gap: 4px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; } .tb-st b { font-weight: 600; } .tb-st span { color: var(--text-dim); } .tb-st .hi { color: #3fbf6a; } .tb-st .lo { color: #ff6b62; } html[data-fond="clair"] .tb-st .hi { color: #1a7f3f; } html[data-fond="clair"] :is(.tb-st .lo, .ko .tb-pv) { color: #c0312a; }
-    .lite .tb-extra, .lite header .tb-im { display: none; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
+    .lite .tb-extra, .lite header .tb-im, .lite .section-title small, .mini .resist-section, .mini .immune-section, .tiny .mini .tb-two .tb-k { display: none; } .lite .matchup-section { padding: 4px 7px; } .lite .section-title { margin-bottom: 2px; } .lite .matchup-row { margin-top: 1px; line-height: 1.3; } .lite .type-badge { min-width: 0; padding: 0 5px; } .lite .type-tag { margin: 1px 2px 1px 0 !important; } .lite .tb-two div { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
     @media (prefers-reduced-motion: reduce) { .tb-hp i, .tb-card { transition: none; } }
+    .matchup-section {
+        margin-top: 8px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        border-left: 3px solid transparent;
+    }
+    .weak-section {
+        background: rgba(255, 92, 92, 0.07);
+        border-left-color: #ff5c5c;
+    }
+    .resist-section {
+        background: rgba(111, 211, 111, 0.07);
+        border-left-color: #6fd36f;
+    }
+    .immune-section {
+        background: rgba(95, 179, 255, 0.07);
+        border-left-color: #5fb3ff;
+    }
+    .weak-section .section-title { color: #ff8a8a; }
+    .resist-section .section-title { color: #8adb8a; }
+    .immune-section .section-title { color: #86c2ff; }
+    .matchup-row {
+        font-size: 12.5px;
+        margin-top: 4px;
+        line-height: 1.5;
+    }
+    .matchup-row:first-of-type { margin-top: 0; }
+    .matchup-label {
+        display: inline-block;
+        min-width: 30px;
+        text-align: center;
+        font-weight: 800;
+        font-size: 10.5px;
+        padding: 1px 7px;
+        border-radius: 5px;
+        margin-right: 5px;
+        white-space: nowrap;
+        vertical-align: top;
+    }
+    .label-x4 { background: rgba(255, 92, 92, 0.22); color: #ff8a8a; }
+    .label-x2 { background: rgba(255, 184, 79, 0.2); color: #ffc87a; }
+    .label-resist { background: rgba(111, 211, 111, 0.18); color: #8adb8a; }
+    .label-immune { background: rgba(95, 179, 255, 0.18); color: #86c2ff; }
+    .label-threat4 { background: rgba(255, 92, 219, 0.18); color: #ff8aea; }
+    .label-threat2 { background: rgba(197, 140, 255, 0.18); color: #d3aeff; }
+    .type-tag { margin: 2px 3px 2px 0; vertical-align: middle; }
+    .threat-box {
+        margin-top: 8px;
+        padding: 7px 9px;
+        border-radius: 8px;
+        background: rgba(255, 92, 219, 0.07);
+        border-left: 3px solid #ff5cdb;
+    }
+    html[data-fond="clair"] .weak-section .section-title { color: #c62f28; }
+    html[data-fond="clair"] .resist-section .section-title { color: #2a8a3e; }
+    html[data-fond="clair"] .immune-section .section-title { color: #2a6fc0; }
+    html[data-fond="clair"] .threat-title { color: #b02a9a; }
+    html[data-fond="clair"] .label-x4 { color: #b8261f; }
+    html[data-fond="clair"] .label-x2 { color: #b8650f; }
+    html[data-fond="clair"] .label-resist { color: #2a8a3e; }
+    html[data-fond="clair"] .label-immune { color: #2a6fc0; }
+    html[data-fond="clair"] .label-threat4 { color: #b02a9a; }
+    html[data-fond="clair"] .label-threat2 { color: #7a46c0; }
+    .threat-title { font-size: 11px; font-weight: 700; color: #ff8aea; margin-bottom: 5px; display: flex; align-items: center; gap: 5px; }
+    html[data-fond="clair"] .threat-title { color: #b02a9a; }
     #status .dot {
         width: 8px;
         height: 8px;
@@ -4114,14 +4183,13 @@ sidebarToggle.addEventListener("click", () => {
 
 const BT_ALL = {
     fr: { me: "Ton équipe", foe: "Équipe adverse", lv: "Nv.", hp: "PV", ko: "K.O.", unseen: "Pas encore vu", shiny: "Chromatique", talent: "Talent", nature: "Nature",
-          weak: "Craint", resist: "Résiste", immune: "Immunisé", hp_: "Puissance Cachée", cap: "Capture", sheet: "Fiche technique", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
+          hp_: "Puissance Cachée", cap: "Capture", sheet: "Fiche technique", sheet_: "Fiche", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
     en: { me: "Your team", foe: "Opposing team", lv: "Lv.", hp: "HP", ko: "Fainted", unseen: "Not seen yet", shiny: "Shiny", talent: "Ability", nature: "Nature",
-          weak: "Weak to", resist: "Resists", immune: "Immune", hp_: "Hidden Power", cap: "Catch", sheet: "Info sheet", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
+          hp_: "Hidden Power", cap: "Catch", sheet: "Info sheet", sheet_: "Info", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
     es: { me: "Tu equipo", foe: "Equipo rival", lv: "Nv.", hp: "PS", ko: "Debilitado", unseen: "Aún no visto", shiny: "Variocolor", talent: "Habilidad", nature: "Naturaleza",
-          weak: "Débil a", resist: "Resiste", immune: "Inmune", hp_: "Poder Oculto", cap: "Captura", sheet: "Ficha técnica", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
+          hp_: "Poder Oculto", cap: "Captura", sheet: "Ficha técnica", sheet_: "Ficha", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
 };
 const BT = BT_ALL[PKLAB_LANG] || BT_ALL.en;
-const DARK_TYPES = new Set(["Combat", "Poison", "Spectre", "Dragon", "Tenebres"]);
 const bandEls = { player: document.getElementById("teamMe"), opponent: document.getElementById("teamFoe") };
 const FI_MAX = 3;
 let bandData = null, bandSide = 0, bandHover = null, bandPin = null;
@@ -4130,14 +4198,16 @@ const hpText = m => m.hpMax > 0 ? (m.hpCur > 0 ? `${m.hpCur} / ${m.hpMax}` : BT.
 const hpBar = m => `<span class="tb-hp"><i data-hp="${m.id}-${m.pid}" style="width:${hpRatio(m) * 100}%;background:${hpColor(hpRatio(m))}"></i></span>`;
 const monPic = m => m ? `<img class="tb-spr" src="/data/sprites/${m.id}.png" alt="" onerror="${SPRITE_FALLBACK}">${m.shiny ? `<em title="${BT.shiny}">✦</em>` : ""}`
     : `<img src="/data/ui/items/poke_ball.png" alt="">`;
-const typeChip = (t, x4) => `<span class="tb-ty${DARK_TYPES.has(t) ? " w" : ""}${x4 ? " x4" : ""}" style="background:${TYPE_COLORS[t] || "#999"}">${typeLabel(t)}${x4 ? " ×4" : ""}</span>`;
 
 function teamCard(m, side, i) {
     if (!m) return `<div class="tb-card un"><span class="tb-im">${monPic(null)}</span><span class="tb-x"><span class="tb-n">${BT.unseen}</span></span></div>`;
     const name = escapeAttr(tr(m.name)), cls = (m.hpMax > 0 && m.hpCur <= 0 ? " ko" : "") + (m.active ? " act" : "");
-    return `<button type="button" class="tb-card${cls}" data-side="${side}" data-i="${i}" style="--t:${TYPE_COLORS[m.type1] || "#999"}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}">`
-        + `<span class="tb-im">${monPic(m)}</span><span class="tb-x"><span class="tb-n">${name}</span>${hpBar(m)}`
-        + `<span class="tb-r"><span class="tb-lv">${statusBadge(m.status) || BT.lv + m.level}</span><span class="tb-pv">${hpText(m)}</span></span></span></button>`;
+    return `<div class="tb-card${cls}" data-side="${side}" data-i="${i}" style="--t:${TYPE_COLORS[m.type1] || "#999"}">`
+        + `<button type="button" class="tb-hit" data-key="card${i}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}"></button>`
+        + `<span class="tb-im">${monPic(m)}</span><span class="tb-x"><span class="tb-r"><span class="tb-n">${name}</span><span class="tb-lv">${statusBadge(m.status) || BT.lv + m.level}</span></span>`
+        + `<span class="tb-types">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</span>${hpBar(m)}<span class="tb-r"><span class="tb-pv">${hpText(m)}</span>`
+        + (m.id <= 807 ? `<button type="button" class="tb-more" data-key="sheet${i}" data-fiche-id="${m.id}" title="${BT.sheet}" aria-label="${BT.sheet} : ${name}"><span class="lg">${BT.sheet}</span><span class="sh">${BT.sheet_}</span></button>` : "")
+        + `</span></span></div>`;
 }
 
 function catchChips(m) {
@@ -4159,15 +4229,21 @@ function statTable(m) {
 }
 
 function battleSheet(m) {
-    const types = (label, list, x4 = [], cls = "") => list.length + x4.length ? `<div class="${cls}"><div class="tb-k">${label}</div><div class="tb-ch">${x4.map(t => typeChip(t, true)).join("")}${list.map(t => typeChip(t)).join("")}</div></div>` : "";
+    const title = s => tr(s).replace(/ (\([^)]*\))$/, " <small>$1</small>");
+    const row = (list, mark = "") => list.length ? `<div class="matchup-row">${mark && `<span class="matchup-label label-x${mark}">×${mark}</span>`}${list.map(typeTag).join("")}</div>` : "";
+    const section = (cls, s, body) => body && `<div class="matchup-section ${cls}-section"><div class="section-title">${title(s)}</div>${body}</div>`;
+    const names = (list, mark) => list && list.length ? `<div class="matchup-row"><span class="matchup-label label-threat${mark}">×${mark}</span>${list.map(n => `<span class="tag">${escapeAttr(tr(n))}</span>`).join("")}</div>` : "";
+    const threat = names(m.threat4, 4) + names(m.threat2, 2);
     const info = (label, kind, v) => v ? `<div><span class="tb-k">${label}</span><b class="info-click" data-info-kind="${kind}" data-info-name="${escapeAttr(v)}">${escapeAttr(tr(v))}</b></div>` : "";
     const pair = info(BT.talent, "ability", m.ability) + info(BT.nature, "nature", m.nature), hp = m.hiddenPower;
     return `<article class="tb-sheet" style="--t:${TYPE_COLORS[m.type1] || "#999"}"><header><span class="tb-im">${monPic(m)}</span><div><h3><span>${escapeAttr(tr(m.name))}</span>`
-        + (m.id <= 807 ? `<button type="button" class="tb-more" data-fiche-id="${m.id}" title="${BT.sheet}" aria-label="${BT.sheet}">i</button>` : "") + `</h3>`
-        + `<div class="tb-ch">${typeChip(m.type1)}${m.type2 ? typeChip(m.type2) : ""}</div></div></header>`
-        + types(BT.weak, m.weak2, m.weak4) + catchChips(m) + (pair ? `<div class="tb-two">${pair}</div>` : "") + statTable(m)
-        + types(BT.resist, m.resist, [], "tb-extra") + types(BT.immune, m.immune, [], "tb-extra")
-        + (hp && TYPE_COLORS[hp.type] && Number.isInteger(hp.power) ? `<div class="tb-r tb-extra"><span class="tb-k">${BT.hp_}</span><span class="tb-ch">${typeChip(hp.type)}<b>${hp.power}</b></span></div>` : "") + `</article>`;
+        + `<small>${BT.lv}${m.level}</small></h3><div class="tb-ch">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</div></div></header>`
+        + (pair ? `<div class="tb-two">${pair}</div>` : "") + statTable(m)
+        + (hp && TYPE_COLORS[hp.type] && Number.isInteger(hp.power) ? `<div class="tb-r tb-extra"><span class="tb-k">${BT.hp_}</span><span class="tb-ch">${typeTag(hp.type)}<b>${hp.power}</b></span></div>` : "")
+        + section("weak", "⚠ Faiblesses (subit plus de dégâts)", row(m.weak4, 4) + row(m.weak2, 2))
+        + section("resist", "🛡 Résistances (subit moins de dégâts)", row(m.resist))
+        + section("immune", "⊘ Immunisé (ne subit aucun dégât)", row(m.immune))
+        + catchChips(m) + (threat ? `<div class="threat-box tb-extra"><div class="threat-title">${tr("⚔ Menace pour votre équipe")}</div>${threat}</div>` : "") + `</article>`;
 }
 
 const spriteZooms = new Map();
@@ -4192,24 +4268,25 @@ function setBandHtml(el, html) {
     if (el._html === html) return false;
     el._html = html;
     const old = new Map([...el.querySelectorAll("[data-hp]")].map(e => [e.dataset.hp, e.style.width]));
-    const focus = el.contains(document.activeElement) && document.activeElement.dataset.i;
+    const focus = el.contains(document.activeElement) && document.activeElement.dataset.key;
     el.innerHTML = html;
     el.querySelectorAll(".tb-spr").forEach(m => m.complete && m.naturalWidth ? trimSprite(m) : m.addEventListener("load", () => trimSprite(m), { once: true }));
     el.querySelectorAll("[data-hp]").forEach(e => {
         const from = old.get(e.dataset.hp), to = e.style.width;
         if (from && from !== to) { e.style.width = from; void e.offsetWidth; e.style.width = to; }
     });
-    if (focus) el.querySelector(`[data-i="${focus}"]`)?.focus({ preventScroll: true });
+    if (focus) el.querySelector(`[data-key="${focus}"]`)?.focus({ preventScroll: true });
     return true;
 }
 
 function fitSheets(box, n, side, bw, bh) {
     let best = null;
     const tries = [];
-    for (const lite of [false, true]) for (let cols = 1; cols <= n; cols++) tries.push([lite, cols]);
+    for (const lite of [0, 1, 2]) for (let cols = 1; cols <= n; cols++) tries.push([lite, cols]);
     for (const [lite, cols] of tries) {
-        if (lite && best.k >= .86) break;
-        box.classList.toggle("lite", lite);
+        if (lite && cols === 1 && best.k >= .84) break;
+        box.classList.toggle("lite", lite > 0);
+        box.classList.toggle("mini", lite > 1);
         box.style.setProperty("--cols", cols);
         let k = 1, w = 0;
         for (let pass = 0; pass < 3; pass++) {
@@ -4220,7 +4297,8 @@ function fitSheets(box, n, side, bw, bh) {
         if (!best || k > best.k + .02) best = { k, w, lite, cols };
         if (k >= .98) break;
     }
-    box.classList.toggle("lite", best.lite);
+    box.classList.toggle("lite", best.lite > 0);
+    box.classList.toggle("mini", best.lite > 1);
     box.style.setProperty("--cols", best.cols);
     box.style.width = best.w + "px";
     box.style.transform = `scale(${best.k})`;
@@ -4231,7 +4309,7 @@ function fitSheets(box, n, side, bw, bh) {
 function drawBands() {
     const on = !!bandData && !shiny4Active && bandData.playerMons.length > 0;
     const W = innerWidth - (sidebarCollapsed ? 0 : 320), H = innerHeight - 48;
-    const side = on ? Math.floor(Math.min(Math.max((W - H * (bandData.gameRatio || 1.5)) / 2, Math.min(230, W * .26)), (W - 200) / 2)) : 0;
+    const side = on ? Math.floor(Math.min(Math.max((W - H * (bandData.gameRatio || 1.5)) / 2, Math.min(230, W * .28)), (W - 200) / 2)) : 0;
     gameViewPlaceholder.classList.toggle("banded", on);
     if (side !== bandSide) { bandSide = side; syncSidebarToBackend(); }
     const rows = on ? { player: bandData.playerMons, opponent: [...bandData.mons, ...(bandData.foeBench || []), ...Array(bandData.foeUnseen || 0).fill(null)] } : { player: [], opponent: [] };
@@ -4242,10 +4320,11 @@ function drawBands() {
         if (el.hidden) continue;
         el.style.width = side + "px";
         el.style.setProperty("--u", u + "px");
-        el.classList.toggle("nar", (side - 24) / u < 92);
+        el.classList.toggle("nar", side < 274 || (side - 24) / u < 100);
+        el.classList.toggle("tiny", side < 214);
         const [team, box] = el.children, shown = chosen ? [chosen] : list.filter(m => m && m.active).slice(0, FI_MAX);
         setBandHtml(team, list.map((m, i) => teamCard(m, name, i)).join(""));
-        team.querySelectorAll(".tb-card").forEach((c, i) => { c.classList.toggle("sel", chosen === list[i] && !!chosen); if (c.dataset.i) c.setAttribute("aria-pressed", !!bandPin && chosen === list[i]); });
+        team.querySelectorAll(".tb-card").forEach((c, i) => { c.classList.toggle("sel", chosen === list[i] && !!chosen); c.querySelector(".tb-hit")?.setAttribute("aria-pressed", !!bandPin && chosen === list[i]); });
         box.hidden = !shown.length;
         if (!shown.length) { setBandHtml(box, ""); el.classList.remove("dense"); continue; }
         const key = [side, H, list.length].join();
