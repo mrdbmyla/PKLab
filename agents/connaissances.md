@@ -178,3 +178,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - NumPy (OpenBLAS) réserve environ 480 Mo si `OPENBLAS_NUM_THREADS=1` n'est pas défini AVANT son premier import.
 - La page ne recharge l'image de la carte que si `name` change : `/api/minimap` ajoute `_` au nom tant que le dessin est en attente.
 - `pymem.Pymem` ne ferme pas ses accès aux processus : les fermer explicitement (`nds_mem._Process`), sinon le nombre de handles monte à chaque recherche.
+- CI : elle n'installe que les paquets listés dans tests.yml. Un test qui importe un nouveau module tiers passe ici et échoue là-bas ; avant un push, lancer la suite dans un venv avec exactement ces paquets (cas vécu : comtypes, 22/12).

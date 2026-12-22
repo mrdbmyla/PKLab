@@ -32,7 +32,7 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 
 ## Commits et exécutables
-- `origin/main` = `362cd81`, CI verte. Commits suivants NON poussés (git log origin/main..HEAD).
+- `origin/main` contient tout le travail du 22/12, CI verte sur 4408d31. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107v sur GitHub.
 - Livrables 1.0.7 à publier : _3dstest/exe_107v/, HEAD c408bcc, PKLab.exe bdedf9aa1f48, PKLab-x86_64.AppImage c5cc24874dd8, notes_1.0.7_en.md. exe_107u supprimé.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
