@@ -13,8 +13,8 @@ class BackgroundRefresh(unittest.TestCase):
         self.assertIn("if (document.hidden)", body)
         hidden = body.split("if (document.hidden)", 1)[1].split("return;", 1)[0]
         self.assertIn("checkForShinyAlert(data.mons)", hidden)
-        self.assertNotIn("renderColumn(", hidden)
-        self.assertLess(body.index("if (document.hidden)"), body.index("renderColumn("))
+        self.assertNotIn("renderTeams(", hidden)
+        self.assertLess(body.index("if (document.hidden)"), body.index("renderTeams("))
 
     @unittest.skipUnless(shutil.which("node"), "Node.js")
     def test_shiny_schedule(self):

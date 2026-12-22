@@ -603,6 +603,11 @@ class Tracker:
                 out.append((n + 1) // 2 if pressure else n)
             return max(out), rec["act"].get("me")
 
+    def seen_foes(self):
+        with self.lock:
+            rec = self.battle.get("rec") if self.battle else None
+            return list(rec.get("foeSeen") or []) if rec else []
+
     def get(self, rom_path):
         with self.lock:
             if rom_path and rom_path == self.rom and self.data is not None:

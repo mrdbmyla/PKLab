@@ -614,6 +614,7 @@ class NdsReader:
         if opponents and self.gen == 5:
             self._apply_live_hp5(enemy, opponents, party_addr, party)
             slot_count = self._mark_active5(party_addr, enemy, opponents)
+            self._mark_mine5(party_addr, party)
             if self.is_wild(opponents, party_addr) is not True:
                 self._mark_announced5(enemy, opponents, slot_count)
         elif opponents and self.gen == 4:
@@ -752,7 +753,7 @@ class NdsReader:
         if got[3] is not None:
             mon["stages"] = got[3]
 
-    def _battle_slots5(self, party_addr):
+    def _battle_slots5(self, party_addr, mine=False):
         if self.key in ("POKEMON B2", "POKEMON W2"):
             table_offset, style_offset = 0x38F80, 0x76978
         else:
@@ -768,10 +769,21 @@ class NdsReader:
                 break
             groups += 1
         if groups == 2 and style <= 3:
-            return struct.unpack_from("<3I", table, 0x1C)[:min(3, style + 1)]
+            return struct.unpack_from("<3I", table, 0 if mine else 0x1C)[:min(3, style + 1)]
         if groups in (4, 6):
-            return [struct.unpack_from("<I", table, group * 0x1C)[0] for group in range(1, groups, 2)]
+            return [struct.unpack_from("<I", table, group * 0x1C)[0] for group in range(0 if mine else 1, groups, 2)]
         return []
+
+    def _mark_mine5(self, party_addr, party):
+        for bpp in self._battle_slots5(party_addr, mine=True):
+            try:
+                pp = self.u32(bpp) if self.in_ram(bpp) and bpp % 4 == 0 else 0
+                mon = self.decode(pp) if self.in_ram(pp) and pp % 4 == 0 else None
+            except Exception:
+                continue
+            matches = [m for m in party if m and mon and all(m.get(k) == mon.get(k) for k in ("pid", "ot", "hpMax"))]
+            if len(matches) == 1:
+                matches[0]["active"] = True
 
     def _mark_active5(self, party_addr, enemy, opponents):
         size = self.game["slot_size"]

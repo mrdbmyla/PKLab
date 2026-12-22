@@ -296,6 +296,32 @@ if (I18N) {
     body.no-embed #gameViewPlaceholder { background: var(--bg, #0b1220); }
     body.no-embed #gameViewPlaceholder .ph-embed { display: none; }
     body.no-embed #gameViewPlaceholder .ph-separate { display: block; }
+    #gameViewPlaceholder.banded { background: var(--bg-grad), linear-gradient(var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, linear-gradient(90deg, var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, var(--bg); }
+    #gameViewPlaceholder.banded .ph-embed { display: none; }
+    .tb-band { --u: 2px; position: absolute; top: 0; bottom: 0; padding: 12px; box-sizing: border-box; overflow: hidden; display: flex; flex-direction: column; gap: 10px; color: var(--text); font-family: Inter, "Segoe UI", sans-serif; }
+    #teamMe { left: 0; align-items: flex-end; } #teamFoe { right: 0; align-items: flex-start; } .tb-band[hidden], .tb-box[hidden], body:has(#socialDialog[open]) .tb-band { display: none; }
+    .tb-team { flex: none; width: min(calc(var(--u)*92), 100%); display: grid; gap: calc(var(--u)*2.6); }
+    .tb-card { all: unset; box-sizing: border-box; position: relative; display: flex; align-items: center; gap: calc(var(--u)*4); width: 100%; min-width: 0; padding: calc(var(--u)*2.2); padding-right: calc(var(--u)*4.4); background: var(--plate); border: 1px solid var(--card-border); border-radius: calc(var(--u)*5.6); transition: background .15s, border-color .15s; }
+    button.tb-card { cursor: pointer; } button.tb-card:hover, .tb-card.sel { background: var(--plate-hover); border-color: var(--t); } .tb-card.act { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .tb-card.un { border-style: dashed; background: none; } .tb-card:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .tb-im { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: calc(var(--u)*24); height: calc(var(--u)*24); border-radius: calc(var(--u)*4); background: linear-gradient(135deg, color-mix(in srgb, var(--t, #888) 85%, #fff), color-mix(in srgb, var(--t, #888) 58%, #000)); }
+    .tb-im img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; pointer-events: none; } .tb-im em { position: absolute; right: 6%; top: 2%; font: max(12px, calc(var(--u)*6))/1.2 sans-serif; color: #ffd84d; text-shadow: 0 1px 2px #000a; }
+    .tb-card:is(.ko, .un) .tb-im { background: var(--card-border); } .un .tb-im img { width: 40%; height: 40%; filter: grayscale(1); opacity: .6; } .ko .tb-im img { filter: grayscale(1) brightness(.6); }
+    .tb-x { flex: 1; min-width: 0; display: grid; gap: calc(var(--u)*1.4); } .tb-n { font: 700 max(12px, calc(var(--u)*6.4))/1.2 "Space Grotesk", "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tb-card:is(.ko, .un) .tb-n { color: var(--text-dim); } .un .tb-n { font-weight: 500; font-size: max(11px, calc(var(--u)*5.6)); }
+    .tb-r { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; } .tb-lv, .tb-pv { font-size: max(10.5px, calc(var(--u)*5)); line-height: 1.2; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; } .ko .tb-pv { color: var(--bad-tx, #ff6b62); }
+    .tb-card .mon-st { height: max(13px, calc(var(--u)*6)); min-width: 30px; font-size: max(9px, calc(var(--u)*4)); } .tb-hp { display: block; height: max(4px, calc(var(--u)*2.4)); border-radius: 9px; background: color-mix(in srgb, var(--text-dim) 28%, var(--bg)); overflow: hidden; } .tb-hp i { display: block; height: 100%; border-radius: 9px; transition: width .7s, background .7s; }
+    .nar .tb-card { gap: calc(var(--u)*3); padding-right: calc(var(--u)*3); } .nar .tb-im { width: calc(var(--u)*21); height: calc(var(--u)*21); } .nar .tb-n { font-size: max(11.5px, calc(var(--u)*5.4)); } .nar .tb-team .tb-lv:not(:has(.mon-st)) { display: none; }
+    .dense .tb-team { gap: 4px; width: min(100%, 260px); } .dense .tb-card { padding: 3px 7px 3px 3px; gap: 6px; border-radius: 9px; } .dense .tb-team .tb-im { width: 28px; height: 28px; border-radius: 7px; } .dense .tb-x { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 5px; align-items: center; } .dense .tb-hp { grid-row: 2; grid-column: 1 / -1; height: 4px; } .dense .tb-n { font-size: 11.5px; } .dense .tb-pv { font-size: 10.5px; word-spacing: -2px; } .dense .tb-lv:not(:has(.mon-st)) { display: none; } .dense .tb-r { gap: 3px; } .dense .un .tb-n { grid-column: 1 / -1; font-size: 11px; }
+    .dense.nar .tb-r:has(.mon-st) .tb-pv { display: none; }
+    .tb-box { flex: none; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 8px; align-items: start; }
+    .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; border-radius: 11px; }
+    .tb-sheet h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tb-more { all: unset; box-sizing: border-box; flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--card-border); color: var(--text-dim); text-align: center; font: italic 700 13px/22px Georgia, serif; cursor: pointer; } .tb-more:hover { color: var(--accent); border-color: var(--accent); }
+    .tb-k { color: var(--text-dim); margin-bottom: 5px; } .tb-r .tb-k { margin: 0; } .tb-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; } .tb-ty { font: 700 11.5px/20px Inter, "Segoe UI", sans-serif; padding: 0 7px; border-radius: 6px; color: #11151b; white-space: nowrap; } .tb-ty.w { color: #fff; } .tb-ty.x4 { box-shadow: 0 0 0 2px var(--text); margin: 2px; }
+    .tb-ball { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-variant-numeric: tabular-nums; } .tb-ball img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
+    .tb-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 7px; } .tb-two div { background: var(--plate); border-radius: 10px; padding: 7px 10px; min-width: 0; } .tb-two .tb-k { display: block; margin: 0; font-size: 12px; } .tb-two b { font: 600 13.5px/1.25 "Space Grotesk", "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+    .tb-st { display: grid; grid-template-columns: 22px repeat(var(--n), minmax(0, 1fr)); row-gap: 4px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; } .tb-st b { font-weight: 600; } .tb-st span { color: var(--text-dim); } .tb-st .hi { color: #3fbf6a; } .tb-st .lo { color: #ff6b62; } html[data-fond="clair"] .tb-st .hi { color: #1a7f3f; } html[data-fond="clair"] :is(.tb-st .lo, .ko .tb-pv) { color: #c0312a; }
+    .lite .tb-extra, .lite header .tb-im { display: none; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
+    @media (prefers-reduced-motion: reduce) { .tb-hp i, .tb-card { transition: none; } }
     #status .dot {
         width: 8px;
         height: 8px;
@@ -908,37 +934,7 @@ if (I18N) {
     }
     #sidebarToggle:hover { color: var(--accent); border-color: var(--accent-dim); }
     #sidebarToggle.collapsed { left: 14px; }
-    #vsDivider { display: none; }
-
-    .col-title {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 13px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--text-dim);
-        margin-bottom: 10px;
-        padding-bottom: 8px;
-        border-bottom: 1px solid var(--card-border);
-    }
-    .col-title .swatch {
-        width: 9px; height: 9px; border-radius: 50%;
-    }
-    .col-title.col-opponent { color: var(--opponent); }
-    .col-title.col-opponent .swatch { background: var(--opponent); }
-    .col-title.col-player { color: var(--player); }
-    .col-title.col-player .swatch { background: var(--player); }
-
-    .mons-col {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-        gap: 10px;
-        align-items: start;
-    }
     @media (max-width: 860px) {
-        .mons-col { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
     }
 
     .accordion-section + .accordion-section { margin-top: 16px; }
@@ -1030,43 +1026,6 @@ if (I18N) {
     .enc-row .enc-stats-btn { margin: 0; flex-shrink: 0; white-space: nowrap; }
     .enc-stats { padding: 0 0 8px 58px; }
     .enc-stats .base-stats { margin-bottom: 0; }
-
-    .mon-card {
-        position: relative;
-        background: var(--card-bg);
-        border: 1px solid var(--card-border);
-        border-radius: 12px;
-        padding: 12px 14px;
-        overflow: hidden;
-        transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-    }
-    .mon-card.collapsed .mon-details { display: none; }
-    .mon-card .mon-head { cursor: pointer; }
-    .mon-expand-chevron {
-        flex-shrink: 0;
-        color: var(--text-dim);
-        font-size: 11px;
-        transition: transform 0.15s ease;
-        align-self: flex-start;
-        margin-top: 2px;
-    }
-    .mon-card.collapsed .mon-expand-chevron { transform: rotate(-90deg); }
-    .mon-card:hover {
-        transform: translateY(-1px);
-        border-color: var(--accent-dim);
-        background: var(--card-bg-hover);
-    }
-    .mon-card .glow {
-        position: absolute;
-        top: -35px; right: -35px;
-        width: 120px; height: 120px;
-        border-radius: 50%;
-        opacity: 0.11;
-        pointer-events: none;
-        filter: blur(9px);
-    }
-    .mon-card.shiny { border-color: #a87f1a; }
-    .mon-card.shiny:hover { border-color: #ffd700; }
     .mon-shiny-badge { font-size: 12px; filter: drop-shadow(0 0 3px rgba(255,215,0,0.8)); }
 
     #shinyBanner {
@@ -1125,7 +1084,7 @@ if (I18N) {
         font-size: 15.5px;
         font-weight: 700;
     }
-    .mon-st, html #columns .mon-card .mon-st { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 34px; height: 16px; padding: 0 5px; border-radius: 4px; font: 800 10px/1 "Arial Black", "Segoe UI", sans-serif; letter-spacing: .04em; color: #fff; border: 1px solid rgba(0,0,0,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.18); text-shadow: 0 1px 0 rgba(0,0,0,.35); animation: monStIn .35s ease-out; }
+    .mon-st{ display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 34px; height: 16px; padding: 0 5px; border-radius: 4px; font: 800 10px/1 "Arial Black", "Segoe UI", sans-serif; letter-spacing: .04em; color: #fff; border: 1px solid rgba(0,0,0,.45); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -2px 0 rgba(0,0,0,.18); text-shadow: 0 1px 0 rgba(0,0,0,.35); animation: monStIn .35s ease-out; }
     .mon-st.st-slp { background: #8c888c; }
     .mon-st.st-par { background: #c8a800; }
     .mon-st.st-brn { background: #e85838; }
@@ -1186,25 +1145,6 @@ if (I18N) {
         border-radius: 3px;
         transition: width 0.3s;
     }
-
-    .matchup-section {
-        margin-top: 8px;
-        padding: 7px 9px;
-        border-radius: 8px;
-        border-left: 3px solid transparent;
-    }
-    .weak-section {
-        background: rgba(255, 92, 92, 0.07);
-        border-left-color: #ff5c5c;
-    }
-    .resist-section {
-        background: rgba(111, 211, 111, 0.07);
-        border-left-color: #6fd36f;
-    }
-    .immune-section {
-        background: rgba(95, 179, 255, 0.07);
-        border-left-color: #5fb3ff;
-    }
     .section-title {
         font-size: 11px;
         font-weight: 700;
@@ -1212,28 +1152,6 @@ if (I18N) {
         display: flex;
         align-items: center;
         gap: 5px;
-    }
-    .weak-section .section-title { color: #ff8a8a; }
-    .resist-section .section-title { color: #8adb8a; }
-    .immune-section .section-title { color: #86c2ff; }
-
-    .matchup-row {
-        font-size: 12.5px;
-        margin-top: 4px;
-        line-height: 1.5;
-    }
-    .matchup-row:first-of-type { margin-top: 0; }
-    .matchup-label {
-        display: inline-block;
-        min-width: 30px;
-        text-align: center;
-        font-weight: 800;
-        font-size: 10.5px;
-        padding: 1px 7px;
-        border-radius: 5px;
-        margin-right: 5px;
-        white-space: nowrap;
-        vertical-align: top;
     }
     .label-x4 { background: rgba(255, 92, 92, 0.22); color: #ff8a8a; }
     .label-x2 { background: rgba(255, 184, 79, 0.2); color: #ffc87a; }
@@ -1251,22 +1169,6 @@ if (I18N) {
         margin: 1px 3px 1px 0;
     }
     .type-tag { margin: 2px 3px 2px 0; vertical-align: middle; }
-    .threat-box {
-        margin-top: 8px;
-        padding: 7px 9px;
-        border-radius: 8px;
-        background: rgba(255, 92, 219, 0.07);
-        border-left: 3px solid #ff5cdb;
-    }
-    .threat-title {
-        font-size: 11px;
-        font-weight: 700;
-        color: #ff8aea;
-        margin-bottom: 5px;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-    }
     .iv-row {
         display: flex;
         flex-wrap: wrap;
@@ -1358,15 +1260,6 @@ if (I18N) {
     .base-stat-val { width: 26px; flex-shrink: 0; text-align: right; color: var(--text); font-weight: 600; }
     .base-stat-total { margin-top: 3px; }
     .base-stat-total b { color: var(--text); font-weight: 600; }
-    .empty-col {
-        color: var(--text-dim);
-        font-size: 13px;
-        padding: 22px 0;
-        text-align: center;
-        border: 1px dashed var(--card-border);
-        border-radius: 14px;
-        grid-column: 1 / -1;
-    }
 
     .info-click {
         cursor: pointer;
@@ -1550,13 +1443,6 @@ if (I18N) {
     html[data-fond="clair"] .fiche-table td { border-bottom-color: rgba(0,0,0,0.07); }
     html[data-fond="clair"] .fiche-chip.ability:hover::after { background: var(--window); }
     html[data-fond="clair"] .map-modal, html[data-fond="clair"] .fiche-modal { background: rgba(60, 66, 80, 0.45); }
-
-    html[data-fond="clair"] .mon-card { --card-bg: #e2e5e9; --card-bg-hover: #e7e9ed; --card-border: #c3c8d0; --text: #232833;
-        --text-dim: #5b6474; --accent: #d83a32; --accent-rgb: 216, 58, 50; --accent-dim: #efc2be; }
-    html[data-fond="clair"] .weak-section .section-title { color: #c62f28; }
-    html[data-fond="clair"] .resist-section .section-title { color: #2a8a3e; }
-    html[data-fond="clair"] .immune-section .section-title { color: #2a6fc0; }
-    html[data-fond="clair"] .threat-title { color: #b02a9a; }
     html[data-fond="clair"] .label-x4 { color: #b8261f; }
     html[data-fond="clair"] .label-x2 { color: #b8650f; }
     html[data-fond="clair"] .label-resist { color: #2a8a3e; }
@@ -1716,9 +1602,9 @@ if (I18N) {
     .fond-pick button:hover { border-color: #fff; }
     html, body { font-family: "Segoe UI", system-ui, sans-serif; }
 
-    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .dsm-item-label, .dsm-menu-label, .lang-list, .lang-list button, .tool-toggle, .tool-dock-area, .lib-card, .lib-platform-badge, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .fiche-chip.ability:hover::after, .evo-mon, .empty-col, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 0; }
+    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .dsm-item-label, .dsm-menu-label, .lang-list, .lang-list button, .tool-toggle, .tool-dock-area, .lib-card, .lib-platform-badge, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .fiche-chip.ability:hover::after, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 0; }
 
-    .bar-btn, #launchBtn, #hackToggle, .dsm-menu-label, #hackToggleWrap label, #status, .col-title, .accordion-header, .tool-toggle-title, .lib-title, .lib-platform-badge, .enc-cat-head, .map-modal-title, .fiche-name, .fiche-sec-title, .fiche-kicker, .cheat-btn, .minimap-name, .rando-mode button, .rando-level b, .rando-box legend, #randoGo, #shinyGo, .se-tabs button, #detectTitle, #detectBackBtn, #detectSkipBtn, .welcome-step h2, .welcome-section, .welcome-tool-title, .welcome-tool-go, .welcome-tool-tag, #welcomeOkBtn, .info-popover-title {
+    .bar-btn, #launchBtn, #hackToggle, .dsm-menu-label, #hackToggleWrap label, #status, .accordion-header, .tool-toggle-title, .lib-title, .lib-platform-badge, .enc-cat-head, .map-modal-title, .fiche-name, .fiche-sec-title, .fiche-kicker, .cheat-btn, .minimap-name, .rando-mode button, .rando-level b, .rando-box legend, #randoGo, #shinyGo, .se-tabs button, #detectTitle, #detectBackBtn, #detectSkipBtn, .welcome-step h2, .welcome-section, .welcome-tool-title, .welcome-tool-go, .welcome-tool-tag, #welcomeOkBtn, .info-popover-title {
         font-family: var(--cond);
     }
 
@@ -1793,16 +1679,12 @@ if (I18N) {
     .welcome-tool-title { font-size: 19px; font-weight: 800; text-transform: uppercase; }
     .welcome-tool-go { font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; }
     .welcome-tool-tag { font-size: 13px; text-transform: uppercase; border: 0; padding: 0; color: var(--text-dim); }
-
-    .mon-card { --card-bg: #161618; --card-bg-hover: #1c1c1f; --card-border: #2a2a2e; --text: #f5f5f5; --text-dim: #8f8f94;
-        --accent: #ee3b3b; --accent-rgb: 238, 59, 59; --accent-dim: #4a1414; color: var(--text); }
     #columns { background: var(--bg); border-right: 2px solid var(--plate); }
     #sidebarToggle { background: var(--plate); border: 0; }
-    .col-title, .accordion-header { font-size: 17px; font-weight: 800; font-style: italic; letter-spacing: 0.06em;
+     .accordion-header { font-size: 17px; font-weight: 800; font-style: italic; letter-spacing: 0.06em;
         border-bottom: 0; padding-bottom: 0; }
-    .col-title::after, .accordion-header::after { content: ""; flex: 1; height: 3px; background: currentColor; opacity: 0.35;
+     .accordion-header::after { content: ""; flex: 1; height: 3px; background: currentColor; opacity: 0.35;
         transform: skewX(-30deg); margin-left: 4px; }
-    .col-title .swatch { border-radius: 0; transform: skewX(-20deg); width: 6px; height: 14px; }
     .cheat-btn { background: var(--card-bg); border: 0; border-left: 4px solid var(--accent); font-size: 16px; text-transform: uppercase; letter-spacing: 0.02em; }
     .cheat-btn:hover:not(:disabled) { background: var(--card-bg-hover); color: #fff; }
     .cheat-btn.ok { border-left-color: var(--ok); }
@@ -2243,7 +2125,7 @@ if (I18N) {
     html, body { font-family: Inter, "Segoe UI", system-ui, sans-serif;
         background: var(--bg-grad), linear-gradient(var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, linear-gradient(90deg, var(--lab-grid) 1px, transparent 1px) 0 0 / 64px 64px, var(--bg); }
     * { text-transform: none !important; }
-    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .lang-list, .lang-list button, .tool-dock-area, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .evo-mon, .empty-col, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 12px; }
+    .bar-btn, #launchBtn, #hackToggle, #muteToggle, #engineSelect, #romSelect, .dsm-flyout, .lang-list, .lang-list button, .tool-dock-area, .rando-panel, .rando-row select, .rando-row input[type=text], .se-tabs button, .se-pockets button, .se-bagrow input, .se-dexbar select, .se-dexbar input, .se-dx, .se-card, .se-mon, .se-mon select, .se-card input, .se-mon input, .se-slot, .rando-small-btn, .rando-mode, .rando-mode button, .rando-level, .rando-box, .rando-box select, .rando-box input, .rando-starter, #randoGo, #shinyGo, .map-modal-card, .map-modal-wrap, .enc-cat, .fiche-card, .fiche-img, .fiche-chip, .evo-mon, .info-popover, .cheat-btn, .minimap-wrap, #detectBackBtn, #detectSkipBtn, .welcome-card, .welcome-step, .welcome-tool, .welcome-tool-tag, #welcomeOkBtn, #sidebarToggle, #shinyBanner { border-radius: 12px; }
     .cat-icon { clip-path: inset(0 round 10px); }
     #shinyGo,
     .rando-mode button.active,
@@ -2466,9 +2348,6 @@ if (I18N) {
     html #columns .accordion-header { padding: 12px 14px; font: 700 16px var(--cond); }
     html #columns .accordion-header .cat-icon-sm { width: 28px; height: 28px; border-radius: 8px; background: var(--plate-hover); display: inline-grid; place-items: center; color: var(--accent); }
     html #columns .accordion-body { padding: 0 14px 14px; }
-    html #columns .col-title { font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase !important; }
-    html #vsDivider { color: var(--accent); font-family: var(--cond); letter-spacing: .2em; }
-    html .mons-col > * { border-radius: 12px; }
     html #libraryScreen #libRail .lr-logo { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 0 8px rgba(255,176,32,.35)); }
     html #libraryScreen { grid-template-columns: 320px minmax(0, 1fr); column-gap: 18px; }
     html #libraryScreen > #libRail { padding-top: 10px; padding-bottom: 8px; }
@@ -2731,33 +2610,14 @@ if (I18N) {
     html #columns > * { flex: none; }
     html #columns .accordion-section + .accordion-section { margin-top: 0; }
     html #columns .accordion-header { margin: 0; border-bottom: 0; text-transform: none; font-style: normal; letter-spacing: 0; color: var(--text); }
-    html #columns .accordion-header::after, html #columns .col-title::after { display: none; }
+    html #columns .accordion-header::after{ display: none; }
     html #columns .accordion-section:not(.collapsed) .accordion-header { border-bottom: 1px solid var(--card-border); margin-bottom: 12px; }
     html #columns .accordion-chevron { order: 9; margin-left: auto; color: var(--text-dim); }
-    html #columns .col-title { display: inline-flex; gap: 7px; margin: 2px 0 8px; padding: 4px 10px; border: 0; border-radius: 999px; font-style: normal; font-size: 11px;
-        background: color-mix(in srgb, currentColor 12%, transparent); }
-    html #columns .col-title .swatch { width: 7px; height: 7px; border-radius: 50%; transform: none; box-shadow: 0 0 6px currentColor; }
-    html #columns .col-title.col-player { color: var(--acc2); } html #columns .col-title.col-player .swatch { background: var(--acc2); }
-    html #columns .col-title.col-opponent { color: #ff5f57; } html #columns .col-title.col-opponent .swatch { background: #ff5f57; }
-    html #columns #combatSection .accordion-body > div + div { margin-top: 12px; }
-    html #columns .mons-col { grid-template-columns: 1fr; gap: 8px; }
-    html #columns .mon-card { --card-bg: var(--plate); --card-bg-hover: var(--plate-hover); --card-border: inherit; --text: inherit; --text-dim: inherit; --accent: inherit; --accent-rgb: inherit; --accent-dim: inherit;
-        --side: var(--acc2); padding: 10px 12px 10px 14px; border-radius: 14px; isolation: isolate;
-        background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 9%, transparent), transparent 60%), var(--card-bg);
-        box-shadow: inset 3px 0 0 var(--side), 0 4px 14px rgba(0,0,0,.18); transition: transform .18s, border-color .18s, background .18s, box-shadow .18s; }
-    html #columns .mon-card[data-card-side="opponent"] { --side: #ff5f57; }
-    html #columns .mon-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--side) 55%, var(--card-border));
-        background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--side) 14%, transparent), transparent 60%), var(--card-bg-hover); box-shadow: inset 3px 0 0 var(--side), 0 8px 20px rgba(0,0,0,.25); }
-    html #columns .mon-card .glow { display: none; }
-    html #columns .mon-card .mon-sprite { width: 48px; height: 48px; padding: 2px; border-radius: 50%;
-        background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--side) 22%, transparent) 0 44%, color-mix(in srgb, var(--text) 5%, transparent) 46% 70%, transparent 72%); }
-    html #columns .mon-card .mon-level { color: var(--side); background: color-mix(in srgb, var(--side) 14%, transparent); border: 0; border-radius: 999px; padding: 1px 7px; font-family: var(--mono); }
-    html #columns .mon-card.shiny { --side: #ffd54a; border-color: #a87f1a; }
     html #columns #cheatButtons { grid-template-columns: 1fr; gap: 8px; }
     html #columns #cheatButtons .cheat-btn { min-height: 50px; padding: 8px 40px 8px 10px; font-size: 14px; }
     html #columns #cheatButtons .cheat-btn::before { width: 30px; height: 30px; }
     html #columns .minimap-name { font-style: normal; text-transform: none; font: 700 15px var(--cond); color: var(--accent); }
-    html #columns .minimap-wrap { border-radius: 12px; overflow: hidden; border: 1px solid var(--card-border); }
+    html #columns .minimap-wrap { margin-inline: auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--card-border); }
     html #libraryScreen #sideRoms .ls-h { image-rendering: pixelated; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
         background: linear-gradient(90deg, rgba(10,14,20,.88) 0%, rgba(10,14,20,.55) 55%, rgba(10,14,20,.2) 100%), var(--roms-bg, linear-gradient(160deg, var(--plate-hover), var(--bar))) 50% 30% / cover no-repeat;
         animation: roms-pan 24s ease-in-out infinite alternate; }
@@ -2769,23 +2629,6 @@ if (I18N) {
     html #cheatButtons .cheat-btn::after { content: "›"; width: 26px; height: 26px; margin-top: -13px; border-radius: 8px; font: 700 20px/1 Inter, sans-serif; padding-bottom: 2px; box-sizing: border-box; }
     html #cheatButtons .cheat-btn:hover:not(:disabled)::after { transform: translateX(3px); }
     html #cheatButtons .cheat-btn:is(.ok, .error)::after { font-size: 14px; padding-bottom: 0; }
-    html #columns .mon-card .mon-sprite { animation: mon-idle 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
-    html #columns .mons-col > .mon-card:nth-child(2) .mon-sprite { animation-delay: -.45s; } html #columns .mons-col > .mon-card:nth-child(3) .mon-sprite { animation-delay: -.9s; }
-    html #columns .mons-col > .mon-card:nth-child(4) .mon-sprite { animation-delay: -1.35s; } html #columns .mons-col > .mon-card:nth-child(5) .mon-sprite { animation-delay: -1.8s; } html #columns .mons-col > .mon-card:nth-child(6) .mon-sprite { animation-delay: -2.25s; }
-    html #columns .mon-card:hover .mon-sprite { animation: mon-hop .55s ease-in-out infinite; }
-    html #columns .mon-card .hp-bar-fill { transition: width .9s cubic-bezier(.3,.9,.4,1), background .9s; }
-    html #columns .mon-card.mon-in { animation: mon-in-l .5s cubic-bezier(.2,.8,.2,1) calc(var(--i, 0) * .08s) backwards; }
-    html #columns .mon-card.mon-in[data-card-side="opponent"] { animation-name: mon-in-r; }
-    html #columns .mon-card.mon-in .mon-sprite { animation: mon-release .6s cubic-bezier(.3,1.6,.5,1) calc(var(--i, 0) * .08s + .15s) backwards, mon-idle 2.6s ease-in-out .9s infinite; }
-    html #columns .mon-card.mon-in .mon-head::before { content: ""; position: absolute; left: 0; top: 50%; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%; background: radial-gradient(circle, #fff 0 20%, color-mix(in srgb, var(--side) 60%, transparent) 45%, transparent 70%); opacity: 0; pointer-events: none; animation: mon-flash .6s ease-out calc(var(--i, 0) * .08s + .1s); }
-    html #columns .mon-card.mon-hit { animation: mon-shake .45s linear; }
-    html #columns .mon-card.mon-hit .mon-sprite { animation: mon-blink .6s steps(2) 1, mon-idle 2.6s ease-in-out .6s infinite; }
-    html #columns .mon-card.mon-heal { animation: mon-heal 1s ease-out; }
-    html #columns .mon-card.mon-low .hp-bar-fill { animation: mon-lowbar 1s ease-in-out infinite; }
-    html #columns .mon-card.mon-low .mon-sprite { animation-duration: 1.3s; }
-    html #columns .mon-card.mon-ko .mon-sprite { animation: none; filter: grayscale(1) brightness(.7); transform: rotate(90deg) translateX(6px); opacity: .7; }
-    html #columns .mon-card.mon-ko { opacity: .75; }
-    html #columns .mon-card.shiny .mon-head::after { content: "✦"; position: absolute; left: 36px; top: -2px; color: #ffe27a; font-size: 13px; text-shadow: 0 0 6px #fff3a0; pointer-events: none; animation: sh-twinkle 1.2s ease-in-out infinite alternate; }
     @keyframes mon-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 45% { transform: translateY(-3px) scale(.98, 1.03); } 55% { transform: translateY(-3px) scale(.98, 1.03); } }
     @keyframes mon-hop { 0%, 100% { transform: translateY(0) scale(1); } 40% { transform: translateY(-9px) scale(1.05); } 70% { transform: translateY(0) scale(1.08, .93); } }
     @keyframes mon-in-l { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
@@ -2796,14 +2639,7 @@ if (I18N) {
     @keyframes mon-blink { 0% { opacity: 1; } 50% { opacity: .15; } 100% { opacity: 1; } }
     @keyframes mon-heal { 0% { box-shadow: inset 3px 0 0 var(--side), 0 0 0 0 rgba(63,191,106,.6); } 100% { box-shadow: inset 3px 0 0 var(--side), 0 0 0 10px rgba(63,191,106,0); } }
     @keyframes mon-lowbar { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
-    @media (prefers-reduced-motion: reduce) { html #columns .mon-card, html #columns .mon-card *, html #columns .mon-card *::before, html #columns .mon-card .mon-head::after { animation: none !important; } }
-    html #columns .mon-card .hp-row { gap: 6px; margin-bottom: 0; }
-    html #columns .mon-card .hp-tag { font: 800 9px var(--mono); padding: 1px 4px; border-radius: 3px; background: #ffd54a; color: #3a2a00; letter-spacing: .05em; }
-    html #columns .mon-card .hp-bar-bg { height: 9px; border-radius: 5px; background: #0d1218; border: 1px solid #3a4656; padding: 1px; }
-    html #columns .mon-card .hp-bar-fill { border-radius: 3px; box-shadow: inset 0 2px 0 rgba(255,255,255,.3); }
-    html #columns .mon-card .hp-num { font: 600 11px var(--mono); color: var(--text-dim); text-align: right; margin: 2px 0 6px; }
-    html #columns .mon-card .hp-num b { color: var(--text); }
-    html[data-fond="clair"] #columns .mon-card .hp-bar-bg { background: #e4e7ec; border-color: #c3c8d0; }
+    @media (prefers-reduced-motion: reduce) { }
     html #columns #cheatPanel { display: block; padding: 12px; }
     html #columns #cheatPanel .accordion-header { padding: 0; margin: 0 0 10px; border: 0; pointer-events: none; }
     html #columns #cheatPanel .accordion-chevron { display: none; }
@@ -2842,14 +2678,6 @@ if (I18N) {
     html #columns .cheat-msg:not(:empty) { margin-top: 8px; }
     html #columns .cheat-msg.ok { color: var(--ok); } html #columns .cheat-msg.error { color: var(--bad); }
     html #libraryScreen #libraryHeader::before { display: none; }
-    html #columns .mon-card .mon-head { gap: 10px; align-items: center; margin-bottom: 8px; }
-    html #columns .mon-card .mon-sprite { flex: none; box-sizing: border-box; width: 52px; height: 52px; padding: 5px; object-fit: contain; object-position: 50% 50%; border-radius: 50%;
-        background: radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--side) 20%, transparent) 0 62%, transparent 63%); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--side) 30%, transparent); }
-    html #columns .mon-card .mon-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    html #columns .mon-card .mon-name-row { gap: 6px; row-gap: 4px; align-items: center; }
-    html #columns .mon-card .mon-types { margin: 0; gap: 5px; }
-    html #columns .mon-card .hp-row { margin: 2px 0 0; }
-    html #columns .mon-card .hp-num { margin: -2px 0 0; }
     html #columns #cheatPanel .accordion-header { font: 700 16px var(--cond); letter-spacing: normal; text-transform: none; color: var(--text); gap: 8px; }
     html #columns #cheatPanel .accordion-header .cat-icon-sm { width: 28px; height: 28px; border-radius: 8px; }
     html #columns #cheatPanel .accordion-header .cat-icon-sm svg { width: 17px; height: 17px; }
@@ -2879,11 +2707,9 @@ if (I18N) {
     #shinyAlert.show { animation: sa-in .45s cubic-bezier(.3,1.5,.5,1), sa-glow 1.2s ease-in-out .45s 4; }
     @keyframes sa-in { from { transform: translateY(-10px); opacity: 0; } }
     @keyframes sa-glow { 50% { box-shadow: 0 0 22px rgba(255,213,74,.55); } }
-    html #columns #mons .mon-card.shiny { overflow: hidden; }
-    html #columns #mons .mon-card.shiny::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(110deg, transparent 30%, rgba(255,236,160,.35) 50%, transparent 70%); transform: translateX(-100%); animation: sh-sweep 2.4s ease-in-out infinite; }
     @keyframes sh-sweep { to { transform: translateX(100%); } }
-    html #columns .nuz-count { margin-left: auto; font: 600 11px var(--mono); color: var(--text-dim); }
-    html #columns .nuz-count b { color: var(--text); }
+    .nuz-count { margin-left: auto; white-space: nowrap; font: 600 11px var(--mono); color: var(--text-dim); }
+    .nuz-count b { color: var(--text); }
     .nuz-list { display: grid; gap: 6px; }
     .nuz-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 5px 8px; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--card-border); }
     .nuz-area { grid-column: 1 / -1; font: 600 10.5px var(--mono); color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2917,21 +2743,7 @@ if (I18N) {
     .jm-ev time { font: 600 11px var(--mono); margin-right: 8px; }
     .jm-none { font-size: 12px; color: var(--text-dim); }
     .jm-nuz { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
-    @media (prefers-reduced-motion: reduce) { #detectRunner, #detectScene .ds-grass, #shinyAlert, html #columns #mons .mon-card.shiny::after { animation: none !important; } }
-    .catch-section .section-title small { font-weight: 500; color: var(--text-dim); margin-left: 4px; }
-    .catch-section .catch-st { margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 10.5px; background: var(--plate-hover); color: var(--text); }
-    .catch-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    .catch-chip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 62px; padding: 4px 4px 5px; border-radius: 10px; background: var(--plate-hover); border: 1px solid var(--card-border); cursor: default; }
-    .catch-chip img { width: 36px; height: 36px; margin: 3px 0 2px; image-rendering: pixelated; }
-    .catch-chips.many { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-    .catch-chips.many .catch-chip { width: auto; padding: 1px 2px 3px; }
-    .catch-chips.many .catch-chip img { width: 26px; height: 26px; margin: 1px 0; }
-    .catch-chips.many .catch-chip b { font-size: 11px; white-space: nowrap; }
-    .catch-chips.many .catch-chip small { font-size: 8.5px; line-height: 1; }
-    .catch-chip b { font: 700 12.5px var(--mono); color: var(--text); }
-    .catch-chip small { font-size: 9.5px; color: var(--text-dim); }
-    .catch-chip.best { border-color: #6fd36f; box-shadow: 0 0 0 1px rgba(111,211,111,.2) inset; }
-    .catch-chip.noted::after { content: "*"; position: absolute; top: 2px; right: 6px; font-size: 11px; color: var(--text-dim); }
+    @media (prefers-reduced-motion: reduce) { #detectRunner, #detectScene .ds-grass, #shinyAlert{ animation: none !important; } }
     .minimap-owned { font: 600 11px var(--mono); color: var(--text-dim); margin: -2px 0 6px; }
     .minimap-owned b { color: #6fd36f; }
     .enc-owned { color: #e25b4b; margin-left: 6px; font-size: 11px; vertical-align: 1px; }
@@ -3244,7 +3056,10 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         <div id="langMenuBar" class="lang-menu" translate="no"></div>
     </div>
 
-    <div id="gameViewPlaceholder"><span class="ph-embed">Choisis un jeu dans la bibliothèque pour commencer.</span><span class="ph-separate">Le jeu s'ouvre dans sa propre fenêtre : place-la à côté de PKLab. Les infos de combat, l'équipe et la carte s'affichent ici.</span></div>
+    <div id="gameViewPlaceholder"><span class="ph-embed">Choisis un jeu dans la bibliothèque pour commencer.</span><span class="ph-separate">Le jeu s'ouvre dans sa propre fenêtre : place-la à côté de PKLab. Les infos de combat, l'équipe et la carte s'affichent ici.</span>
+        <section id="teamMe" class="tb-band" translate="no" hidden><div class="tb-team"></div><div class="tb-box"></div></section>
+        <section id="teamFoe" class="tb-band" translate="no" hidden><div class="tb-team"></div><div class="tb-box"></div></section>
+    </div>
 
     <div id="detectOverlay" hidden>
         <div id="detectBox">
@@ -3285,7 +3100,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <div class="jm-tiles" id="jmTiles"></div>
             <div class="jm-sec" id="jmEvTitle"></div>
             <div class="jm-events" id="jmEvents"></div>
-            <label class="jm-nuz"><input type="checkbox" id="jmNuz"><span id="jmNuzTxt"></span></label>
+            <label class="jm-nuz"><input type="checkbox" id="jmNuz"><span id="jmNuzTxt"></span><span id="nuzCount" class="nuz-count"></span></label>
+<div id="nuzPanel" hidden><div id="nuzList" class="nuz-list"></div><div id="nuzHint" class="nuz-hint"></div></div>
         </div>
     </div>
 
@@ -3795,27 +3611,6 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
     <div id="columns">
         <div id="shinyAlert" translate="no" hidden></div>
         <button id="histBtn" type="button" translate="no"><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/></svg></span><span class="hb-l"></span><span class="hb-n"></span><span class="hb-go">›</span></button>
-        <div class="accordion-section" id="combatSection">
-            <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg></span>Combat</div>
-            <div class="accordion-body">
-                <div>
-                    <div class="col-title col-player"><span class="swatch"></span>Votre équipe</div>
-                    <div id="player-mons" class="mons-col"></div>
-                </div>
-                <div id="vsDivider">VS</div>
-                <div>
-                    <div class="col-title col-opponent"><span class="swatch"></span>Adversaire</div>
-                    <div id="mons" class="mons-col"></div>
-                </div>
-            </div>
-        </div>
-        <div id="nuzPanel" class="accordion-section" hidden>
-            <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a7 7 0 0 0-7 7v4l2 2v4h10v-4l2-2v-4a7 7 0 0 0-7-7z"/><circle cx="9" cy="11" r="1.6"/><circle cx="15" cy="11" r="1.6"/><path d="M10 20v-3M14 20v-3"/></svg></span><span translate="no">Nuzlocke</span><span id="nuzCount" class="nuz-count" translate="no"></span></div>
-            <div class="accordion-body">
-                <div id="nuzList" class="nuz-list" translate="no"></div>
-                <div id="nuzHint" class="nuz-hint" translate="no"></div>
-            </div>
-        </div>
         <div id="cheatPanel" class="accordion-section" hidden>
             <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg></span>Triches</div>
             <div class="accordion-body">
@@ -3956,18 +3751,10 @@ function typeBadge(name) {
     return `<span class="type-badge" style="background:${color}">${typeLabel(name).toLocaleUpperCase()}</span>`;
 }
 
-function tagList(names) {
-    return names.map(n => `<span class="tag">${n}</span>`).join("");
-}
-
 function typeTag(name) {
     const color = TYPE_COLORS[name] || "#999";
     return `<span class="type-badge type-tag" style="background:${color}">${typeLabel(name).toLocaleUpperCase()}</span>`;
 }
-function typeTagList(names) {
-    return names.map(typeTag).join("");
-}
-
 function hpColor(ratio) {
     if (ratio > 0.5) return "#6fd36f";
     if (ratio > 0.2) return "#ffb84f";
@@ -3994,29 +3781,10 @@ function renderIvs(ivs) {
 }
 
 const EV_ORDER = [["PV", "hp"], ["Atq", "atk"], ["Def", "def"], ["ASp", "spa"], ["DSp", "spd"], ["Vit", "spe"]];
-function renderEvs(evs) {
-    if (!evs || EV_ORDER.some(([, k]) => !Number.isInteger(evs[k]))) return "";
-    const total = EV_ORDER.reduce((sum, [, k]) => sum + evs[k], 0);
-    const cells = EV_ORDER.map(([label, k]) => `<span class="iv-cell${evs[k] >= 252 ? " iv-perfect" : ""}">${label}:<b>${evs[k]}</b></span>`).join("");
-    const tip = "EV : points d'effort (252 max par stat, 510 au total)";
-    return `<div class="iv-row ev-row" role="group" title="${tip}" aria-label="${tip}"><span class="iv-cell ev-tag">EV</span>${cells}`
-        + `<span class="iv-cell${total > 510 ? " iv-bad" : ""}">Total : <b>${total}</b>/510</span></div>`;
-}
-
-function renderHiddenPower(hp) {
-    if (!hp || !TYPE_COLORS[hp.type] || !Number.isInteger(hp.power)) return "";
-    return `<div class="mon-ability hp-line"><span>Puissance Cachée :</span> ${typeTag(hp.type)} <b>${hp.power}</b></div>`;
-}
-
 const SPRITE_FALLBACK = "if(!this.dataset.fb){this.dataset.fb=1;this.src='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+this.src.split('/').pop();}else{this.style.visibility='hidden';}";
 let currentGameKey = null;
 let currentRomFiche = null;
 const BASE_STAT_LABELS = ["PV", "Atq", "Def", "ASp", "DSp", "Vit"];
-
-function renderBaseStats(m, key) {
-    if (!m.id || m.id > 807) return "";
-    return `<button class="stats-btn fiche-btn" type="button" data-fiche-id="${m.id}">Fiche technique</button>`;
-}
 
 function baseStatsPanel(id, override) {
     const stats = override || BASE_STATS_GEN5[id - 1];
@@ -4032,12 +3800,6 @@ function baseStatsPanel(id, override) {
     });
     html += `<div class="base-stat-total">Total : <b>${stats.reduce((a, b) => a + b, 0)}</b></div></div>`;
     return html;
-}
-
-const cardOverrides = new Map();
-function isCardExpanded(key, side) {
-    if (cardOverrides.has(key)) return cardOverrides.get(key);
-    return side === "opponent";
 }
 
 const CT_ALL = {
@@ -4114,23 +3876,6 @@ const BALL_SPRITES = {
 BALL_SPRITES[4] = Object.assign({}, BALL_SPRITES[3], {13: "dusk", 14: "heal", 15: "quick", 16: "cherish", 492: "fast", 493: "level",
     494: "lure", 495: "heavy", 496: "love", 497: "friend", 498: "moon", 499: "sport", 500: "park", 576: "dream", 851: "beast"});
 BALL_SPRITES[5] = BALL_SPRITES[6] = BALL_SPRITES[7] = BALL_SPRITES[4];
-function renderCatch(m) {
-    const c = m.catch;
-    if (!c || !c.balls.length) return "";
-    const st = catchStatus(c);
-    const names = c.gen === 2 ? CT.b2 : CT.b;
-    const sprites = BALL_SPRITES[c.gen] || BALL_SPRITES[3];
-    const best = Math.max(...c.balls.map(b => b.pct));
-    const chips = c.balls.slice().sort((a, b) => b.pct - a.pct).map(b => {
-        const why = b.note ? CT[b.note] : b.why ? CT.why[b.why].replace("{n}", c.turn) : "";
-        const tip = names[b.item] + (why ? ` (${why})` : "");
-        return `<div class="catch-chip${b.pct === best ? " best" : ""}${b.note ? " noted" : ""}" title="${escapeAttr(tip)}">`
-            + `<img src="/data/ui/balls/${sprites[b.item]}_ball.png" alt="${escapeAttr(names[b.item])}" onerror="this.style.visibility='hidden'">`
-            + `<b>${fmtPct(b.pct)}</b>${b.qty ? `<small>×${b.qty}</small>` : ""}</div>`;
-    }).join("");
-    return `<div class="matchup-section catch-section" translate="no"><div class="section-title">◎ ${CT.title} ${st}</div><div class="catch-chips${c.balls.length > 9 ? " many" : ""}">${chips}</div></div>`;
-}
-
 const ST_ABBR = {
     fr: {slp: "SOM", par: "PAR", brn: "BRU", frz: "GEL", psn: "PSN", tox: "PSN"},
     en: {slp: "SLP", par: "PAR", brn: "BRN", frz: "FRZ", psn: "PSN", tox: "PSN"},
@@ -4143,161 +3888,6 @@ function statusBadge(s) {
     const label = s === "tox" ? (ST_TOX[PKLAB_LANG] || ST_TOX.en) : CT.sn[s];
     return `<span class="mon-st st-${s}" title="${escapeAttr(label || "")}" translate="no">${ab}</span>`;
 }
-
-function renderMon(m, side, idx) {
-    const key = `${side}-${idx}`;
-    const expanded = isCardExpanded(key, side);
-    let hpRow = "";
-    if (m.hpCur !== null && m.hpMax !== null && m.hpMax > 0) {
-        const ratio = Math.max(0, Math.min(1, m.hpCur / m.hpMax));
-        hpRow = `
-            <div class="hp-row">
-                ${statusBadge(m.status) || `<span class="hp-tag">PV</span>`}
-                <div class="hp-bar-bg"><div class="hp-bar-fill" style="width:${ratio*100}%;background:${hpColor(ratio)}"></div></div>
-            </div>
-            <div class="hp-num" data-hp="${m.hpCur}"><b>${m.hpCur}</b> / ${m.hpMax}</div>`;
-    }
-
-    const ivRow = renderIvs(m.ivs) + renderEvs(m.evs) + renderHiddenPower(m.hiddenPower);
-
-    let weakSection = "";
-    if (m.weak4.length || m.weak2.length) {
-        weakSection = `<div class="matchup-section weak-section">`
-            + `<div class="section-title">⚠ Faiblesses (subit plus de dégâts)</div>`
-            + (m.weak4.length ? `<div class="matchup-row"><span class="matchup-label label-x4">×4</span>${typeTagList(m.weak4)}</div>` : "")
-            + (m.weak2.length ? `<div class="matchup-row"><span class="matchup-label label-x2">×2</span>${typeTagList(m.weak2)}</div>` : "")
-            + `</div>`;
-    }
-
-    let resistSection = "";
-    if (m.resist.length) {
-        resistSection = `<div class="matchup-section resist-section">`
-            + `<div class="section-title">🛡 Résistances (subit moins de dégâts)</div>`
-            + `<div class="matchup-row">${typeTagList(m.resist)}</div>`
-            + `</div>`;
-    }
-
-    let immuneSection = "";
-    if (m.immune.length) {
-        immuneSection = `<div class="matchup-section immune-section">`
-            + `<div class="section-title">⊘ Immunisé (ne subit aucun dégât)</div>`
-            + `<div class="matchup-row">${typeTagList(m.immune)}</div>`
-            + `</div>`;
-    }
-
-    let threats = "";
-    const threat4 = m.threat4 || [];
-    const threat2 = m.threat2 || [];
-    if (threat4.length || threat2.length) {
-        threats += `<div class="threat-box">`;
-        threats += `<div class="threat-title">⚔ Menace pour votre équipe</div>`;
-        if (threat4.length) threats += `<div class="matchup-row"><span class="matchup-label label-threat4">×4</span>${tagList(threat4)}</div>`;
-        if (threat2.length) threats += `<div class="matchup-row"><span class="matchup-label label-threat2">×2</span>${tagList(threat2)}</div>`;
-        threats += `</div>`;
-    }
-
-    const spriteUrl = `/data/sprites/${m.id}.png`;
-    const glowColor = TYPE_COLORS[m.type1] || "#999";
-    const levelBadge = (m.level !== null && m.level !== undefined) ? `<span class="mon-level">Nv.${m.level}</span>` : "";
-    const abilityLine = m.ability
-        ? `<div class="mon-ability">Talent : <b class="info-click" data-info-kind="ability" data-info-name="${escapeAttr(m.ability)}">${m.ability}</b></div>`
-        : "";
-    const natureLine = m.nature
-        ? `<div class="mon-nature">Nature : <b class="info-click" data-info-kind="nature" data-info-name="${escapeAttr(m.nature)}">${m.nature}</b></div>`
-        : "";
-
-    const shinyBadge = m.shiny ? `<span class="mon-shiny-badge" title="Chromatique">&#10024;</span>` : "";
-    return `
-        <div class="mon-card${expanded ? "" : " collapsed"}${m.shiny ? " shiny" : ""}" data-card-key="${key}" data-card-side="${side}">
-            <div class="glow" style="background:${m.shiny ? "#ffd700" : glowColor}"></div>
-            <div class="mon-head">
-                <img class="mon-sprite" src="${spriteUrl}" alt="${m.name}" onerror="${SPRITE_FALLBACK}">
-                <div class="mon-head-text">
-                    <div class="mon-name-row">
-                        <span class="mon-label">${m.label}</span>
-                        <span class="mon-name">${m.name}</span>
-                        ${shinyBadge}
-                        ${levelBadge}
-                    </div>
-                    <div class="mon-types">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</div>
-                    ${hpRow}
-                </div>
-                <span class="mon-expand-chevron">&#9660;</span>
-            </div>
-            <div class="mon-details">
-                ${renderBaseStats(m, key)}
-                ${abilityLine}
-                ${natureLine}
-                ${ivRow}
-                ${weakSection}
-                ${resistSection}
-                ${immuneSection}
-                ${renderCatch(m)}
-                ${threats}
-            </div>
-        </div>`;
-}
-
-function renderColumn(el, mons, emptyText, side) {
-    const html = !mons || mons.length === 0
-        ? `<div class="empty-col">${emptyText}</div>`
-        : mons.map((m, idx) => renderMon(m, side, idx)).join("");
-    if (el._pklabHtml === html) return;
-    el._pklabHtml = html;
-    const prev = {};
-    el.querySelectorAll(".mon-card").forEach(c => {
-        const sp = c.querySelector(".mon-sprite"), f = c.querySelector(".hp-bar-fill");
-        const hn = c.querySelector(".hp-num");
-        prev[c.dataset.cardKey] = { src: sp ? sp.getAttribute("src") : "", w: f ? parseFloat(f.style.width) : NaN, hp: hn ? parseInt(hn.dataset.hp, 10) : NaN };
-    });
-    el.innerHTML = html;
-    el.querySelectorAll(".mon-card").forEach((c, i) => {
-        const sp = c.querySelector(".mon-sprite"), f = c.querySelector(".hp-bar-fill");
-        const w = f ? parseFloat(f.style.width) : NaN;
-        if (!isNaN(w)) c.classList.toggle("mon-ko", w <= 0), c.classList.toggle("mon-low", w > 0 && w <= 25);
-        const p = prev[c.dataset.cardKey];
-        if (!p || !sp || p.src !== sp.getAttribute("src")) {
-            c.style.setProperty("--i", i);
-            c.classList.add("mon-in");
-            return;
-        }
-        if (f && !isNaN(p.w) && !isNaN(w) && p.w !== w) {
-            f.style.transition = "none";
-            f.style.width = p.w + "%";
-            void f.offsetWidth;
-            f.style.transition = "";
-            f.style.width = w + "%";
-            c.classList.add(w < p.w ? "mon-hit" : "mon-heal");
-        }
-        const n = c.querySelector(".hp-num b");
-        if (n && p.hp !== undefined && !isNaN(p.hp)) {
-            const to = parseInt(n.textContent, 10), from = p.hp, t0 = performance.now();
-            if (from !== to) {
-                n.textContent = from;
-                const step = t => { const k = Math.min(1, (t - t0) / 900); n.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(step); };
-                requestAnimationFrame(step);
-            }
-        }
-    });
-}
-
-function onColumnClick(e) {
-    const ficheBtn = e.target.closest(".fiche-btn");
-    if (ficheBtn) {
-        openFiche(Number(ficheBtn.dataset.ficheId));
-        return;
-    }
-    const head = e.target.closest(".mon-head");
-    if (!head) return;
-    const card = head.closest(".mon-card");
-    if (!card) return;
-    const key = card.dataset.cardKey;
-    const side = card.dataset.cardSide;
-    cardOverrides.set(key, !isCardExpanded(key, side));
-    card.classList.toggle("collapsed");
-}
-document.getElementById("mons").addEventListener("click", onColumnClick);
-document.getElementById("player-mons").addEventListener("click", onColumnClick);
 
 const shiny4Btn = document.getElementById("shiny4Btn");
 const ndsStateButtons = [document.getElementById("ndsStateSave"), document.getElementById("ndsStateLoad")];
@@ -4358,7 +3948,7 @@ const shiny4Refresh = guardedRefresh(async (current, signal) => {
     let d;
     try { d = await (await fetch("/api/shiny4-status", { signal })).json(); } catch (e) { return; }
     if (!current() || !d || typeof d !== "object") return;
-    shiny4Active = !!d.active;
+    if (shiny4Active !== !!d.active) { shiny4Active = !!d.active; drawBands(); }
     shiny4Next = d.available || shiny4Active ? 0 : Date.now() + 4200;
     if (!document.hidden) renderShiny4(d);
     if (!shiny4Active) { shiny4SeenAt = 0; return; }
@@ -4503,9 +4093,9 @@ async function syncSidebarToBackend() {
         await fetch("/api/sidebar", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ collapsed: sidebarCollapsed }),
+            body: JSON.stringify({ collapsed: sidebarCollapsed, band: bandSide }),
         });
-    } catch (e) {  }
+    } catch (e) { bandSide = -1; }
 }
 
 function resetStatsOverlay() {
@@ -4517,8 +4107,177 @@ function resetStatsOverlay() {
 sidebarToggle.addEventListener("click", () => {
     sidebarCollapsed = !sidebarCollapsed;
     applySidebarState();
-    syncSidebarToBackend();
+    const before = bandSide;
+    drawBands();
+    if (bandSide === before) syncSidebarToBackend();
 });
+
+const BT_ALL = {
+    fr: { me: "Ton équipe", foe: "Équipe adverse", lv: "Nv.", hp: "PV", ko: "K.O.", unseen: "Pas encore vu", shiny: "Chromatique", talent: "Talent", nature: "Nature",
+          weak: "Craint", resist: "Résiste", immune: "Immunisé", hp_: "Puissance Cachée", cap: "Capture", sheet: "Fiche technique", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
+    en: { me: "Your team", foe: "Opposing team", lv: "Lv.", hp: "HP", ko: "Fainted", unseen: "Not seen yet", shiny: "Shiny", talent: "Ability", nature: "Nature",
+          weak: "Weak to", resist: "Resists", immune: "Immune", hp_: "Hidden Power", cap: "Catch", sheet: "Info sheet", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
+    es: { me: "Tu equipo", foe: "Equipo rival", lv: "Nv.", hp: "PS", ko: "Debilitado", unseen: "Aún no visto", shiny: "Variocolor", talent: "Habilidad", nature: "Naturaleza",
+          weak: "Débil a", resist: "Resiste", immune: "Inmune", hp_: "Poder Oculto", cap: "Captura", sheet: "Ficha técnica", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
+};
+const BT = BT_ALL[PKLAB_LANG] || BT_ALL.en;
+const DARK_TYPES = new Set(["Combat", "Poison", "Spectre", "Dragon", "Tenebres"]);
+const bandEls = { player: document.getElementById("teamMe"), opponent: document.getElementById("teamFoe") };
+const FI_MAX = 3;
+let bandData = null, bandSide = 0, bandHover = null, bandPin = null;
+const hpRatio = m => m.hpMax > 0 ? Math.max(0, Math.min(1, m.hpCur / m.hpMax)) : 0;
+const hpText = m => m.hpMax > 0 ? (m.hpCur > 0 ? `${m.hpCur} / ${m.hpMax}` : BT.ko) : "";
+const hpBar = m => `<span class="tb-hp"><i data-hp="${m.id}-${m.pid}" style="width:${hpRatio(m) * 100}%;background:${hpColor(hpRatio(m))}"></i></span>`;
+const monPic = m => m ? `<img class="tb-spr" src="/data/sprites/${m.id}.png" alt="" onerror="${SPRITE_FALLBACK}">${m.shiny ? `<em title="${BT.shiny}">✦</em>` : ""}`
+    : `<img src="/data/ui/items/poke_ball.png" alt="">`;
+const typeChip = (t, x4) => `<span class="tb-ty${DARK_TYPES.has(t) ? " w" : ""}${x4 ? " x4" : ""}" style="background:${TYPE_COLORS[t] || "#999"}">${typeLabel(t)}${x4 ? " ×4" : ""}</span>`;
+
+function teamCard(m, side, i) {
+    if (!m) return `<div class="tb-card un"><span class="tb-im">${monPic(null)}</span><span class="tb-x"><span class="tb-n">${BT.unseen}</span></span></div>`;
+    const name = escapeAttr(tr(m.name)), cls = (m.hpMax > 0 && m.hpCur <= 0 ? " ko" : "") + (m.active ? " act" : "");
+    return `<button type="button" class="tb-card${cls}" data-side="${side}" data-i="${i}" style="--t:${TYPE_COLORS[m.type1] || "#999"}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}">`
+        + `<span class="tb-im">${monPic(m)}</span><span class="tb-x"><span class="tb-n">${name}</span>${hpBar(m)}`
+        + `<span class="tb-r"><span class="tb-lv">${statusBadge(m.status) || BT.lv + m.level}</span><span class="tb-pv">${hpText(m)}</span></span></span></button>`;
+}
+
+function catchChips(m) {
+    const c = m.catch;
+    if (!c || !c.balls.length) return "";
+    const names = c.gen === 2 ? CT.b2 : CT.b, sprites = BALL_SPRITES[c.gen] || BALL_SPRITES[3];
+    return `<div class="tb-cap"><div class="tb-k">${BT.cap} ${catchStatus(c)}</div><div class="tb-ch">` + c.balls.slice().sort((a, b) => b.pct - a.pct).slice(0, 4).map(b => {
+        const why = b.note ? CT[b.note] : b.why ? CT.why[b.why].replace("{n}", c.turn) : "";
+        return `<span class="tb-ball" title="${escapeAttr(names[b.item] + (why ? ` (${why})` : ""))}"><img src="/data/ui/balls/${sprites[b.item]}_ball.png" alt="${escapeAttr(names[b.item])}" onerror="this.style.visibility='hidden'"><b>${fmtPct(b.pct)}</b></span>`;
+    }).join("") + `</div></div>`;
+}
+
+function statTable(m) {
+    if (!m.ivs) return "";
+    const dv = m.ivs.dv, max = dv ? 15 : 31, keys = dv ? ["hp", "atk", "def", "spa", "spe"] : EV_ORDER.map(x => x[1]);
+    const labels = dv ? [...BT.st.slice(0, 3), BT.spe, BT.st[5]] : BT.st, evs = m.evs && keys.every(k => Number.isInteger(m.evs[k]));
+    const row = (name, src, mark) => `<span>${name}</span>` + keys.map(k => `<b class="${mark ? src[k] >= max ? "hi" : src[k] <= 5 ? "lo" : "" : ""}">${src[k]}</b>`).join("");
+    return `<div class="tb-st" style="--n:${keys.length}"><span></span>${labels.map(l => `<span>${l}</span>`).join("")}${row(dv ? "DV" : "IV", m.ivs, true)}${evs && !dv ? row("EV", m.evs) : ""}</div>`;
+}
+
+function battleSheet(m) {
+    const types = (label, list, x4 = [], cls = "") => list.length + x4.length ? `<div class="${cls}"><div class="tb-k">${label}</div><div class="tb-ch">${x4.map(t => typeChip(t, true)).join("")}${list.map(t => typeChip(t)).join("")}</div></div>` : "";
+    const info = (label, kind, v) => v ? `<div><span class="tb-k">${label}</span><b class="info-click" data-info-kind="${kind}" data-info-name="${escapeAttr(v)}">${escapeAttr(tr(v))}</b></div>` : "";
+    const pair = info(BT.talent, "ability", m.ability) + info(BT.nature, "nature", m.nature), hp = m.hiddenPower;
+    return `<article class="tb-sheet" style="--t:${TYPE_COLORS[m.type1] || "#999"}"><header><span class="tb-im">${monPic(m)}</span><div><h3><span>${escapeAttr(tr(m.name))}</span>`
+        + (m.id <= 807 ? `<button type="button" class="tb-more" data-fiche-id="${m.id}" title="${BT.sheet}" aria-label="${BT.sheet}">i</button>` : "") + `</h3>`
+        + `<div class="tb-ch">${typeChip(m.type1)}${m.type2 ? typeChip(m.type2) : ""}</div></div></header>`
+        + types(BT.weak, m.weak2, m.weak4) + catchChips(m) + (pair ? `<div class="tb-two">${pair}</div>` : "") + statTable(m)
+        + types(BT.resist, m.resist, [], "tb-extra") + types(BT.immune, m.immune, [], "tb-extra")
+        + (hp && TYPE_COLORS[hp.type] && Number.isInteger(hp.power) ? `<div class="tb-r tb-extra"><span class="tb-k">${BT.hp_}</span><span class="tb-ch">${typeChip(hp.type)}<b>${hp.power}</b></span></div>` : "") + `</article>`;
+}
+
+const spriteZooms = new Map();
+function trimSprite(img) {
+    let z = spriteZooms.get(img.src);
+    if (!z) {
+        const c = document.createElement("canvas"), w = c.width = img.naturalWidth, h = c.height = img.naturalHeight, x = c.getContext("2d");
+        let a = w, b = 0, t = h, u = 0;
+        try {
+            x.drawImage(img, 0, 0);
+            const d = x.getImageData(0, 0, w, h).data;
+            for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) { const X = n % w, Y = n / w | 0; a = Math.min(a, X); b = Math.max(b, X); t = Math.min(t, Y); u = Math.max(u, Y); }
+        } catch (e) { return; }
+        if (b < a) return;
+        z = `scale(${Math.min(2.4, .98 * w / Math.max(b - a + 1, u - t + 1))}) translate(${(w - a - b - 1) / 2 / w * 100}%, ${(h - t - u - 1) / 2 / h * 100}%)`;
+        spriteZooms.set(img.src, z);
+    }
+    img.style.transform = z;
+}
+
+function setBandHtml(el, html) {
+    if (el._html === html) return false;
+    el._html = html;
+    const old = new Map([...el.querySelectorAll("[data-hp]")].map(e => [e.dataset.hp, e.style.width]));
+    const focus = el.contains(document.activeElement) && document.activeElement.dataset.i;
+    el.innerHTML = html;
+    el.querySelectorAll(".tb-spr").forEach(m => m.complete && m.naturalWidth ? trimSprite(m) : m.addEventListener("load", () => trimSprite(m), { once: true }));
+    el.querySelectorAll("[data-hp]").forEach(e => {
+        const from = old.get(e.dataset.hp), to = e.style.width;
+        if (from && from !== to) { e.style.width = from; void e.offsetWidth; e.style.width = to; }
+    });
+    if (focus) el.querySelector(`[data-i="${focus}"]`)?.focus({ preventScroll: true });
+    return true;
+}
+
+function fitSheets(box, n, side, bw, bh) {
+    let best = null;
+    const tries = [];
+    for (const lite of [false, true]) for (let cols = 1; cols <= n; cols++) tries.push([lite, cols]);
+    for (const [lite, cols] of tries) {
+        if (lite && best.k >= .86) break;
+        box.classList.toggle("lite", lite);
+        box.style.setProperty("--cols", cols);
+        let k = 1, w = 0;
+        for (let pass = 0; pass < 3; pass++) {
+            w = Math.max(190 * cols, Math.min(bw / k, 340 * cols));
+            box.style.width = w + "px";
+            k = Math.min(1, bw / w, bh / box.offsetHeight);
+        }
+        if (!best || k > best.k + .02) best = { k, w, lite, cols };
+        if (k >= .98) break;
+    }
+    box.classList.toggle("lite", best.lite);
+    box.style.setProperty("--cols", best.cols);
+    box.style.width = best.w + "px";
+    box.style.transform = `scale(${best.k})`;
+    box.style.transformOrigin = side === "player" ? "100% 0" : "0 0";
+    return best.k;
+}
+
+function drawBands() {
+    const on = !!bandData && !shiny4Active && bandData.playerMons.length > 0;
+    const W = innerWidth - (sidebarCollapsed ? 0 : 320), H = innerHeight - 48;
+    const side = on ? Math.floor(Math.min(Math.max((W - H * (bandData.gameRatio || 1.5)) / 2, Math.min(230, W * .26)), (W - 200) / 2)) : 0;
+    gameViewPlaceholder.classList.toggle("banded", on);
+    if (side !== bandSide) { bandSide = side; syncSidebarToBackend(); }
+    const rows = on ? { player: bandData.playerMons, opponent: [...bandData.mons, ...(bandData.foeBench || []), ...Array(bandData.foeUnseen || 0).fill(null)] } : { player: [], opponent: [] };
+    const pick = bandPin || bandHover, u = Math.min((H - 24) / 384, (side - 24) / 76, 3.4);
+    for (const [name, el] of Object.entries(bandEls)) {
+        const list = rows[name], chosen = pick && pick[0] === name && list[pick[1]];
+        el.hidden = !list.length;
+        if (el.hidden) continue;
+        el.style.width = side + "px";
+        el.style.setProperty("--u", u + "px");
+        el.classList.toggle("nar", (side - 24) / u < 92);
+        const [team, box] = el.children, shown = chosen ? [chosen] : list.filter(m => m && m.active).slice(0, FI_MAX);
+        setBandHtml(team, list.map((m, i) => teamCard(m, name, i)).join(""));
+        team.querySelectorAll(".tb-card").forEach((c, i) => { c.classList.toggle("sel", chosen === list[i] && !!chosen); if (c.dataset.i) c.setAttribute("aria-pressed", !!bandPin && chosen === list[i]); });
+        box.hidden = !shown.length;
+        if (!shown.length) { setBandHtml(box, ""); el.classList.remove("dense"); continue; }
+        const key = [side, H, list.length].join();
+        if (setBandHtml(box, shown.map(battleSheet).join("")) || box._fit !== key) {
+            box._fit = key;
+            for (const dense of [false, true]) {
+                el.classList.toggle("dense", dense);
+                if (fitSheets(box, shown.length, name, side - 24, H - 34 - team.offsetHeight) >= .84) break;
+            }
+        }
+    }
+}
+
+function renderTeams(data) {
+    bandData = data && data.playerMons ? data : null;
+    if (!bandData) bandPin = bandHover = null;
+    drawBands();
+}
+
+for (const el of Object.values(bandEls)) {
+    const at = e => { const c = e.target.closest(".tb-card[data-i]"); return c && [c.dataset.side, +c.dataset.i]; };
+    const same = (a, b) => String(a) === String(b);
+    el.addEventListener("pointerover", e => { const n = at(e); if (n && !same(n, bandHover)) { bandHover = n; drawBands(); } });
+    el.addEventListener("pointerleave", () => { if (bandHover) { bandHover = null; drawBands(); } });
+    el.addEventListener("click", e => {
+        const more = e.target.closest(".tb-more"), n = at(e);
+        if (more) return openFiche(Number(more.dataset.ficheId));
+        if (n) { bandPin = same(n, bandPin) ? null : n; if (!bandPin) bandHover = null; drawBands(); }
+    });
+    el.addEventListener("keydown", e => { if (e.key === "Escape" && bandPin) { bandPin = bandHover = null; drawBands(); } });
+}
+window.addEventListener("resize", () => drawBands());
 
 const embeddedMenuBar = document.getElementById("embeddedMenuBar");
 let dsmMenuData = [];
@@ -5104,7 +4863,6 @@ reopenLibraryBtn.addEventListener("click", async () => {
 });
 
 renderLibrary();
-
 
 function loadLastLaunch() {
     try {
@@ -7711,10 +7469,9 @@ function fmtPlay(sec) {
 }
 
 const NUZ_NEXT = { alive: "dead", dead: "miss", miss: "alive", pending: "alive" };
-let journalLastFetch = 0, journalBusy = false;
 function renderNuzlocke(j) {
     const panel = document.getElementById("nuzPanel");
-    if (!j || !j.nuzlocke) { panel.hidden = true; return; }
+    if (!j || !j.nuzlocke) { panel.hidden = true; document.getElementById("nuzCount").textContent = ""; return; }
     panel.hidden = false;
     const routes = Object.entries(j.routes || {}).sort((a, b) => (a[1].t || 0) - (b[1].t || 0));
     const alive = routes.filter(([, r]) => r.st === "alive").length, dead = routes.filter(([, r]) => r.st === "dead").length;
@@ -7731,21 +7488,9 @@ document.getElementById("nuzList").addEventListener("click", async e => {
     if (!b) return;
     e.stopPropagation();
     const d = await (await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ route: b.dataset.area, status: NUZ_NEXT[b.dataset.st] || "alive" }) })).json().catch(() => ({}));
+        body: JSON.stringify({ rom: journalModalRom, route: b.dataset.area, status: NUZ_NEXT[b.dataset.st] || "alive" }) })).json().catch(() => ({}));
     if (d.ok) renderNuzlocke(d.journal);
 });
-async function refreshJournal(force) {
-    if (document.hidden && !force) return;
-    if (journalBusy || (!force && Date.now() - journalLastFetch < 4000)) return;
-    journalBusy = true;
-    journalLastFetch = Date.now();
-    try {
-        const d = await (await fetch("/api/journal", { cache: "no-store" })).json();
-        if (!document.hidden) renderNuzlocke(d.journal);
-    } catch (e) {}
-    journalBusy = false;
-}
-
 function saveLeadMon(playerMons) {
     const last = loadLastLaunch();
     const lead = (playerMons || [])[0];
@@ -7788,21 +7533,20 @@ async function openJournal(rom, label) {
     document.getElementById("jmEvents").innerHTML = evs.length ? evs.map(journalEventHtml).join("") : `<div class="jm-none">${JT.none}</div>`;
     document.getElementById("jmNuz").checked = !!j.nuzlocke;
     document.getElementById("jmNuzTxt").textContent = JT.nuz;
+    renderNuzlocke(j);
     document.getElementById("journalModal").hidden = false;
 }
 document.getElementById("jmClose").addEventListener("click", () => { document.getElementById("journalModal").hidden = true; });
 document.getElementById("journalModal").addEventListener("click", e => { if (e.target.id === "journalModal") e.target.hidden = true; });
 document.getElementById("jmNuz").addEventListener("change", async e => {
     if (!journalModalRom) return;
-    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rom: journalModalRom, nuzlocke: e.target.checked }) }).catch(() => {});
-    refreshJournal(true);
+    const d = await (await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rom: journalModalRom, nuzlocke: e.target.checked }) }).catch(() => null))?.json().catch(() => null);
+    if (d && d.ok) renderNuzlocke(d.journal);
 });
 const poll = guardedRefresh(async (current, signal) => {
     const statusEl = document.getElementById("status");
     const statusText = document.getElementById("statusText");
-    const monsEl = document.getElementById("mons");
-    const playerMonsEl = document.getElementById("player-mons");
 
     try {
         const res = await fetch("pokemon_battle_data.json?_=" + Date.now(), { cache: "no-store", signal });
@@ -7828,8 +7572,7 @@ const poll = guardedRefresh(async (current, signal) => {
             statusText.textContent = "En attente d'un jeu";
             statusEl.classList.remove("live");
             statusEl.classList.add("stale");
-            renderColumn(monsEl, [], "(aucun combat en cours)", "opponent");
-            renderColumn(playerMonsEl, [], "(équipe non détectée)", "player");
+            renderTeams(null);
             hideCheats();
             hideMinimap();
             return;
@@ -7838,8 +7581,7 @@ const poll = guardedRefresh(async (current, signal) => {
             statusText.textContent = `${gameLabel(data.game)} - pas de signal (dernières données il y a ${formatAge(ageSec)} : l'émulateur/le script sont-ils bien lancés ?)`;
             statusEl.classList.remove("live");
             statusEl.classList.add("stale");
-            renderColumn(monsEl, [], "(pas de script actif - rien à afficher)", "opponent");
-            renderColumn(playerMonsEl, [], "(pas de script actif - rien à afficher)", "player");
+            renderTeams(null);
             hideCheats();
             hideMinimap();
             return;
@@ -7855,11 +7597,9 @@ const poll = guardedRefresh(async (current, signal) => {
         statusEl.classList.remove("stale");
         statusEl.classList.add("live");
 
-        renderColumn(monsEl, data.mons, data.battleType === "trainer" ? "(le dresseur va envoyer un Pokémon)" : "(aucun combat en cours)", "opponent");
-        renderColumn(playerMonsEl, data.playerMons, "(équipe non détectée)", "player");
+        renderTeams(data);
         checkForShinyAlert(data.mons);
         saveLeadMon(data.playerMons);
-        refreshJournal();
         refreshCheats();
         refreshMinimap();
     } catch (e) {
@@ -7867,8 +7607,7 @@ const poll = guardedRefresh(async (current, signal) => {
         statusText.textContent = "Pas de données (le script Lua tourne-t-il ? un combat a-t-il eu lieu ?)";
         statusEl.classList.remove("live");
         statusEl.classList.add("stale");
-        renderColumn(monsEl, [], "(aucun combat en cours)", "opponent");
-        renderColumn(playerMonsEl, [], "(équipe non détectée)", "player");
+        renderTeams(null);
         hideCheats();
         hideMinimap();
     }
@@ -7951,26 +7690,8 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
     }, 1500);
 });
 
-function loadCollapsedSet() {
-    try {
-        return new Set(JSON.parse(localStorage.getItem("pklab_collapsed_sections") || "[]"));
-    } catch (e) { return new Set(); }
-}
-const collapsedSections = loadCollapsedSet();
-
-function applySectionCollapse(section) {
-    section.classList.toggle("collapsed", collapsedSections.has(section.id || section.dataset.section));
-}
-
-document.querySelectorAll(".accordion-section").forEach(section => {
-    const key = section.id || section.dataset.section;
-    applySectionCollapse(section);
-    section.querySelector(".accordion-header").addEventListener("click", () => {
-        section.classList.toggle("collapsed");
-        if (section.classList.contains("collapsed")) collapsedSections.add(key);
-        else collapsedSections.delete(key);
-        try { localStorage.setItem("pklab_collapsed_sections", JSON.stringify([...collapsedSections])); } catch (e) {}
-    });
+document.querySelectorAll("#columns .accordion-section").forEach(section => {
+    section.querySelector(".accordion-header").addEventListener("click", () => section.classList.toggle("collapsed"));
 });
 
 let lastMinimapName = null;
@@ -7980,6 +7701,16 @@ const minimapDot = document.getElementById("minimapDot");
 const minimapName = document.getElementById("minimapName");
 const minimapWrap = document.getElementById("minimapWrap");
 let lastMinimapData = null;
+function fitColumn() {
+    minimapWrap.style.width = minimapHint.style.display = "";
+    const over = () => columns.scrollHeight - columns.clientHeight;
+    if (over() <= 0 || !minimapWrap.offsetHeight) return;
+    minimapHint.style.display = "none";
+    const h = minimapWrap.offsetHeight;
+    if (over() > 0) minimapWrap.style.width = Math.max(.35, (h - over()) / h) * 100 + "%";
+}
+const minimapHint = document.getElementById("minimapHint");
+{ const ro = new ResizeObserver(fitColumn); [columns, ...columns.querySelectorAll(".accordion-section")].forEach(e => ro.observe(e)); minimapImg.addEventListener("load", fitColumn); }
 const mapModal = document.getElementById("mapModal");
 
 function hideMinimap() {
@@ -10002,7 +9733,7 @@ document.addEventListener("keydown", e => {
     let pending = false;
     const soon = records => {
         if (pending) return;
-        if (Array.isArray(records) && !records.some(({ target }) => !target.closest("#columns, #statusText, #speedWrap .sp-val, #shiny4Slots"))) return;
+        if (Array.isArray(records) && !records.some(({ target }) => !target.closest("#columns, #statusText, #speedWrap .sp-val, #teamMe, #teamFoe, #shiny4Slots"))) return;
         pending = true;
         requestAnimationFrame(() => { pending = false; check(); });
     };
