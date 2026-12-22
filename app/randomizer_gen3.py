@@ -3,6 +3,7 @@ import struct
 
 import numpy as np
 
+import nature_gb
 from randomizer_gen4 import to4_method, to4_type, to5_method, to5_type
 from shiny_patch import THUMB_NOP
 
@@ -312,7 +313,7 @@ class Gen3Rom:
         q = ptr - GBA
         for k in range(size):
             iv, lv, sp = struct.unpack_from("<HHH", self.rom, q + step * k)
-            if not (1 <= lv <= 100 and sp in self.nat_of and iv <= 255):
+            if not (1 <= lv & 0xFF <= 100 and sp in self.nat_of and iv <= 255):
                 return False
         return True
 
@@ -497,7 +498,7 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
         team, used, is_rival = [], set(), False
         for k in range(n):
             p = party + step * k
-            lv = struct.unpack_from("<H", g.rom, p + 2)[0]
+            lv = g.rom[p + 2]
             old = g.nat(struct.unpack_from("<H", g.rom, p + 4)[0])
             new = old
             if old in old_lines:
@@ -969,7 +970,7 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
         mons = []
         for k in range(n):
             p = q + step * k
-            iv, lv, sp = struct.unpack_from("<HHH", g.rom, p)
+            iv, lv, _, sp = struct.unpack_from("<HBBH", g.rom, p)
             item = struct.unpack_from("<H", g.rom, p + 6)[0] if flags & 2 else 0
             moves = list(struct.unpack_from("<4H", g.rom, p + (8 if flags & 2 else 6))) if flags & 1 else None
             mons.append({"iv": iv, "lv": lv, "sp": sp, "item": item, "moves": moves})
@@ -999,18 +1000,18 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
                         best_moves(g, nat, d["lv"] & 0xFF) if opts["betterMovesets"] else moves_at_level(g, nat, d["lv"] & 0xFF)
         if hc:
             for d in mons:
-                d["s"], d["lv"] = g.nat(d["sp"]), d["lv"] & 0xFF
+                d["s"] = g.nat(d["sp"])
             hc.grow(cat, mons, lambda s, lv: {"iv": 255, "sp": g.internal(s), "item": 0})
             cname = classes[g.rom[o + 1]] if g.rom[o + 1] < len(classes) else ""
             hc.equip(cat, mons, f"{cname} {decode(g.rom, o + 4, 12)}")
-            new_flags |= 1 if cat == "Regular" else 3
+            new_flags |= 3
             for d in mons:
                 d["iv"] = 255
             for ow in owners:
                 struct.pack_into("<I", g.rom, ow + 0x1C, struct.unpack_from("<I", g.rom, ow + 0x1C)[0] | 7)
         out = bytearray()
         for d in mons:
-            out += struct.pack("<HHH", d["iv"], d["lv"], d["sp"])
+            out += struct.pack("<HBBH", d["iv"], d["lv"], nature_gb.mark(d["nature"], d["ability"]) if "nature" in d else 0, d["sp"])
             if new_flags & 1:
                 out += struct.pack("<H", d["item"]) + struct.pack("<4H", *d["moves"]) if new_flags & 2 else \
                     struct.pack("<4H", *d["moves"]) + b"\0\0"

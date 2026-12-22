@@ -1135,7 +1135,7 @@ DV_SIG = bytes.fromhex("9a7788889888988898889888")
 ATTR_SIG = bytes.fromhex("000019d303440000 0019d3034400".replace(" ", ""))
 TYPE1_RE = re.compile(rb"\x62\x6b\x2a\xfe\xff\xc8\xea(..)\x2a\xea(..)\x3e\x01\xea..\xe5\x3e.\xcd(..)\xe1\x18", re.S)
 TYPE2_RE = re.compile(rb"\xcd..\xfa(..)\x3d\x21(..)\x01\x30\x00\xcd(..)\x54\x5d\xe1\x06\x04\x2a\x12\x13\x05", re.S)
-MOVE_TIERS = (1, 9, 15, 21, 28, 35, 43, 52)
+MOVE_TIERS = (1, 14, 24, 38)
 STUB_SIZE = 10
 
 
@@ -1166,16 +1166,16 @@ def _move_table_sites(g):
 
 def _move_table_code(sites):
     one, two, _ = sites
-    code = bytearray(b"\x21\0\0\x11" + (8 * MAX_SPECIES).to_bytes(2, "little") + b"\xfa" + one.group(1))
+    code = bytearray(b"\x21\0\0\x11" + (16 * MAX_SPECIES).to_bytes(2, "little") + b"\xfa" + one.group(1))
     jumps = []
     for lv in MOVE_TIERS[1:]:
         code += bytes([0xFE, lv, 0x38, 0, 0x19])
         jumps.append(len(code) - 2)
     for j in jumps:
         code[j] = len(code) - j - 1
-    code += b"\xfa" + one.group(2) + b"\x3d\xe5\x6f\x26\x00\x29\x29\x29\xd1\x19\xe5\xfa" + two.group(1) \
-        + b"\x3d\x21" + two.group(2) + b"\x01\x30\x00\xcd" + two.group(3) + b"\x54\x5d\xe1\x7e\xa7\xc8" \
-        + b"\x06\x04\x2a\x12\x13\x05\x20\xfa\xe5\x21\x11\x00\x19\x54\x5d\xe1\x06\x04\x2a\x12\x13\x05\x20\xfa\xc9"
+    code += b"\xfa" + one.group(2) + b"\x3d\xe5\x6f\x26\x00\x29\x29\x29\x29\xd1\x19\xe5\xfa" + two.group(1) \
+        + b"\x3d\x21" + two.group(2) + b"\x01\x30\x00\xcd" + two.group(3) + b"\x54\x5d\xe1\x1b" \
+        + b"\x06\x05\x2a\x12\x13\x05\x20\xfa\xe5\x21\x11\x00\x19\x54\x5d\xe1\x06\x04\x2a\x12\x13\x05\x20\xfa\xc9"
     code[1:3] = (0x4000 + len(code)).to_bytes(2, "little")
     return bytes(code)
 
@@ -1184,10 +1184,10 @@ def _write_move_table(g, d, sites, stub_at, brain):
     one, _, bank = sites
     code = _move_table_code(sites)
     table = bytearray()
-    for lv in MOVE_TIERS:
+    for _ in MOVE_TIERS:
         for s in range(1, MAX_SPECIES + 1):
-            moves = brain.build(s, 0, lv, "Regular")["moves"]
-            table += bytes(moves) + bytes(d.move(m)["pp"] if m else 0 for m in moves)
+            b = brain.build(s, 0, set())
+            table += bytes([b["item"]]) + bytes(b["moves"]) + bytes(d.move(m)["pp"] if m else 0 for m in b["moves"]) + bytes(7)
     base = bank * 0x4000
     g.rom[base:base + len(code) + len(table)] = code + table
     call = one.start(3) - 1
@@ -1256,12 +1256,14 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R, hc=None):
                         hc.grow(cat, t["mons"], lambda s, lv: {"sp": s, "item": 0})
                         t["kind"] |= 3
                         added = len(t["mons"]) - len(base["mons"])
-                    if t["kind"] & 1:
+                    if t["kind"]:
+                        t["kind"] = 3
                         hc.equip(cat, t["mons"], g.trainer_groups[c - 1][1][k][0].title() or f"classe {c}")
-                        items += cat != "Regular"
+                        items += 1
                     else:
                         hc.trainers += 1
                         hc.mons += len(t["mons"])
+                        hc.items += len(t["mons"])
             plans.append({"t": t, "cat": cat, "base": base, "added": added, "items": items})
     shuffled = _shuffle_trainer_names(groups, rng) if opts["shuffleTrainerNames"] else 0
     room = bank_end - ptrs[0] - (STUB_SIZE if hc else 0)

@@ -8,6 +8,7 @@ import struct
 import ctr_rom
 import hardcore
 import level_cap_ctr
+import nature_ctr
 import i18n
 import osdep
 import randomizer_ctr as RC
@@ -653,7 +654,7 @@ def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
         team, used, is_rival = [], set(), False
         for k in range(n):
             o = k * size
-            lv, old = struct.unpack_from("<HH", blob, o + 2)
+            lv, old = nature_ctr.level6(blob, o), struct.unpack_from("<H", blob, o + 4)[0]
             new = old
             rival_mon = old in old_lines and cname == "Dresseur"
             if rival_mon:
@@ -709,7 +710,7 @@ def _mons6(blob, fmt, n):
     out = []
     for k in range(n):
         o = k * size
-        out.append({"head": bytes(blob[o:o + 8]), "lv": struct.unpack_from("<H", blob, o + 2)[0],
+        out.append({"head": bytes(blob[o:o + 8]), "lv": nature_ctr.level6(blob, o),
                     "sp": struct.unpack_from("<H", blob, o + 4)[0],
                     "item": struct.unpack_from("<H", blob, o + 8)[0] if fmt & 2 else 0,
                     "moves": list(struct.unpack_from("<4H", blob, o + 8 + (2 if fmt & 2 else 0))) if fmt & 1 else None})
@@ -781,9 +782,12 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
                 return {"head": top[:1] + b"\0" + struct.pack("<HHH", lv, s, 0), "sp": s, "item": 0}
             hc.grow(cat, mons, make)
             hc.equip(cat, mons, f"{cname} n°{i}")
-            new_fmt |= 1 if cat == "Regular" else 3
+            new_fmt |= 3
             for m in mons:
-                m["head"] = b"\xff" + m["head"][1:]
+                head = bytearray(m["head"])
+                head[0] = 255
+                nature_ctr.write6(head, 0, m["nature"], m["ability"])
+                m["head"] = bytes(head)
             at = t["count"] + 9
             if len(d) >= at + 4:
                 struct.pack_into("<I", d, at, struct.unpack_from("<I", d, at)[0] | 7)
@@ -909,6 +913,8 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         code_ips = code_ips + trade_ips
         if opts["levelCap"]:
             code_ips = code_ips + _level_cap(g, src_path, tr_poke, tr_data or g.tr_data, log)
+        if hc:
+            code_ips = code_ips + nature_ctr.patch(ctr_rom.exefs_code(src_path), g.family, log)
         item_lines = _field_items(g, src_path, rng, opts, log, fiche_base)
     finally:
         R._STAGE.clear()

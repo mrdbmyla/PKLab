@@ -1,6 +1,7 @@
 import struct
 
 import gen4_maps
+import nature_ds
 
 MAX_SPECIES = 493
 MAX_MOVE = 467
@@ -318,7 +319,7 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
         team, used = [], set()
         for k in range(n):
             o = ps + k * size
-            lv = struct.unpack_from("<H", g.rom, o + 2)[0]
+            lv = g.rom[o + 2]
             raw = struct.unpack_from("<H", g.rom, o + 4)[0]
             old = raw & 0x3FF
             new = old
@@ -396,6 +397,7 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
     wanted = any(opts["extra" + c] or opts["items" + c] for c in cat_key.values())
     if not wanted and not hc:
         return
+    natures = bool(hc) and nature_ds.patch(g.rom, g.key, log)
     classes = class_names(g) if hc else []
     seal = 2 if g.p["seal"] else 0
     td = R.narc_spans(g.rom, g.p["trdata"])
@@ -420,7 +422,7 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
             item = struct.unpack_from("<H", m, o + 6)[0] if flags & 2 else 0
             moves = list(struct.unpack_from("<4H", m, o + 6 + (2 if flags & 2 else 0))) if flags & 1 else None
             sl = struct.unpack_from("<H", m, o + size - 2)[0] if seal else 0
-            mons.append({"diff": diff, "ga": ga, "lv": lv, "sp": sp, "item": item, "moves": moves, "seal": sl})
+            mons.append({"diff": diff, "ga": ga, "lv": lv & 0xFF, "sp": sp, "item": item, "moves": moves, "seal": sl})
         cat = cat_key[cats.get(t, "regular")]
         for _ in range(max(0, min(int(opts["extra" + cat] or 0), 6 - len(mons)))):
             ref = max(mons, key=lambda d: d["lv"])
@@ -450,7 +452,7 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
                 d["s"] = d["sp"] & 0x3FF
             hc.grow(cat, mons, lambda s, lv: {"diff": 255, "ga": 0, "sp": s, "item": 0, "seal": 0})
             hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
-            new_flags |= 1 if cat == "Regular" else 3
+            new_flags |= 3
             for d in mons:
                 d["diff"] = 255
             if de - ds >= 16:
@@ -458,6 +460,8 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
         out = bytearray()
         for d in mons:
             out += struct.pack("<BBHH", d["diff"], d["ga"], d["lv"], d["sp"])
+            if natures:
+                nature_ds.write(out, len(out) - 6, g.key, d["nature"], d["ability"])
             if new_flags & 2:
                 out += struct.pack("<H", d["item"])
             if new_flags & 1:

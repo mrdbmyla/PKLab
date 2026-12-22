@@ -2131,11 +2131,13 @@ Cette copie ne contient pas l'horloge : l'heure du jeu peut être à régler.	Es
 Difficulté	Dificultad
 Mode Hardcore	Modo Hardcore
 Niveau maximum	Nivel máximo
-(tous les dresseurs : IV parfaits, attaques stratégiques selon leurs types, IA renforcée ; Champions et Ligue : équipes plus grandes et objets tenus)	(todos los entrenadores: IV perfectos, movimientos estratégicos según sus tipos, IA reforzada; Líderes y Liga: equipos más grandes y objetos equipados)
+(tous les dresseurs : IV parfaits, vrais sets de stratégie avec attaques, objet, nature et talent à tout niveau, IA renforcée ; Champions et Ligue : équipes plus grandes)	(todos los entrenadores: IV perfectos, sets competitivos reales con movimientos, objeto, naturaleza y habilidad a cualquier nivel, IA reforzada; Líderes y Liga: equipos más grandes)
+Natures et talents des dresseurs : choisis selon le set de chaque Pokémon	Naturalezas y habilidades de los entrenadores: elegidas según el set de cada Pokémon
+Natures et talents	Naturalezas y habilidades
 (tes Pokémon ne gagnent plus d'expérience au-delà du plus haut niveau du prochain Champion)	(tus Pokémon dejan de ganar experiencia por encima del nivel más alto del próximo Líder)
-(IV parfaits, attaques stratégiques, IA renforcée, Champions et Ligue plus forts)	(IV perfectos, movimientos estratégicos, IA reforzada, Líderes y Liga más fuertes)
+(IV parfaits, sets de stratégie complets à tout niveau, IA renforcée, Champions et Ligue plus forts)	(IV perfectos, sets competitivos completos a cualquier nivel, IA reforzada, Líderes y Liga más fuertes)
 (expérience bloquée au niveau du prochain Champion)	(experiencia bloqueada al nivel del próximo Líder)
-Pokémon aux IV parfaits, attaques stratégiques selon les types, IA renforcée	Pokémon con IV perfectos, movimientos estratégicos según los tipos, IA reforzada
+Pokémon aux IV parfaits, sets de stratégie selon les types, IA renforcée	Pokémon con IV perfectos, sets competitivos según los tipos, IA reforzada
 dresseurs sans attaques choisies faute de place	entrenadores sin movimientos elegidos por falta de espacio
 Équipes du mode Hardcore	Equipos del modo Hardcore
 attaques des dresseurs ordinaires NON changées (code du jeu inattendu)	movimientos de los entrenadores normales NO cambiados (código del juego inesperado)

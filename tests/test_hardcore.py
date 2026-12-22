@@ -32,6 +32,9 @@ class Game:
     def tm_bits(self, s):
         return 0b11 if s == 6 else 0
 
+    def abilities(self, s):
+        return [66, 0, 94]
+
     def move(self, m):
         t, c, p = MOVES.get(m, (NORMAL, 0, 0))
         return {"type": t, "cat": c, "power": p, "acc": 100, "pp": 10}
@@ -44,37 +47,63 @@ def brain(types=(FIRE, 2), learn=None, gen=4, seed=1, vanilla=True, tm=None, lim
 
 
 class HardcoreTest(unittest.TestCase):
-    def test_moves_are_known_unique_and_never_banned(self):
-        for lv in (5, 15, 30, 60):
-            for cat in H.CATS:
-                b = brain(seed=lv).build(6, 0, lv, cat, set())
-                moves = [m for m in b["moves"] if m]
-                self.assertEqual(len(b["moves"]), 4)
-                self.assertEqual(len(set(moves)), len(moves))
-                if lv >= 30:
-                    self.assertFalse(set(moves) & {12, 104, 153})
+    def build(self, sets=None, **kw):
+        b = brain(**kw)
+        if sets is not None:
+            b.sets = {"6": sets}
+        return b, b.build(6, 0, set())
+
+    def test_moves_are_unique_and_never_banned(self):
+        for seed in range(30):
+            _, out = self.build([], seed=seed)
+            moves = [m for m in out["moves"] if m]
+            self.assertEqual(len(out["moves"]), 4)
+            self.assertEqual(len(set(moves)), len(moves))
+            self.assertFalse(set(moves) & {12, 104, 153})
+
+    def test_chosen_set_is_used_as_is(self):
+        chosen = [[57, 89, 14, 85], [53], [234], 13, 66, ""]
+        b, out = self.build([chosen])
+        self.assertEqual(out, {"moves": [57, 89, 14, 85], "item": 234, "nature": 13, "ability": 0})
+
+    def test_unusable_moves_are_replaced_by_the_next_ones(self):
+        _, out = self.build([[[57, 237, 226, 999], [89, 53], [], 3, 94, ""]])
+        self.assertEqual(out["moves"][:3], [57, 89, 53])
+        self.assertTrue(out["moves"][3])
+        self.assertEqual(out["ability"], 2)
+
+    def test_filler_does_not_repeat_a_type_first(self):
+        b, out = self.build([[[57, 89, 85], [], [], 3, 66, ""]])
+        self.assertEqual(out["moves"][:3], [57, 89, 85])
+        last = b.move(out["moves"][3])
+        self.assertTrue(not last["cat"] or last["type"] not in {b.move(m)["type"] for m in (57, 89, 85)})
+
+    def test_nature_never_lowers_a_used_attack(self):
+        lowered = {1: {5, 10, 15, 20}, 2: {3, 8, 13, 23}}
+        for role in ("Staller", "Bulky Support", "Wallbreaker", "Fast Attacker", "Setup Sweeper"):
+            for seed in range(20):
+                b, out = self.build([[[], [57, 89, 85, 53, 14, 200], [], -1, 0, role]], seed=seed)
+                for m in out["moves"]:
+                    self.assertNotIn(out["nature"], lowered.get(b.move(m)["cat"], ()))
+
+    def test_ability_missing_from_the_game_is_left_alone(self):
+        _, out = self.build([[[57, 89, 85, 53], [], [273], 3, 62, ""]])
+        self.assertIsNone(out["ability"])
+        self.assertNotEqual(out["item"], 273)
+
+    def test_role_pool_only_uses_its_moves(self):
+        for seed in range(20):
+            _, out = self.build([[[], [57, 89, 85, 53, 14], [234], -1, 66, "Setup Sweeper"]], seed=seed)
+            self.assertLessEqual(set(out["moves"]), {57, 89, 85, 53, 14})
 
     def test_attack_follows_the_randomized_type(self):
-        moves = brain(types=(WATER, WATER)).build(6, 0, 40, "Regular")["moves"]
-        self.assertIn(57, moves)
-        moves = brain(types=(DARK, DARK)).build(6, 0, 40, "Regular")["moves"]
-        self.assertIn(399, moves)
-
-    def test_early_trainers_stay_beatable(self):
-        for cat in H.CATS:
-            for m in brain().build(6, 0, 10, cat)["moves"]:
-                self.assertLessEqual(MOVES[m][2] if m else 0, 65)
-
-    def test_regular_trainers_hold_nothing(self):
-        self.assertEqual(brain().build(6, 0, 50, "Regular", set())["item"], 0)
-        self.assertNotEqual(brain().build(6, 0, 50, "Boss", set())["item"], 0)
+        self.assertIn(57, brain(types=(WATER, WATER)).build(6, 0)["moves"])
+        self.assertIn(399, brain(types=(DARK, DARK)).build(6, 0)["moves"])
 
     def test_choice_item_never_comes_with_a_status_move(self):
-        for seed in range(80):
-            b = brain(seed=seed)
-            r = b.build(6, 0, 60, "Boss", set())
-            if r["item"] in H.ATTACK_ONLY:
-                self.assertTrue(all(m and MOVES[m][1] for m in r["moves"]))
+        for moves in ([57, 89, 85, 14], [57, 89, 85, 53]):
+            _, out = self.build([[moves, [], [287, 234], 3, 66, ""]])
+            self.assertEqual(out["item"], 234 if 14 in moves else 287)
 
     def test_sets_are_dropped_when_types_changed(self):
         self.assertTrue(brain().strat_sets(6, 0, 6))
@@ -84,11 +113,12 @@ class HardcoreTest(unittest.TestCase):
     def test_metronome_mode_is_kept(self):
         b = brain()
         b.metronome = True
-        self.assertEqual(b.build(6, 0, 50, "Boss", set())["moves"], [118, 0, 0, 0])
+        self.assertEqual(b.build(6, 0, set())["moves"], [118, 0, 0, 0])
 
     def test_species_without_moves(self):
         b = H.Brain(Game({}, {}), 4, {}, {}, random.Random(1), 30, 412, {})
-        self.assertEqual(b.build(9, 0, 5, "Regular")["moves"], [33, 0, 0, 0])
+        b.sets = {}
+        self.assertEqual(b.build(9, 0)["moves"], [33, 0, 0, 0])
 
     def test_type_chart_by_generation(self):
         self.assertEqual(H.effect(5, DARK, 8), .5)
@@ -151,6 +181,10 @@ class HardcoreTest(unittest.TestCase):
             block = data[str(gen)]
             self.assertEqual(len(block["types"]), count)
             self.assertGreater(len(block["sets"]), 130)
+            for sets in block["sets"].values():
+                for moves, more, items, nature, ability, role in sets:
+                    self.assertTrue(len(moves) >= 3 or len(moves) + len(more) >= 1)
+                    self.assertTrue(-1 <= nature < 25 and (gen > 2 or nature < 0 and not ability))
             self.assertIn("leftovers", block["items"])
 
 

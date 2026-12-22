@@ -9,6 +9,7 @@ import ctr_maps
 import ctr_rom
 import hardcore
 import level_cap_ctr
+import nature_ctr
 import i18n
 import randomizer_ctr as RC
 import rom_finder
@@ -550,7 +551,7 @@ def _trainer_extras(g, out, rng, opts, pool, bst, log, R, hc=None):
             blob = bytearray()
             for m in mons:
                 e = bytearray(m["raw"])
-                e[1] = m.get("nature", e[1])
+                nature_ctr.write7(e, 0, m["nature"], m["ability"])
                 struct.pack_into("<I", e, 8, struct.unpack_from("<I", e, 8)[0] | 0x3FFFFFFF)
                 struct.pack_into("<4H", e, 0xE, m["lv"], m["s"], m["form"], m["item"])
                 struct.pack_into("<4H", e, 0x18, *m["moves"])
@@ -709,6 +710,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         tr_counts = _trainer_extras(g, trainers, rng, opts, pool, bst, log, R, hc)
         if hc:
             trainer_lines += hc.report(log)
+            nature_ctr.patch(b"", g.family, log)
         if opts["levelCap"]:
             code_ips = code_ips + _level_cap(g, src_path, trainers, tr_counts, log)
         gift_lines = _gifts(g, rng, opts, pool, bst, pre, log, names, pick)

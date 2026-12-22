@@ -16,7 +16,7 @@ PKLab : compagnon Pokémon sur émulateur (lecture/écriture mémoire, éditeur 
 ## Règles de travail
 - Répondre en français. Marquer « NON vérifié / NON testé en jeu » tout ce qui n'a pas été exécuté ou vu. Pas de commentaires dans le code. Jamais de secret dans les fichiers.
 - Règle globale de l'utilisateur (autonomie, recherche, installation, apprentissage) : `~/.claude/CLAUDE.md`. Pour chaque demande : invoquer les skills pertinents (et seulement eux), chercher en ligne si ça améliore le résultat, choisir l'agent et le modèle selon le besoin réel, sans préférence de principe ; repli sur l'autre si indisponible. Abonnements existants uniquement, aucun coût API. Raisonnement exclusivement medium.
-- Repères indicatifs : Codex souvent pour implémentation, tests, builds ; Claude (Opus, repli Sonnet) souvent pour revue, analyse, règles, docs. Un sous-agent ne délègue pas : il exécute lui-même.
+- Pour chaque tâche substantielle, comparer les couples agent/modèle disponibles, consulter les sources récentes et justifier le choix selon le besoin, les outils, la qualité, le contexte et les quotas. Codex et Claude sont candidats pour le développement, les tests, les revues, la recherche et la documentation. Un sous-agent exécute lui-même son travail.
 - Toute leçon vérifiée (piège, méthode, erreur résolue) va dans `agents/connaissances.md` (ou la base globale si elle n'est pas propre à PKLab) avant la fin de l'étape.
 - Une seule copie du code : `C:\pkmn\app`, `C:\pkmn\pklab.html`, `C:\pkmn\data`, `C:\pkmn\tests`, les `.lua` de `C:\pkmn`. `C:\pkmn\github` = dépôt git (historique). Pas de `.bak`.
 - Fins de ligne : garder celles du fichier (`app.py`, `nds_reader.py` en LF, TSV en CRLF). Jamais `sed -i` ; écrire les `.py` en binaire.
@@ -44,6 +44,7 @@ PKLab : compagnon Pokémon sur émulateur (lecture/écriture mémoire, éditeur 
 2. `PROGRESSION.md` (une page, remplacer, pas d'historique) : fait, testé / NON testé, tranche RED en cours avec fichiers, travail à préserver, commits non poussés, exes (chemin + sha256 court), problèmes ouverts, prochaine étape précise ; puis le commiter.
 3. Quota atteint ou interruption : lister les fichiers touchés, vérifier qu'aucune écriture n'est à moitié faite, écrire l'étape exacte de reprise. L'agent suivant relit l'état disque avant de reprendre.
 4. Nouvelle règle durable de l'utilisateur : l'ajouter ici, courte et vérifiable. Garder ce fichier sous 120 lignes ; les détails vont dans `agents/`.
+5. Réévaluer dynamiquement agents/modèles/outils pendant le travail ; changer ou combiner si mieux adapté, et enregistrer les leçons vérifiées. Limites abonnements, permissions et sécurité inchangées.
 
 ## Skills par tâche
 | Tâche | Skills |

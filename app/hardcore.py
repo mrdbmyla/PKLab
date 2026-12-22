@@ -1,6 +1,7 @@
 import json
 
 from paths import res
+from pokedata import NATURES
 
 CATS = ("Regular", "Important", "Boss")
 AI_SMART = 7
@@ -32,6 +33,8 @@ FIELD = (446, 191, 113, 115, 366, 213)
 CHOICE = {186, 220, 297, 287}
 ATTACK_ONLY = CHOICE | {640}
 BAD_ITEMS = {272, 273}
+ORB_ABILITIES = {62, 63, 90, 95, 98, 137, 138}
+NEVER = {118, 144, 165, 166, 182, 197, 203, 214, 218, 226, 237, 264, 270, 271, 361, 415, 432, 461, 516, 588, 596, 661}
 ORDER = {"Boss": 2, "Important": 1, "Regular": 0}
 _DATA = {}
 
@@ -54,12 +57,6 @@ def effect(gen, attack, defend):
     if defend in weak or gen < 6 and attack in (7, 16) and defend == 8:
         return NVE
     return 1.0
-
-
-def power_cap(level, cat):
-    step = ((12, 55), (20, 65), (28, 80), (36, 95))
-    cap = next((p for lv, p in step if level < lv), 999)
-    return cap + 10 if cat == "Boss" and cap < 95 else cap
 
 
 def team_size(cat, count, level):
@@ -103,7 +100,9 @@ class Brain:
         self.kids = {}
         for child, parent in pre.items():
             self.kids.setdefault(parent, []).append(child)
-        self.banned = BANNED | set(getattr(g, "banned_moves", ())) | (set() if gen >= 4 else {216})
+        weak = set() if gen >= 4 else {216}
+        self.banned = BANNED | set(getattr(g, "banned_moves", ())) | weak
+        self.never = NEVER | weak
         self.cache, self._common = {}, None
 
     def move(self, m):
@@ -143,15 +142,12 @@ class Brain:
                 todo += self.kids.get(x, [])
         return []
 
-    def legal(self, s, idx, level, cat, extra=()):
-        pool = {m for m, lv in self.g.learnset(idx) if lv <= level}
+    def legal(self, s, idx):
+        pool = {m for m, _ in self.g.learnset(idx)}
         for x in self._line(s)[1:]:
-            pool |= {m for m, lv in self.g.learnset(x) if lv <= level}
-        if level >= 12:
-            bits = self.g.tm_bits(idx)
-            pool |= {m for b, m in self.tm.items() if bits >> b & 1}
-        if level >= (25 if cat != "Regular" else 35):
-            pool |= set(extra)
+            pool |= {m for m, _ in self.g.learnset(x)}
+        bits = self.g.tm_bits(idx)
+        pool |= {m for b, m in self.tm.items() if bits >> b & 1}
         return {m for m in pool if 0 < m <= self.max_move and m not in self.banned}
 
     def common(self):
@@ -167,12 +163,12 @@ class Brain:
                     self._common.setdefault(self.move(m)["type"], []).append(m)
         return self._common
 
-    def own_type_moves(self, legal, types, limit, atk, spa):
+    def own_type_moves(self, legal, types, atk, spa):
         out = set()
         for t in types:
             if any(self.move(m)["type"] == t and self.damage(m, types, atk, spa) > 0 for m in legal):
                 continue
-            known = [m for m in self.common().get(t, ()) if self.raw_power(m) <= min(limit, 100)]
+            known = [m for m in self.common().get(t, ()) if self.raw_power(m) <= 100]
             best = max(known, key=lambda m: self.damage(m, types, atk, spa), default=None)
             if best:
                 out.add(best)
@@ -193,52 +189,81 @@ class Brain:
         d = self.move(m)
         return d["power"] * (FACTOR.get(m, 1) if FACTOR.get(m, 1) >= 2 else 1)
 
-    def build(self, s, form, level, cat, used_items=None):
+    def build(self, s, form, used_items=None):
         idx = self.forms(s, form)
         st = self.g.stats(idx)
         hp, atk, dfn, spe, spa, spd = st[0], st[1], st[2], st[3], st[4], st[5] if len(st) > 5 else st[4]
         types = self.types(idx)
         sets = self.strat_sets(s, form, idx)
-        role, wanted, set_items = self.rng.choice(sets) if sets else ("", [], [])
-        out = {"item": 0, "nature": self.nature(role, atk, spa, dfn, spd, spe), "role": role}
+        wanted, more, set_items, nature, ability, role = self.rng.choice(sets) if sets else ([], [], [], -1, 0, "")
+        out = {"item": 0, "nature": max(nature, 0), "ability": None}
         if self.metronome:
             out["moves"] = [118, 0, 0, 0]
             return out
-        legal = self.legal(s, idx, level, cat, wanted)
-        want = {m for m in wanted if m in legal}
-        cap = power_cap(level, cat)
-        legal |= self.own_type_moves(legal, types, cap, atk, spa)
-        score = {}
-        for limit in (cap, 999):
-            score = {m: self.damage(m, types, atk, spa) for m in legal if self.raw_power(m) <= limit}
-            score = {m: v * (1.3 if m in want else 1) for m, v in score.items() if v > 0}
-            if score:
-                break
-        status = self.status(legal, want, role, level, cat, types, score, atk, spa, dfn + spd + hp, spe)
-        attacks = self.attacks(score, types, 4 - len(status))
+        moves = self.usable(wanted)
+        if wanted:
+            moves += [m for m in self.usable(more) if m not in moves][:4 - len(moves)]
+        if len(moves) < 4:
+            pool = set(self.usable(more))
+            if not wanted and pool:
+                moves += self.choose(pool, moves, role, types, atk, spa, dfn + spd + hp)
+                moves += [m for m in self.usable(more) if m not in moves][:4 - len(moves)]
+            if len(moves) < 4:
+                legal = self.legal(s, idx)
+                legal |= self.own_type_moves(legal, types, atk, spa)
+                moves += self.choose(legal, moves, role, types, atk, spa, dfn + spd + hp)
+            if len(moves) < 4:
+                moves += [m for m in self.fallback(idx) if m not in moves][:4 - len(moves)]
+        if nature < 0:
+            kinds = [self.move(m)["cat"] for m in moves]
+            physical, special = kinds.count(1), kinds.count(2)
+            if physical == special:
+                physical, special = atk, spa
+            mixed = 1 in kinds and 2 in kinds
+            out["nature"] = self.nature(role, physical > special, mixed, dfn, spd, spe)
+        out["moves"] = (moves or [33]) + [0] * (4 - len(moves or [33]))
+        slots = self.g.abilities(idx) if ability else []
+        if ability in slots:
+            out["ability"] = slots.index(ability)
+        if used_items is not None:
+            out["item"] = self.item(set_items, moves, types, st, s, used_items, ability if ability in slots else 0)
+        return out
+
+    def usable(self, moves):
+        return [m for m in moves if 0 < m <= self.max_move and m not in self.never]
+
+    def choose(self, legal, have, role, types, atk, spa, bulk):
+        score = {m: self.damage(m, types, atk, spa) for m in legal}
+        score = {m: v for m, v in score.items() if v > 0 and m not in have}
+        room = 4 - len(have)
+        calm = [m for m in have if self.move(m)["cat"] == 0]
+        status = [] if calm else [m for m in self.status(legal, role, types, score, atk, spa, bulk) if m not in have][:room]
+        attacks = self.attacks(score, types, room - len(status), have)
         if status and status[0] in PHYS_BOOST + SPEC_BOOST:
-            kind = {self.move(m)["cat"] for m in attacks}
+            kind = {self.move(m)["cat"] for m in have + attacks}
             if status[0] in PHYS_BOOST and status[0] not in SPEC_BOOST and 1 not in kind \
                     or status[0] in SPEC_BOOST and status[0] not in PHYS_BOOST and 2 not in kind:
                 status = status[1:]
-                attacks = self.attacks(score, types, 4 - len(status))
-        moves = attacks + status
-        if len(moves) < 4:
-            rest = [m for m in self.fallback(idx, level) if m not in moves]
-            moves += rest[:4 - len(moves)]
-        out["moves"] = (moves or [33]) + [0] * (4 - len(moves or [33]))
-        if used_items is not None:
-            out["item"] = self.item(cat, level, set_items, moves, status, types, st, s, used_items)
-        return out
+                attacks = self.attacks(score, types, room - len(status), have)
+        out = attacks + status
+        if len(out) < room:
+            seen = {self.move(m)["type"] for m in have + out if self.move(m)["cat"]}
+            top = max(score.values(), default=0)
+            fresh = [m for m in score if self.move(m)["type"] not in seen and score[m] >= top * 0.4]
+            out += sorted(fresh, key=lambda m: (-score[m], m))[:1]
+            if len(out) < room:
+                out += [m for m in self.status(legal, "Staller", types, score, atk, spa, bulk) if m not in have + out][:1]
+        rest = sorted((m for m in score if m not in out), key=lambda m: (-score[m], m))
+        return out + rest[:room - len(out)]
 
-    def fallback(self, idx, level):
+    def fallback(self, idx):
         seen = []
-        for m, lv in self.g.learnset(idx):
-            if lv <= level and m not in seen and m:
+        for m, _ in self.g.learnset(idx):
+            if m not in seen and 0 < m <= self.max_move:
                 seen.append(m)
         return sorted(seen[::-1], key=lambda m: m in self.banned)
 
-    def attacks(self, score, types, n):
+    def attacks(self, score, types, n, have=()):
         weak = {t: 1.0 for t in range(self.ntypes)}
         for t in weak:
             e = 1.0
@@ -247,13 +272,20 @@ class Brain:
             if e > 1:
                 weak[t] = 2.2
         best, out, kinds = dict.fromkeys(weak, 0.0), [], set()
+        top = max(score.values(), default=0)
+        for m in have:
+            d = self.move(m)
+            if d["cat"]:
+                kinds.add(d["type"])
+                for x in best:
+                    best[x] = max(best[x], top * effect(self.gen, d["type"], x))
         while len(out) < n:
             gain, pick = 0, None
             for m in sorted(score):
                 t = self.move(m)["type"]
                 if m in out or t in kinds:
                     continue
-                stab = 1.25 if not out and t in types else 1
+                stab = 1.25 if not out and not kinds and t in types else 1
                 v = stab * sum(w * max(0.0, score[m] * effect(self.gen, t, d) - best[d]) for d, w in weak.items())
                 if v > gain:
                     gain, pick = v, m
@@ -266,52 +298,44 @@ class Brain:
                 best[d] = max(best[d], score[pick] * effect(self.gen, t, d))
         return out
 
-    def status(self, legal, want, role, level, cat, types, score, atk, spa, bulk, spe):
-        if len(score) == 0:
+    def status(self, legal, role, types, score, atk, spa, bulk):
+        if not score or role in ("Staller", "Bulky Support", "Bulky Setup", "Fast Support"):
             slots = 2
-        elif role in ("Staller", "Bulky Support", "Bulky Setup", "Fast Support") and level >= 30:
-            slots = 2
-        elif role in ("Wallbreaker", "Fast Attacker", "AV Pivot") and cat != "Regular":
-            slots = 0
         else:
-            slots = 1
-        if not slots:
-            return []
+            slots = 0 if role in ("Wallbreaker", "Fast Attacker", "AV Pivot") else 1
         boost = PHYS_BOOST if atk > spa else SPEC_BOOST
         if 7 in types:
             boost = tuple(m for m in boost if m != 174)
-        groups = [boost] if level >= 18 and cat != "Regular" or role in ("Setup Sweeper", "Bulky Setup") else []
-        groups += ([SLEEP] if level >= 25 and cat != "Regular" else [])
         tough = [RECOVER, CRIPPLE] if bulk >= 260 else [CRIPPLE, RECOVER]
-        groups += tough + [FIELD] + ([] if groups and groups[0] is boost else [boost])
+        groups = [boost, SLEEP] + tough + [FIELD]
+        if role in ("Staller", "Bulky Support", "Fast Support"):
+            groups = tough + [FIELD, SLEEP, boost]
         out = []
-        for source in (want, legal):
-            for g in groups:
-                if len(out) < slots and not any(m in g for m in out):
-                    pick = next((m for m in g if m in source and self.move(m)["cat"] == 0), None)
-                    if pick:
-                        out.append(pick)
-        return out[:slots]
+        for g in groups:
+            if len(out) < slots:
+                pick = next((m for m in g if m in legal and self.move(m)["cat"] == 0), None)
+                if pick:
+                    out.append(pick)
+        return out
 
-    def nature(self, role, atk, spa, dfn, spd, spe):
+    def nature(self, role, physical, mixed, dfn, spd, spe):
         if role in ("Staller", "Bulky Support"):
-            return (8 if atk > spa else 5) if dfn >= spd else (23 if atk > spa else 20)
+            if mixed:
+                return 7 if dfn >= spd else 22
+            return (8 if physical else 5) if dfn >= spd else (23 if physical else 20)
         fast = spe >= 85 and role not in ("Bulky Attacker", "Bulky Setup", "Wallbreaker", "AV Pivot")
-        return (13 if fast else 3) if atk > spa else (10 if fast else 15)
+        if mixed:
+            return (14 if fast else 4) if physical else (11 if fast else 19)
+        return (13 if fast else 3) if physical else (10 if fast else 15)
 
-    def item(self, cat, level, set_items, moves, status, types, st, s, used):
-        if cat == "Regular" or level < 12:
-            return 0
+    def item(self, set_items, moves, types, st, s, used, ability):
         it = self.items
         attack = [m for m in moves if m and self.move(m)["cat"]]
-        cands = []
-        if level >= 30:
-            cands += [i for i in set_items if i not in BAD_ITEMS or self.gen < 4]
-        if level < 30:
-            cands += [it.get("oran-berry" if level < 20 else "sitrus-berry")]
+        status = len(attack) < len(moves)
+        cands = list(set_items)
         main = self.move(attack[0])["type"] if attack else None
         booster = self.boost[main] if main is not None and main < len(self.boost) else 0
-        if level >= 40 and self.gen >= 4 and len(attack) == 4:
+        if self.gen >= 4 and len(attack) == 4:
             cands += [it.get("life-orb"), it.get("expert-belt")]
         bulky = st[0] + st[2] + (st[5] if len(st) > 5 else st[4]) >= 250
         cands += [it.get("leftovers"), booster] if bulky else [booster, it.get("leftovers")]
@@ -325,10 +349,11 @@ class Brain:
                 continue
             if self.gen >= 4 and (i == 220 and any(self.move(m)["cat"] != 1 for m in attack)
                                   or i == 297 and any(self.move(m)["cat"] != 2 for m in attack)
-                                  or i == 281 and 3 not in types or i == 538 and s not in self.kids):
+                                  or i == 281 and 3 not in types or i == 538 and s not in self.kids
+                                  or i in BAD_ITEMS and ability not in ORB_ABILITIES):
                 continue
             ok.append(i)
-        pick = next((i for i in ok if i not in used), ok[0] if ok else 0)
+        pick = ok[0] if ok and ok[0] in set_items[:1] else next((i for i in ok if i not in used), ok[0] if ok else 0)
         used.add(pick)
         return pick
 
@@ -349,7 +374,7 @@ def insert_at(count):
 
 
 def summary(log, trainers, mons, items, added, skipped=0, notes=()):
-    text = (f"Mode Hardcore : {trainers} dresseurs, {mons} Pokémon aux IV parfaits, attaques stratégiques selon les types, "
+    text = (f"Mode Hardcore : {trainers} dresseurs, {mons} Pokémon aux IV parfaits, sets de stratégie selon les types, "
             f"IA renforcée, {items} objets tenus, {added} Pokémon en plus")
     if skipped:
         text += f", {skipped} dresseurs sans attaques choisies faute de place"
@@ -406,8 +431,8 @@ class Hardcore:
             if not 0 < m["s"] <= self.brain.max_species:
                 m["moves"] = m.get("moves") or [33, 0, 0, 0]
                 continue
-            b = self.brain.build(m["s"], m.get("form", 0), m["lv"], cat, used)
-            m["moves"], m["nature"] = b["moves"], b["nature"]
+            b = self.brain.build(m["s"], m.get("form", 0), used)
+            m["moves"], m["nature"], m["ability"] = b["moves"], b["nature"], b["ability"]
             m["item"] = b["item"] or m.get("item") or 0
             self.items += bool(b["item"])
             self.mons += 1
@@ -421,7 +446,12 @@ class Hardcore:
         name = self.base.get("species", {}).get(str(m["s"]), {}).get("name", f"#{m['s']}")
         moves = [(self.base.get("moves", {}).get(str(x)) or [f"#{x}"])[0] for x in m["moves"] if x]
         item = self.base.get("items", {}).get(str(m["item"]), f"objet {m['item']}") if m["item"] else ""
-        return f"{name} Nv{m['lv']}" + (f" @ {item}" if item else "") + " : " + ", ".join(moves)
+        extra = [NATURES.get(m["nature"] + 1)] if self.brain.gen > 2 else []
+        if m["ability"] is not None:
+            ids = self.brain.g.abilities(self.brain.forms(m["s"], m.get("form", 0)))
+            extra.append(_load()["abilities"].get(str(ids[m["ability"]])))
+        extra = ", ".join(x for x in extra if x)
+        return f"{name} Nv{m['lv']}" + (f" @ {item}" if item else "") + (f" ({extra})" if extra else "") + " : " + ", ".join(moves)
 
     def report(self, log, *notes):
         summary(log, self.trainers, self.mons, self.items, self.added, self.skipped, notes)

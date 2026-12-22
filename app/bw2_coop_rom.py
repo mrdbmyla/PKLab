@@ -6,6 +6,7 @@ from functools import lru_cache
 from typing import NamedTuple
 
 import level_cap_ds
+import nature_ds
 from nds_rebuild import _fat, arm9_read, blz_decompress, file_id, narc_unpack
 
 
@@ -78,7 +79,7 @@ def _layout_digest(rom, tm_offset, tutor_offset, shiny_offset=None):
         digest.update(data)
 
     arm9, module, arm9_entry, arm9_load = _arm9_code(rom)
-    arm9 = bytearray(arm9)
+    arm9 = bytearray(nature_ds.original_arm9(arm9, arm9_load, rom[12:16]))
     struct.pack_into("<I", arm9, module + 0x14, 0)
     arm9[tm_offset:tm_offset + 184] = bytes(184)
     arm9[tm_offset + 196:tm_offset + 202] = bytes(6)

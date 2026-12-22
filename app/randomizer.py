@@ -2,6 +2,8 @@ import io
 import hardcore
 import level_cap_ds
 import level_cap_gb
+import nature_ds
+import nature_gb
 import json
 import os
 import random
@@ -1172,6 +1174,7 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
         or opts["doubleBattles"]
     if not wanted and not hc:
         return
+    natures = bool(hc) and nature_ds.patch(g.rom, g.key, log)
     classes = _class_names(g) if hc else []
     td = narc_spans(g.rom, g.p["trdata"])
     s, e = file_span(g.rom, g.p["trpoke"])
@@ -1192,7 +1195,7 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
             iv, ab, lv, x, sp, form = struct.unpack_from("<BBBBHH", m, o)
             item = struct.unpack_from("<H", m, o + 8)[0] if flags & 2 else 0
             moves = list(struct.unpack_from("<4H", m, o + 8 + (2 if flags & 2 else 0))) if flags & 1 else None
-            mons.append({"iv": iv, "ab": ab, "lv": lv, "x": x, "sp": sp, "form": form, "item": item, "moves": moves})
+            mons.append({"iv": iv, "ab": ab, "lv": lv, "x": x, "sp": sp, "form": form & 0xFF, "item": item, "moves": moves})
         cat = cat_key[cats.get(t, "regular")]
         extra = int(opts["extra" + cat] or 0)
         double = opts["doubleBattles"] and btype == 0
@@ -1229,7 +1232,7 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
                 d["s"] = d["sp"]
             hc.grow(cat, mons, lambda s, lv: {"iv": 255, "ab": 0, "x": 0, "sp": s, "item": 0})
             hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
-            new_flags |= 1 if cat == "Regular" else 3
+            new_flags |= 3
             for d in mons:
                 d["iv"] = 255
             if de - ds >= 16:
@@ -1237,6 +1240,8 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
         out = bytearray()
         for d in mons:
             out += struct.pack("<BBBBHH", d["iv"], d["ab"], d["lv"], d["x"], d["sp"], d["form"])
+            if natures:
+                nature_ds.write(out, len(out) - 8, g.key, d["nature"], d["ability"])
             if new_flags & 2:
                 out += struct.pack("<H", d["item"])
             if new_flags & 1:
@@ -1796,12 +1801,12 @@ def _level_cap_ds(g, game_key, gen, log):
     td = narc_spans(g.rom, g.p["trdata"])
     s, e = file_span(g.rom, g.p["trpoke"])
     members = nds_rebuild.narc_unpack(bytes(g.rom[s:e]))[0]
-    head, pack = (6 + (2 if g.p["seal"] else 0), "<H") if gen == 4 else (8, "<B")
+    head = 6 + (2 if g.p["seal"] else 0) if gen == 4 else 8
 
     def level_of(t):
         flags, n = g.rom[td[t][0]], g.rom[td[t][0] + 3]
         size = head + (2 if flags & 2 else 0) + (8 if flags & 1 else 0)
-        return max(struct.unpack_from(pack, members[t], k * size + 2)[0] for k in range(n)) if n else 0
+        return max(members[t][k * size + 2] for k in range(n)) if n else 0
     return hardcore.apply_cap(level_cap_ds, game_key, g.rom, level_of, log)
 
 
@@ -1809,7 +1814,7 @@ def _level_cap_gba(g, key, log):
     def level_of(t):
         o = g.trainers()[t]
         q = struct.unpack_from("<I", g.rom, o + 36)[0] - 0x08000000
-        return max((struct.unpack_from("<H", g.rom, q + (16 if g.rom[o] & 1 else 8) * k + 2)[0] for k in range(g.rom[o + 32])),
+        return max((g.rom[q + (16 if g.rom[o] & 1 else 8) * k + 2] for k in range(g.rom[o + 32])),
                    default=0)
     return hardcore.apply_cap(level_cap_gb, GBA_CAP_KEYS[key], g.rom, level_of, log)
 
@@ -1898,6 +1903,7 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
         R3.trainer_extras(g, rng, opts, pool, bst, cats3, log, _pick, _best_moves, _moves_at_level, hc)
         if hc:
             trainer_lines += hc.report(log)
+            nature_gb.patch(g.rom, GBA_CAP_KEYS[game_key], log)
         R3.make_doubles(g, opts, log)
         R3.apply_tweaks(g, opts, log)
         if opts["levelCap"]:

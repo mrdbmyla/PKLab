@@ -152,9 +152,12 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - IA des dresseurs ORAS : octet 0x10 de trdata, XY : 0xC, 7G : 0xC (répartition des valeurs vérifiée sur les ROMs).
 - 2G : pas de place pour donner des attaques à chaque dresseur ; elles sont lues dans une table par espèce et palier de niveau, dans une banque vide. Table des IV par classe lue par une seule routine (vérifié Or et Cristal).
 - 7G, sauvages en mode `random` : la table de zone recompressée peut dépasser sa place ; repli sur un remplaçant par espèce pour ces zones.
-- Les natures des dresseurs ne sont réglables qu'en 7G (3G à 5G : tirées du PID ; 6G : pas de champ connu ; 2G : aucune).
+- Natures et talents des dresseurs : champs natifs en 7G (octets 1 et 0) ; ailleurs un octet d'indice lu par un petit patch du jeu (`nature_gb.py` 3G octet 3, `nature_ds.py` 4G octet 3 et 5G octet 7, `nature_ctr.py` 6G octet 3). Conséquence : lire le niveau d'un Pokémon de dresseur sur UN octet (et la forme 5G `& 0xFF`). 2G : ni l'un ni l'autre.
+- Nature d'un set sans nature connue : la déduire des attaques retenues, pas des statistiques (sinon Altaria Modeste avec Colère).
+- Coup Critique : API JSON `https://www.coupcritique.fr/api/` (`pokemons?gen=N`, `pokemons/<id>` pour les usages, `teams?gen=N&page=P`, `teams/<id>`), autorisée par robots.txt, 0,45 s entre requêtes ; site « Tous droits réservés ». Reconstruire les sets : `build_strat_sets.py <csv> <sets Showdown> <dossier Coup Critique> <sortie>`.
 - DS 5G : le jeu ne lit rien au-delà de la zone NTR (en-tête 0x90 × 0x80000). Un fichier déplacé en fin de ROM doit rester en dessous.
 - DS 4G : l'overlay de combat est le dernier en mémoire ; l'agrandir demande de décaler une seule constante de l'ARM9. Ne pas charger un savestate d'avant le patch.
 - Combat immédiat pour un essai : en 3G, pointeur `mapScripts` en RAM vers une table de type 2 toujours vraie (à remettre dès le début du combat) ; en 2G, écrire `wScriptBank`, `wScriptPos`, `wScriptMode`, `wScriptRunning`. PyBoy sur Cristal : lire D000 avec `memory[1, adresse]`.
 - `Gen2Rom` ne relit pas une ROM aux dresseurs randomisés (signature = équipe d'Albert) : garder l'objet en mémoire.
 - py-desmume : une seule instance par processus.
+- 4G, combats doubles (22/12/2026, vérifié en combat) : dans `trdata`+0x10 un combat double vaut 2, pas 1. Un dresseur de carte (script 3000+id-1 ou 5000+id-1) passé en double sans second PNJ portant le même id fige le jeu dès qu'il voit le joueur (`FindTrainerPartner`, assertion). En 5G (N2/B2) un dresseur seul en double fonctionne. Banc desmume : deux essais simultanés sur le même nom de ROM partagent le fichier de sauvegarde, donner un nom par essai.
