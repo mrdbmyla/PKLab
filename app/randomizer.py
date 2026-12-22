@@ -1,4 +1,7 @@
 import io
+import hardcore
+import level_cap_ds
+import level_cap_gb
 import json
 import os
 import random
@@ -68,6 +71,7 @@ DEFAULTS = {
     "tmMoves": "off", "keepFieldTMs": True, "trades": "off", "statics": "off",
     "gifts": "off", "giftSimilar": True, "fieldItems": "off", "fossils": "off", "fossilSimilar": False, "eggs": "off",
     "shops": "off", "runIndoors": False, "startShoes": False, "fastText": False,
+    "hardcore": False, "levelCap": False,
 }
 ALWAYS_BANNED_ABILITIES = {121, 161, 59, 122}
 TRAPPING_ABILITIES = {23, 42, 71}
@@ -1162,12 +1166,13 @@ def _trainer_categories(g):
     return out
 
 
-def _trainer_extras(g, rng, opts, pool, bst, cats, log):
+def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
     cat_key = {"boss": "Boss", "important": "Important", "regular": "Regular"}
     wanted = any(opts["extra" + c] for c in cat_key.values()) or any(opts["items" + c] for c in cat_key.values()) \
         or opts["doubleBattles"]
-    if not wanted:
+    if not wanted and not hc:
         return
+    classes = _class_names(g) if hc else []
     td = narc_spans(g.rom, g.p["trdata"])
     s, e = file_span(g.rom, g.p["trpoke"])
     members, btnf = nds_rebuild.narc_unpack(bytes(g.rom[s:e]))
@@ -1219,6 +1224,16 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log):
                         d["moves"] = _best_moves(g, d["sp"], d["lv"])
                     else:
                         d["moves"] = _moves_at_level(g, d["sp"], d["lv"])
+        if hc:
+            for d in mons:
+                d["s"] = d["sp"]
+            hc.grow(cat, mons, lambda s, lv: {"iv": 255, "ab": 0, "x": 0, "sp": s, "item": 0})
+            hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
+            new_flags |= 1 if cat == "Regular" else 3
+            for d in mons:
+                d["iv"] = 255
+            if de - ds >= 16:
+                struct.pack_into("<I", g.rom, ds + 0xC, struct.unpack_from("<I", g.rom, ds + 0xC)[0] | hardcore.AI_SMART)
         out = bytearray()
         for d in mons:
             out += struct.pack("<BBBBHH", d["iv"], d["ab"], d["lv"], d["x"], d["sp"], d["form"])
@@ -1242,7 +1257,8 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log):
                      + (" (plus haut niveau seulement)" if opts["itemsHighestOnly"] else ""))
     if doubles:
         parts.append(f"{doubles} dresseurs en combat double (phase expérimentale)")
-    log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer") + f" ; fichier {where}")
+    if wanted:
+        log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer") + f" ; fichier {where}")
 
 
 def _replace_word(chars, old, new):
@@ -1773,6 +1789,31 @@ GEN3_UNSUPPORTED = dict({k: v for k, v in GEN4_UNSUPPORTED.items()
                         moveCategory="catégorie des attaques (fixée par le type en 3G)")
 
 
+GBA_CAP_KEYS = {v.decode(): k for k, v in level_cap_gb.TITLES.items()}
+
+
+def _level_cap_ds(g, game_key, gen, log):
+    td = narc_spans(g.rom, g.p["trdata"])
+    s, e = file_span(g.rom, g.p["trpoke"])
+    members = nds_rebuild.narc_unpack(bytes(g.rom[s:e]))[0]
+    head, pack = (6 + (2 if g.p["seal"] else 0), "<H") if gen == 4 else (8, "<B")
+
+    def level_of(t):
+        flags, n = g.rom[td[t][0]], g.rom[td[t][0] + 3]
+        size = head + (2 if flags & 2 else 0) + (8 if flags & 1 else 0)
+        return max(struct.unpack_from(pack, members[t], k * size + 2)[0] for k in range(n)) if n else 0
+    return hardcore.apply_cap(level_cap_ds, game_key, g.rom, level_of, log)
+
+
+def _level_cap_gba(g, key, log):
+    def level_of(t):
+        o = g.trainers()[t]
+        q = struct.unpack_from("<I", g.rom, o + 36)[0] - 0x08000000
+        return max((struct.unpack_from("<H", g.rom, q + (16 if g.rom[o] & 1 else 8) * k + 2)[0] for k in range(g.rom[o + 32])),
+                   default=0)
+    return hardcore.apply_cap(level_cap_gb, GBA_CAP_KEYS[key], g.rom, level_of, log)
+
+
 def randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=None):
     global MAX_SPECIES, MAX_MOVE, MAX_ABILITY
     if src_path.lower().endswith((".gbc", ".gb")):
@@ -1850,9 +1891,17 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
         R3.randomize_tutors(g, rng, opts, log)
         gift_lines = R3.randomize_events(g, rng, opts, pool, bst, pre, log, names, _pick)
         R3.shuffle_names(g, rng, opts, log)
-        R3.trainer_extras(g, rng, opts, pool, bst, cats3, log, _pick, _best_moves, _moves_at_level)
+        hc = hardcore.Hardcore(g, 3, tm_moves, fiche_base, opts, rng, MAX_SPECIES, MAX_MOVE, pre, pool, bst, pick_ws) \
+            if opts["hardcore"] else None
+        if hc:
+            cats3.update({g.trainers()[t]: "boss" for t in hardcore.bosses(level_cap_gb, GBA_CAP_KEYS[game_key])})
+        R3.trainer_extras(g, rng, opts, pool, bst, cats3, log, _pick, _best_moves, _moves_at_level, hc)
+        if hc:
+            trainer_lines += hc.report(log)
         R3.make_doubles(g, opts, log)
         R3.apply_tweaks(g, opts, log)
+        if opts["levelCap"]:
+            _level_cap_gba(g, game_key, log)
         skipped = sorted({label for k, label in GEN3_UNSUPPORTED.items() if opts[k] not in ("off", False, 0, None)})
         if skipped:
             log.append("Pas encore disponible en 3G (ignoré) : " + ", ".join(skipped))
@@ -1869,7 +1918,13 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
         R4.randomize_tutors(g, rng, opts, log, tm_moves)
         gift_lines = R4.randomize_events(g, rng, opts, pool, bst, pre, log, names, _pick)
         R4.shuffle_names(g, rng, opts, log)
-        R4.trainer_extras(g, rng, opts, pool, bst, cats4, log, _pick, _best_moves, _moves_at_level)
+        hc = hardcore.Hardcore(g, 4, tm_moves, fiche_base, opts, rng, MAX_SPECIES, MAX_MOVE, pre, pool, bst, pick_ws) \
+            if opts["hardcore"] else None
+        if hc:
+            cats4.update({t: "boss" for t in hardcore.bosses(level_cap_ds, game_key)})
+        R4.trainer_extras(g, rng, opts, pool, bst, cats4, log, _pick, _best_moves, _moves_at_level, hc)
+        if hc:
+            trainer_lines += hc.report(log)
         R4.make_doubles(g, opts, log)
         skipped = sorted({label for k, label in GEN4_UNSUPPORTED.items() if opts[k] not in ("off", False, 0, None)
                           and k not in ("trades", "statics", "gifts", "fossils", "eggs", "fieldItems", "shuffleTrainerNames",
@@ -1878,6 +1933,8 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
         if skipped:
             log.append("Pas encore disponible en 4G (ignoré) : " + ", ".join(skipped))
         trade_lines, static_lines, item_lines = [], [], []
+        if opts["levelCap"]:
+            _level_cap_ds(g, game_key, 4, log)
         return _finish(src_path, out_path, rom, g, game_key, seed, opts, log, names, fiche_base, evo_changes, tm_moves,
                        trainer_lines, wild_lines, trade_lines, static_lines, gift_lines, item_lines, starters)
     _snapshot_scripts(g)
@@ -1889,7 +1946,15 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
     wild_lines = _randomize_wild(g, rng, opts, pool, bst, log, places, names) or []
     cats = _trainer_categories(g)
     trainer_lines = _randomize_trainers(g, rng, opts, pool, bst, log, names, starters)
-    _trainer_extras(g, rng, opts, pool, bst, cats, log)
+    hc = None
+    if opts["hardcore"]:
+        limit = min(len(g.personal), len(g.learn))
+        hc = hardcore.Hardcore(g, 5, tm_moves, fiche_base, opts, rng, MAX_SPECIES, MAX_MOVE, pre, pool, bst, pick_ws,
+                               hardcore.form_index(lambda s: g.rom[g.personal[s][0]:g.personal[s][1]], limit))
+        cats.update({t: "boss" for t in hardcore.bosses(level_cap_ds, game_key)})
+    _trainer_extras(g, rng, opts, pool, bst, cats, log, hc)
+    if hc:
+        trainer_lines += hc.report(log)
     _texts(g, rng, opts, starters, log)
     trade_lines = _randomize_trades(g, rng, opts, pool, bst, log, names)
     static_lines = _randomize_statics(g, rng, opts, pool, bst, log, names)
@@ -1897,6 +1962,8 @@ def _randomize(src_path, options, out_path=None, fiche_base=None, sprite_dir=Non
     gift_lines += _randomize_fossils_eggs(g, rng, opts, pool, bst, pre, log, names)
     item_lines = _randomize_field_items(g, rng, opts, log, (fiche_base or {}).get("items", {}))
     _randomize_shops5(g, rng, opts, log, (fiche_base or {}).get("items", {}))
+    if opts["levelCap"]:
+        _level_cap_ds(g, game_key, 5, log)
 
     return _finish(src_path, out_path, rom, g, game_key, seed, opts, log, names, fiche_base, evo_changes, tm_moves,
                    trainer_lines, wild_lines, trade_lines, static_lines, gift_lines, item_lines, starters)

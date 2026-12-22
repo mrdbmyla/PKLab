@@ -7,6 +7,8 @@ import struct
 
 import ctr_maps
 import ctr_rom
+import hardcore
+import level_cap_ctr
 import i18n
 import randomizer_ctr as RC
 import rom_finder
@@ -334,6 +336,19 @@ def _field_items(g, src_path, rng, opts, log, base):
     return out, [f"  {name(a)} -> {name(b)}" for a, b in zip(old, new) if a != b]
 
 
+def _one_per_species(d, before, tables, pairs, top):
+    chosen = {}
+    pairs.clear()
+    for _, water, spots in tables:
+        for at in spots:
+            old, v = struct.unpack_from("<I", before, at)[0] & 0x7FF, struct.unpack_from("<I", d, at)[0]
+            if 0 < old <= top:
+                new = chosen.setdefault((old, water), v & 0x7FF)
+                struct.pack_into("<I", d, at, (v & ~0xFFFF) | new)
+                pairs.add((old, new))
+    return ctr_rom.lz11_pack(bytes(d))
+
+
 def _wild(g, rng, opts, pool, bst, names, pick, R):
     mode = opts["wild"]
     decoded, orig, tables = {}, {}, []
@@ -385,10 +400,14 @@ def _wild(g, rng, opts, pool, bst, names, pick, R):
             if new != old:
                 struct.pack_into("<I", d, at, (v & ~0xFFFF) | new)
             by_area.setdefault(area, set()).add((old, new))
-    changed = {}
+    changed, simpler = {}, 0
     for area, d in decoded.items():
         if bytes(d) != orig[area]:
             changed[area] = ctr_rom.lz11_pack(bytes(d))
+            span = g.areas.span(area)
+            if mode != "off" and span and len(changed[area]) > span[1] - span[0]:
+                changed[area] = _one_per_species(d, orig[area], [t[1:] for t in tables if t[0] == area], by_area[area], g.max)
+                simpler += 1
     lines = []
     for area in sorted(by_area):
         pairs = sorted((o, n) for o, n in by_area[area] if o != n)
@@ -400,6 +419,8 @@ def _wild(g, rng, opts, pool, bst, names, pick, R):
            + (", un type par zone" if opts["wildTheme"] else "")
            + (", Eau en surf et pêche" if opts["wildWater"] else "")
            + (f", niveaux {opts['wildLevels']:+d} %" if opts["wildLevels"] else ""))
+    if simpler:
+        log += f", {simpler} zones avec un seul remplaçant par espèce faute de place"
     return changed, log, lines
 
 
@@ -477,11 +498,13 @@ def _trades(g, rng, opts, pool, bst, log, names, R):
     return RC.randomize_trades(entries, rng, opts, pool, bst, log, names, R)
 
 
-def _trainer_extras(g, out, rng, opts, pool, bst, log, R):
-    if not RC.extras_wanted(opts):
+def _trainer_extras(g, out, rng, opts, pool, bst, log, R, hc=None):
+    wanted = RC.extras_wanted(opts)
+    if not wanted and not hc:
         return {}
     starter_species = {x for s in STARTERS for x in g.chain(s)}
     counts = {}
+    leaders = hardcore.bosses(level_cap_ctr, g.family) if hc else ()
     added = items = 0
     for i in range(1, min(len(g.tr_data), len(g.tr_poke))):
         d = g.tr_data[i]
@@ -491,6 +514,8 @@ def _trainer_extras(g, out, rng, opts, pool, bst, log, R):
         cname = g.class_names[d[0]] if d[0] < len(g.class_names) else ""
         old = g.tr_poke[i]
         cat = RC.trainer_category(cname, [struct.unpack_from("<H", old, k * TRPOKE + 0x10)[0] for k in range(n)], starter_species)
+        if i in leaders:
+            cat = "Boss"
         blob = bytearray(out.get(i, old)[:n * TRPOKE])
         tail = out.get(i, old)[n * TRPOKE:]
         extra = max(0, min(int(opts["extra" + cat] or 0), 6 - n))
@@ -513,12 +538,30 @@ def _trainer_extras(g, out, rng, opts, pool, bst, log, R):
             for k, m in enumerate(mons):
                 if m["item"]:
                     struct.pack_into("<H", blob, k * TRPOKE + 0x14, m["item"])
+        if hc:
+            mons = []
+            for k in range(len(blob) // TRPOKE):
+                e = bytes(blob[k * TRPOKE:(k + 1) * TRPOKE])
+                lv, sp, form, item = struct.unpack_from("<4H", e, 0xE)
+                mons.append({"raw": e, "lv": lv, "s": sp, "form": form, "item": item, "moves": list(struct.unpack_from("<4H", e, 0x18))})
+            ace = max(mons, key=lambda m: m["lv"])["raw"]
+            hc.grow(cat, mons, lambda s, lv: {"raw": bytes(1) + ace[1:], "item": 0})
+            hc.equip(cat, mons, f"{cname} n°{i}")
+            blob = bytearray()
+            for m in mons:
+                e = bytearray(m["raw"])
+                e[1] = m.get("nature", e[1])
+                struct.pack_into("<I", e, 8, struct.unpack_from("<I", e, 8)[0] | 0x3FFFFFFF)
+                struct.pack_into("<4H", e, 0xE, m["lv"], m["s"], m["form"], m["item"])
+                struct.pack_into("<4H", e, 0x18, *m["moves"])
+                blob += e
         blob = bytes(blob) + tail
         if blob != old:
             out[i] = blob
-        if extra:
-            counts[i] = len(blob[:len(blob) - len(tail)]) // TRPOKE
-    RC.extras_log(log, opts, added, items, 0, 0)
+        if (len(blob) - len(tail)) // TRPOKE != n:
+            counts[i] = (len(blob) - len(tail)) // TRPOKE
+    if wanted:
+        RC.extras_log(log, opts, added, items, 0, 0)
     return counts
 
 
@@ -606,6 +649,13 @@ def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
     return out, lines
 
 
+def _level_cap(g, src_path, trainers, counts, log):
+    def level_of(i):
+        blob = trainers.get(i, g.tr_poke[i])
+        return max((struct.unpack_from("<H", blob, k * TRPOKE + 0xE)[0] for k in range(counts.get(i, g.tr_data[i][3]))), default=0)
+    return hardcore.apply_cap(level_cap_ctr, g.family, ctr_rom.exefs_code(src_path), level_of, log)
+
+
 def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=()):
     import randomizer as R
     import randomizer_gen2
@@ -654,7 +704,13 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         areas, wild_log, wild_lines = _wild(g, rng, opts, pool, bst, names, pick, R)
         log.append(wild_log)
         trainers, trainer_lines = _trainers(g, rng, opts, pool, bst, log, names, pick, starters, R)
-        tr_counts = _trainer_extras(g, trainers, rng, opts, pool, bst, log, R)
+        hc = hardcore.Hardcore(d, 7, tm_labels, fiche_base, opts, rng, g.max, d.max_move, pre, pool, bst, pick,
+                               hardcore.form_index(lambda s: d.p[s], min(len(d.p) - 1, len(d.learn)))) if opts["hardcore"] else None
+        tr_counts = _trainer_extras(g, trainers, rng, opts, pool, bst, log, R, hc)
+        if hc:
+            trainer_lines += hc.report(log)
+        if opts["levelCap"]:
+            code_ips = code_ips + _level_cap(g, src_path, trainers, tr_counts, log)
         gift_lines = _gifts(g, rng, opts, pool, bst, pre, log, names, pick)
         static_lines = _statics(g, rng, opts, pool, bst, legend, log, names, R)
         trade_lines = _trades(g, rng, opts, pool, bst, log, names, R)
@@ -667,12 +723,14 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
     if tr_counts:
         whole.append((g.trpoke.name, ctr_rom.garc_build(g.trpoke_raw, [trainers.get(i, x) for i, x in enumerate(g.tr_poke)])))
         trainer_patches = []
-        for i, n in sorted(tr_counts.items()):
-            td = bytearray(g.tr_data[i])
-            td[3] = n
-            trainer_patches.append((g.trdata_g, i, bytes(td)))
     else:
         trainer_patches = [(g.trpoke, i, d) for i, d in sorted(trainers.items())]
+    for i in sorted(set(tr_counts) | (set(trainers) if hc else set())):
+        td = bytearray(g.tr_data[i])
+        td[3] = tr_counts.get(i, td[3])
+        if hc and len(td) > 0xC:
+            td[0xC] |= hardcore.AI_SMART
+        trainer_patches.append((g.trdata_g, i, bytes(td)))
     patches = story + [(g.areas, i, d) for i, d in sorted(areas.items())] + trainer_patches
     patches += [(g.areas, i, d) for i, d in sorted(item_patches.items())]
     if bytes(g.gifts) != gifts0:

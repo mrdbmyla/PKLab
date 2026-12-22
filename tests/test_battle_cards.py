@@ -83,6 +83,29 @@ class Output(unittest.TestCase):
         self.assertFalse({150, 151} & {m["id"] for m in out["mons"] + out["foeBench"]})
 
 
+class Catch(unittest.TestCase):
+    def shown(self, gen, balls):
+        def odds(ctx, *_):
+            return {"gen": gen, "balls": [{"item": i, "qty": q, "pct": 20} for i, q in ctx["balls"] or [] if q > 0]}
+        state = SimpleNamespace(_catch_odds=odds)
+        return app.State._catch_shown(state, {"gen": gen, "balls": balls}, "JEU", {}, [], 0)
+
+    def test_bag_balls_are_used_when_present(self):
+        out = self.shown(5, [[2, 3]])
+        self.assertEqual([b["item"] for b in out["balls"]], [2])
+        self.assertNotIn("noBall", out)
+
+    def test_poke_ball_is_the_reference_without_balls(self):
+        for gen, ball in ((2, 5), (3, 4), (5, 4), (7, 4)):
+            for balls, why in (([], "none"), ([[2, 0]], "none"), (None, "unread")):
+                out = self.shown(gen, balls)
+                self.assertEqual(([b["item"] for b in out["balls"]], out["noBall"]), ([ball], why))
+
+    def test_unknown_species_shows_nothing(self):
+        state = SimpleNamespace(_catch_odds=lambda *a: None)
+        self.assertIsNone(app.State._catch_shown(state, {"gen": 5, "balls": []}, "JEU", {}, [], 0))
+
+
 class Layout(unittest.TestCase):
     def test_ds_ratio_follows_the_screen_layout(self):
         for settings, want in (({}, 2 / 3), ({"ScreenLayout": 1}, 2 / 3), ({"ScreenLayout": 2}, 8 / 3), ({"ScreenSizing": 4}, 4 / 3), ({"ScreenLayout": 3}, 2)):

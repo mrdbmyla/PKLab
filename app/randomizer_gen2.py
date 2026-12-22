@@ -6,7 +6,9 @@ import re
 from contextlib import contextmanager
 
 import gen2_maps
+import hardcore
 import i18n
+import level_cap_gb
 import randomizer_ctr as RC
 from randomizer_output import available_path
 import save_gen2 as G2
@@ -1129,9 +1131,76 @@ def _fast_text2(g, opts, log):
     log.append("Texte : vitesse « rapide » instantanée, « moyen » et « lent » accélérés (phase expérimentale)")
 
 
-def _trainer_extras2(g, rng, opts, pool, bst, log, R):
+DV_SIG = bytes.fromhex("9a7788889888988898889888")
+ATTR_SIG = bytes.fromhex("000019d303440000 0019d3034400".replace(" ", ""))
+TYPE1_RE = re.compile(rb"\x62\x6b\x2a\xfe\xff\xc8\xea(..)\x2a\xea(..)\x3e\x01\xea..\xe5\x3e.\xcd(..)\xe1\x18", re.S)
+TYPE2_RE = re.compile(rb"\xcd..\xfa(..)\x3d\x21(..)\x01\x30\x00\xcd(..)\x54\x5d\xe1\x06\x04\x2a\x12\x13\x05", re.S)
+MOVE_TIERS = (1, 9, 15, 21, 28, 35, 43, 52)
+STUB_SIZE = 10
+
+
+def _smart_classes(g, n):
+    r = bytes(g.rom)
+    dv, at = r.find(DV_SIG), r.find(ATTR_SIG)
+    if dv < 0 or r.find(DV_SIG, dv + 1) >= 0 or at < 0:
+        return False
+    if any(r[at + 7 * c + 6] or r[at + 7 * c + 4] > 3 for c in range(n)):
+        return False
+    g.rom[dv:dv + 2 * n] = b"\xff" * (2 * n)
+    for c in range(n):
+        g.rom[at + 7 * c + 3] |= 0x75
+        g.rom[at + 7 * c + 4] |= 0x01
+    return True
+
+
+def _move_table_sites(g):
+    r = bytes(g.rom)
+    bank = g.trainer_ptrs[0] // 0x4000
+    ones = [m for m in TYPE1_RE.finditer(r) if m.start() // 0x4000 == bank]
+    twos = [m for m in TYPE2_RE.finditer(r) if m.start() // 0x4000 == bank]
+    empty = [b for b in range(1, len(r) // 0x4000) if not any(r[b * 0x4000:(b + 1) * 0x4000])]
+    if len(ones) != 1 or len(twos) != 1 or not empty:
+        return None
+    return ones[0], twos[0], empty[-1]
+
+
+def _move_table_code(sites):
+    one, two, _ = sites
+    code = bytearray(b"\x21\0\0\x11" + (8 * MAX_SPECIES).to_bytes(2, "little") + b"\xfa" + one.group(1))
+    jumps = []
+    for lv in MOVE_TIERS[1:]:
+        code += bytes([0xFE, lv, 0x38, 0, 0x19])
+        jumps.append(len(code) - 2)
+    for j in jumps:
+        code[j] = len(code) - j - 1
+    code += b"\xfa" + one.group(2) + b"\x3d\xe5\x6f\x26\x00\x29\x29\x29\xd1\x19\xe5\xfa" + two.group(1) \
+        + b"\x3d\x21" + two.group(2) + b"\x01\x30\x00\xcd" + two.group(3) + b"\x54\x5d\xe1\x7e\xa7\xc8" \
+        + b"\x06\x04\x2a\x12\x13\x05\x20\xfa\xe5\x21\x11\x00\x19\x54\x5d\xe1\x06\x04\x2a\x12\x13\x05\x20\xfa\xc9"
+    code[1:3] = (0x4000 + len(code)).to_bytes(2, "little")
+    return bytes(code)
+
+
+def _write_move_table(g, d, sites, stub_at, brain):
+    one, _, bank = sites
+    code = _move_table_code(sites)
+    table = bytearray()
+    for lv in MOVE_TIERS:
+        for s in range(1, MAX_SPECIES + 1):
+            moves = brain.build(s, 0, lv, "Regular")["moves"]
+            table += bytes(moves) + bytes(d.move(m)["pp"] if m else 0 for m in moves)
+    base = bank * 0x4000
+    g.rom[base:base + len(code) + len(table)] = code + table
+    call = one.start(3) - 1
+    g.rom[stub_at:stub_at + STUB_SIZE] = b"\xcd" + one.group(3) + bytes([0x3E, bank, 0x21, 0x00, 0x40, 0xCF, 0xC9])
+    g.rom[call + 1:call + 3] = (stub_at % 0x4000 + 0x4000).to_bytes(2, "little")
+
+
+def _trainer_extras2(g, rng, opts, pool, bst, log, R, hc=None):
     cats = ("Boss", "Important", "Regular")
     names_only = not (any(opts["extra" + c] for c in cats) or any(opts["items" + c] for c in cats))
+    plain = names_only
+    if hc:
+        names_only = False
     if names_only and not opts["shuffleTrainerNames"]:
         return
     if not getattr(g, "trainer_ptrs", None):
@@ -1155,10 +1224,11 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R):
         log.append("Dresseurs, équipes agrandies : NON modifiées (pas de place libre après les dresseurs)")
         return
     groups = [_parse_trainers(rom, ptrs[c], ptrs[c + 1] if c + 1 < len(ptrs) else end_old) for c in range(len(ptrs))]
+    sites = _move_table_sites(g) if hc else None
     plans = []
     for c, group in enumerate(groups, 1):
         cat = "Boss" if c in BOSS_CLASSES else ("Important" if c in RIVAL_CLASSES else "Regular")
-        for t in group:
+        for k, t in enumerate(group):
             base = {"kind": t["kind"], "mons": [dict(m) for m in t["mons"]]}
             added = 0
             for _ in range(max(0, min(int(opts["extra" + cat] or 0), 6 - len(t["mons"])))):
@@ -1178,9 +1248,23 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R):
                     if not opts["itemsHighestOnly"] or m is first:
                         m["item"] = rng.choice(choices)
                         items += 1
+            if hc:
+                for m in t["mons"]:
+                    m["s"] = m["sp"]
+                if t["mons"]:
+                    if cat != "Regular":
+                        hc.grow(cat, t["mons"], lambda s, lv: {"sp": s, "item": 0})
+                        t["kind"] |= 3
+                        added = len(t["mons"]) - len(base["mons"])
+                    if t["kind"] & 1:
+                        hc.equip(cat, t["mons"], g.trainer_groups[c - 1][1][k][0].title() or f"classe {c}")
+                        items += cat != "Regular"
+                    else:
+                        hc.trainers += 1
+                        hc.mons += len(t["mons"])
             plans.append({"t": t, "cat": cat, "base": base, "added": added, "items": items})
     shuffled = _shuffle_trainer_names(groups, rng) if opts["shuffleTrainerNames"] else 0
-    room = bank_end - ptrs[0]
+    room = bank_end - ptrs[0] - (STUB_SIZE if hc else 0)
     size = sum(len(_pack_trainer(p["t"])) for p in plans)
     skipped = 0
     order = {"Regular": 0, "Important": 1, "Boss": 2}
@@ -1201,6 +1285,16 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R):
     rom[ptrs[0]:ptrs[0] + len(blob)] = blob
     rom[ptrs[0] + len(blob):max(end_old, ptrs[0] + len(blob))] = bytes(max(0, end_old - ptrs[0] - len(blob)))
     _rewrite_trainer_ptrs(g, groups)
+    if hc:
+        if sites:
+            _write_move_table(g, hc.brain.g, sites, ptrs[0] + len(blob), hc.brain)
+            hc.trailer = None
+        else:
+            hc.trailer = "attaques des dresseurs ordinaires NON changées (code du jeu inattendu)"
+        if not _smart_classes(g, len(ptrs)):
+            hc.trailer = (hc.trailer + " ; " if hc.trailer else "") + "IV et IA NON changés (tables introuvables)"
+        if plain:
+            return
     if shuffled:
         log.append(f"Noms mélangés : dresseurs ({shuffled} noms)")
     added = sum(p["added"] for p in plans)
@@ -1216,6 +1310,22 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R):
         parts.append(f"{skipped} dresseurs laissés tels quels faute de place dans la ROM")
     log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer")
                + f" ; {len(blob)} octets sur {room} disponibles dans la banque")
+
+
+def _level_cap2(g, log):
+    ptrs = [_ptr(g.rom, g.trainer_ptrs[0] // 0x4000, g.trainer_ptr_at + 2 * k) for k in range(len(g.trainer_ptrs))] \
+        if getattr(g, "trainer_ptrs", None) else []
+    if not ptrs:
+        log.append("Niveau maximum : NON appliqué (table des dresseurs introuvable)")
+        return
+    groups = {}
+
+    def level_of(t):
+        c, k = t
+        if c not in groups:
+            groups[c] = _parse_trainers(g.rom, ptrs[c - 1], ptrs[c])
+        return max(m["lv"] for m in groups[c][k]["mons"])
+    hardcore.apply_cap(level_cap_gb, g.game, g.rom, level_of, log)
 
 
 def randomize(src_path, options, out_path=None, fiche_base=None):
@@ -1287,9 +1397,15 @@ def randomize(src_path, options, out_path=None, fiche_base=None):
                 ("Échanges", _trades2(g, rng, opts, pool, bst, log, names, R))]
     _shops2(g, rng, opts, log)
     sections.append(("Objets au sol", _field_items2(g, rng, opts, log, lambda i: items_fr.get(str(i), f"objet {i}"))))
-    _trainer_extras2(g, rng, opts, pool, bst, log, R)
+    hc = hardcore.Hardcore(d, 2, labels or d.tm_labels(), fiche_base, opts, rng, MAX_SPECIES, MAX_MOVE, pre, pool, bst, pick) \
+        if opts["hardcore"] else None
+    _trainer_extras2(g, rng, opts, pool, bst, log, R, hc)
+    if hc:
+        trainer_lines += hc.report(log, *([hc.trailer] if hc.trailer else []))
     _class_names2(g, rng, opts, log)
     _fast_text2(g, opts, log)
+    if opts["levelCap"]:
+        _level_cap2(g, log)
     opts["abilities"] = abilities_asked
     skipped = sorted({label for k, label in UNSUPPORTED.items() if opts.get(k) not in ("off", False, 0, None, [])})
     if skipped:

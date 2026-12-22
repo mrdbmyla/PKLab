@@ -1919,3 +1919,29 @@ Quitte le jeu ou l'émulateur avant de restaurer la sauvegarde.	Quit the game or
 La sauvegarde a changé entre-temps : rien n'a été modifié, recommence.	The save changed in the meantime: nothing was modified, try again.
 Cette copie vient peut-être d'un autre jeu : Rubis, Saphir et Émeraude se ressemblent.	This copy may come from another game: Ruby, Sapphire and Emerald look alike.
 Cette copie ne contient pas l'horloge : l'heure du jeu peut être à régler.	This copy does not contain the clock: the in-game time may need to be set.
+Difficulté	Difficulty
+Mode Hardcore	Hardcore mode
+Niveau maximum	Level cap
+(tous les dresseurs : IV parfaits, attaques stratégiques selon leurs types, IA renforcée ; Champions et Ligue : équipes plus grandes et objets tenus)	(every trainer: perfect IVs, strategic moves matching their types, stronger AI; Gym Leaders and League: bigger teams and held items)
+(tes Pokémon ne gagnent plus d'expérience au-delà du plus haut niveau du prochain Champion)	(your Pokémon stop gaining experience above the next Gym Leader's highest level)
+(IV parfaits, attaques stratégiques, IA renforcée, Champions et Ligue plus forts)	(perfect IVs, strategic moves, stronger AI, stronger Gym Leaders and League)
+(expérience bloquée au niveau du prochain Champion)	(experience blocked at the next Gym Leader's level)
+Pokémon aux IV parfaits, attaques stratégiques selon les types, IA renforcée	Pokémon with perfect IVs, strategic moves matching their types, stronger AI
+dresseurs sans attaques choisies faute de place	trainers without chosen moves due to lack of space
+Équipes du mode Hardcore	Hardcore mode teams
+attaques des dresseurs ordinaires NON changées (code du jeu inattendu)	ordinary trainers' moves NOT changed (unexpected game code)
+IV et IA NON changés (tables introuvables)	IVs and AI NOT changed (tables not found)
+Pokémon en plus	extra Pokémon
+zones avec un seul remplaçant par espèce faute de place	areas with a single replacement per species due to lack of space
+plafond selon les badges	cap by number of badges
+aucun plafond après le titre de Maître	no cap after becoming Champion
+plus de plafond après le titre de Maître	no cap after becoming Champion
+plus de plafond avec le Pokédex National	no cap with the National Pokédex
+reste au dernier plafond après le titre de Maître	stays at the last cap after becoming Champion
+Super Bonbon et pension non concernés	Rare Candy and Day Care not affected
+selon les badges obtenus	by badges earned
+selon les grandes épreuves réussies	by grand trials cleared
+pour la Ligue	for the League
+puis aucun plafond après le titre de Maître	then no cap after becoming Champion
+table des dresseurs introuvable	trainer table not found
+NON appliqué	NOT applied

@@ -321,7 +321,8 @@ if (I18N) {
     .tb-more { all: unset; box-sizing: border-box; position: relative; flex: none; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .14); color: var(--text); font: 600 max(10.5px, calc(var(--u)*4.4))/1.35 Inter, "Segoe UI", sans-serif; white-space: nowrap; cursor: pointer; } .tb-more:hover { background: rgba(var(--accent-rgb), .28); border-color: var(--accent); } .tb-more .sh { display: none; }
     .tb-types .type-badge { height: max(17px, calc(var(--u)*6.4)); font-size: max(10px, calc(var(--u)*3.8)); } .tb-types { display: flex; gap: 4px; min-width: 0; position: relative; pointer-events: none; } .tb-r .tb-n { flex: 1; }
     .tb-k { color: var(--text-dim); margin-bottom: 5px; } .tb-r .tb-k { margin: 0; } .tb-ch { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    .tb-ball { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-variant-numeric: tabular-nums; } .tb-ball img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
+    .tb-cap { background: var(--plate); border: 1px solid var(--card-border); border-radius: 10px; padding: 6px 10px; } .tb-cap .tb-k b { color: var(--text); } .tb-cap .tb-k small { margin-left: 6px; }
+.tb-ball { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-variant-numeric: tabular-nums; } .tb-ball img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
     .tb-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 7px; } .tb-two div { background: var(--plate); border-radius: 10px; padding: 7px 10px; min-width: 0; } .tb-two .tb-k { display: block; margin: 0; font-size: 12px; } .tb-two b { font: 600 13.5px/1.25 "Space Grotesk", "Segoe UI", sans-serif; overflow-wrap: anywhere; }
     .tb-st { display: grid; grid-template-columns: 22px repeat(var(--n), minmax(0, 1fr)); row-gap: 4px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; } .tb-st b { font-weight: 600; } .tb-st span { color: var(--text-dim); } .tb-st .hi { color: #3fbf6a; } .tb-st .lo { color: #ff6b62; } html[data-fond="clair"] .tb-st .hi { color: #1a7f3f; } html[data-fond="clair"] :is(.tb-st .lo, .ko .tb-pv) { color: #c0312a; }
     .lite .tb-extra, .lite header .tb-im, .lite .section-title small, .mini .resist-section, .mini .immune-section, .tiny .mini .tb-two .tb-k { display: none; } .lite .matchup-section { padding: 4px 7px; } .lite .section-title { margin-bottom: 2px; } .lite .matchup-row { margin-top: 1px; line-height: 1.3; } .lite .type-badge { min-width: 0; padding: 0 5px; } .lite .type-tag { margin: 1px 2px 1px 0 !important; } .lite .tb-two div { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
@@ -3407,6 +3408,11 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                             <li>Donne un surnom à chaque Pokémon capturé.</li>
                             <li>Si toute ton équipe est K.O., la partie est perdue.</li></ul>
                     </div>
+                    <div class="rando-step">Difficulté</div>
+                    <div class="rando-extras">
+                        <label><input type="checkbox" id="simpleHardcore"> Mode Hardcore <small>(tous les dresseurs : IV parfaits, attaques stratégiques selon leurs types, IA renforcée ; Champions et Ligue : équipes plus grandes et objets tenus)</small></label>
+                        <label><input type="checkbox" id="simpleLevelCap"> Niveau maximum <small>(tes Pokémon ne gagnent plus d'expérience au-delà du plus haut niveau du prochain Champion)</small></label>
+                    </div>
                     <div class="rando-step">Petits plus</div>
                     <div class="rando-extras">
                         <label><input type="checkbox" id="simpleTotal" checked> Aléatoire total <small>(starters, sauvages, dresseurs, échanges : n'importe quel Pokémon du jeu, évolué ou non, sans tenir compte de la force)</small></label>
@@ -3447,6 +3453,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label>Taux de capture minimum <select data-opt="minCatchRate"><option value="0">Ne pas changer</option><option value="75">75</option><option value="150">150</option><option value="255">255 (le plus facile)</option></select></label>
                 </fieldset>
                 <fieldset class="rando-box"><legend>Dresseurs</legend>
+                    <label><input type="checkbox" data-opt="hardcore"> Mode Hardcore <small>(IV parfaits, attaques stratégiques, IA renforcée, Champions et Ligue plus forts)</small></label>
+                    <label><input type="checkbox" data-opt="levelCap"> Niveau maximum <small>(expérience bloquée au niveau du prochain Champion)</small></label>
                     <label>Équipes <select data-opt="trainers">
                         <option value="random">Aléatoires</option>
                         <option value="even">Aléatoires, le plus d'espèces différentes</option>
@@ -3873,7 +3881,7 @@ function baseStatsPanel(id, override) {
 
 const CT_ALL = {
     fr: { title: "Taux de capture", by: "par lancer", turn1: "au 1er tour", dry: "hors plongée", unknown: "Pokédex non lu",
-          slp: "endormi ×2", frz: "gelé ×2", psn: "empoisonné ×1,5", brn: "brûlé ×1,5", par: "paralysé ×1,5", none: "Aucune Ball dans le sac",
+          slp: "endormi ×2", frz: "gelé ×2", psn: "empoisonné ×1,5", brn: "brûlé ×1,5", par: "paralysé ×1,5", none: "Aucune Ball dans le sac", unread: "Sac non lu",
           own: "capturés", ownT: "Pokémon de la zone déjà capturés", got: "Déjà capturé",
           b: {1: "Master Ball", 2: "Hyper Ball", 3: "Super Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Filet Ball", 7: "Scuba Ball",
               8: "Faiblo Ball", 9: "Bis Ball", 10: "Chrono Ball", 11: "Luxe Ball", 12: "Honor Ball"},
@@ -3881,7 +3889,7 @@ const CT_ALL = {
                161: "Speed Ball", 164: "Copain Ball", 165: "Lune Ball", 166: "Love Ball", 177: "Parc Ball"},
           lure: "×3 si pêché", nobonus: "bonus non calculé", level: "sans bonus de niveau" },
     en: { title: "Catch rate", by: "per throw", turn1: "on turn 1", dry: "not diving", unknown: "Pokédex not read",
-          slp: "asleep ×2", frz: "frozen ×2", psn: "poisoned ×1.5", brn: "burned ×1.5", par: "paralyzed ×1.5", none: "No Ball in the bag",
+          slp: "asleep ×2", frz: "frozen ×2", psn: "poisoned ×1.5", brn: "burned ×1.5", par: "paralyzed ×1.5", none: "No Ball in the bag", unread: "Bag not read",
           own: "caught", ownT: "Pokémon of this area already caught", got: "Already caught",
           b: {1: "Master Ball", 2: "Ultra Ball", 3: "Great Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Net Ball", 7: "Dive Ball",
               8: "Nest Ball", 9: "Repeat Ball", 10: "Timer Ball", 11: "Luxury Ball", 12: "Premier Ball"},
@@ -3889,7 +3897,7 @@ const CT_ALL = {
                161: "Fast Ball", 164: "Friend Ball", 165: "Moon Ball", 166: "Love Ball", 177: "Park Ball"},
           lure: "×3 if fished", nobonus: "bonus not computed", level: "without level bonus" },
     es: { title: "Índice de captura", by: "por lanzamiento", turn1: "en el 1.er turno", dry: "sin bucear", unknown: "Pokédex no leída",
-          slp: "dormido ×2", frz: "congelado ×2", psn: "envenenado ×1,5", brn: "quemado ×1,5", par: "paralizado ×1,5", none: "Ninguna Ball en la mochila",
+          slp: "dormido ×2", frz: "congelado ×2", psn: "envenenado ×1,5", brn: "quemado ×1,5", par: "paralizado ×1,5", none: "Ninguna Ball en la mochila", unread: "Mochila no leída",
           own: "capturados", ownT: "Pokémon de la zona ya capturados", got: "Ya capturado",
           b: {1: "Master Ball", 2: "Ultra Ball", 3: "Super Ball", 4: "Poké Ball", 5: "Safari Ball", 6: "Malla Ball", 7: "Buceo Ball",
               8: "Nido Ball", 9: "Acopio Ball", 10: "Turno Ball", 11: "Lujo Ball", 12: "Honor Ball"},
@@ -4183,11 +4191,11 @@ sidebarToggle.addEventListener("click", () => {
 
 const BT_ALL = {
     fr: { me: "Ton équipe", foe: "Équipe adverse", lv: "Nv.", hp: "PV", ko: "K.O.", unseen: "Pas encore vu", shiny: "Chromatique", talent: "Talent", nature: "Nature",
-          hp_: "Puissance Cachée", cap: "Capture", sheet: "Fiche technique", sheet_: "Fiche", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
+          hp_: "Puissance Cachée", sheet: "Fiche technique", sheet_: "Fiche", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
     en: { me: "Your team", foe: "Opposing team", lv: "Lv.", hp: "HP", ko: "Fainted", unseen: "Not seen yet", shiny: "Shiny", talent: "Ability", nature: "Nature",
-          hp_: "Hidden Power", cap: "Catch", sheet: "Info sheet", sheet_: "Info", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
+          hp_: "Hidden Power", sheet: "Info sheet", sheet_: "Info", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
     es: { me: "Tu equipo", foe: "Equipo rival", lv: "Nv.", hp: "PS", ko: "Debilitado", unseen: "Aún no visto", shiny: "Variocolor", talent: "Habilidad", nature: "Naturaleza",
-          hp_: "Poder Oculto", cap: "Captura", sheet: "Ficha técnica", sheet_: "Ficha", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
+          hp_: "Poder Oculto", sheet: "Ficha técnica", sheet_: "Ficha", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
 };
 const BT = BT_ALL[PKLAB_LANG] || BT_ALL.en;
 const bandEls = { player: document.getElementById("teamMe"), opponent: document.getElementById("teamFoe") };
@@ -4214,7 +4222,7 @@ function catchChips(m) {
     const c = m.catch;
     if (!c || !c.balls.length) return "";
     const names = c.gen === 2 ? CT.b2 : CT.b, sprites = BALL_SPRITES[c.gen] || BALL_SPRITES[3];
-    return `<div class="tb-cap"><div class="tb-k">${BT.cap} ${catchStatus(c)}</div><div class="tb-ch">` + c.balls.slice().sort((a, b) => b.pct - a.pct).slice(0, 4).map(b => {
+    return `<div class="tb-cap"><div class="tb-k"><b>${CT.title}</b> ${catchStatus(c)}${c.noBall ? `<small>${CT[c.noBall]}</small>` : ""}</div><div class="tb-ch">` + c.balls.slice().sort((a, b) => b.pct - a.pct).slice(0, 4).map(b => {
         const why = b.note ? CT[b.note] : b.why ? CT.why[b.why].replace("{n}", c.turn) : "";
         return `<span class="tb-ball" title="${escapeAttr(names[b.item] + (why ? ` (${why})` : ""))}"><img src="/data/ui/balls/${sprites[b.item]}_ball.png" alt="${escapeAttr(names[b.item])}" onerror="this.style.visibility='hidden'"><b>${fmtPct(b.pct)}</b></span>`;
     }).join("") + `</div></div>`;
@@ -4237,13 +4245,13 @@ function battleSheet(m) {
     const info = (label, kind, v) => v ? `<div><span class="tb-k">${label}</span><b class="info-click" data-info-kind="${kind}" data-info-name="${escapeAttr(v)}">${escapeAttr(tr(v))}</b></div>` : "";
     const pair = info(BT.talent, "ability", m.ability) + info(BT.nature, "nature", m.nature), hp = m.hiddenPower;
     return `<article class="tb-sheet" style="--t:${TYPE_COLORS[m.type1] || "#999"}"><header><span class="tb-im">${monPic(m)}</span><div><h3><span>${escapeAttr(tr(m.name))}</span>`
-        + `<small>${BT.lv}${m.level}</small></h3><div class="tb-ch">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</div></div></header>`
+        + `<small>${BT.lv}${m.level}</small></h3><div class="tb-ch">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</div></div></header>` + catchChips(m)
         + (pair ? `<div class="tb-two">${pair}</div>` : "") + statTable(m)
         + (hp && TYPE_COLORS[hp.type] && Number.isInteger(hp.power) ? `<div class="tb-r tb-extra"><span class="tb-k">${BT.hp_}</span><span class="tb-ch">${typeTag(hp.type)}<b>${hp.power}</b></span></div>` : "")
         + section("weak", "⚠ Faiblesses (subit plus de dégâts)", row(m.weak4, 4) + row(m.weak2, 2))
         + section("resist", "🛡 Résistances (subit moins de dégâts)", row(m.resist))
         + section("immune", "⊘ Immunisé (ne subit aucun dégât)", row(m.immune))
-        + catchChips(m) + (threat ? `<div class="threat-box tb-extra"><div class="threat-title">${tr("⚔ Menace pour votre équipe")}</div>${threat}</div>` : "") + `</article>`;
+        + (threat ? `<div class="threat-box tb-extra"><div class="threat-title">${tr("⚔ Menace pour votre équipe")}</div>${threat}</div>` : "") + `</article>`;
 }
 
 const spriteZooms = new Map();
@@ -5571,7 +5579,7 @@ const RANDO_OFF = { wild: "off", trainers: "off", tmMoves: "off", starters: "off
     stats: "off", learnsets: "off", tms: "off", evolutions: "off", trades: "off", statics: "off", gifts: "off",
     fossils: "off", eggs: "off", fieldItems: "off", shops: "off", expCurve: "off", tutorMoves: "off", tutorCompat: "off", minCatchRate: "0", wildLevels: 0, trainerLevels: 0,
     fullyEvolvedAt: 0, extraBoss: 0, extraImportant: 0, extraRegular: 0 };
-let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false };
+let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false, hardcore: false, levelCap: false };
 try { Object.assign(randoSimple, JSON.parse(localStorage.getItem(RANDO_SIMPLE_KEY) || "{}")); } catch (e) {  }
 function saveRandoSimple() {
     try { localStorage.setItem(RANDO_SIMPLE_KEY, JSON.stringify(randoSimple)); } catch (e) {  }
@@ -5602,6 +5610,8 @@ function applySimple() {
         setOpt("starters", "randomAny");
     }
     if (randoSimple.league) setOpt("e4Unique", true);
+    if (randoSimple.hardcore) setOpt("hardcore", true);
+    if (randoSimple.levelCap) setOpt("levelCap", true);
     if (randoSimple.shops) setOpt("shops", "random");
     if (randoSimple.run) setOpt("runIndoors", true);
     if (randoSimple.text) setOpt("fastText", true);
@@ -5630,6 +5640,8 @@ function renderRandoMode() {
     document.getElementById("simpleText").checked = !!randoSimple.text;
     document.getElementById("simpleShoes").checked = !!randoSimple.shoes;
     document.getElementById("simpleCopySave").checked = !!randoSimple.copySave;
+    document.getElementById("simpleHardcore").checked = !!randoSimple.hardcore;
+    document.getElementById("simpleLevelCap").checked = !!randoSimple.levelCap;
     randoGo.textContent = simple ? "Créer ma partie aléatoire" : "Créer la ROM aléatoire";
 }
 document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener("click", () => {
@@ -5643,9 +5655,19 @@ document.querySelectorAll(".rando-level").forEach(b => b.addEventListener("click
     saveRandoSimple();
     renderRandoMode();
 }));
-[["simpleTotal", "total"], ["simpleNoLegend", "noLegend"], ["simpleHarder", "harder"], ["simpleEvo", "evo"], ["simpleTradeEvo", "tradeEvo"], ["simpleHM", "hm"], ["simpleLeague", "league"], ["simpleShops", "shops"], ["simpleRun", "run"], ["simpleText", "text"], ["simpleShoes", "shoes"], ["simpleCopySave", "copySave"]].forEach(([id, key]) => {
+[["simpleTotal", "total"], ["simpleNoLegend", "noLegend"], ["simpleHarder", "harder"], ["simpleEvo", "evo"], ["simpleTradeEvo", "tradeEvo"], ["simpleHM", "hm"], ["simpleLeague", "league"], ["simpleShops", "shops"], ["simpleRun", "run"], ["simpleText", "text"], ["simpleShoes", "shoes"], ["simpleCopySave", "copySave"], ["simpleHardcore", "hardcore"], ["simpleLevelCap", "levelCap"]].forEach(([id, key]) => {
     document.getElementById(id).addEventListener("change", e => { randoSimple[key] = e.target.checked; saveRandoSimple(); });
-});renderRandoMode();
+});
+document.getElementById("simpleHardcore").addEventListener("change", e => {
+    if (!e.target.checked || randoSimple.levelCap) return;
+    randoSimple.levelCap = true;
+    saveRandoSimple();
+    renderRandoMode();
+});
+document.querySelector('#randoPanel [data-opt="hardcore"]').addEventListener("change", e => {
+    if (e.target.checked) setOpt("levelCap", true);
+});
+renderRandoMode();
 
 const RANDO_PRESETS_KEY = "pklab.randoPresets";
 function readPresets() {

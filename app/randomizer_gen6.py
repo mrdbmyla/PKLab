@@ -6,6 +6,8 @@ import shutil
 import struct
 
 import ctr_rom
+import hardcore
+import level_cap_ctr
 import i18n
 import osdep
 import randomizer_ctr as RC
@@ -24,7 +26,7 @@ ZONES = {"XY": {"garc": "a/0/1/2", "table": -1, "start": 0x10, "text": "a/0/7/5"
 XY_LAYOUT = [(12, False)] * 5 + [(5, True), (5, False)] + [(3, True)] * 3 + [(15, False)]
 ORAS_LAYOUT = [(12, False), (12, False), (3, False), (5, True), (5, False)] + [(3, True)] * 3 + [(15, False)]
 LAYOUT = {"XY": XY_LAYOUT, "ORAS": ORAS_LAYOUT}
-SUPPORTED = {"seed", "noLegendaries", "wild", "wildSimilar", "wildTheme", "wildWater", "wildLevels", "catchEmAll",
+SUPPORTED = {"seed", "noLegendaries", "wild", "wildSimilar", "wildTheme", "wildWater", "wildLevels", "catchEmAll", "hardcore", "levelCap",
              "sameStage", "trainers", "trainerSimilar", "trainerLevels", "bossTheme", "e4Unique", "evolveByLevel",
              "fullyEvolvedAt", "rivalStarter", "betterMovesets", "starters", "starterList", "starter3stage", "starterTypes",
              "gifts", "giftSimilar", "evolutions", "evoSimilar", "evoSameType", "evoImpossible", "evoEasier", "evoNoTime",
@@ -725,8 +727,9 @@ def _pack6(mons, fmt, tail):
     return bytes(out + tail)
 
 
-def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
-    if not RC.extras_wanted(opts):
+def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
+    wanted = RC.extras_wanted(opts)
+    if not wanted and not hc:
         return new_poke, None
     t = TRAINERS[g.family]
     bt = BATTLE_TYPE[g.family]
@@ -734,6 +737,7 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
     tr = [bytearray(d) for d in g.tr_data]
     starter_species = {x for s in STARTERS[g.family] for x in g.chain(s)}
     plans = []
+    leaders = hardcore.bosses(level_cap_ctr, g.family) if hc else ()
     for i in range(1, min(len(tr), len(poke))):
         d = tr[i]
         if len(d) <= max(t["count"], t["cls"], bt):
@@ -745,6 +749,8 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
         cls = struct.unpack_from("<H", d, t["cls"])[0] if g.family == "ORAS" else d[t["cls"]]
         cname = g.class_names[cls] if cls < len(g.class_names) else ""
         cat = RC.trainer_category(cname, [m["sp"] for m in _mons6(g.tr_poke[i], fmt, n)[0]], starter_species)
+        if i in leaders:
+            cat = "Boss"
         mons, tail = _mons6(poke[i], fmt, n)
         base = [dict(m) for m in mons]
         extra = int(opts["extra" + cat] or 0)
@@ -766,6 +772,21 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
         if opts["items" + cat]:
             new_fmt |= 2
             items = RC.give_items(mons, rng, opts, R)
+        if hc:
+            for m in mons:
+                m["s"], m["form"] = m["sp"], struct.unpack_from("<H", m["head"], 6)[0]
+            top = max(mons, key=lambda m: m["lv"])["head"]
+
+            def make(s, lv, top=top):
+                return {"head": top[:1] + b"\0" + struct.pack("<HHH", lv, s, 0), "sp": s, "item": 0}
+            hc.grow(cat, mons, make)
+            hc.equip(cat, mons, f"{cname} n°{i}")
+            new_fmt |= 1 if cat == "Regular" else 3
+            for m in mons:
+                m["head"] = b"\xff" + m["head"][1:]
+            at = t["count"] + 9
+            if len(d) >= at + 4:
+                struct.pack_into("<I", d, at, struct.unpack_from("<I", d, at)[0] | 7)
         plans.append({"i": i, "cat": cat, "fmt": fmt, "new_fmt": new_fmt, "mons": mons, "base": base, "tail": tail,
                       "added": added, "items": items, "double": double and len(mons) >= 2})
 
@@ -780,7 +801,7 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
 
     for pl in plans:
         poke[pl["i"]] = blob(pl)
-    slot = g.at[t["poke"]][1]
+    slot = 1 << 30 if hc else g.at[t["poke"]][1]
     size = len(ctr_rom.garc_build(g.tr_poke_garc, poke))
     for pl in sorted(plans, key=lambda pl: -len(pl["mons"])):
         if size <= slot:
@@ -814,8 +835,17 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R):
             doubles += 1
         added += pl["added"]
         items += pl["items"]
-    RC.extras_log(log, opts, added, items, doubles, skipped)
+    if wanted:
+        RC.extras_log(log, opts, added, items, doubles, skipped)
     return poke, [bytes(d) for d in tr]
+
+
+def _level_cap(g, src_path, poke, data, log):
+    count = TRAINERS[g.family]["count"]
+
+    def level_of(i):
+        return max((m["lv"] for m in _mons6(poke[i], data[i][0], data[i][count])[0]), default=0)
+    return hardcore.apply_cap(level_cap_ctr, g.family, ctr_rom.exefs_code(src_path), level_of, log)
 
 
 def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=()):
@@ -867,12 +897,18 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         garc, wild_log, wild_lines = _wild(g, rng, opts, pool, bst, names, pick, R)
         log.append(wild_log)
         tr_poke, trainer_lines = _trainers(g, rng, opts, pool, bst, log, names, pick, starters, R)
-        tr_poke, tr_data = _trainer_extras(g, tr_poke or g.tr_poke, rng, opts, pool, bst, log, R)
+        hc = hardcore.Hardcore(d, 6, tm_labels, fiche_base, opts, rng, MAX_SPECIES, d.max_move, pre, pool, bst, pick,
+                               hardcore.form_index(lambda s: d.p[s], min(len(d.p) - 1, len(d.learn)))) if opts["hardcore"] else None
+        tr_poke, tr_data = _trainer_extras(g, tr_poke or g.tr_poke, rng, opts, pool, bst, log, R, hc)
+        if hc:
+            trainer_lines += hc.report(log)
         gift_lines = _gifts(g, rng, opts, pool, bst, pre, log, names, pick)
         static_lines = _statics(g, rng, opts, pool, bst, legend, log, names, R)
         trade_lines, trade_ips = _trades(g, ctr_rom.exefs_code(src_path) if opts["trades"] != "off" else b"",
                                          rng, opts, pool, bst, log, names, R)
         code_ips = code_ips + trade_ips
+        if opts["levelCap"]:
+            code_ips = code_ips + _level_cap(g, src_path, tr_poke, tr_data or g.tr_data, log)
         item_lines = _field_items(g, src_path, rng, opts, log, fiche_base)
     finally:
         R._STAGE.clear()
@@ -933,7 +969,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     for name, data in files.items():
-        if len(data) > g.at[name][1]:
+        if len(data) > g.at[name][1] and not (hc and name == TRAINERS[g.family]["poke"]):
             raise ValueError(f"Données trop grandes pour la ROM ({name})")
     tid = pick_tid(g.base_tid, azahar_dir, set(used_tids))
     copy_with_tid(src_path, out_path, tid)
@@ -941,8 +977,13 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         with open(out_path, "r+b") as f:
             for name, data in files.items():
                 at, size = g.at[name]
+                if len(data) > size:
+                    continue
                 f.seek(at)
                 f.write(data + bytes(size - len(data)))
+        for name, data in files.items():
+            if len(data) > g.at[name][1]:
+                ctr_rom.romfs_put(out_path, name, data)
         check = ctr_rom.RomFS(out_path)
         try:
             ok = all(check.read(name)[:len(data)] == data for name, data in files.items())

@@ -389,12 +389,14 @@ def trainer_categories(g, pre):
     return out
 
 
-def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_at_level):
+def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_at_level, hc=None):
     import nds_rebuild
     import randomizer as R
     cat_key = {"boss": "Boss", "important": "Important", "regular": "Regular"}
-    if not any(opts["extra" + c] for c in cat_key.values()) and not any(opts["items" + c] for c in cat_key.values()):
+    wanted = any(opts["extra" + c] or opts["items" + c] for c in cat_key.values())
+    if not wanted and not hc:
         return
+    classes = class_names(g) if hc else []
     seal = 2 if g.p["seal"] else 0
     td = R.narc_spans(g.rom, g.p["trdata"])
     s, e = R.file_span(g.rom, g.p["trpoke"])
@@ -443,6 +445,16 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
                     sp = d["sp"] & 0x3FF
                     d["moves"] = [R.METRONOME, 0, 0, 0] if opts["learnsets"] == "metronome" else \
                         best_moves(g, sp, d["lv"]) if opts["betterMovesets"] else moves_at_level(g, sp, d["lv"])
+        if hc:
+            for d in mons:
+                d["s"] = d["sp"] & 0x3FF
+            hc.grow(cat, mons, lambda s, lv: {"diff": 255, "ga": 0, "sp": s, "item": 0, "seal": 0})
+            hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
+            new_flags |= 1 if cat == "Regular" else 3
+            for d in mons:
+                d["diff"] = 255
+            if de - ds >= 16:
+                struct.pack_into("<I", g.rom, ds + 0xC, struct.unpack_from("<I", g.rom, ds + 0xC)[0] | 7)
         out = bytearray()
         for d in mons:
             out += struct.pack("<BBHH", d["diff"], d["ga"], d["lv"], d["sp"])
@@ -463,7 +475,8 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
     if items:
         parts.append(f"{items} objets tenus" + (" (baies seulement)" if opts["itemsConsumable"] else "")
                      + (" (plus haut niveau seulement)" if opts["itemsHighestOnly"] else ""))
-    log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer") + f" ; fichier {where}")
+    if wanted:
+        log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer") + f" ; fichier {where}")
 
 
 def make_doubles(g, opts, log):

@@ -948,15 +948,17 @@ def _free_space(g, size):
     return start
 
 
-def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_at_level):
+def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_at_level, hc=None):
     import randomizer as R
     cat_key = {"boss": "Boss", "important": "Important", "regular": "Regular"}
-    if not any(opts["extra" + c] for c in cat_key.values()) and not any(opts["items" + c] for c in cat_key.values()):
+    wanted = any(opts["extra" + c] or opts["items" + c] for c in cat_key.values())
+    if not wanted and not hc:
         return
+    classes = g.class_names() if hc else []
     held = g.held_item_pool()
     berry_pocket = g.rom[g.items + 44 * 133 + 26]
     berries = [i for i in held if g.rom[g.items + 44 * i + 26] == berry_pocket]
-    moved, added, items = [], 0, 0
+    done, added, items = [], 0, 0
     sharers = {}
     for o in g.trainers():
         sharers.setdefault(struct.unpack_from("<I", g.rom, o + 36)[0] - GBA, []).append(o)
@@ -995,6 +997,17 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
                     nat = g.nat(d["sp"])
                     d["moves"] = [R.METRONOME, 0, 0, 0] if opts["learnsets"] == "metronome" else \
                         best_moves(g, nat, d["lv"] & 0xFF) if opts["betterMovesets"] else moves_at_level(g, nat, d["lv"] & 0xFF)
+        if hc:
+            for d in mons:
+                d["s"], d["lv"] = g.nat(d["sp"]), d["lv"] & 0xFF
+            hc.grow(cat, mons, lambda s, lv: {"iv": 255, "sp": g.internal(s), "item": 0})
+            cname = classes[g.rom[o + 1]] if g.rom[o + 1] < len(classes) else ""
+            hc.equip(cat, mons, f"{cname} {decode(g.rom, o + 4, 12)}")
+            new_flags |= 1 if cat == "Regular" else 3
+            for d in mons:
+                d["iv"] = 255
+            for ow in owners:
+                struct.pack_into("<I", g.rom, ow + 0x1C, struct.unpack_from("<I", g.rom, ow + 0x1C)[0] | 7)
         out = bytearray()
         for d in mons:
             out += struct.pack("<HHH", d["iv"], d["lv"], d["sp"])
@@ -1003,24 +1016,22 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
                     struct.pack("<4H", *d["moves"]) + b"\0\0"
             else:
                 out += struct.pack("<H", d["item"] if new_flags & 2 else 0)
-        if len(mons) == n:
-            g.rom[q:q + len(out)] = out
-        else:
-            moved.append((owners, bytes(out)))
-        for ow in owners:
-            g.rom[ow] = new_flags
-            g.rom[ow + 32] = len(mons)
+        done.append((q, step * n, owners, bytes(out), new_flags, len(mons)))
+    moved = [x for x in done if len(x[3]) > x[1]]
     if moved:
-        total = sum((len(b) + 3) & ~3 for _, b in moved)
+        total = sum((len(x[3]) + 3) & ~3 for x in moved)
         at = _free_space(g, total)
         if at is None:
-            log.append("Dresseurs : Pokémon en plus NON ajoutés (pas assez de place libre dans la ROM)")
+            log.append("Dresseurs : équipes NON modifiées (pas assez de place libre dans la ROM)")
             return
-        for owners, b in moved:
-            g.rom[at:at + len(b)] = b
-            for ow in owners:
-                struct.pack_into("<I", g.rom, ow + 36, GBA + at)
-            at += (len(b) + 3) & ~3
+    for q, room, owners, b, new_flags, count in done:
+        to = q
+        if len(b) > room:
+            to, at = at, at + ((len(b) + 3) & ~3)
+        g.rom[to:to + len(b)] = b
+        for ow in owners:
+            g.rom[ow], g.rom[ow + 32] = new_flags, count
+            struct.pack_into("<I", g.rom, ow + 36, GBA + to)
     parts = []
     if added:
         parts.append(f"{added} Pokémon en plus (boss {opts['extraBoss']}, importants {opts['extraImportant']}, "
@@ -1028,6 +1039,8 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
     if items:
         parts.append(f"{items} objets tenus" + (" (baies seulement)" if opts["itemsConsumable"] else "")
                      + (" (plus haut niveau seulement)" if opts["itemsHighestOnly"] else ""))
+    if not wanted:
+        return
     log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer")
                + (f" ; {len(moved)} équipes déplacées dans l'espace libre de la ROM" if moved else ""))
 

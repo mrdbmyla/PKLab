@@ -156,6 +156,12 @@ class Cards(unittest.TestCase):
         page = self.open((1920, 1009), "sauvage")
         self.assertEqual(page.locator("#teamFoe .tb-ball b").all_text_contents(), ["100 %", "43 %", "33 %", "22 %"])
         self.assertEqual(page.locator("#teamMe .tb-ball").count(), 0)
+        self.assertIn("Taux de capture", page.locator("#teamFoe .tb-cap").inner_text())
+        self.assertTrue(page.evaluate("document.querySelector('#teamFoe .tb-sheet header').nextElementSibling.matches('.tb-cap')"))
+        page.screenshot(path=str(OUT / "capture.png"))
+        self.state["mons"] = [{**FOES[0], "catch": {"gen": 5, "status": None, "noBall": "none", "balls": [{"item": 4, "pct": 21.7, "qty": 1}]}}]
+        page.wait_for_function("document.querySelector('#teamFoe .tb-cap').textContent.includes('Aucune Ball dans le sac')")
+        self.assertEqual(page.locator("#teamFoe .tb-ball b").all_text_contents(), ["22 %"])
         self.state.update(SCENES["dresseur"])
         page.wait_for_function("document.querySelectorAll('#teamFoe .tb-card.un').length === 4")
         self.assertEqual(page.locator("#teamFoe .tb-card.ko").count(), 1)
