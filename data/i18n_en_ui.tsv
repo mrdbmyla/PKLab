@@ -708,6 +708,7 @@ rien à changer	nothing to change
 équipes déplacées dans l'espace libre de la ROM	teams moved to the ROM's free space
 Dresseurs : Pokémon en plus NON ajoutés (pas assez de place libre dans la ROM)	Trainers: extra Pokémon NOT added (not enough free space in the ROM)
 Combats doubles :	Double battles:
+dresseurs passés en double (ceux qui ont au moins 2 Pokémon) ; le combat reste simple si le joueur n'a qu'un Pokémon valide (phase expérimentale)	trainers switched to double battles (those with at least 2 Pokémon); the battle stays single if the player has only one able Pokémon (experimental)
 dresseurs de plus (ceux qui ont au moins 2 Pokémon) (phase expérimentale)	more trainers (those with at least 2 Pokémon) (experimental)
 Noms mélangés :	Shuffled names:
 classes de dresseurs	trainer classes

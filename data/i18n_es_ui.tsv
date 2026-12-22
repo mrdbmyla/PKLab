@@ -706,6 +706,7 @@ rien à changer	nada que cambiar
 équipes déplacées dans l'espace libre de la ROM	equipos movidos al espacio libre de la ROM
 Dresseurs : Pokémon en plus NON ajoutés (pas assez de place libre dans la ROM)	Entrenadores: Pokémon de más NO añadidos (no hay suficiente espacio libre en la ROM)
 Combats doubles :	Combates dobles:
+dresseurs passés en double (ceux qui ont au moins 2 Pokémon) ; le combat reste simple si le joueur n'a qu'un Pokémon valide (phase expérimentale)	entrenadores pasados a combate doble (los que tienen al menos 2 Pokémon); el combate sigue siendo individual si el jugador solo tiene un Pokémon apto (experimental)
 dresseurs de plus (ceux qui ont au moins 2 Pokémon) (phase expérimentale)	entrenadores más (los que tienen al menos 2 Pokémon) (experimental)
 Noms mélangés :	Nombres mezclados:
 classes de dresseurs	clases de entrenador

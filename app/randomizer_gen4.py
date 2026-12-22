@@ -1,11 +1,19 @@
+import re
 import struct
 
 import gen4_maps
 import nature_ds
+from level_cap_ds import CapError, _bl, _bl_target
 
 MAX_SPECIES = 493
 MAX_MOVE = 467
 MAX_ABILITY = 123
+
+DOUBLES_MAGIC = b"PKLDBL1\0"
+DOUBLES_TAIL = re.compile(rb"\x00\x98\x01\x68\x09\x98\x01\x43\x00\x98\x01\x60\x04\x98(.[\xf0-\xf7].[\xf8-\xff])\x12\xb0\xf8\xbd", re.S)
+TWO_READY = re.compile(rb"\x08\xb5.[\xf0-\xf7].[\xf8-\xff]\x02\x28\x01\xdb\x01\x20\x08\xbd\x00\x20\x08\xbd", re.S)
+DOUBLES_CODE = bytes.fromhex(
+    "10b5029c00f000f8206801280ed1206a00280bd1a06800f000f8002806d0606800f000f8002801d00320206010bd")
 
 _DP = {"learn": "poketool/personal/wotbl.narc", "evo": "poketool/personal/evo.narc",
        "moves": "poketool/waza/waza_tbl.narc", "trdata": "poketool/trainer/trdata.narc",
@@ -483,16 +491,49 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
         log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer") + f" ; fichier {where}")
 
 
+def _doubles_edits(code, load):
+    tails, twos = list(DOUBLES_TAIL.finditer(code)), list(TWO_READY.finditer(code))
+    if len(tails) != 1 or len(twos) != 1 or tails[0].start() % 2 or twos[0].start() % 2:
+        raise CapError(f"création des combats : {len(tails)} et {len(twos)} trouvé(s) au lieu de 1")
+    site, two = tails[0].start(1), load + twos[0].start()
+    called = _bl_target(tails[0].group(1), load + site)
+    size = len(DOUBLES_CODE)
+    body = bytearray(DOUBLES_CODE + DOUBLES_MAGIC)
+    done = code.find(DOUBLES_MAGIC)
+    at = nature_ds._place(code, load, len(body)) if done < 0 else done - size
+    if done >= 0:
+        if code.count(DOUBLES_MAGIC) != 1 or at < 0 or called != load + at:
+            raise CapError("code déjà modifié autrement")
+        called = _bl_target(code[at + 4:at + 8], load + at + 4)
+    body[4:8] = _bl(load + at + 4, called)
+    for call in (22, 32):
+        body[call:call + 4] = _bl(load + at + call, two)
+    if done >= 0:
+        if code[at:at + len(body)] != body:
+            raise CapError("code déjà modifié autrement")
+        return []
+    return [(at, bytes(body)), (site, _bl(load + site, load + at))]
+
+
 def make_doubles(g, opts, log):
+    import nds_rebuild
     import randomizer as R
     if not opts["doubleBattles"]:
         return
-    n = 0
-    for s, e in R.narc_spans(g.rom, g.p["trdata"]):
-        if e - s >= 20 and g.rom[s + 3] >= 2 and struct.unpack_from("<I", g.rom, s + 0x10)[0] == 0:
-            struct.pack_into("<I", g.rom, s + 0x10, 1)
-            n += 1
-    log.append(f"Combats doubles : {n} dresseurs de plus (ceux qui ont au moins 2 Pokémon) (phase expérimentale)")
+    try:
+        if bytes(g.rom[:12]).rstrip(b"\0 ") != g.key.encode():
+            raise CapError("la ROM ne correspond pas au jeu")
+        code, module = nds_rebuild.arm9_read(g.rom)
+        edits = _doubles_edits(code, struct.unpack_from("<I", g.rom, 0x28)[0])
+        if edits:
+            nature_ds._store(g.rom, code, module, edits)
+    except (CapError, ValueError, KeyError, IndexError, struct.error) as error:
+        log.append(f"Combats doubles : NON appliqués ({error})")
+        return
+    n = sum(1 for s, e in R.narc_spans(g.rom, g.p["trdata"])[1:]
+            if e - s >= 20 and g.rom[s + 3] >= 2 and struct.unpack_from("<I", g.rom, s + 0x10)[0] == 0)
+    log.append(f"Combats doubles : {n} dresseurs passés en double (ceux qui ont au moins 2 Pokémon) ; "
+               "le combat reste simple si le joueur n'a qu'un Pokémon valide (phase expérimentale)")
 
 
 def shuffle_names(g, rng, opts, log):
