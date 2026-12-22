@@ -5,6 +5,7 @@ import struct
 from functools import lru_cache
 from typing import NamedTuple
 
+import level_cap_ds
 from nds_rebuild import _fat, arm9_read, blz_decompress, file_id, narc_unpack
 
 
@@ -98,10 +99,16 @@ def _layout_digest(rom, tm_offset, tutor_offset, shiny_offset=None):
     allowed = {file_id(rom, path) for path in RANDOMIZER_DATA}
     gym_archive = file_id(rom, "a/0/5/6")
     normalized = {}
+    capped = level_cap_ds.original_overlay(rom, bytes(rom[:12]).rstrip(b"\0 ").decode("ascii"))
+    if capped:
+        normalized[capped["file"]] = capped["data"]
 
     for index in (0x50, 0x58):
         table, size = struct.unpack_from("<II", rom, index)
         overlays = bytearray(_region(rom, table, size, 1024 * 1024))
+        if capped and index == 0x50:
+            at = 32 * capped["number"]
+            overlays[at:at + 32] = capped["entry"]
         for offset in range(0, len(overlays), 32):
             number, _, _, _, _, _, file, flags = struct.unpack_from("<8I", overlays, offset)
             if file in allowed:
