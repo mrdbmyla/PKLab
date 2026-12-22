@@ -2,6 +2,7 @@ import re
 import struct
 
 import gen4_maps
+import hardcore
 import nature_ds
 from level_cap_ds import CapError, _bl, _bl_target
 
@@ -458,11 +459,11 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
         if hc:
             for d in mons:
                 d["s"] = d["sp"] & 0x3FF
-            hc.grow(cat, mons, lambda s, lv: {"diff": 255, "ga": 0, "sp": s, "item": 0, "seal": 0})
+            hc.grow(cat, mons, lambda s, lv: {"diff": 0, "ga": 0, "sp": s, "item": 0, "seal": 0})
             hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
             new_flags |= 3
             for d in mons:
-                d["diff"] = 255
+                d["diff"] = max(d["diff"], hardcore.iv_byte(d["ivs"]))
             if de - ds >= 16:
                 struct.pack_into("<I", g.rom, ds + 0xC, struct.unpack_from("<I", g.rom, ds + 0xC)[0] | 7)
         out = bytearray()

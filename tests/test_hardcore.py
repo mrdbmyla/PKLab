@@ -127,6 +127,33 @@ class HardcoreTest(unittest.TestCase):
         self.assertEqual(H.effect(5, 15, 17), 1)
         self.assertEqual(math.prod(H.effect(7, ELECTRIC, t) for t in (WATER, 2)), 4)
 
+    def test_ivs_rise_with_the_level(self):
+        curve = [H.trainer_iv(lv) for lv in range(1, 101)]
+        self.assertEqual(curve, sorted(curve))
+        self.assertEqual((H.trainer_iv(5), H.trainer_iv(12), H.trainer_iv(50), H.trainer_iv(100)), (1, 6, 31, 31))
+        self.assertEqual([H.iv_byte(v) * 31 // 255 for v in range(32)], list(range(32)))
+        self.assertEqual((H.iv_byte(0), H.iv_byte(31)), (0, 255))
+
+    def test_xy_oras_read_the_low_five_bits_of_the_iv_byte(self):
+        self.assertEqual([H.iv_byte6(0, v) for v in (0, 6, 16, 31)], [0, 6, 16, 31])
+        self.assertEqual((H.iv_byte6(250, 6), H.iv_byte6(250, 31), H.iv_byte6(160, 6)), (26, 31, 6))
+
+    def test_only_the_ace_of_a_boss_is_perfect(self):
+        h = H.Hardcore.__new__(H.Hardcore)
+        h.brain, h.base, h.lines, h.trainers, h.mons, h.items = brain(), {}, [], 0, 0, 0
+        for cat, wanted in (("Boss", [6, 31, 6]), ("Regular", [6, 7, 6])):
+            mons = [{"s": 6, "lv": lv, "item": 0} for lv in (12, 14, 12)]
+            h.equip(cat, mons, "Albert")
+            self.assertEqual([m["ivs"] for m in mons], wanted)
+
+    def test_gold_class_ivs_never_drop_and_never_make_a_shiny(self):
+        self.assertEqual(H.class_dvs(b"\x9a\x77", 9), b"\x9a\x77")
+        self.assertEqual(H.class_dvs(b"\x9a\x77", 60), b"\xff\xff")
+        for old in (b"\0\0", b"\xea\xaa", b"\x98\x88"):
+            for lv in range(1, 101):
+                a, b = H.class_dvs(old, lv)
+                self.assertFalse(a & 15 == 10 and b == 0xAA and a >> 4 & 2, (old, lv))
+
     def test_team_size_grows_with_level_and_never_shrinks(self):
         self.assertEqual([H.team_size("Boss", 2, lv) for lv in (8, 14, 30, 50)], [2, 3, 5, 6])
         self.assertEqual(H.team_size("Regular", 1, 60), 1)

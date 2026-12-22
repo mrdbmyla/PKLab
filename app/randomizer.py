@@ -1230,11 +1230,11 @@ def _trainer_extras(g, rng, opts, pool, bst, cats, log, hc=None):
         if hc:
             for d in mons:
                 d["s"] = d["sp"]
-            hc.grow(cat, mons, lambda s, lv: {"iv": 255, "ab": 0, "x": 0, "sp": s, "item": 0})
+            hc.grow(cat, mons, lambda s, lv: {"iv": 0, "ab": 0, "x": 0, "sp": s, "item": 0})
             hc.equip(cat, mons, f"#{t} {classes[g.rom[ds + 1]] if g.rom[ds + 1] < len(classes) else ''}")
             new_flags |= 3
             for d in mons:
-                d["iv"] = 255
+                d["iv"] = max(d["iv"], hardcore.iv_byte(d["ivs"]))
             if de - ds >= 16:
                 struct.pack_into("<I", g.rom, ds + 0xC, struct.unpack_from("<I", g.rom, ds + 0xC)[0] | hardcore.AI_SMART)
         out = bytearray()

@@ -775,16 +775,15 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
         if hc:
             for m in mons:
                 m["s"], m["form"] = m["sp"], struct.unpack_from("<H", m["head"], 6)[0]
-            top = max(mons, key=lambda m: m["lv"])["head"]
 
-            def make(s, lv, top=top):
-                return {"head": top[:1] + b"\0" + struct.pack("<HHH", lv, s, 0), "sp": s, "item": 0}
+            def make(s, lv):
+                return {"head": b"\0\0" + struct.pack("<HHH", lv, s, 0), "sp": s, "item": 0}
             hc.grow(cat, mons, make)
             hc.equip(cat, mons, f"{cname} n°{i}")
             new_fmt |= 3
             for m in mons:
                 head = bytearray(m["head"])
-                head[0] = 255
+                head[0] = hardcore.iv_byte6(head[0], m["ivs"])
                 nature_ctr.write6(head, 0, m["nature"], m["ability"])
                 m["head"] = bytes(head)
             at = t["count"] + 9

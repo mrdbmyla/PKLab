@@ -546,13 +546,15 @@ def _trainer_extras(g, out, rng, opts, pool, bst, log, R, hc=None):
                 lv, sp, form, item = struct.unpack_from("<4H", e, 0xE)
                 mons.append({"raw": e, "lv": lv, "s": sp, "form": form, "item": item, "moves": list(struct.unpack_from("<4H", e, 0x18))})
             ace = max(mons, key=lambda m: m["lv"])["raw"]
-            hc.grow(cat, mons, lambda s, lv: {"raw": bytes(1) + ace[1:], "item": 0})
+            hc.grow(cat, mons, lambda s, lv: {"raw": bytes(1) + ace[1:8] + bytes(4) + ace[12:], "item": 0})
             hc.equip(cat, mons, f"{cname} n°{i}")
             blob = bytearray()
             for m in mons:
                 e = bytearray(m["raw"])
                 nature_ctr.write7(e, 0, m["nature"], m["ability"])
-                struct.pack_into("<I", e, 8, struct.unpack_from("<I", e, 8)[0] | 0x3FFFFFFF)
+                old_iv = struct.unpack_from("<I", e, 8)[0]
+                new_iv = sum(max(old_iv >> 5 * k & 31, m["ivs"]) << 5 * k for k in range(6))
+                struct.pack_into("<I", e, 8, old_iv & ~0x3FFFFFFF | new_iv)
                 struct.pack_into("<4H", e, 0xE, m["lv"], m["s"], m["form"], m["item"])
                 struct.pack_into("<4H", e, 0x18, *m["moves"])
                 blob += e

@@ -1139,15 +1139,16 @@ MOVE_TIERS = (1, 14, 24, 38)
 STUB_SIZE = 10
 
 
-def _smart_classes(g, n):
+def _smart_classes(g, levels):
+    n = len(levels)
     r = bytes(g.rom)
     dv, at = r.find(DV_SIG), r.find(ATTR_SIG)
     if dv < 0 or r.find(DV_SIG, dv + 1) >= 0 or at < 0:
         return False
     if any(r[at + 7 * c + 6] or r[at + 7 * c + 4] > 3 for c in range(n)):
         return False
-    g.rom[dv:dv + 2 * n] = b"\xff" * (2 * n)
     for c in range(n):
+        g.rom[dv + 2 * c:dv + 2 * c + 2] = hardcore.class_dvs(r[dv + 2 * c:dv + 2 * c + 2], levels[c])
         g.rom[at + 7 * c + 3] |= 0x75
         g.rom[at + 7 * c + 4] |= 0x01
     return True
@@ -1293,7 +1294,8 @@ def _trainer_extras2(g, rng, opts, pool, bst, log, R, hc=None):
             hc.trailer = None
         else:
             hc.trailer = "attaques des dresseurs ordinaires NON changées (code du jeu inattendu)"
-        if not _smart_classes(g, len(ptrs)):
+        levels = [[m["lv"] for t in group for m in t["mons"]] for group in groups]
+        if not _smart_classes(g, [round(sum(x) / len(x)) if x else 0 for x in levels]):
             hc.trailer = (hc.trailer + " ; " if hc.trailer else "") + "IV et IA NON changés (tables introuvables)"
         if plain:
             return

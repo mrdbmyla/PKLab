@@ -1921,13 +1921,13 @@ Cette copie ne contient pas l'horloge : l'heure du jeu peut être à régler.	Th
 Difficulté	Difficulty
 Mode Hardcore	Hardcore mode
 Niveau maximum	Level cap
-(tous les dresseurs : IV parfaits, vrais sets de stratégie avec attaques, objet, nature et talent à tout niveau, IA renforcée ; Champions et Ligue : équipes plus grandes)	(every trainer: perfect IVs, real competitive sets with moves, item, nature and ability at any level, stronger AI; Gym Leaders and League: bigger teams)
+(tous les dresseurs : IV qui montent avec le niveau, parfaits pour le meilleur Pokémon des Champions ; vrais sets de stratégie avec attaques, objet, nature et talent à tout niveau, IA renforcée ; Champions et Ligue : équipes plus grandes)	(every trainer: IVs that rise with the level, perfect for each Gym Leader's best Pokémon; real competitive sets with moves, item, nature and ability at any level, stronger AI; Gym Leaders and League: bigger teams)
 Natures et talents des dresseurs : choisis selon le set de chaque Pokémon	Trainer natures and abilities: chosen to match each Pokémon's set
 Natures et talents	Natures and abilities
 (tes Pokémon ne gagnent plus d'expérience au-delà du plus haut niveau du prochain Champion)	(your Pokémon stop gaining experience above the next Gym Leader's highest level)
-(IV parfaits, sets de stratégie complets à tout niveau, IA renforcée, Champions et Ligue plus forts)	(perfect IVs, full competitive sets at any level, stronger AI, stronger Gym Leaders and League)
+(IV progressifs, sets de stratégie complets à tout niveau, IA renforcée, Champions et Ligue plus forts)	(progressive IVs, full competitive sets at any level, stronger AI, stronger Gym Leaders and League)
 (expérience bloquée au niveau du prochain Champion)	(experience blocked at the next Gym Leader's level)
-Pokémon aux IV parfaits, sets de stratégie selon les types, IA renforcée	Pokémon with perfect IVs, competitive sets matching their types, stronger AI
+Pokémon aux IV progressifs, sets de stratégie selon les types, IA renforcée	Pokémon with progressive IVs, competitive sets matching their types, stronger AI
 dresseurs sans attaques choisies faute de place	trainers without chosen moves due to lack of space
 Équipes du mode Hardcore	Hardcore mode teams
 attaques des dresseurs ordinaires NON changées (code du jeu inattendu)	ordinary trainers' moves NOT changed (unexpected game code)

@@ -2,7 +2,7 @@
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
 ## Dernière étape
-- Randomizer, mode Hardcore (app/hardcore.py, data/strat_sets.json) de la 2G à la 7G : IV parfaits, set complet à tout niveau (attaques CT/CS comprises, objet, nature, talent), IA renforcée ; Champions et Ligue : équipes plus grandes. Sets Coup Critique (équipes + usages de la même génération), sinon Showdown. 2G : pas de nature ni de talent.
+- Randomizer, mode Hardcore (app/hardcore.py, data/strat_sets.json) de la 2G à la 7G : IV progressifs (trainer_iv : nv 5 = 1, nv 12 = 6, nv 50+ = 31 ; 31 pour le meilleur Pokémon d'un Boss ; jamais sous l'original ; 2G par classe), set complet à tout niveau (attaques CT/CS comprises, objet, nature, talent), IA renforcée ; Champions et Ligue : équipes plus grandes. Sets Coup Critique (équipes + usages de la même génération), sinon Showdown. 2G : pas de nature ni de talent.
 - Natures et talents : app/nature_gb.py, nature_ds.py, nature_ctr.py (patch du jeu, natif en 7G).
 - Combats doubles 4G : figeaient Diamant/Platine ; make_doubles patche maintenant la création du combat (double si 2 Pokémon valides de chaque côté).
 - Niveau maximum (app/level_cap_gb.py, level_cap_ds.py, level_cap_ctr.py) : expérience bloquée au plus haut niveau du prochain Champion, écrit dans la ROM. Coché avec Hardcore, décochable.

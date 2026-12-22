@@ -70,6 +70,26 @@ def team_size(cat, count, level):
     return max(count, min(6, want))
 
 
+def trainer_iv(level):
+    return max(0, min(31, round((level - 3) * 31 / 47)))
+
+
+def iv_byte(iv):
+    return -(-iv * 255 // 31)
+
+
+def iv_byte6(old, iv):
+    return max(old & 31, iv)
+
+
+def class_dvs(old, level):
+    dv = round(trainer_iv(level) * 15 / 31)
+    atk, dfn, spe, spc = (max(dv, x) for x in (old[0] >> 4, old[0] & 15, old[1] >> 4, old[1] & 15))
+    if dfn == spe == spc == 10 and atk & 2:
+        dfn = 11
+    return bytes([atk << 4 | dfn, spe << 4 | spc])
+
+
 def level_caps(steps, level_of):
     out = []
     for step in steps:
@@ -375,7 +395,7 @@ def insert_at(count):
 
 
 def summary(log, trainers, mons, items, added, skipped=0, notes=()):
-    text = (f"Mode Hardcore : {trainers} dresseurs, {mons} Pokémon aux IV parfaits, sets de stratégie selon les types, "
+    text = (f"Mode Hardcore : {trainers} dresseurs, {mons} Pokémon aux IV progressifs, sets de stratégie selon les types, "
             f"IA renforcée, {items} objets tenus, {added} Pokémon en plus")
     if skipped:
         text += f", {skipped} dresseurs sans attaques choisies faute de place"
@@ -428,7 +448,10 @@ class Hardcore:
 
     def equip(self, cat, mons, label=""):
         used, text = set(), []
-        for m in mons:
+        top = max((m["lv"] & 0xFF for m in mons), default=0)
+        ace = max((i for i, m in enumerate(mons) if m["lv"] & 0xFF == top), default=0) if cat == "Boss" else -1
+        for i, m in enumerate(mons):
+            m["ivs"] = 31 if i == ace else trainer_iv(m["lv"] & 0xFF)
             if not 0 < m["s"] <= self.brain.max_species:
                 m["moves"] = m.get("moves") or [33, 0, 0, 0]
                 continue
@@ -447,7 +470,7 @@ class Hardcore:
         name = self.base.get("species", {}).get(str(m["s"]), {}).get("name", f"#{m['s']}")
         moves = [(self.base.get("moves", {}).get(str(x)) or [f"#{x}"])[0] for x in m["moves"] if x]
         item = self.base.get("items", {}).get(str(m["item"]), f"objet {m['item']}") if m["item"] else ""
-        extra = [NATURES.get(m["nature"] + 1)] if self.brain.gen > 2 else []
+        extra = [f"IV {m['ivs']}", NATURES.get(m["nature"] + 1)] if self.brain.gen > 2 else []
         if m["ability"] is not None:
             ids = self.brain.g.abilities(self.brain.forms(m["s"], m.get("form", 0)))
             extra.append(_load()["abilities"].get(str(ids[m["ability"]])))

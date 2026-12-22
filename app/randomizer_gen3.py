@@ -3,6 +3,7 @@ import struct
 
 import numpy as np
 
+import hardcore
 import nature_gb
 from randomizer_gen4 import to4_method, to4_type, to5_method, to5_type
 from shiny_patch import THUMB_NOP
@@ -1001,12 +1002,12 @@ def trainer_extras(g, rng, opts, pool, bst, cats, log, pick, best_moves, moves_a
         if hc:
             for d in mons:
                 d["s"] = g.nat(d["sp"])
-            hc.grow(cat, mons, lambda s, lv: {"iv": 255, "sp": g.internal(s), "item": 0})
+            hc.grow(cat, mons, lambda s, lv: {"iv": 0, "sp": g.internal(s), "item": 0})
             cname = classes[g.rom[o + 1]] if g.rom[o + 1] < len(classes) else ""
             hc.equip(cat, mons, f"{cname} {decode(g.rom, o + 4, 12)}")
             new_flags |= 3
             for d in mons:
-                d["iv"] = 255
+                d["iv"] = max(d["iv"], hardcore.iv_byte(d["ivs"]))
             for ow in owners:
                 struct.pack_into("<I", g.rom, ow + 0x1C, struct.unpack_from("<I", g.rom, ow + 0x1C)[0] | 7)
         out = bytearray()
