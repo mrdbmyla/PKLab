@@ -303,19 +303,19 @@ if (I18N) {
     .tb-team { flex: none; width: min(calc(var(--u)*116), 100%); display: grid; gap: calc(var(--u)*2.4); }
     .tb-card { box-sizing: border-box; position: relative; display: flex; align-items: center; gap: calc(var(--u)*4); width: 100%; min-width: 0; padding: calc(var(--u)*2.2); padding-right: calc(var(--u)*4.4); background: var(--plate); border: 1px solid var(--card-border); border-radius: calc(var(--u)*5.6); transition: background .15s, border-color .15s; }
     .tb-hit { all: unset; position: absolute; inset: 0; border-radius: inherit; cursor: pointer; } .tb-card[data-i]:hover, .tb-card.sel { background: var(--plate-hover); border-color: var(--t); } .tb-card.act { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .tb-card.un { border-style: dashed; background: none; } .tb-hit:focus-visible, .tb-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .tb-im { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: calc(var(--u)*24); height: calc(var(--u)*24); border-radius: calc(var(--u)*4); background: linear-gradient(135deg, color-mix(in srgb, var(--t, #888) 85%, #fff), color-mix(in srgb, var(--t, #888) 58%, #000)); }
+    .tb-im { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: calc(var(--u)*24); height: calc(var(--u)*24); background: radial-gradient(circle closest-side, color-mix(in srgb, var(--t, #888) 75%, transparent), transparent 96%); }
     .tb-im img { width: 88%; height: 88%; object-fit: contain; image-rendering: pixelated; pointer-events: none; } .tb-im em { position: absolute; right: 6%; top: 2%; font: max(12px, calc(var(--u)*6))/1.2 sans-serif; color: #ffd84d; text-shadow: 0 1px 2px #000a; }
-    .tb-card:is(.ko, .un) .tb-im { background: var(--card-border); } .un .tb-im img { width: 40%; height: 40%; filter: grayscale(1); opacity: .6; } .ko .tb-im img { filter: grayscale(1) brightness(.6); }
+    .tb-card:is(.ko, .un) .tb-im { background: none; } .un .tb-im img { width: 40%; height: 40%; filter: grayscale(1); opacity: .6; } .ko .tb-im img { filter: grayscale(1) brightness(.6); }
     .tb-x { flex: 1; min-width: 0; display: grid; gap: calc(var(--u)*1.4); } .tb-n { font: 700 max(12px, calc(var(--u)*6.4))/1.2 "Space Grotesk", "Segoe UI", sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tb-card:is(.ko, .un) .tb-n { color: var(--text-dim); } .un .tb-n { font-weight: 500; font-size: max(11px, calc(var(--u)*5.6)); }
     .tb-r { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; } .tb-lv, .tb-pv { font-size: max(10.5px, calc(var(--u)*5)); line-height: 1.2; color: var(--text-dim); white-space: nowrap; font-variant-numeric: tabular-nums; } .ko .tb-pv { color: var(--bad-tx, #ff6b62); }
     .tb-card .mon-st { height: max(13px, calc(var(--u)*6)); min-width: 30px; font-size: max(9px, calc(var(--u)*4)); } .tb-hp { display: block; height: max(4px, calc(var(--u)*2.4)); border-radius: 9px; background: color-mix(in srgb, var(--text-dim) 28%, var(--bg)); overflow: hidden; } .tb-hp i { display: block; height: 100%; border-radius: 9px; transition: width .7s, background .7s; }
     .nar .tb-card { gap: calc(var(--u)*3); padding-right: calc(var(--u)*3); } .nar .tb-im { width: calc(var(--u)*21); height: calc(var(--u)*21); } .nar .tb-n { font-size: max(11.5px, calc(var(--u)*5.4)); } .nar .tb-more .lg { display: none; } .nar .tb-more .sh { display: inline; } .nar .tb-types { gap: 3px; } .nar .tb-types .type-badge { min-width: 0; height: 16px; padding: 0 5px; font-size: 9px; letter-spacing: 0; }
-    .dense .tb-team { gap: 4px; width: min(100%, 270px); } .dense .tb-card { padding: 3px 5px 3px 3px; gap: 6px; border-radius: 9px; } .dense .tb-team .tb-im { width: 34px; height: 34px; border-radius: 7px; }
+    .dense .tb-team { gap: 4px; width: min(100%, 270px); } .dense .tb-card { padding: 3px 5px 3px 3px; gap: 6px; border-radius: 9px; } .dense .tb-team .tb-im { width: 34px; height: 34px; }
     .dense .tb-card:not(.un) .tb-x { grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 2px 5px; align-items: center; } .dense .tb-x .tb-r { display: contents; } .dense .tb-n { grid-area: 1 / 1 / 2 / 3; font-size: 11.5px; } .dense .tb-lv { position: absolute; left: 3px; bottom: 3px; width: 34px; display: grid; } .dense .tb-lv .mon-st { min-width: 0; height: 12px; } .dense .tb-lv:not(:has(.mon-st)) { display: none; } .dense .tb-pv { grid-area: 1 / 4; font-size: 10.5px; word-spacing: -2px; } .dense .tb-types { grid-area: 2 / 1 / 3 / 5; } .dense .tb-hp { grid-area: 3 / 1 / 4 / 5; height: 4px; } .dense .tb-more { grid-area: 1 / 5 / 4 / 6; padding: 4px 5px; font-size: 10px; } .dense .tb-more .lg { display: none; } .dense .tb-more .sh { display: inline; }
     .dense .tb-types .type-badge { min-width: 0; height: 13px; padding: 0 4px; font-size: 8px; letter-spacing: 0; } .dense .un .tb-n { font-size: 11px; } .dense .un .tb-im { height: 24px !important; }
     .tiny .tb-team .tb-im { display: none; } .tiny .tb-card { padding-left: 6px !important; } .tiny .tb-lv .mon-st { min-width: 0; width: 26px; } .tiny .tb-lv { position: static !important; width: 26px !important; grid-area: 1 / 3; } .tiny .tb-x:has(.mon-st) .tb-pv { display: none; } .tiny .tb-more { font-size: 0 !important; } .tiny .tb-more::before { content: "i"; font: italic 700 13px Georgia, serif; }
     .tb-box { flex: none; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 8px; align-items: start; }
-    .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; border-radius: 11px; }
+    .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; }
     .tb-sheet h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tb-sheet h3 small { flex: none; font: 500 13px Inter, "Segoe UI", sans-serif; color: var(--text-dim); }
     .tb-sheet .matchup-section, .tb-sheet .threat-box { margin: 0; } .tb-sheet .section-title, .tb-sheet .threat-title { flex-wrap: wrap; } .tb-sheet .section-title small { font: inherit; } .tb-sheet .type-tag { margin: 2px 3px 2px 0; } .tb-sheet .matchup-row:not(:has(.matchup-label)) { display: flex; flex-wrap: wrap; }
     .tb-more { all: unset; box-sizing: border-box; position: relative; flex: none; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .14); color: var(--text); font: 600 max(10.5px, calc(var(--u)*4.4))/1.35 Inter, "Segoe UI", sans-serif; white-space: nowrap; cursor: pointer; } .tb-more:hover { background: rgba(var(--accent-rgb), .28); border-color: var(--accent); } .tb-more .sh { display: none; }
@@ -326,6 +326,10 @@ if (I18N) {
     .tb-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; gap: 7px; } .tb-two div { background: var(--plate); border-radius: 10px; padding: 7px 10px; min-width: 0; } .tb-two .tb-k { display: block; margin: 0; font-size: 12px; } .tb-two b { font: 600 13.5px/1.25 "Space Grotesk", "Segoe UI", sans-serif; overflow-wrap: anywhere; }
     .tb-st { display: grid; grid-template-columns: 22px repeat(var(--n), minmax(0, 1fr)); row-gap: 4px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; } .tb-st b { font-weight: 600; } .tb-st span { color: var(--text-dim); } .tb-st .hi { color: #3fbf6a; } .tb-st .lo { color: #ff6b62; } html[data-fond="clair"] .tb-st .hi { color: #1a7f3f; } html[data-fond="clair"] :is(.tb-st .lo, .ko .tb-pv) { color: #c0312a; }
     .lite .tb-extra, .lite header .tb-im, .lite .section-title small, .mini .resist-section, .mini .immune-section, .tiny .mini .tb-two .tb-k { display: none; } .lite .matchup-section { padding: 4px 7px; } .lite .section-title { margin-bottom: 2px; } .lite .matchup-row { margin-top: 1px; line-height: 1.3; } .lite .type-badge { min-width: 0; padding: 0 5px; } .lite .type-tag { margin: 1px 2px 1px 0 !important; } .lite .tb-two div { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
+    .shiny > .tb-im, .tb-sheet.shiny header .tb-im { background: radial-gradient(circle closest-side, #ffd54acc, transparent 96%); }
+    .shiny .tb-im em { text-shadow: 0 0 2px #7a4d00, 0 0 3px #7a4d00; }
+    .tb-card.shiny:not(.ko) { border-color: #e0a82e; background: linear-gradient(100deg, color-mix(in srgb, #ffc933 34%, var(--plate)), color-mix(in srgb, #ffc933 9%, var(--plate)) 75%); } .tb-card.shiny.act { border-color: var(--accent); }
+    .tb-sheet.shiny { border-color: #e0a82e; background: linear-gradient(180deg, color-mix(in srgb, #ffc933 24%, var(--window)), var(--window) 130px); }
     @media (prefers-reduced-motion: reduce) { .tb-hp i, .tb-card { transition: none; } }
     .matchup-section {
         margin-top: 8px;
@@ -551,6 +555,7 @@ if (I18N) {
     #shiny4Bar[hidden], #shiny4Btn[hidden] { display: none; }
     #shiny4Slots { display: flex; gap: 4px; }
     .s4-slot { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid rgba(255,255,255,0.18); background: transparent; color: inherit; cursor: pointer; white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+    .s4-slot img { width: 26px; height: 26px; margin: -6px 3px -6px -4px; vertical-align: middle; object-fit: contain; image-rendering: pixelated; }
     .s4-slot:hover { border-color: var(--accent-dim); }
     .s4-slot.shiny { border-color: #f5c542; color: #f5c542; background: rgba(245,197,66,0.12); animation: s4pulse 0.9s ease-in-out infinite alternate; }
     @keyframes s4pulse { from { box-shadow: 0 0 0 rgba(245,197,66,0); } to { box-shadow: 0 0 12px rgba(245,197,66,0.85); } }
@@ -2770,9 +2775,9 @@ if (I18N) {
     @keyframes ds-run { to { translate: 0 -10px; } }
     @keyframes ds-roll { 50% { translate: 0 -12px; } to { rotate: 360deg; } }
     #shinyBanner { display: none !important; }
-    #shinyAlert { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(90deg, #4a3a08, #2a2208); border: 1px solid #ffd54a; color: #ffe89a; font: 700 14px var(--cond); }
+    #shinyAlert { display: flex; align-items: center; gap: 8px; box-sizing: border-box; flex: none; height: 44px; line-height: 1.15; margin: 0 0 -54px; position: relative; z-index: 5; pointer-events: none; padding: 4px 12px; border-radius: 12px; background: linear-gradient(90deg, #4a3a08, #2a2208); border: 1px solid #ffd54a; color: #ffe89a; font: 700 14px var(--cond); }
     #shinyAlert[hidden] { display: none; }
-    #shinyAlert img { width: 26px; height: 26px; image-rendering: pixelated; }
+    #shinyAlert img { width: 44px; height: 44px; margin: -8px 0; object-fit: contain; image-rendering: pixelated; }
     #shinyAlert b { color: #fff; margin-left: auto; }
     #shinyAlert.show { animation: sa-in .45s cubic-bezier(.3,1.5,.5,1), sa-glow 1.2s ease-in-out .45s 4; }
     @keyframes sa-in { from { transform: translateY(-10px); opacity: 0; } }
@@ -3858,7 +3863,7 @@ function renderIvs(ivs) {
 }
 
 const EV_ORDER = [["PV", "hp"], ["Atq", "atk"], ["Def", "def"], ["ASp", "spa"], ["DSp", "spd"], ["Vit", "spe"]];
-const SPRITE_FALLBACK = "if(!this.dataset.fb){this.dataset.fb=1;this.src='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+this.src.split('/').pop();}else{this.style.visibility='hidden';}";
+const SPRITE_FALLBACK = "if(!this.dataset.fb){this.dataset.fb=1;this.src='https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'+this.src.split('/sprites/').pop();}else{this.style.visibility='hidden';}";
 let currentGameKey = null;
 let currentRomFiche = null;
 const BASE_STAT_LABELS = ["PV", "Atq", "Def", "ASp", "DSp", "Vit"];
@@ -4049,7 +4054,7 @@ function renderShiny4(d) {
         const mons = sl.show || [];
         const label = sl.dead ? tr("fermée") : mons.length ? mons.map(m => tr(m.name) + (m.shiny ? " ✨" : "")).join(", ") : "…";
         const tip = sl.shiny ? tr("Shiny ! Clique pour garder cette partie") : tr("Fenêtre") + " " + (i + 1);
-        return `<button type="button" class="s4-slot${sl.shiny ? " shiny" : ""}" data-i="${i}" title="${s4esc(tip)}">${i + 1} · ${s4esc(label)}</button>`;
+        return `<button type="button" class="s4-slot${sl.shiny ? " shiny" : ""}" data-i="${i}" title="${s4esc(tip)}">${mons.filter(m => m.shiny && m.species).map(m => `<img src="${SHINY_SPRITE_URL}${Number(m.species)}.png" alt="">`).join("")}${i + 1} · ${s4esc(label)}</button>`;
     }).join("");
     if (shiny4Slots.innerHTML !== html) shiny4Slots.innerHTML = html;
 }
@@ -4204,12 +4209,12 @@ let bandData = null, bandSide = 0, bandHover = null, bandPin = null;
 const hpRatio = m => m.hpMax > 0 ? Math.max(0, Math.min(1, m.hpCur / m.hpMax)) : 0;
 const hpText = m => m.hpMax > 0 ? (m.hpCur > 0 ? `${m.hpCur} / ${m.hpMax}` : BT.ko) : "";
 const hpBar = m => `<span class="tb-hp"><i data-hp="${m.id}-${m.pid}" style="width:${hpRatio(m) * 100}%;background:${hpColor(hpRatio(m))}"></i></span>`;
-const monPic = m => m ? `<img class="tb-spr" src="/data/sprites/${m.id}.png" alt="" onerror="${SPRITE_FALLBACK}">${m.shiny ? `<em title="${BT.shiny}">✦</em>` : ""}`
+const monPic = m => m ? `<img class="tb-spr" src="/data/sprites/${m.shiny ? "shiny/" : ""}${m.id}.png" alt="" onerror="${SPRITE_FALLBACK}">${m.shiny ? `<em title="${BT.shiny}">✦</em>` : ""}`
     : `<img src="/data/ui/items/poke_ball.png" alt="">`;
 
 function teamCard(m, side, i) {
     if (!m) return `<div class="tb-card un"><span class="tb-im">${monPic(null)}</span><span class="tb-x"><span class="tb-n">${BT.unseen}</span></span></div>`;
-    const name = escapeAttr(tr(m.name)), cls = (m.hpMax > 0 && m.hpCur <= 0 ? " ko" : "") + (m.active ? " act" : "");
+    const name = escapeAttr(tr(m.name)), cls = (m.hpMax > 0 && m.hpCur <= 0 ? " ko" : "") + (m.active ? " act" : "") + (m.shiny ? " shiny" : "");
     return `<div class="tb-card${cls}" data-side="${side}" data-i="${i}" style="--t:${TYPE_COLORS[m.type1] || "#999"}">`
         + `<button type="button" class="tb-hit" data-key="card${i}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}"></button>`
         + `<span class="tb-im">${monPic(m)}</span><span class="tb-x"><span class="tb-r"><span class="tb-n">${name}</span><span class="tb-lv">${statusBadge(m.status) || BT.lv + m.level}</span></span>`
@@ -4244,7 +4249,7 @@ function battleSheet(m) {
     const threat = names(m.threat4, 4) + names(m.threat2, 2);
     const info = (label, kind, v) => v ? `<div><span class="tb-k">${label}</span><b class="info-click" data-info-kind="${kind}" data-info-name="${escapeAttr(v)}">${escapeAttr(tr(v))}</b></div>` : "";
     const pair = info(BT.talent, "ability", m.ability) + info(BT.nature, "nature", m.nature), hp = m.hiddenPower;
-    return `<article class="tb-sheet" style="--t:${TYPE_COLORS[m.type1] || "#999"}"><header><span class="tb-im">${monPic(m)}</span><div><h3><span>${escapeAttr(tr(m.name))}</span>`
+    return `<article class="tb-sheet${m.shiny ? " shiny" : ""}" style="--t:${TYPE_COLORS[m.type1] || "#999"}"><header><span class="tb-im">${monPic(m)}</span><div><h3><span>${escapeAttr(tr(m.name))}</span>`
         + `<small>${BT.lv}${m.level}</small></h3><div class="tb-ch">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</div></div></header>` + catchChips(m)
         + (pair ? `<div class="tb-two">${pair}</div>` : "") + statTable(m)
         + (hp && TYPE_COLORS[hp.type] && Number.isInteger(hp.power) ? `<div class="tb-r tb-extra"><span class="tb-k">${BT.hp_}</span><span class="tb-ch">${typeTag(hp.type)}<b>${hp.power}</b></span></div>` : "")
@@ -7515,7 +7520,7 @@ function playShinyChime() {
 let shinyAlertTimer = null;
 function flashShinyBanner(mon) {
     const el = document.getElementById("shinyAlert");
-    el.innerHTML = `<img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>${JT.shiny}</span><b>${escapeAttr(tr(mon.name))}</b>`;
+    el.innerHTML = `<img src="${SHINY_SPRITE_URL}${mon.id}.png" alt="" onerror="this.onerror=null;this.src='/data/ui/items/shiny_charm.png'"><span>${JT.shiny}</span><b>${escapeAttr(tr(mon.name))}</b>`;
     el.hidden = false;
     el.classList.remove("show");
     void el.offsetWidth;
@@ -8116,7 +8121,7 @@ function renderFiche(id, data, vgKnown) {
     ficheBody.innerHTML = html;
 }
 
-const SHINY_SPRITE_URL = "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/";
+const SHINY_SPRITE_URL = "/data/sprites/shiny/";
 let ficheLastId = 0;
 function ficheEvoShown() {
     try { return localStorage.getItem("pklab.ficheEvo") === "1"; } catch (e) { return false; }
@@ -8434,7 +8439,7 @@ try {
           "<b>Aucun jeu n'est fourni.</b> Utilise uniquement des copies de jeux que tu possèdes légalement.",
           "Tes fichiers : la ROM d'origine n'est jamais modifiée (le randomizer et la chance de shiny créent une copie) ; l'éditeur garde une copie <b>.bak</b> de ta sauvegarde. Les fonctions marquées « phase expérimentale » peuvent encore contenir des erreurs : garde une copie de tes parties.",
           "Logiciel fourni « tel quel », sans garantie. L'auteur ne peut être tenu responsable d'une perte de données ou d'un problème lié à son utilisation.",
-          "Vie privée : tout se passe sur ton ordinateur, aucune donnée personnelle n'est envoyée. Seules connexions : la police d'écriture (Google Fonts), les images des Pokémon chromatiques de la fiche technique (PokeAPI sur GitHub) et, quand elle est activée, la recherche de mises à jour (GitHub), et une seule fois le téléchargement d'Azahar (GitHub) au premier jeu 3DS."],
+          "Vie privée : tout se passe sur ton ordinateur, aucune donnée personnelle n'est envoyée. Seules connexions : la police d'écriture (Google Fonts), les images de Pokémon manquantes (PokeAPI sur GitHub) et, quand elle est activée, la recherche de mises à jour (GitHub), et une seule fois le téléchargement d'Azahar (GitHub) au premier jeu 3DS."],
         credH: "Composants et sources", cred: [
           `<b>mGBA</b> (Jeffrey Pfau et contributeurs), licence MPL 2.0 : ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura et contributeurs), licence GPL v3 : ${L("melonds")}melonds.kuribo64.net</button>, code source : ${L("melonds-src")}GitHub</button>`,
@@ -8466,7 +8471,7 @@ try {
           "<b>No game is provided.</b> Only use copies of games you legally own.",
           "Your files: the original ROM is never changed (the randomizer and shiny odds make a copy); the save editor keeps a <b>.bak</b> copy of your save. Features marked \"experimental\" may still have bugs: keep a copy of your saves.",
           "Software provided \"as is\", without warranty. The author can't be held responsible for lost data or any problem caused by its use.",
-          "Privacy: everything runs on your computer, no personal data is sent. The only connections are the font (Google Fonts), the shiny Pokémon pictures of the info sheet (PokeAPI on GitHub) and, when enabled, the update check (GitHub), and once, the Azahar download (GitHub) for the first 3DS game."],
+          "Privacy: everything runs on your computer, no personal data is sent. The only connections are the font (Google Fonts), missing Pokémon pictures (PokeAPI on GitHub) and, when enabled, the update check (GitHub), and once, the Azahar download (GitHub) for the first 3DS game."],
         credH: "Components and sources", cred: [
           `<b>mGBA</b> (Jeffrey Pfau and contributors), MPL 2.0 license: ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura and contributors), GPL v3 license: ${L("melonds")}melonds.kuribo64.net</button>, source code: ${L("melonds-src")}GitHub</button>`,
@@ -8498,7 +8503,7 @@ try {
           "<b>No se incluye ningún juego.</b> Usa solo copias de juegos que poseas legalmente.",
           "Tus archivos: la ROM original nunca se modifica (el randomizer y la probabilidad de shiny crean una copia); el editor guarda una copia <b>.bak</b> de tu partida. Las funciones marcadas «fase experimental» pueden tener errores: guarda una copia de tus partidas.",
           "Software proporcionado «tal cual», sin garantía. El autor no se hace responsable de pérdidas de datos ni de problemas derivados de su uso.",
-          "Privacidad: todo funciona en tu ordenador, no se envía ningún dato personal. Las únicas conexiones son la fuente (Google Fonts), las imágenes de los Pokémon shiny de la ficha (PokeAPI en GitHub) y, si está activada, la búsqueda de actualizaciones (GitHub), y una sola vez la descarga de Azahar (GitHub) con el primer juego de 3DS."],
+          "Privacidad: todo funciona en tu ordenador, no se envía ningún dato personal. Las únicas conexiones son la fuente (Google Fonts), las imágenes de Pokémon que falten (PokeAPI en GitHub) y, si está activada, la búsqueda de actualizaciones (GitHub), y una sola vez la descarga de Azahar (GitHub) con el primer juego de 3DS."],
         credH: "Componentes y fuentes", cred: [
           `<b>mGBA</b> (Jeffrey Pfau y colaboradores), licencia MPL 2.0: ${L("mgba")}mgba.io</button>`,
           `<b>melonDS</b> (Arisotura y colaboradores), licencia GPL v3: ${L("melonds")}melonds.kuribo64.net</button>, código fuente: ${L("melonds-src")}GitHub</button>`,
@@ -9042,7 +9047,8 @@ const spName = id => (FD && FD.species && FD.species[id] && FD.species[id].name)
 const mvInfo = id => FD && FD.moves && FD.moves[id];
 const mvName = id => { const m = mvInfo(id); return m ? m[0] : `#${id}`; };
 const tyc = (id, k = 0) => { const t = FD && FD.species && FD.species[id] && FD.species[id].types; return t ? TYPE_COLORS[t[Math.min(k, t.length - 1)]] || "#8a8f98" : "#8a8f98"; };
-const IC = (id, cls = "") => id <= 386
+const IC = (id, cls = "", shiny = false) => shiny
+  ? `<i class="pk-ic spr shiny ${cls}" data-pk="${id}" style="--ic:url(${S("shiny/" + id)});--ty:#e0a82e"></i>` : id <= 386
   ? `<i class="pk-ic ${cls}" data-pk="${id}" style="--ic:url(${H}icons/${id}.png);--ty:${tyc(id)}"></i>`
   : `<i class="pk-ic spr ${cls}" data-pk="${id}" style="--ic:url(${S(id)});--ty:${tyc(id)}"></i>`;
 const tyBadges = id => FD && FD.species && FD.species[id] ? `<span class="hy-tyb">${FD.species[id].types.map(t => typeBadge(t)).join("")}</span>` : "";
@@ -9261,7 +9267,7 @@ const fiche = (b, key, cls) => {
   if (!m) return "";
   const iv = m.ivs, dv = iv && iv.dv;
   const tot = iv ? ["hp", "atk", "def", "spa", "spd", "spe"].reduce((a, k) => a + (iv[k] || 0), 0) : null;
-  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp)}<b>${esc(spName(m.sp))}</b>${foe && m.shiny === true ? shinyBadge() : ""}${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
+  return `<div class="hy-fi ${cls}" data-key="${esc(key)}" data-pk="${m.sp}" style="--ty:${tyc(m.sp)}"><div class="hy-fi-h">${IC(m.sp, "", foe && m.shiny === true)}<b>${esc(spName(m.sp))}</b>${foe && m.shiny === true ? shinyBadge() : ""}${tyBadges(m.sp)}${tot != null ? `<small>IV <em>${tot}</em>/${dv ? 90 : 186}</small>` : ""}</div>`
     + natHtml(m.nat) + (iv ? renderIvs(iv) : "") + `</div>`;
 };
 const HERD_POS = [[61, 52], [73.1, 54], [85, 52], [66, 43], [80, 43]];
@@ -9291,7 +9297,7 @@ const roster = (b, side, keys) => {
     const shiny = side === "foe" && m.shiny === true;
     const label = spName(m.sp) + (shiny ? ` · ${tr("Chromatique")}` : "");
     return `<button type="button" class="${shiny ? "shiny" : ""}" data-key="${esc(key)}" data-pk="${m.sp}" title="${esc(label)}" aria-label="${esc(label)}">`
-      + IC(m.sp, "sm") + (shiny ? '<span aria-hidden="true">✦</span>' : "") + "</button>";
+      + IC(m.sp, "sm", shiny) + (shiny ? '<span aria-hidden="true">✦</span>' : "") + "</button>";
   }).join("");
   return members ? `<div class="hy-roster">${tr(side === "me" ? "Équipe" : "Adversaire")}${members}</div>` : "";
 };

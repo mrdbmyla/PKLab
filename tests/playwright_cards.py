@@ -150,6 +150,7 @@ class Cards(unittest.TestCase):
         page.wait_for_function("bandSide > 0")
         self.state["game"] = None
         page.wait_for_function("document.getElementById('teamMe').hidden")
+        page.wait_for_timeout(300)
         self.assertEqual(self.sent[-1]["band"], 0)
 
     def test_capture_and_unseen_pokemon(self):
@@ -165,6 +166,26 @@ class Cards(unittest.TestCase):
         self.state.update(SCENES["dresseur"])
         page.wait_for_function("document.querySelectorAll('#teamFoe .tb-card.un').length === 4")
         self.assertEqual(page.locator("#teamFoe .tb-card.ko").count(), 1)
+
+    def test_shiny_sprite_and_golden_background(self):
+        for fond in (None, "clair"):
+            page = self.open((1920, 1009), "sauvage", fond=fond)
+            self.state["mons"] = [{**FOES[0], "shiny": True, "catch": BALLS}]
+            page.wait_for_function("document.querySelector('#teamFoe .tb-sheet.shiny')")
+            page.wait_for_timeout(600)
+            page.screenshot(path=str(OUT / f"shiny_{fond or 'sombre'}.png"))
+            for side, sid in (("teamFoe", 248), ("teamMe", 3)):
+                for part in (".tb-card.shiny", ".tb-sheet.shiny"):
+                    image = page.locator(f"#{side} {part} .tb-spr").first
+                    self.assertTrue(image.get_attribute("src").endswith(f"/data/sprites/shiny/{sid}.png"))
+                    self.assertTrue(image.evaluate("e => e.naturalWidth > 0"))
+            self.assertEqual(page.locator("#teamMe .tb-card.shiny").count(), 1)
+            self.assertTrue(page.locator("#teamMe .tb-card:not(.shiny) .tb-spr").first.get_attribute("src").endswith("/sprites/643.png"))
+            golden = "e => getComputedStyle(e).backgroundImage"
+            self.assertIn("radial-gradient", page.locator("#teamFoe .tb-card.shiny .tb-im").evaluate(golden))
+            self.assertIn("/data/sprites/shiny/", page.locator("#shinyAlert img").get_attribute("src"))
+            self.assertEqual(page.evaluate(CHECK), [])
+            page.close()
 
     def test_languages_and_light_theme(self):
         for lang, weak in (("en", "Weaknesses"), ("es", "Debilidades")):
