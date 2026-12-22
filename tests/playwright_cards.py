@@ -167,7 +167,7 @@ class Cards(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('#teamFoe .tb-card.un').length === 4")
         self.assertEqual(page.locator("#teamFoe .tb-card.ko").count(), 1)
 
-    def test_shiny_sprite_and_golden_background(self):
+    def test_shiny_sprite_and_halo_on_a_normal_card(self):
         for fond in (None, "clair"):
             page = self.open((1920, 1009), "sauvage", fond=fond)
             self.state["mons"] = [{**FOES[0], "shiny": True, "catch": BALLS}]
@@ -183,6 +183,9 @@ class Cards(unittest.TestCase):
             self.assertTrue(page.locator("#teamMe .tb-card:not(.shiny) .tb-spr").first.get_attribute("src").endswith("/sprites/643.png"))
             golden = "e => getComputedStyle(e).backgroundImage"
             self.assertIn("radial-gradient", page.locator("#teamFoe .tb-card.shiny .tb-im").evaluate(golden))
+            plate = "e => { const look = () => [getComputedStyle(e).background, getComputedStyle(e).border].join(), had = look(); e.classList.remove('shiny'); const plain = look(); e.classList.add('shiny'); return had === plain; }"
+            for part in ("#teamMe .tb-card.shiny", "#teamFoe .tb-card.shiny", "#teamMe .tb-sheet.shiny", "#teamFoe .tb-sheet.shiny"):
+                self.assertTrue(page.locator(part).first.evaluate(plate), part)
             self.assertIn("/data/sprites/shiny/", page.locator("#shinyAlert img").get_attribute("src"))
             self.assertEqual(page.evaluate(CHECK), [])
             page.close()
