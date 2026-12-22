@@ -2299,11 +2299,8 @@ def _load_state1_when_ready(proc):
                 return
         sent = time.time()
         if probe is None:
-            if attempt < (1 if engine_key == "azahar" else 3):
-                time.sleep(3.0)
-                continue
             if STATE:
-                STATE.log(f"[State 1] chargement envoyé {attempt} fois (jeu prêt : {ready}, non vérifiable)")
+                STATE.log(f"[State 1] chargement envoyé (jeu prêt : {ready}, non vérifiable)")
             return
         score = 0.0
         wait_end = time.time() + (15.0 if engine_key == "azahar" else 4.0)
@@ -4382,7 +4379,7 @@ def _shiny4_restore(rom, hunt, engine_key="melonds", speed=1):
     ok, err = _launch_emulator(engine_key, rom, load_state=True, hunt=hunt)
     if ok and speed != 1 and CURRENT_EMULATOR_PROC is not None:
         threading.Thread(target=_shiny4_speed_back, args=(CURRENT_EMULATOR_PROC, speed), daemon=True).start()
-    if ok and engine_key == "melonds" and CURRENT_EMULATOR_PROC is not None:
+    if ok and hunt is not None and engine_key == "melonds" and CURRENT_EMULATOR_PROC is not None:
         threading.Thread(target=_shiny4_quit_load, args=(CURRENT_EMULATOR_PROC, hunt), daemon=True).start()
     elif hunt is not None:
         _finish_coop_hunt(hunt)
@@ -4401,7 +4398,7 @@ def shiny4_quit():
         return {"ok": ok, "error": err}
 
 
-def _shiny4_quit_load(proc, hunt=None):
+def _shiny4_quit_load(proc, hunt):
     restored = False
     try:
         end = time.time() + 25
@@ -4413,22 +4410,32 @@ def _shiny4_quit_load(proc, hunt=None):
         else:
             return
         time.sleep(1.5)
+        probe = None
         for _ in range(2):
             h = CURRENT_CANVAS_HWND
             if CURRENT_EMULATOR_PROC is not proc or proc.poll() is not None or not h:
                 return
-            if not _state1_for_resume("melonds", CURRENT_ROM_PATH):
+            state = _state1_for_resume("melonds", CURRENT_ROM_PATH)
+            if not state:
                 return
+            if probe is None:
+                try:
+                    probe = _state_loaded_probe("melonds", state, CURRENT_ROM_PATH)
+                    before = probe[0]() if probe else 0.0
+                except Exception:
+                    _log_ignored()
+                    probe = None
             shiny4._fake_activate(h)
             time.sleep(0.05)
             shiny4._post_key([h], shiny4.VK_F1, False)
             time.sleep(0.08)
             shiny4._post_key([h], shiny4.VK_F1, True)
             time.sleep(2.0)
+            if probe is None or probe[0]() >= max(probe[1], before + 0.05):
+                break
         restored = CURRENT_EMULATOR_PROC is proc and proc.poll() is None
     finally:
-        if hunt is not None:
-            _finish_coop_hunt(hunt, proc if restored else None)
+        _finish_coop_hunt(hunt, proc if restored else None)
 
 
 def shiny4_status():

@@ -230,6 +230,49 @@ class SingleWindowFitTests(ExitCase):
 
 
 @unittest.skipUnless(ON_WINDOWS, "UI Automation : Windows")
+class QuitLoadTests(ExitCase):
+    def restore_with(self, hunt):
+        calls = []
+        with mock.patch.object(app, "_launch_emulator", return_value=(True, None)), \
+                mock.patch.object(app, "_shiny4_quit_load", lambda *a: calls.append(a)), \
+                mock.patch.object(app, "STATE", None):
+            self.assertEqual((True, None), app._shiny4_restore("jeu.nds", hunt))
+            for t in threading.enumerate():
+                if t is not threading.current_thread() and t.daemon and getattr(t, "_target", None):
+                    t.join(0.2)
+        return calls
+
+    def test_the_normal_launch_is_the_only_one_to_load_the_state(self):
+        self.assertEqual([], self.restore_with(None))
+
+    def test_coop_still_loads_its_state(self):
+        hunt = object()
+        self.assertEqual([(self.proc, hunt)], self.restore_with(hunt))
+
+    def coop_presses(self, scores):
+        scores = iter(scores)
+        presses, clock = [], [0.0]
+        hunt = object()
+        probe = None if scores is None else (lambda: next(scores), 0.6)
+        with mock.patch.object(app.shiny4, "_running", return_value=True), \
+                mock.patch.object(app.shiny4, "_fake_activate"), \
+                mock.patch.object(app.shiny4, "_post_key", lambda h, vk, up: up or presses.append(vk)), \
+                mock.patch.object(app, "_state1_for_resume", return_value="jeu.ml1"), \
+                mock.patch.object(app, "_state_loaded_probe", return_value=probe), \
+                mock.patch.object(app, "_finish_coop_hunt") as finish, \
+                mock.patch.object(app.time, "time", lambda: clock[0]), \
+                mock.patch.object(app.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            app._shiny4_quit_load(self.proc, hunt)
+        finish.assert_called_once_with(hunt, self.proc)
+        return len(presses)
+
+    def test_coop_does_not_load_twice_once_the_state_is_there(self):
+        self.assertEqual(1, self.coop_presses([0.1, 0.97]))
+
+    def test_coop_tries_again_when_the_key_was_lost(self):
+        self.assertEqual(2, self.coop_presses([0.1, 0.1, 0.97]))
+
+
 class MenuTests(unittest.TestCase):
     def run_pick(self, results):
         import melon_layout

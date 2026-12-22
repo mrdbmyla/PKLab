@@ -45,6 +45,10 @@ class State1ResumeTests(unittest.TestCase):
         self.send.assert_not_called()
         self.assertEqual(self.messages, [f"[State 1] abandon : {reason}"])
 
+    def test_an_unverifiable_state_is_loaded_only_once(self):
+        self.load(self.proc)
+        self.send.assert_called_once()
+
     def test_logs_window_timeout(self):
         self.namespace["CURRENT_CANVAS_HWND"] = None
         self.assert_abandon("fenêtre de l’émulateur non détectée après 40 s")
