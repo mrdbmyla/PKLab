@@ -3937,11 +3937,15 @@ def _shiny4_sync_pairs(k):
         if m is None or m == k["seen"].get(src):
             continue
         try:
+            if not os.path.getsize(src):
+                continue
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             if os.path.isfile(dst) and dst not in k["backed"]:
                 shutil.copy2(dst, dst + ".avant_shiny4_garde")
                 k["backed"].add(dst)
             shutil.copyfile(src, dst + ".part")
+            with open(dst + ".part", "rb+") as part:
+                os.fsync(part.fileno())
             if _shiny4_mtime(src) != m:
                 os.remove(dst + ".part")
                 continue

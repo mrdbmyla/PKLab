@@ -172,3 +172,9 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Hasard 7G mesuré sur les jeux : USUL table 0x330D35CC, index 0x330D3F8C ; SL 0x33195B7C et 0x3319653C (Ultra-Soleil et Lune 1.0). Les adresses publiques sont 12 octets plus loin : y écrire fige le jeu. Avant d'écrire, vérifier que l'index avance ; exactement 625 mots changent en 3 s.
 - Banc 7G : la sauvegarde `001b5100` a une équipe, les autres USUL de `_3dstest/azahar` sont des parties neuves. Compteurs d'images : 0x32F2F158 (US), 0x32FEB478 (Lune) ; ils s'arrêtent quand la carte change.
 - Fenêtre d'émulateur figée : `SetWindowPos` bloque avec le verrou `shiny4.LOCK`. Fermer le processus avant de prendre ce verrou.
+## Performances (22/12/2026, mesuré en bureau caché)
+- PKLab ne fait pas baisser la cadence des émulateurs : actif ou suspendu, même résultat à x1, Max et en ×4 (Platine, Blanche, Émeraude, Or, X). Chercher un lag ailleurs que dans la boucle Python.
+- Le vrai blocage était l'entrée dans une carte avec `map_cache` vide : téléchargements à la suite dans la boucle de lecture (11 à 13 s). Avant d'accuser le dessin, chronométrer chaque étape hors émulateur avec un cache vide (`_3dstest/exe2m/x4_exit/perf/etapes_carte.py`). Dessin : `app/map_worker.py` ; table des rencontres de Platine : `PT_FIRST_AREAS` au lieu de 40 fichiers.
+- NumPy (OpenBLAS) réserve environ 480 Mo si `OPENBLAS_NUM_THREADS=1` n'est pas défini AVANT son premier import.
+- La page ne recharge l'image de la carte que si `name` change : `/api/minimap` ajoute `_` au nom tant que le dessin est en attente.
+- `pymem.Pymem` ne ferme pas ses accès aux processus : les fermer explicitement (`nds_mem._Process`), sinon le nombre de handles monte à chaque recherche.

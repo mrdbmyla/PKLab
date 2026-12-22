@@ -6,6 +6,17 @@ if osdep.IS_WIN:
     from pymem.exception import MemoryReadError, MemoryWriteError
 
     MEMORY_ACCESS_ERRORS = (OSError, MemoryReadError, MemoryWriteError)
+
+    class _Process(pymem.Pymem):
+        def open_process_from_id(self, process_id):
+            self.process_handle = pymem.process.open(process_id, debug=False)
+            self.process_id = process_id
+            if not self.process_handle:
+                super().open_process_from_id(process_id)
+
+        def __del__(self):
+            if self.process_handle:
+                self.close_process()
 else:
     MEMORY_ACCESS_ERRORS = (OSError,)
 
@@ -38,7 +49,7 @@ class NdsMemory:
             raise NdsEmulatorNotFound(f"{self.proc_name} process not found")
         pid = self.root_pid if self.root_pid in pids else pids[0]
         try:
-            pm = pymem.Pymem()
+            pm = _Process()
             pm.open_process_from_id(pid)
         except Exception as e:
             raise NdsEmulatorNotFound(f"{self.proc_name} process not found: {e}")
