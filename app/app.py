@@ -93,7 +93,6 @@ import capture
 from paths import BASE_DIR, res
 
 TRACKER = tracker.Tracker(BASE_DIR, lambda sp: (engine.SPECIES.get(sp) or (None,))[0])
-HACKMODE_OVERRIDE_PATH = os.path.join(BASE_DIR, "hackmode_override.txt")
 DETECTION_LOG_PATH = os.path.join(BASE_DIR, "detection.log")
 _IGNORED_SEEN = set()
 
@@ -5918,28 +5917,6 @@ def _launch_emulator(engine_key, rom_path, load_state, *, coop_session=None, hun
             direct.close()
 
 
-_HACKMODE_RAW = []
-
-
-def read_hackmode_raw():
-    if not _HACKMODE_RAW:
-        try:
-            with open(HACKMODE_OVERRIDE_PATH, "r", encoding="utf-8") as f:
-                _HACKMODE_RAW.append(f.read().strip() or None)
-        except OSError:
-            _HACKMODE_RAW.append(None)
-    return _HACKMODE_RAW[0]
-
-
-def read_hackmode_override():
-    v = read_hackmode_raw()
-    if v in ("on", "true"):
-        return True
-    if v in ("off", "false"):
-        return False
-    return None
-
-
 GEN5_ITEM_POCKET = {1: "bag_items", 50: "bag_medicine"}
 GEN5_CHEATS = {
     "master_ball": {"label": "Master Ball", "items": [(1, 999)]},
@@ -6465,10 +6442,6 @@ class State:
         return True
 
     def tick_once_nds(self):
-        hm_override = read_hackmode_override()
-        if hm_override is not None:
-            self.hack_mode = hm_override
-
         if self.nds is not None and self.nds.mem is not self.mem:
             self.nds = None
         if self.nds is None:
@@ -6597,10 +6570,6 @@ class State:
             self.log(f"[Dresseur] {e!r}")
 
     def tick_once_gen3_lua(self, raw):
-        hm_override = read_hackmode_override()
-        if hm_override is not None:
-            self.hack_mode = hm_override
-
         player_entries = []
         for i, raw_mon in enumerate(raw.get("player", [])):
             mon = gen3_engine.finalize_gen3_mon(raw_mon)
@@ -6703,9 +6672,6 @@ class State:
                           "owned": owned, "status": status or 0}
 
     def tick_once_gen2(self, raw):
-        hm_override = read_hackmode_override()
-        if hm_override is not None:
-            self.hack_mode = hm_override
         player_entries = []
         for i, r in enumerate(raw.get("player") or []):
             mon = finalize_gen2_mon(r)
@@ -7173,10 +7139,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path == "/api/hackmode":
-            v = read_hackmode_raw() or ""
-            self._send_json({"hackMode": v})
-            return
         if self.path == "/api/emulators":
             self._send_json({
                 "embed": IS_WIN,
@@ -7524,17 +7486,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except SocialError as error:
                 result = {"ok": False, "error": str(error)}
             self._send_json(result)
-            return
-        if self.path == "/api/hackmode":
-            data = self._read_json_body()
-            hack = "on" if data.get("hackMode") else "off"
-            _HACKMODE_RAW[:] = [hack]
-            try:
-                with open(HACKMODE_OVERRIDE_PATH, "w", encoding="utf-8") as f:
-                    f.write(hack)
-            except OSError:
-                pass
-            self._send_json({"ok": True, "hackMode": hack})
             return
         if self.path == "/api/lang":
             i18n.set_lang(str(self._read_json_body().get("lang", "")))
