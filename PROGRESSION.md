@@ -23,7 +23,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 ## Tranche en cours
 Aucune, aucun test RED.
 - Fait le 22/12 : chasse x4 et vitesse sur melonDS, mGBA (GBA/GBC) et Azahar (app/shiny4*.py) ; halo derrière les Pokémon, sprites shiny locaux ; fiches Coup Critique 1G-9G ; mode hack retiré (données gardées dans engine.py) ; cartes dessinées en arrière-plan (app/map_worker.py) ; interface allégée.
-- 770 tests OK (1 ignoré), 47 Playwright OK. Exe final essayé en bureau caché : Blanche et Platine lus, x4 complet sur VertFeuille (x5 = 300 i/s par fenêtre). Le x4 melonDS et Azahar est prouvé depuis les sources, pas depuis l'exe (touche rapide impossible en bureau caché).
+- 774 tests OK (1 ignoré), 47 Playwright OK. Exe final essayé en bureau caché : Blanche et Platine lus, x4 complet sur VertFeuille (x5 = 300 i/s par fenêtre). Le x4 melonDS et Azahar est prouvé depuis les sources, pas depuis l'exe (touche rapide impossible en bureau caché).
 - NON testé : clavier, manette et son réels en x4, coop en x4, session x4 longue, X/Blanche/Or avec le code optimisé en jeu, Y/ROSA/Soleil/Ultra-Lune en x4.
 - Bancs : _3dstest/REPRISE_X4.md, _3dstest/exe2m/x4_exit, verif_20dec/game_exe*.py.
 
@@ -32,11 +32,11 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 
 ## Commits et exécutables
-- `origin/main` contient tout le travail du 22/12, CI verte sur 4408d31. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107w sur GitHub.
-- Livrables 1.0.7 à publier : _3dstest/exe_107w/, HEAD 49982fb, PKLab.exe 32b2d87d594a, PKLab-x86_64.AppImage fef1bb9fb445, notes_1.0.7_en.md. exe_107v périmé (cadre doré des shiny), supprimable quand le PKLab de l'utilisateur est fermé.
+- `origin/main` contient tout le travail du 22/12, CI verte sur 4408d31. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107x sur GitHub.
+- Livrables 1.0.7 à publier : _3dstest/exe_107x/, HEAD 18e00b0, PKLab.exe 336e542ff554, PKLab-x86_64.AppImage 9789c3ab2d3c, notes_1.0.7_en.md. exe_107v et exe_107w périmés (IV parfaits), ne pas publier.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : à tester en vrai (save réellement abîmée, réparée par l'interface puis chargée en jeu). Émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publiera la 1.0.7 depuis exe_107v (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
+- L'utilisateur publiera la 1.0.7 depuis exe_107x (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture _3dstest/diag_multi/diag.py requise.
