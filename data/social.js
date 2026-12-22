@@ -1798,8 +1798,10 @@
     }
 
     $("socialPlay").addEventListener("click", open);
+    let talkTurn = 0;
     setInterval(async () => {
         if (talkBusy || document.hidden || !libraryScreen.hidden || dialog.open || !ready) return;
+        if (!coop.active && talkTurn++ % 3) return;
         talkBusy = true;
         try {
             const {peer, watch, nickname} = await coopApi("talk");
