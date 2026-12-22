@@ -4,12 +4,16 @@ import os
 import re
 import sys
 
+from hardcore import NEVER
+
 SKIP_ITEMS = re.compile(r"(?<!evi)(?<!whi)ite(-[xy])?$|-z$|-orb$|^red-orb|^blue-orb")
 KEEP_ITEMS = {"life-orb", "eviolite", "white-herb", "griseous-orb", "lustrous-orb", "adamant-orb"}
 FORMS = {"Alola": 1, "Therian": 1, "Origin": 1, "Sky": 1, "Attack": 1, "Defense": 2, "Speed": 3, "White": 1, "Black": 2}
+FORM_GEN = {"Alola": 7, "Therian": 5, "White": 5, "Black": 5}
 NATURES = ["hardy", "lonely", "brave", "adamant", "naughty", "bold", "docile", "relaxed", "impish", "lax", "timid", "hasty", "serious",
            "jolly", "naive", "modest", "mild", "quiet", "bashful", "rash", "calm", "gentle", "sassy", "careful", "quirky"]
 ROTOM = {"Heat": 1, "Wash": 2, "Frost": 3, "Fan": 4, "Mow": 5}
+COSMETIC = re.compile(r"-(Mega(-[XY])?|Gmax|East|Resolute|Small|Large|Super|Douse|Shock|Burn|Chill|Blue-Striped|Ash|Bond)$")
 GENERIC = ["leftovers", "sitrus-berry", "oran-berry", "lum-berry", "life-orb", "choice-band", "choice-specs", "expert-belt",
            "focus-sash", "berry", "gold-berry", "miracle-berry"]
 MOVE_NAMES = {"hijumpkick": "highjumpkick", "faintattack": "feintattack", "smellingsalt": "smellingsalts"}
@@ -48,6 +52,35 @@ def main(csv_dir, sets_dir, cc_dir, out):
     past = {}
     for r in rows("pokemon_types_past"):
         past.setdefault(int(r["pokemon_id"]), {}).setdefault(int(r["generation_id"]), {})[int(r["slot"])] = int(r["type_id"]) - 1
+    parents = {int(r["id"]): int(r["evolves_from_species_id"] or 0) for r in rows("pokemon_species")}
+    owner = {r["id"]: int(r["species_id"]) for r in rows("pokemon")}
+    group_gen = {r["id"]: int(r["generation_id"]) for r in rows("version_groups")}
+    status = {int(r["id"]) for r in rows("moves") if r["damage_class_id"] == "1"}
+    kind = {int(r["id"]): r["type_id"] for r in rows("moves") if r["damage_class_id"] != "1" and int(r["priority"] or 0) <= 0}
+
+    def spread(names):
+        first, later, seen = [], [], set()
+        for m in names:
+            (later if kind.get(m) in seen else first).append(m)
+            if m in kind:
+                seen.add(kind[m])
+        out = first[:4] + later[:max(0, 4 - len(first))]
+        return out, [m for m in names if m not in out]
+    learn = {}
+    for r in rows("pokemon_moves"):
+        g = group_gen[r["version_group_id"]]
+        if g < 8:
+            learn.setdefault((owner[r["pokemon_id"]], int(r["move_id"])), set()).add(g)
+
+    def learnable(sid, m, gen):
+        first = 1 if gen == 2 else 3
+        while sid:
+            if any(first <= g <= gen for g in learn.get((sid, m), ())):
+                return True
+            sid = parents[sid]
+        return False
+    fiches = {g: load(cc_dir, f"usage{g}.json") for g in range(1, 10)}
+    teams = {g: load(cc_dir, f"teams{g}.json") for g in range(2, 10) if os.path.exists(os.path.join(cc_dir, f"teams{g}.json"))}
     result, missing = {}, set()
     for gen in range(2, 8):
         def item(name, gen=gen):
@@ -61,7 +94,7 @@ def main(csv_dir, sets_dir, cc_dir, out):
             sid, form = species.get(flat(name)), 0
             if sid is None and "-" in name:
                 base, tail = name.split("-", 1)
-                form = ROTOM.get(tail) if base == "Rotom" else FORMS.get(tail)
+                form = ROTOM.get(tail) if base == "Rotom" else FORMS.get(tail) if gen >= FORM_GEN.get(tail, 0) else None
                 sid = species.get(flat(base)) if form else None
             return sid and (f"{sid}-{form}" if form else str(sid))
 
@@ -95,42 +128,79 @@ def main(csv_dir, sets_dir, cc_dir, out):
             return ability_ids.get(flat(name), 0) if gen > 2 else 0
 
         def nature(name):
-            return NATURES.index(flat(name)) if gen > 2 and flat(name) in NATURES else -1
+            k = NATURES.index(flat(name)) if gen > 2 and flat(name) in NATURES else 0
+            return k if k % 6 else -1
 
-        team, usage, show = {}, {}, {}
-        for t in load(cc_dir, f"teams{gen}.json"):
-            for m in t["mons"]:
-                key = key_of(m["sp"])
-                mv = move_ids(m["mv"])
-                if key and len(mv) >= 3 and not mega([m["it"]]):
-                    entry = [mv, [], item_list([m["it"]]), nature(m["na"]), ability(m["ab"]), ""]
-                    if entry not in team.setdefault(key, []):
-                        team[key].append(entry)
-        for name, d in load(cc_dir, f"usage{gen}.json").items():
-            key = key_of(name)
-            stats = [u for u in d["us"] if u["mv"]]
-            single = [u for u in stats if not u["tier"].startswith("D")]
-            if not key or not stats:
-                continue
-            u = (single or stats)[0]
+        def fiche(d, solo=False):
+            def rank(u):
+                return 2 if u["tier"].startswith("D") or u["tier"].endswith("Duo") else u["tier"].startswith("Champions")
+            stats = [u for u in d["us"] if u["mv"] and not (solo and rank(u) == 2)]
+            if not stats:
+                return None
+            u = min(stats, key=rank)
             by_nature = {}
             for n, pct in u["na"]:
                 by_nature[n] = by_nature.get(n, 0) + pct
             mv = move_ids(m for m, _ in sorted(u["mv"], key=lambda x: -x[1]) if flat(m) not in ("nothing", "other"))
             best = max(by_nature, key=by_nature.get) if by_nature else ""
-            usage[key] = [mv[:4], mv[4:], item_list(i for i, _ in sorted(u["it"], key=lambda x: -x[1])), nature(best),
-                          ability(max(u["ab"], key=lambda x: x[1])[0]) if u["ab"] else 0, ""]
+            return [*spread(mv), item_list(i for i, _ in sorted(u["it"], key=lambda x: -x[1])), nature(best),
+                    ability(max(u["ab"], key=lambda x: x[1])[0]) if u["ab"] else 0, ""]
+
+        def team_sets(g):
+            out = {}
+            for t in teams[g]:
+                for m in t["mons"]:
+                    key = key_of(m["sp"])
+                    mv = move_ids(m["mv"])
+                    if key and len(mv) >= 3 and not mega([m["it"]]):
+                        entry = [mv, [], item_list([m["it"]]), nature(m["na"]), ability(m["ab"]), ""]
+                        if entry not in out.setdefault(key, []):
+                            out[key].append(entry)
+            return out
+
+        def adapt(key, entry, source):
+            sid = int(key.split("-")[0])
+            mv = [m for m in entry[0] + entry[1] if m not in NEVER and learnable(sid, m, gen)]
+            head, more = spread(mv) if entry[1] else (mv, [])
+            if len(mv) < 3 or all(m in status for m in head):
+                return None
+            split = (source < 4) != (gen < 4)
+            return [head, more, entry[2], -1 if split else entry[3], entry[4], ""]
+
+        limit = {2: 251, 3: 386, 4: 493, 5: 649, 6: 721, 7: 807}[gen]
+        team, usage, show, other = team_sets(gen), {}, {}, {}
+        for name, d in fiches[gen].items():
+            key, entry = key_of(name), fiche(d)
+            if key and entry:
+                usage[key] = entry
+        near = sorted((g for g in fiches if g != gen), key=lambda g: (abs(g - gen), -g))
+        for plain, solo, g in [(p, s, g) for p in (True, False) for s in (True, False) for g in ([] if p else [gen]) + near]:
+            for name, d in fiches[g].items():
+                base = COSMETIC.sub("", name)
+                key, entry = key_of(name if plain else base), fiche(d, solo)
+                if not key or not entry or not plain and base == name or int(key.split("-")[0]) > limit:
+                    continue
+                if key not in usage and key not in team and key not in other:
+                    entry = adapt(key, entry if plain else entry[:4] + [0, ""], g)
+                    if entry:
+                        other[key] = [entry]
+        for g in (g for g in near if g in teams):
+            for key, entries in team_sets(g).items():
+                if key not in usage and key not in team and key not in other and int(key.split("-")[0]) <= limit:
+                    entries = [e for e in (adapt(key, e, g) for e in entries) if e]
+                    if entries:
+                        other[key] = entries
         for name, d in load(sets_dir, f"gen{gen}.json").items():
             key = key_of(name)
             if key:
                 show[key] = [[[], move_ids(s["moves"]), item_list(s.get("items", d.get("items", []))), -1,
                               ability((s.get("abilities") or d.get("abilities") or [""])[0]), role] for role, s in d["roles"].items()]
         block = {}
-        for key in sorted({*team, *usage, *show}, key=lambda k: [int(x) for x in k.split("-")]):
-            block[key] = team.get(key, []) + ([usage[key]] if key in usage else []) or show[key]
-        print(gen, "Coup Critique :", len({*team, *usage}), "dont équipes", len(team), "; Showdown seul :", len(block) - len({*team, *usage}))
+        for key in sorted({*team, *usage, *show, *other}, key=lambda k: [int(x) for x in k.split("-")]):
+            block[key] = team.get(key, []) + ([usage[key]] if key in usage else []) or other.get(key) or show[key]
+        print(gen, "fiches :", len(usage), "; équipes seules :", len({*team} - {*usage}), "; autre génération :", len(other),
+              "; Showdown :", len(block) - len({*team, *usage, *other}))
         base_types = {}
-        limit = {2: 251, 3: 386, 4: 493, 5: 649, 6: 721, 7: 807}[gen]
         for s in range(1, limit + 1):
             t = dict(types[s])
             old = [g for g in past.get(s, {}) if g >= gen]
