@@ -104,6 +104,32 @@ class Cards(unittest.TestCase):
                         self.assertFalse(self.covers[-1])
                         page.close()
 
+    def test_sheet_content_stays_inside_its_card(self):
+        for size in ((1366, 900), (1165, 782), (1280, 960), (1920, 1009)):
+            for scene in ("sauvage", "dresseur"):
+                with self.subTest(size=size, scene=scene):
+                    page = self.open(size, scene)
+                    self.state["mons"] = [{**self.state["mons"][0], "id": 616, "name": "Escargaume", "type1": "Insecte", "type2": None}]
+                    page.wait_for_function("document.querySelector('#teamFoe .tb-sheet h3 span').textContent === 'Escargaume'")
+                    self.assertEqual(page.evaluate("""() => [...document.querySelectorAll('.tb-sheet')].flatMap(s => {
+                        const right = s.getBoundingClientRect().right;
+                        return [...s.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > right + 1 || e.matches('h3 span') && e.scrollWidth > e.clientWidth + 1).map(e => e.className || e.tagName);
+                    })"""), [])
+                    page.close()
+
+    def test_top_bar_stays_inside_the_window(self):
+        for lang in ("fr", "en", "es"):
+            page = self.open((1920, 1009), "sauvage", lang=lang)
+            page.evaluate("ndsStateSave.hidden = ndsStateLoad.hidden = shiny4Btn.hidden = false")
+            for width in (1920, 1536, 1465, 1366, 1280, 1165, 1000):
+                with self.subTest(lang=lang, width=width):
+                    page.set_viewport_size({"width": width, "height": 782})
+                    page.wait_for_timeout(200)
+                    self.assertEqual(page.evaluate("""() => [...document.querySelectorAll('#topbar > *')].filter(e => e.offsetWidth && (e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0)).map(e => e.id)"""), [])
+                    if lang == "fr":
+                        page.screenshot(path=str(OUT / f"barre_{width}.png"), clip={"x": 0, "y": 0, "width": width, "height": 60})
+            page.close()
+
     def names(self, page, side):
         return page.locator(f"#{side} .tb-sheet h3 span").all_text_contents()
 

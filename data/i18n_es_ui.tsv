@@ -1967,13 +1967,13 @@ Bloc général : aucune copie valide, le jeu annoncera une sauvegarde corrompue.
 Bloc général, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque general, copia {0}: recalcular la suma de control (datos aceptados tal cual)
 Bloc général : copie {0} valide, c'est celle que le jeu charge.	Bloque general: copia {0} válida, es la que carga el juego.
 Bloc général : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Bloque general: la copia más reciente ({0}) está dañada, el juego cargará la anterior y se perderá el progreso guardado desde entonces.
-Bloc général : ancienne copie {0} abîmée, sans conséquence.	Bloque general: copia antigua {0} dañada, sin consecuencias.
+Bloc général : ancienne copie {0} abîmée. Le jeu peut afficher « Fichier de sauvegarde corrompu » puis charger ta partie normalement ; sauvegarde en jeu pour la remplacer.	Bloque general: copia antigua {0} dañada. El juego puede mostrar un aviso de partida dañada y luego cargarla con normalidad; guarda en el juego para sustituirla.
 Bloc boîtes absent.	Bloque cajas ausente.
 Bloc boîtes : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Bloque cajas: ninguna copia válida, el juego indicará que la partida está dañada.
 Bloc boîtes, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Bloque cajas, copia {0}: recalcular la suma de control (datos aceptados tal cual)
 Bloc boîtes : copie {0} valide, c'est celle que le jeu charge.	Bloque cajas: copia {0} válida, es la que carga el juego.
 Bloc boîtes : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Bloque cajas: la copia más reciente ({0}) está dañada, el juego cargará la anterior y se perderá el progreso guardado desde entonces.
-Bloc boîtes : ancienne copie {0} abîmée, sans conséquence.	Bloque cajas: copia antigua {0} dañada, sin consecuencias.
+Bloc boîtes : ancienne copie {0} abîmée. Le jeu peut afficher « Fichier de sauvegarde corrompu » puis charger ta partie normalement ; sauvegarde en jeu pour la remplacer.	Bloque cajas: copia antigua {0} dañada. El juego puede mostrar un aviso de partida dañada y luego cargarla con normalidad; guarda en el juego para sustituirla.
 Bloc noms des boîtes abîmé ; sa copie de secours est saine.	Bloque nombres de las cajas dañado; su copia de seguridad está intacta.
 Bloc noms des boîtes : reprendre la copie de secours	Bloque nombres de las cajas: recuperar la copia de seguridad
 Bloc noms des boîtes abîmé, sans copie de secours saine.	Bloque nombres de las cajas dañado, sin copia de seguridad intacta.
@@ -2160,3 +2160,5 @@ Jeu normal	Juego normal
 Rien n'est mélangé : tu gardes le jeu d'origine et tu choisis seulement la difficulté, par exemple le mode Hardcore.	No se mezcla nada: conservas el juego original y solo eliges la dificultad, por ejemplo el modo Hardcore.
 Créer ma partie	Crear mi partida
 Et maintenant : changer le taux de shiny de cette ROM ?	Y ahora: ¿cambiar la probabilidad de shiny de esta ROM?
+Créer un état rapide	Crear un estado rápido
+Charger l’état rapide	Cargar el estado rápido

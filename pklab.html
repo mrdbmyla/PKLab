@@ -313,8 +313,8 @@ if (I18N) {
     .dense .tb-types .type-badge { min-width: 0; height: 13px; padding: 0 4px; font-size: 8px; letter-spacing: 0; } .dense .un .tb-n { font-size: 11px; } .dense .un .tb-im { height: 24px !important; }
     .tiny .tb-team .tb-im { display: none; } .tiny .tb-card { padding-left: 6px !important; } .tiny .tb-lv .mon-st { min-width: 0; width: 26px; } .tiny .tb-lv { position: static !important; width: 26px !important; grid-area: 1 / 3; } .tiny .tb-x:has(.mon-st) .tb-pv { display: none; } .tiny .tb-more { font-size: 0 !important; } .tiny .tb-more::before { content: "i"; font: italic 700 13px Georgia, serif; }
     .tb-box { flex: none; display: grid; grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr)); gap: 8px; align-items: start; }
-    .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; }
-    .tb-sheet h3 { margin: 0 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tb-sheet h3 small { flex: none; font: 500 13px Inter, "Segoe UI", sans-serif; color: var(--text-dim); }
+    .tb-sheet { min-width: 0; box-sizing: border-box; padding: 14px; border-radius: 16px; background: var(--window); border: 1px solid var(--card-border); font-size: 13px; line-height: 1.3; display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; } .tb-sheet header { display: flex; gap: 12px; align-items: center; } .tb-sheet header > div { flex: 1; min-width: 0; } .tb-sheet .tb-im { width: 56px; height: 56px; }
+    .tb-sheet h3 { margin: 0 0 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 6px; font: 700 18px/1.2 "Space Grotesk", "Segoe UI", sans-serif; } .tb-sheet h3 span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tb-sheet h3 small { flex: none; font: 500 13px Inter, "Segoe UI", sans-serif; color: var(--text-dim); }
     .tb-sheet .matchup-section, .tb-sheet .threat-box { margin: 0; } .tb-sheet .section-title, .tb-sheet .threat-title { flex-wrap: wrap; } .tb-sheet .section-title small { font: inherit; } .tb-sheet .type-tag { margin: 2px 3px 2px 0; } .tb-sheet .matchup-row:not(:has(.matchup-label)) { display: flex; flex-wrap: wrap; }
     .tb-more { all: unset; box-sizing: border-box; position: relative; flex: none; padding: 2px 8px; border-radius: 6px; border: 1px solid rgba(var(--accent-rgb), .3); background: rgba(var(--accent-rgb), .14); color: var(--text); font: 600 max(10.5px, calc(var(--u)*4.4))/1.35 Inter, "Segoe UI", sans-serif; white-space: nowrap; cursor: pointer; } .tb-more:hover { background: rgba(var(--accent-rgb), .28); border-color: var(--accent); } .tb-more .sh { display: none; }
     .tb-types .type-badge { height: max(17px, calc(var(--u)*6.4)); font-size: max(10px, calc(var(--u)*3.8)); } .tb-types { display: flex; gap: 4px; min-width: 0; position: relative; pointer-events: none; } .tb-r .tb-n { flex: 1; }
@@ -2207,6 +2207,13 @@ if (I18N) {
     html #topbar .bar-btn { border-radius: 10px; clip-path: none; border: 1px solid var(--card-border); background: var(--plate); }
     html #topbar .bar-btn:hover { border-color: var(--accent); }
     html #speedWrap { border: 1px solid var(--card-border); border-radius: 10px; background: var(--plate); padding: 4px 10px; }
+    @media (max-width: 1700px) {
+        html #topbar :is(#ndsStateSave, #ndsStateLoad) { flex: 0 1 112px; min-width: 84px; white-space: normal; font-size: 12px; line-height: 1.1; padding: 3px 8px; }
+        html #topbar #titleblock { flex: 0 1 auto; min-width: 0; } html #topbar #titleblock h1, html #topbar #volumeLabel { display: none; }
+        html #topbar #status { min-width: 0; } html #topbar #statusText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+    @media (max-width: 1200px) { html #topbar #volumeSlider { width: 56px; } html #topbar #statusText { max-width: 150px; } html #topbar #topbarSpacer { display: none; } }
+    @media (max-width: 1050px) { html #topbar { gap: 5px; padding: 8px; } html #topbar #statusText { max-width: 84px; } html #speedWrap .sp-ic { display: none; } }
     html #columns { padding: 12px; gap: 10px; }
     html #columns .accordion-section { background: var(--window); border: 1px solid var(--card-border); border-radius: 16px; overflow: hidden; clip-path: none; }
     html #columns .accordion-header { padding: 12px 14px; font: 700 16px var(--cond); }

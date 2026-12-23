@@ -1758,13 +1758,13 @@ Bloc général : aucune copie valide, le jeu annoncera une sauvegarde corrompue.
 Bloc général, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block general, copy {0}: recompute the checksum (data accepted as is)
 Bloc général : copie {0} valide, c'est celle que le jeu charge.	Block general: copy {0} valid, this is the one the game loads.
 Bloc général : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Block general: the most recent copy ({0}) is damaged, the game will load the previous one and progress saved since will be lost.
-Bloc général : ancienne copie {0} abîmée, sans conséquence.	Block general: old copy {0} damaged, harmless.
+Bloc général : ancienne copie {0} abîmée. Le jeu peut afficher « Fichier de sauvegarde corrompu » puis charger ta partie normalement ; sauvegarde en jeu pour la remplacer.	Block general: old copy {0} damaged. The game may show "The save file is corrupted", then load your game normally; save in the game to replace it.
 Bloc boîtes absent.	Block boxes missing.
 Bloc boîtes : aucune copie valide, le jeu annoncera une sauvegarde corrompue.	Block boxes: no valid copy, the game will report a corrupted save.
 Bloc boîtes, copie {0} : recalculer la somme de contrôle (données acceptées telles quelles)	Block boxes, copy {0}: recompute the checksum (data accepted as is)
 Bloc boîtes : copie {0} valide, c'est celle que le jeu charge.	Block boxes: copy {0} valid, this is the one the game loads.
 Bloc boîtes : la copie la plus récente ({0}) est abîmée, le jeu chargera la précédente et la progression enregistrée depuis sera perdue.	Block boxes: the most recent copy ({0}) is damaged, the game will load the previous one and progress saved since will be lost.
-Bloc boîtes : ancienne copie {0} abîmée, sans conséquence.	Block boxes: old copy {0} damaged, harmless.
+Bloc boîtes : ancienne copie {0} abîmée. Le jeu peut afficher « Fichier de sauvegarde corrompu » puis charger ta partie normalement ; sauvegarde en jeu pour la remplacer.	Block boxes: old copy {0} damaged. The game may show "The save file is corrupted", then load your game normally; save in the game to replace it.
 Bloc noms des boîtes abîmé ; sa copie de secours est saine.	Block box names damaged; its backup copy is sound.
 Bloc noms des boîtes : reprendre la copie de secours	Block box names: restore the backup copy
 Bloc noms des boîtes abîmé, sans copie de secours saine.	Block box names damaged, with no sound backup copy.
@@ -1951,3 +1951,5 @@ Jeu normal	Normal game
 Rien n'est mélangé : tu gardes le jeu d'origine et tu choisis seulement la difficulté, par exemple le mode Hardcore.	Nothing is shuffled: you keep the original game and only choose the difficulty, for example Hardcore mode.
 Créer ma partie	Create my game
 Et maintenant : changer le taux de shiny de cette ROM ?	Next: change this ROM's shiny rate?
+Créer un état rapide	Create a quick save state
+Charger l’état rapide	Load the quick save state

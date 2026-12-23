@@ -152,6 +152,9 @@ def build(lang):
             frag[f"{n}e étage"] = f"{n}.ª planta"
             frag[f"sous-sol {n}"] = f"sótano {n}"
         seasons = SEASONS_ES
+    for fr, t in zip(NATURES_FR, NATURES[lang]):
+        if fr != t:
+            frag.setdefault(fr, t)
     for fr, t in zip(gen4_maps.TIME_OF_DAY_LABELS.values(), TIMES[lang]):
         frag[fr] = exact[fr] = t
     for fr, t in zip(gen5_maps.SEASON_LABELS["fr"], seasons):

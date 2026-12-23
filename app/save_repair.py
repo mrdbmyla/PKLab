@@ -835,7 +835,7 @@ def _gen4(rep, raw, fam, table, pockets):
                      f"Bloc {label}, copie {other + 1} : recalculer la somme de contrôle (données acceptées telles quelles)")
         else:
             _issue(rep, f"g4_{name}_{other}", "info",
-                   f"Bloc {label} : ancienne copie {other + 1} abîmée, sans conséquence.")
+                   f"Bloc {label} : ancienne copie {other + 1} abîmée. Le jeu peut afficher « Fichier de sauvegarde corrompu » puis charger ta partie normalement ; sauvegarde en jeu pour la remplacer.")
     if not warned and any(sel[n] != sel["newest"][n] for n in ("general", "storage")):
         rep["state"] = "secours"
         _issue(rep, "g4_incoherent", "warning", "Les copies les plus récentes des blocs général et boîtes ne concordent "
