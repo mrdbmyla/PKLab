@@ -15,13 +15,16 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Hardcore complet : équipes adverses comparées en RAM en vrais combats sans affichage (5 jeux 3G, Cristal, Diamant, Platine, SoulSilver, Blanche, Noire 2, Blanche 2), table 2G exécutée (Or, Cristal), création d'équipe sous unicorn (X, Y, RO, SA, Lune, US, UL) : aucun écart.
 - Niveau maximum exécuté dans de vrais combats sans affichage : 8 jeux GB/GBA, Diamant, Platine, SoulSilver, Blanche, Noire 2, Blanche 2. 3DS : code du jeu exécuté sous unicorn seulement (X, Y, RO, SA, Lune, US, UL).
 - Combats de dresseurs hardcore joués quelques tours sans affichage : Blanche, Noire 2, Platine.
-- NON vérifié (pas de ROM) : Perle, HeartGold, Noire, Soleil, ROMs non françaises.
-- NON testé en jeu : 3DS dans Azahar, melonDS réel, partie complète hardcore (équilibrage), coop avec ROM plafonnée, encadré de capture, disposition autour d'un vrai émulateur, combats doubles réels, échelle Windows ≠ 100 %.
+- NON vérifié (pas de ROM) : HeartGold, Noire, ROMs non françaises.
+- Essais du 23/12 dans les vrais émulateurs avec l'exe 1.0.7 (copies, bureau caché) : 9 parties DS/GBA/GBC lues ; 10 ROMs Hardcore créées par l'exe et reprises (Platine, Diamant, Perle, Argent, Blanche, Blanche 2, Y, Rubis Oméga, Soleil, Ultra-Soleil) ; combat de dresseur Hardcore gagné en entier (Blanche 2) ; plafond d'expérience vérifié (Blanche 2 à 5 et 6 badges, Rubis Oméga) ; encadré de capture lu en 5G et 6G ; sauvegardes Blanche, Argent, Platine abîmées, réparées par l'exe, rechargées en jeu.
+- Écran noir au chargement de Rubis Oméga dans Azahar : 3 sur 18 avec PKLab (1 Hardcore, 2 ROM d'origine), 2 sur 20 sans PKLab. Existe donc sans PKLab ni Hardcore ; trop peu d'essais pour comparer les taux. Le PC était chargé par d'autres travaux lors des écrans noirs : lien possible, NON vérifié. Cause dans Azahar ou le jeu NON trouvée. Bancs : _3dstest/verif_20dec/serie3ds.py, journaux exe2m/noir_*.txt.
+- NON testé en jeu : combat de dresseur 3DS, combats dans Y, Soleil et Ultra-Soleil, partie complète hardcore (équilibrage), coop avec ROM plafonnée, disposition autour d'un vrai émulateur visible, combats doubles 4G dans melonDS, échelle Windows ≠ 100 %.
 - Limites : début de partie bien plus dur (sets complets dès le niveau 5) ; EV 7G d'origine ; Super Bonbon et pension non bloqués ; 7G : plafond par grande épreuve (USUM : 54 avant Paulie, Ultra-Necrozma est plus haut).
-- Réparateur NON testé : save réparée/restaurée/convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
+- Réparateur NON testé : save restaurée ou convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
 
 ## Tranche en cours
-Aucune, aucun test RED.
+Aucune, aucun test RED. Corrigé le 23/12, NON inclus dans un exe : barre du haut hors écran sous 1700 px, fiche adverse coupée, boutons d'état rapide et nature Calme non traduits, message du réparateur, liste de dossier sur le serveur local (404). 777 tests OK (1 ignoré), Playwright OK.
+- Maquettes rebrand6 (311 à 320, outils de motion design, _3dstest/motion_libs) : en cours par sous-agents, consigne BRIEF.md, contrôle verif.py. rebrand5 (301 à 310) réservé à Astra, en attente de quota.
 - Fait le 22/12 : chasse x4 et vitesse sur melonDS, mGBA (GBA/GBC) et Azahar (app/shiny4*.py) ; halo derrière les Pokémon, sprites shiny locaux ; fiches Coup Critique 1G-9G ; mode hack retiré (données gardées dans engine.py) ; cartes dessinées en arrière-plan (app/map_worker.py) ; interface allégée.
 - 775 tests OK (1 ignoré), 47 Playwright OK. Exe final essayé en bureau caché : Blanche et Platine lus, x4 complet sur VertFeuille (x5 = 300 i/s par fenêtre). Le x4 melonDS et Azahar est prouvé depuis les sources, pas depuis l'exe (touche rapide impossible en bureau caché).
 - NON testé : clavier, manette et son réels en x4, coop en x4, session x4 longue, X/Blanche/Or avec le code optimisé en jeu, Y/ROSA/Soleil/Ultra-Lune en x4.
@@ -41,6 +44,6 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
-- Réparateur : à tester en vrai (save réellement abîmée, réparée par l'interface puis chargée en jeu). Émulateur externe désormais refusé (NON testé avec un vrai processus).
+- Réparateur : émulateur externe désormais refusé (NON testé avec un vrai processus).
 - L'utilisateur publiera la 1.0.7 depuis exe_107z (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture _3dstest/diag_multi/diag.py requise.
