@@ -27,7 +27,7 @@ Aucune, aucun test RED.
 - NON testé : clavier, manette et son réels en x4, coop en x4, session x4 longue, X/Blanche/Or avec le code optimisé en jeu, Y/ROSA/Soleil/Ultra-Lune en x4.
 - Bancs : _3dstest/REPRISE_X4.md, _3dstest/exe2m/x4_exit, verif_20dec/game_exe*.py.
 
-- Design (23/12) : 10 maquettes HTML cliquables, une par skill, dans _3dstest/design_lab (ouvrir index.html ; BRIEF.md, shot.py). Les 10 passent recherche, état vide, « Jeu normal » et création simulée ; manette, lecteur d'écran et pywebview NON testés. pklab.html inchangé : attendre le choix de l'utilisateur avant d'y toucher.
+- Design (23/12) : 100 maquettes d'accueil cliquables dans _3dstest/rebrand (ouvrir index.html ; BRIEF.md, DIRECTIONS_31_100.md, kit.js, verif.py, controle_final.py). Les 10 de _3dstest/design_lab sont abandonnées à la demande de l'utilisateur. Contrôlées dans Chromium seulement ; contraste mesuré, manette, lecteur d'écran et pywebview NON testés. Sprites PokeAPI et Showdown : droits NON vérifiés. pklab.html inchangé : attendre le choix de l'utilisateur.
 
 ## Travail à préserver
 Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux copies par script, modèles _3dstest/save_fix_tools/patch_*.py), app/shiny4.py (écart 2 lignes), app/PKLab.spec, app/melonds_runtime.py, app/melonDS-1.1-state-rom.patch, app/melonds_bundle/melonds_guard.zip hors dépôt.
