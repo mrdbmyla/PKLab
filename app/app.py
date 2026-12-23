@@ -7751,6 +7751,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self._local():
             super().do_HEAD()
 
+    def list_directory(self, path):
+        self.send_error(404)
+
     def do_POST(self):
         self._guarded(self._post)
 
