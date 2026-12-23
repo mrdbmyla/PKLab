@@ -23,7 +23,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Réparateur NON testé : save restaurée ou convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
 
 ## Tranche en cours
-Aucune, aucun test RED. Corrigé le 23/12, NON inclus dans un exe : barre du haut hors écran sous 1700 px, fiche adverse coupée, boutons d'état rapide et nature Calme non traduits, message du réparateur, liste de dossier sur le serveur local (404). 777 tests OK (1 ignoré), Playwright OK.
+Aucune, aucun test RED. Corrigé le 23/12, inclus dans exe_107za : barre du haut hors écran sous 1700 px, fiche adverse coupée, boutons d'état rapide et nature Calme non traduits, message du réparateur, liste de dossier sur le serveur local (404). 777 tests OK (1 ignoré), Playwright OK.
 - Maquettes rebrand6 (311 à 320, outils de motion design de _3dstest/motion_libs) : finies, regardées, essayées depuis l'archive extraite (Chromium : ouverture, Reprendre, outils, galerie), archive Maquettes_PKLab_mouvement_311-320.zip ; attente du choix de l'utilisateur. NON testé : pywebview, tactile, lecteur d'écran, échelle Windows ≠ 100 %, vraie molette. Reconstruire 319 : source/construire.cmd ; 313, 317, 318 : dossier source. rebrand5 (301 à 310) réservé à Astra, en attente de quota.
 - Fait le 22/12 : chasse x4 et vitesse sur melonDS, mGBA (GBA/GBC) et Azahar (app/shiny4*.py) ; halo derrière les Pokémon, sprites shiny locaux ; fiches Coup Critique 1G-9G ; mode hack retiré (données gardées dans engine.py) ; cartes dessinées en arrière-plan (app/map_worker.py) ; interface allégée.
 - 775 tests OK (1 ignoré), 47 Playwright OK. Exe final essayé en bureau caché : Blanche et Platine lus, x4 complet sur VertFeuille (x5 = 300 i/s par fenêtre). Le x4 melonDS et Azahar est prouvé depuis les sources, pas depuis l'exe (touche rapide impossible en bureau caché).
@@ -38,12 +38,13 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 ## Commits et exécutables
 - `origin/main` = 1f541c9, CI verte. Commits suivants locaux, NON poussés (`git log origin/main..`) : accord de l'utilisateur attendu. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
-- Livrables 1.0.7 à publier : _3dstest/exe_107z/ HEAD a4e0d04, PKLab.exe ae20710eec06, PKLab-x86_64.AppImage 845f2d1d44df. exe_107w, exe_107x et exe_107y périmés, ne pas publier.
+- Exe 1.0.7 actuel : _3dstest/exe_107za/PKLab.exe 6af9df133121 (code HEAD c2598a4, construit dans _3dstest/build_107 avec _3dstest/venv_build). Essayé en bureau caché : 9 parties DS/GBA/GBC lues, dossiers en 404, page et traductions identiques au code, aucun débordement de 1000 à 1920 px ; 777 tests et 51 Playwright OK. NON testé avec cet exe : 3DS, x4, coop, disposition melonDS visible. exe_107z (et w, x, y) périmé, ne pas publier.
+- AppImage NON reconstruite : la distribution WSL Ubuntu-24.04 est absente de ce PC (seul docker-desktop reste) ; celle d'exe_107z (845f2d1d44df) n'a pas les correctifs du 23/12.
 - Envoi des exe à l'ordi principal : envoi_exe.js (LocalSend, voir agents/build_publication.md). exe_107z/PKLab.exe envoyé le 23/12, accepté sans clic. Injoignable : mis en attente, tâche Windows « PKLab envoi exe » toutes les 5 min (vérifiée avec un faux récepteur, et avec l'ordi principal réellement injoignable : le fichier reste en attente). NON vérifié : départ automatique à son retour (test_reprise_PKLab.txt en attente, voir _3dstest/envoi_exe.log), changement de son adresse IP.
 - Choix « Jeu normal » du mode simple : rien de mélangé, Hardcore et niveau maximum cochés, ROM nommée « (Hardcore n) ». Fichiers comparés à l'original sur 13 jeux (2G à 7G) : seuls dresseurs et code du mode changent ; Champions et Ligue gardent leurs Pokémon et en gagnent. NON testé en jeu. Banc : _3dstest/hardcore/t_normal.py.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publiera la 1.0.7 depuis exe_107z (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
+- L'utilisateur publiera la 1.0.7 depuis exe_107za (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture _3dstest/diag_multi/diag.py requise.
