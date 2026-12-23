@@ -1,4 +1,4 @@
-# PKLab — 22/12/2026
+# PKLab — 23/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
 ## Dernière étape
@@ -27,12 +27,14 @@ Aucune, aucun test RED.
 - NON testé : clavier, manette et son réels en x4, coop en x4, session x4 longue, X/Blanche/Or avec le code optimisé en jeu, Y/ROSA/Soleil/Ultra-Lune en x4.
 - Bancs : _3dstest/REPRISE_X4.md, _3dstest/exe2m/x4_exit, verif_20dec/game_exe*.py.
 
+- Design (23/12) : 10 maquettes HTML cliquables, une par skill, dans _3dstest/design_lab (ouvrir index.html ; BRIEF.md, shot.py). Les 10 passent recherche, état vide, « Jeu normal » et création simulée ; manette, lecteur d'écran et pywebview NON testés. pklab.html inchangé : attendre le choix de l'utilisateur avant d'y toucher.
+
 ## Travail à préserver
 Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux copies par script, modèles _3dstest/save_fix_tools/patch_*.py), app/shiny4.py (écart 2 lignes), app/PKLab.spec, app/melonds_runtime.py, app/melonDS-1.1-state-rom.patch, app/melonds_bundle/melonds_guard.zip hors dépôt.
 
 
 ## Commits et exécutables
-- `origin/main` contient tout le travail du 22/12, CI verte sur 4408d31. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
+- `origin/main` = 1f541c9, CI verte. Commits suivants locaux, NON poussés (`git log origin/main..`) : accord de l'utilisateur attendu. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
 - Livrables 1.0.7 à publier : _3dstest/exe_107z/ HEAD a4e0d04, PKLab.exe ae20710eec06, PKLab-x86_64.AppImage 845f2d1d44df. exe_107w, exe_107x et exe_107y périmés, ne pas publier.
 - Choix « Jeu normal » du mode simple : rien de mélangé, Hardcore et niveau maximum cochés, ROM nommée « (Hardcore n) ». Fichiers comparés à l'original sur 13 jeux (2G à 7G) : seuls dresseurs et code du mode changent ; Champions et Ligue gardent leurs Pokémon et en gagnent. NON testé en jeu. Banc : _3dstest/hardcore/t_normal.py.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
