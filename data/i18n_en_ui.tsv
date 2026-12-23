@@ -70,7 +70,8 @@ Rubis / Saphir	Ruby / Sapphire
 
 # ---- randomizer panel
 Randomizer	Randomizer
-Crée une version aléatoire de ton jeu (2G, 3G, 4G, 5G, 6G et 7G) en quelques clics. Mode simple pour jouer tout de suite, mode détaillé pour tout régler. La ROM d'origine n'est jamais modifiée.	Creates a randomized version of your game (Gen 2, 3, 4, 5, 6 and 7) in a few clicks. Simple mode to play right away, detailed mode to tune everything. The original ROM is never modified.
+Randomizer & Hardcore	Randomizer & Hardcore
+Crée une version aléatoire de ton jeu (2G, 3G, 4G, 5G, 6G et 7G), ou garde le jeu d'origine en mode Hardcore. Mode simple pour jouer tout de suite, mode détaillé pour tout régler. La ROM d'origine n'est jamais modifiée.	Creates a randomized version of your game (Gen 2, 3, 4, 5, 6 and 7), or keeps the original game in Hardcore mode. Simple mode to play right away, detailed mode to tune everything. The original ROM is never modified.
 Ton jeu	Your game
 Choisir une ROM...	Choose a ROM...
 Nom	Name
@@ -889,7 +890,7 @@ Tu peux revoir cet écran à tout moment avec le bouton ? en haut à droite.	You
 C'est parti !	Let's go!
 Aide	Help
 Et ce n'est pas tout : les outils inclus	And that's not all: the built-in tools
-Redécouvre ton jeu préféré : starters, Pokémon sauvages, dresseurs, types, attaques... tout peut changer. Une nouvelle aventure à chaque partie.	Rediscover your favorite game: starters, wild Pokémon, trainers, types, moves... anything can change. A new adventure every time.
+Redécouvre ton jeu préféré : starters, Pokémon sauvages, dresseurs, types, attaques... tout peut changer. Une nouvelle aventure à chaque partie. Ou garde le jeu d'origine, en plus difficile.	Rediscover your favorite game: starters, wild Pokémon, trainers, types, moves... anything can change. A new adventure every time. Or keep the original game, only harder.
 Marre d'attendre ? Rends les Pokémon chromatiques bien plus fréquents, jusqu'à 100 %, dans une copie de ton jeu.	Tired of waiting? Make shiny Pokémon far more common, up to 100%, in a copy of your game.
 Argent, sac, Pokédex et Pokémon : change le niveau, la nature, les attaques ou les IV / EV, ou crée le Pokémon de tes rêves.	Money, bag, Pokédex and Pokémon: change the level, nature, moves or IVs / EVs, or create the Pokémon of your dreams.
 Aide au combat	Battle helper
@@ -920,7 +921,7 @@ PKLab est à jour	PKLab is up to date
 vérification...	checking...
 Tout	All
 Rien dans cette catégorie.	Nothing in this category.
-Aucune ROM créée pour l'instant : utilise le Randomizer ou Chances de shiny juste au-dessus.	No ROM created yet: use the Randomizer or Shiny odds just above.
+Aucune ROM créée pour l'instant : utilise Randomizer & Hardcore ou Chances de shiny juste au-dessus.	No ROM created yet: use Randomizer & Hardcore or Shiny odds just above.
 Chances de shiny	Shiny odds
 graine	seed
 Créée aujourd'hui	Created today

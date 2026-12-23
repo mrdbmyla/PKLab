@@ -3009,8 +3009,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <button type="button" class="welcome-tool" data-dock="randoDock">
                     <span class="welcome-tool-icon cat-icon"><img class="welcome-item" src="/data/ui/items/mystery_egg.png" alt="" onerror="this.remove()"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/></svg></span>
                     <span class="welcome-tool-text">
-                        <span class="welcome-tool-title">Randomizer</span>
-                        <span class="welcome-tool-desc">Redécouvre ton jeu préféré : starters, Pokémon sauvages, dresseurs, types, attaques... tout peut changer. Une nouvelle aventure à chaque partie.</span>
+                        <span class="welcome-tool-title">Randomizer &amp; Hardcore</span>
+                        <span class="welcome-tool-desc">Redécouvre ton jeu préféré : starters, Pokémon sauvages, dresseurs, types, attaques... tout peut changer. Une nouvelle aventure à chaque partie. Ou garde le jeu d'origine, en plus difficile.</span>
                         <span class="welcome-tool-go">Essayer →</span>
                     </span>
                 </button>
@@ -3149,8 +3149,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <span class="lab-app"><span class="lab-scene sc-grass"></span><span class="lab-inst lab-flask"><svg viewBox="0 0 120 150" width="120" height="150" aria-hidden="true"><defs><clipPath id="labfc"><path d="M48 8h24v42l38 84a10 10 0 0 1-9 14H19a10 10 0 0 1-9-14l38-84z"/></clipPath></defs><g clip-path="url(#labfc)"><rect class="fl-bg" width="120" height="150"/><g class="lab-wave"><path class="fl-liq" d="M0 84q15-8 30 0t30 0t30 0t30 0t30 0t30 0V150H0z"/></g><circle class="lab-bb" cx="38" cy="140" r="4"/><circle class="lab-bb" cx="62" cy="144" r="3"/><circle class="lab-bb" cx="80" cy="138" r="5"/><circle class="lab-bb" cx="52" cy="146" r="3"/></g><path class="fl-glass" d="M48 8h24v42l38 84a10 10 0 0 1-9 14H19a10 10 0 0 1-9-14l38-84z"/><path class="fl-glass" d="M42 8h36" stroke-width="6"/></svg><img class="lab-swap" id="labSwap" src="/data/sprites/25.png" alt=""></span></span>
                 <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="8" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/></svg></span>
                 <div class="tool-toggle-text">
-                    <span class="tool-toggle-title">Randomizer</span>
-                    <span class="tool-toggle-desc">Crée une version aléatoire de ton jeu (2G, 3G, 4G, 5G, 6G et 7G) en quelques clics. Mode simple pour jouer tout de suite, mode détaillé pour tout régler. La ROM d'origine n'est jamais modifiée.</span>
+                    <span class="tool-toggle-title">Randomizer &amp; Hardcore</span>
+                    <span class="tool-toggle-desc">Crée une version aléatoire de ton jeu (2G, 3G, 4G, 5G, 6G et 7G), ou garde le jeu d'origine en mode Hardcore. Mode simple pour jouer tout de suite, mode détaillé pour tout régler. La ROM d'origine n'est jamais modifiée.</span>
                 </div>
                 <span class="tool-toggle-arrow">&rsaquo;</span>
             </button>
@@ -4992,12 +4992,13 @@ function updateCreatedSelection() {
     button.disabled = createdRemoving || !createdSelection.size;
 }
 
+const isHardcoreRom = r => /\(Hardcore \d+\)/.test(r.name);
 function renderCreatedRoms() {
     renderSideRoms();
     const kindOf = r => r.tradeOnly ? "trade" : r.kind;
     const n = k => createdRoms.filter(r => kindOf(r) === k).length;
     const list = createdRoms.filter(r => createdFilter === "all" || kindOf(r) === createdFilter);
-    const filters = [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer", n("rando")], ["shiny", "Shiny", n("shiny")]];
+    const filters = [["all", tr("Tout"), createdRoms.length], ["rando", "Randomizer & Hardcore", n("rando")], ["shiny", "Shiny", n("shiny")]];
     if (n("trade")) filters.push(["trade", tr("Évolutions sans échange"), n("trade")]);
     createdFilt.innerHTML = createdRoms.length ? filters
         .map(([k, l, c]) => `<button type="button" data-k="${k}" class="${k === createdFilter ? "on" : ""}">${l} · ${c}</button>`).join("") : "";
@@ -5007,13 +5008,13 @@ function renderCreatedRoms() {
     }
     if (!list.length) {
         createdList.innerHTML = `<div class="lx-empty">${createdRoms.length ? tr("Rien dans cette catégorie.")
-            : tr("Aucune ROM créée pour l'instant : utilise le Randomizer ou Chances de shiny juste au-dessus.")}</div>`;
+            : tr("Aucune ROM créée pour l'instant : utilise Randomizer & Hardcore ou Chances de shiny juste au-dessus.")}</div>`;
         return;
     }
     const cards = list.map(r => {
         const shiny = r.odds !== "1 / 8192" ? (r.kind === "rando" ? " · shiny " : " · ") + r.odds : "";
         const kind = r.tradeOnly ? tr("Évolutions sans échange") + (r.odds !== (r.engine === "azahar" ? "1 / 4096" : "1 / 8192") ? shiny : "")
-            : r.kind === "rando" ? "Randomizer" + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
+            : r.kind === "rando" ? (isHardcoreRom(r) ? "Hardcore" : "Randomizer") + (r.seed != null ? " · " + tr("graine") + " " + r.seed : "") + shiny
             : tr("Chances de shiny") + shiny;
         const art = GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "";
         return `<div class="lx-rom k-${r.kind}" data-path="${escapeAttr(r.path)}">
@@ -5126,7 +5127,7 @@ createdList.addEventListener("click", async e => {
 async function playCreatedRom(r, hint) {
     hint.className = "lx-hint";
     hint.textContent = tr("lancement...");
-    const result = await launchGame(r.engine, r.path, gameLabel(r.game) + (r.tradeOnly ? "" : r.kind === "rando" ? " (aléatoire)" : " (shiny)"), false, r.game);
+    const result = await launchGame(r.engine, r.path, gameLabel(r.game) + (r.tradeOnly ? "" : isHardcoreRom(r) ? "" : r.kind === "rando" ? " (aléatoire)" : " (shiny)"), false, r.game);
     if (!result.ok) { hint.className = "lx-hint error"; hint.textContent = result.error || tr("erreur"); return; }
     resetStatsOverlay();
     const outcome = await waitForDetection();
@@ -8185,7 +8186,7 @@ try {
           "<b>Aide au combat</b> : équipe et adversaire détectés en direct dans l'émulateur, faiblesses, résistances et fiche de chaque Pokémon.",
           "<b>Carte et rencontres</b> : lieu actuel et Pokémon qu'on peut y trouver, lus dans la ROM jouée (aussi pour une ROM aléatoire).",
           "<b>Triches</b> et <b>sauvegarde rapide</b> de l'émulateur.",
-          "<b>Randomizer</b> : version aléatoire d'un jeu (Pokémon, dresseurs, objets, magasins, CT...), code propre à PKLab.",
+          "<b>Randomizer &amp; Hardcore</b> : version aléatoire d'un jeu (Pokémon, dresseurs, objets, magasins, CT...) ou jeu d'origine en plus difficile, code propre à PKLab.",
           "<b>Chance de shiny</b> : copie d'un jeu avec des Pokémon chromatiques plus fréquents, jusqu'à 100 %.",
           "<b>Éditeur de sauvegarde</b> : argent, sac, Pokédex, équipe, PC, création et import/export de Pokémon.",
           "<b>Mes ROMs</b> (jeux créés) et interface en français, anglais et espagnol."],
@@ -8217,7 +8218,7 @@ try {
           "<b>Battle helper</b>: your team and the opponent read live from the emulator, weaknesses, resistances and a sheet for every Pokémon.",
           "<b>Map and encounters</b>: where you are and which Pokémon live there, read from the ROM you play (randomized ROMs too).",
           "<b>Cheats</b> and emulator <b>quick save</b>.",
-          "<b>Randomizer</b>: a randomized version of a game (Pokémon, trainers, items, shops, TMs...), PKLab's own code.",
+          "<b>Randomizer &amp; Hardcore</b>: a randomized version of a game (Pokémon, trainers, items, shops, TMs...) or the original game made harder, PKLab's own code.",
           "<b>Shiny odds</b>: a copy of a game where shiny Pokémon are more frequent, up to 100%.",
           "<b>Save editor</b>: money, bag, Pokédex, party, PC, creating and importing/exporting Pokémon.",
           "<b>My ROMs</b> (games you created) and an interface in English, French and Spanish."],
@@ -8249,7 +8250,7 @@ try {
           "<b>Ayuda en combate</b>: tu equipo y el rival leídos en directo en el emulador, debilidades, resistencias y ficha de cada Pokémon.",
           "<b>Mapa y encuentros</b>: dónde estás y qué Pokémon hay, leídos en la ROM que juegas (también aleatorias).",
           "<b>Trucos</b> y <b>guardado rápido</b> del emulador.",
-          "<b>Randomizer</b>: versión aleatoria de un juego (Pokémon, entrenadores, objetos, tiendas, MT...), código propio de PKLab.",
+          "<b>Randomizer &amp; Hardcore</b>: versión aleatoria de un juego (Pokémon, entrenadores, objetos, tiendas, MT...) o juego original más difícil, código propio de PKLab.",
           "<b>Probabilidad de shiny</b>: copia de un juego con Pokémon variocolor más frecuentes, hasta el 100 %.",
           "<b>Editor de partidas</b>: dinero, mochila, Pokédex, equipo, PC, creación e importación/exportación de Pokémon.",
           "<b>Mis ROMs</b> (juegos creados) e interfaz en español, inglés y francés."],
@@ -8520,7 +8521,7 @@ const LIB_T = ({
     fr: { games: "Jeux", count: "jeux", search: "Rechercher un jeu…", all: "Toutes les consoles", gen: "Par génération", az: "Nom (A → Z)", za: "Nom (Z → A)",
           grid: "Grille", list: "Liste", none: "Aucun jeu ne correspond.", tools: "Outils", roms: "Tes ROMs", seeAll: "Tout voir", romsTitle: "Mes ROMs",
           noRoms: "Aucune ROM pour l’instant : utilise un outil au-dessus.", settings: "Paramètres", help: "Aide", play: "Jouer", shiny: "Chance de shiny",
-          dRando: "Une version aléatoire de ton jeu, en quelques clics.", dShiny: "Plus de Pokémon chromatiques, jusqu’à 100 %.", dSave: "Argent, sac, Pokédex, équipe et PC.", dRepair: "Vérifie une sauvegarde et propose des corrections.", back: "Retour aux jeux",
+          dRando: "Ton jeu en version aléatoire ou plus difficile.", dShiny: "Plus de Pokémon chromatiques, jusqu’à 100 %.", dSave: "Argent, sac, Pokédex, équipe et PC.", dRepair: "Vérifie une sauvegarde et propose des corrections.", back: "Retour aux jeux",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Mode simple ou détaillé", "Pokémon, dresseurs, objets, magasins", "ROM d’origine jamais modifiée"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "De 1/8192 jusqu’à 1/1", "Garde ta sauvegarde", "Rien d’autre ne change"],
           tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Argent · Sac · Pokédex", "Équipe et PC : niveau, nature, attaques, IV / EV", "Copie .bak automatique"],
@@ -8528,7 +8529,7 @@ const LIB_T = ({
     en: { games: "Games", count: "games", search: "Search a game…", all: "All consoles", gen: "By generation", az: "Name (A → Z)", za: "Name (Z → A)",
           grid: "Grid", list: "List", none: "No game matches.", tools: "Tools", roms: "Your ROMs", seeAll: "See all", romsTitle: "My ROMs",
           noRoms: "No ROM yet: use a tool above.", settings: "Settings", help: "Help", play: "Play", shiny: "Shiny odds",
-          dRando: "A random version of your game, in a few clicks.", dShiny: "More shiny Pokémon, up to 100%.", dSave: "Money, bag, Pokédex, party and PC.", dRepair: "Checks a save and suggests fixes.", back: "Back to games",
+          dRando: "Your game, randomized or made harder.", dShiny: "More shiny Pokémon, up to 100%.", dSave: "Money, bag, Pokédex, party and PC.", dRepair: "Checks a save and suggests fixes.", back: "Back to games",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Simple or detailed mode", "Pokémon, trainers, items, shops", "Original ROM never changed"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "From 1/8192 up to 1/1", "Keeps your save", "Nothing else changes"],
           tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Money · Bag · Pokédex", "Party and PC: level, nature, moves, IVs / EVs", "Automatic .bak copy"],
@@ -8536,7 +8537,7 @@ const LIB_T = ({
     es: { games: "Juegos", count: "juegos", search: "Buscar un juego…", all: "Todas las consolas", gen: "Por generación", az: "Nombre (A → Z)", za: "Nombre (Z → A)",
           grid: "Cuadrícula", list: "Lista", none: "Ningún juego coincide.", tools: "Herramientas", roms: "Tus ROM", seeAll: "Ver todo", romsTitle: "Mis ROM",
           noRoms: "Aún no hay ROM: usa una herramienta de arriba.", settings: "Ajustes", help: "Ayuda", play: "Jugar", shiny: "Prob. shiny",
-          dRando: "Una versión aleatoria de tu juego, en pocos clics.", dShiny: "Más Pokémon variocolor, hasta el 100 %.", dSave: "Dinero, mochila, Pokédex, equipo y PC.", dRepair: "Comprueba una partida y propone correcciones.", back: "Volver a los juegos",
+          dRando: "Tu juego, aleatorio o más difícil.", dShiny: "Más Pokémon variocolor, hasta el 100 %.", dSave: "Dinero, mochila, Pokédex, equipo y PC.", dRepair: "Comprueba una partida y propone correcciones.", back: "Volver a los juegos",
           tRando: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Modo simple o detallado", "Pokémon, entrenadores, objetos, tiendas", "La ROM original no se toca"],
           tShiny: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "De 1/8192 hasta 1/1", "Conserva tu partida", "Nada más cambia"],
           tSave: ["Gen 2 · 3 · 4 · 5 · 6 · 7", "Dinero · Mochila · Pokédex", "Equipo y PC: nivel, naturaleza, movimientos, IV / EV", "Copia .bak automática"],
@@ -8554,7 +8555,7 @@ function renderSideRoms() {
     document.getElementById("sideRoms").style.setProperty("--roms-bg", `url("${snapUrl(latest && genRank(latest.game) < 999 ? latest.game : "POKEMON PL")}")`);
     list.innerHTML = createdRoms.slice(0, 12).map((r, i) => `<div class="sr k-${r.kind === "shiny" ? "shiny" : "rando"}">`
         + (GAME_BOXART[r.game] ? `<img src="${GAME_BOXART[r.game]}" alt="" loading="lazy">` : "")
-        + `<div class="sr-t"><b title="${esc(r.name)}">${esc(r.name)}</b><span><i>${r.tradeOnly ? tr("Évolutions sans échange") : r.kind === "shiny" ? tr("Chances de shiny") : "Randomizer"}</i> · ${esc(createdDate(r.date))}</span></div>`
+        + `<div class="sr-t"><b title="${esc(r.name)}">${esc(r.name)}</b><span><i>${r.tradeOnly ? tr("Évolutions sans échange") : r.kind === "shiny" ? tr("Chances de shiny") : isHardcoreRom(r) ? "Hardcore" : "Randomizer"}</i> · ${esc(createdDate(r.date))}</span></div>`
         + `<button type="button" data-i="${i}" title="${esc(libT("play"))}" aria-label="${esc(libT("play"))}"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg></button></div>`).join("")
         || `<div class="sr-none">${esc(libT("noRoms"))}</div>`;
     fitSideRoms();

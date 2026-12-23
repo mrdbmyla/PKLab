@@ -66,6 +66,17 @@ class Hardcore(unittest.TestCase):
         self.assertTrue(page.eval_on_selector("#simpleTotal", shown))
         self.assertEqual(self.errors, [])
 
+    def test_created_hardcore_rom_is_not_labelled_randomizer(self):
+        page = self.page()
+        page.evaluate("""() => { createdRoms = ["Platine (Hardcore 5)", "Platine (Aleatoire 5)"].map((name, i) =>
+            ({name, path: "C:/r" + i + ".nds", game: "POKEMON PL", engine: "melonds", kind: "rando", odds: "1 / 8192", seed: 5, date: 1}));
+            createdFilter = "all"; renderCreatedRoms(); }""")
+        self.assertEqual(page.eval_on_selector_all("#sideRoms .sr-t i", "l => l.map(e => e.textContent)"), ["Hardcore", "Randomizer"])
+        cards = page.eval_on_selector_all(".lx-rom", "l => l.map(e => e.textContent)")
+        self.assertIn("Hardcore · ", cards[0])
+        self.assertIn("Randomizer · ", cards[1])
+        self.assertEqual(self.errors, [])
+
     def test_labels_are_translated(self):
         for lang, words in (("en", ("Hardcore mode", "Level cap")), ("es", ("Modo Hardcore", "Nivel máximo"))):
             page = self.page(lang)
