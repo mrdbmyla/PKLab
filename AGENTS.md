@@ -11,6 +11,7 @@ PKLab : compagnon Pokémon sur émulateur (lecture/écriture mémoire, éditeur 
 - Analyse : `python -m pyflakes <fichiers modifiés>`. Console : `PYTHONIOENCODING=utf-8`.
 - Commit : `python C:\pkmn\relais_commit.py "message in English" <chemins relatifs à C:\pkmn>`. Il refuse un dépôt sale, ne copie QUE les chemins donnés (nouveaux fichiers compris), commite avec la bonne identité. Ne plus utiliser `github_sync.py` + `git add -A` : ils écrasent le travail en cours d'un autre agent. Fichiers seulement dans le dépôt (`README.md`, `.github/`, `docs/`) : les modifier dans `C:\pkmn\github`, puis même commande.
 - Corriger un fichier listé « travail à préserver » : faire la même modification dans les deux copies, puis commiter la copie du dépôt avec `git add <fichier>` + commit (identité ci-dessous), jamais avec `relais_commit.py` qui embarquerait le travail en cours.
+- Nouvel exe construit et testé : l'envoyer à l'ordi principal avec `node C:\pkmn\envoi_exe.js <exe>` (LocalSend, exe seulement ; détails dans `agents/build_publication.md`).
 - CI : `.github/workflows/tests.yml` lance tests + pyflakes sur chaque push. Ne jamais pousser du code qui la casse.
 
 ## Règles de travail
