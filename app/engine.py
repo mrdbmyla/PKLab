@@ -148,7 +148,7 @@ def decode_pokemon(mem, nds_addr, gen=5):
         prng = (prng * MULT_I + ADD_I) & MASK32
         vals.append(word ^ (prng >> 16))
     level, hp_cur, hp_max = vals[2] % 256, vals[3], vals[4]
-    status = vals[0] & 0xFF
+    status = party_status(vals[0]) if gen == 5 else vals[0] & 0xFF
     if hp_max is not None and not (1 <= hp_max <= 2000):
         hp_max = None
     if level is not None and not (1 <= level <= 100):
@@ -179,6 +179,10 @@ def decode_pokemon(mem, nds_addr, gen=5):
         "ability": ability, "nature": nature, "ivs": ivs, "evs": evs,
         "pid": pid, "ot": (tid, sid), "shiny": shiny, "status": status,
     }
+
+
+def party_status(number):
+    return {1: 0x40, 2: 1, 3: 0x20, 4: 0x10, 5: 0x08}.get(number & 0xFF, 0)
 
 
 def status_key(status):

@@ -8,6 +8,7 @@ import threading
 import time
 
 import osdep
+from engine import party_status
 from pokedata import ABILITIES, NATURES
 
 RPC_PORT = 45987
@@ -254,7 +255,7 @@ def decode_mon(raw, stats_off):
         "species": species, "form": pk[0x1D] >> 3, "hpCur": hp_cur, "hpMax": hp_max, "level": level,
         "ability": ability, "nature": NATURES.get(pk[0x1C] + 1), "ivs": ivs, "pid": pid,
         "shiny": (tid ^ sid ^ (pid >> 16) ^ (pid & 0xFFFF)) < SHINY_THRESHOLD,
-        "status": stats[0], "ot": (tid, sid), "gender": {0: "M", 1: "F"}.get(pk[0x1D] >> 1 & 3),
+        "status": party_status(stats[0]), "ot": (tid, sid), "gender": {0: "M", 1: "F"}.get(pk[0x1D] >> 1 & 3),
     }
 
 

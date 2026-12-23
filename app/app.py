@@ -7168,7 +7168,7 @@ class State:
             for target in targets:
                 if mons_json[target] and ctx and now - ctx["t"] < 3:
                     foe = entries[target][1]
-                    status = ctx["status"] if len(targets) == 1 else foe.get("rawStatus", foe.get("status"))
+                    status = ctx["status"] if len(targets) == 1 else foe.get("status")
                     try:
                         mons_json[target]["catch"] = self._catch_shown(ctx, active_key, foe, player_entries, status)
                     except Exception as e:
@@ -7318,7 +7318,7 @@ def finalize_gen2_mon(r):
             "ability": None, "nature": None, "pid": None,
             "ivs": {"hp": hp, "atk": atk, "def": df, "spa": spc, "spd": spc, "spe": spe, "dv": True}, "active": r.get("active") is True,
             "shiny": df == 10 and spe == 10 and spc == 10 and atk in SHINY_ATK_DV,
-            "rawStatus": r.get("status") or 0, "moves": r.get("moves"), "pp": r.get("pp"), "stages": r.get("stages")}
+            "status": r.get("status") or 0, "moves": r.get("moves"), "pp": r.get("pp"), "stages": r.get("stages")}
 
 
 def _ui_assets_loop(state):

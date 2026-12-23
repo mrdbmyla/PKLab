@@ -654,7 +654,7 @@ class Tracker:
                 "hpMax": m.get("hpMax"), "hp0": m.get("hpCur") or 0, "hp": m.get("hpCur") or 0,
                 "moves": [x for x in (m.get("moves") or []) if x], "pp0": list(m.get("pp") or []),
                 "pp": list(m.get("pp") or []), "used": [], "shiny": bool(m.get("shiny")),
-                "st": status_key(m.get("status") or m.get("rawStatus") or 0), "form": m.get("form") or 0}
+                "st": status_key(m.get("status") or 0), "form": m.get("form") or 0}
 
     def _new_rec(self, battle_type, area, now):
         return {"t": int(now), "dur": 0, "type": battle_type, "area": area, "game": self.game, "res": None,
@@ -680,7 +680,7 @@ class Tracker:
         for m in mons:
             k = mon_key(m)
             hp = m.get("hpCur") or 0
-            st = status_key(m.get("status") or m.get("rawStatus") or 0)
+            st = status_key(m.get("status") or 0)
             pp = list(m.get("pp") or [])
             if k not in bag:
                 bag[k] = self._mon(m)
