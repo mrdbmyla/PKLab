@@ -36,7 +36,7 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 ## Commits et exécutables
 - `origin/main` = 1f541c9, CI verte. Commits suivants locaux, NON poussés (`git log origin/main..`) : accord de l'utilisateur attendu. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
 - Livrables 1.0.7 à publier : _3dstest/exe_107z/ HEAD a4e0d04, PKLab.exe ae20710eec06, PKLab-x86_64.AppImage 845f2d1d44df. exe_107w, exe_107x et exe_107y périmés, ne pas publier.
-- Envoi des exe à l'ordi principal : envoi_exe.js (LocalSend, voir agents/build_publication.md). exe_107z/PKLab.exe envoyé le 23/12, accepté sans clic. NON testé : ordi principal éteint pendant l'envoi, changement de son adresse IP.
+- Envoi des exe à l'ordi principal : envoi_exe.js (LocalSend, voir agents/build_publication.md). exe_107z/PKLab.exe envoyé le 23/12, accepté sans clic. Injoignable : mis en attente, tâche Windows « PKLab envoi exe » toutes les 5 min (vérifiée avec un faux récepteur, et avec l'ordi principal réellement injoignable : le fichier reste en attente). NON vérifié : départ automatique à son retour (test_reprise_PKLab.txt en attente, voir _3dstest/envoi_exe.log), changement de son adresse IP.
 - Choix « Jeu normal » du mode simple : rien de mélangé, Hardcore et niveau maximum cochés, ROM nommée « (Hardcore n) ». Fichiers comparés à l'original sur 13 jeux (2G à 7G) : seuls dresseurs et code du mode changent ; Champions et Ligue gardent leurs Pokémon et en gagnent. NON testé en jeu. Banc : _3dstest/hardcore/t_normal.py.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 

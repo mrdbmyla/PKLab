@@ -6,6 +6,8 @@ const path = require('path');
 const tls = require('tls');
 
 const ACCEPT_MS = 5 * 60 * 1000;
+const PENDING = path.join(__dirname, '_3dstest', 'envoi_en_attente.json');
+const LOG = path.join(__dirname, '_3dstest', 'envoi_exe.log');
 const REASONS = {
   204: 'aucun fichier accepté', 401: 'code PIN demandé', 403: 'refusé', 409: 'autre transfert en cours',
   422: 'fichier abîmé pendant le transfert', 429: 'trop de demandes',
@@ -86,8 +88,14 @@ async function post(cfg, ip, route, headers, body, idle) {
   });
 }
 
+function refusal(message) {
+  return Object.assign(new Error(message), { refused: true });
+}
+
 function check(step, res) {
-  if (res.status !== 200) throw new Error(`${step} : ${REASONS[res.status] || 'erreur'} (HTTP ${res.status})`);
+  if (res.status === 200) return;
+  const message = `${step} : ${REASONS[res.status] || 'erreur'} (HTTP ${res.status})`;
+  throw step === 'demande' && [204, 403].includes(res.status) ? refusal(message) : new Error(message);
 }
 
 async function sha256(file) {
@@ -96,11 +104,7 @@ async function sha256(file) {
   return hash.digest('hex');
 }
 
-async function main() {
-  const file = process.argv[2];
-  if (!file || process.argv.length !== 3) throw new Error('usage : node C:\\pkmn\\envoi_exe.js <chemin de l\'exe>');
-  const stat = fs.statSync(file);
-  if (!stat.isFile() || !stat.size) throw new Error('fichier absent ou vide');
+async function send(file, stat) {
   const cfg = settings();
   const digest = await sha256(file);
   const ip = await locate(cfg);
@@ -118,7 +122,7 @@ async function main() {
   check('demande', prepared);
   const session = JSON.parse(prepared.text);
   const token = session.files[id];
-  if (!token) throw new Error('fichier refusé');
+  if (!token) throw refusal('fichier refusé');
   const query = new URLSearchParams({ sessionId: session.sessionId, fileId: id, token });
   try {
     check('envoi', await post(cfg, ip, `upload?${query}`,
@@ -128,7 +132,84 @@ async function main() {
       { 'Content-Length': 0 }, Buffer.alloc(0), 8000).catch(() => {});
     throw e;
   }
-  console.log(`ENVOYÉ : ${path.basename(file)} (${stat.size} octets, sha256 ${digest.slice(0, 12)}) -> ${cfg.target.alias}`);
+  return `ENVOYÉ : ${path.basename(file)} (${stat.size} octets, sha256 ${digest.slice(0, 12)}) -> ${cfg.target.alias}`;
+}
+
+function readPending() {
+  try {
+    return fs.readFileSync(PENDING, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+function clearPending(expected) {
+  if (readPending() === expected) fs.rmSync(PENDING, { force: true });
+}
+
+function log(message) {
+  fs.appendFileSync(LOG, `${new Date().toISOString()} ${message}\n`);
+}
+
+function validate(file) {
+  const stat = fs.statSync(file);
+  if (!stat.isFile() || !stat.size) throw new Error('fichier absent ou vide');
+  return stat;
+}
+
+async function resume() {
+  const pending = readPending();
+  if (pending === null) return;
+  let file;
+  let stat;
+  try {
+    file = JSON.parse(pending).file;
+    stat = validate(file);
+  } catch (e) {
+    clearPending(pending);
+    log(`ABANDON : ${e.message}`);
+    throw e;
+  }
+  try {
+    const done = await send(file, stat);
+    clearPending(pending);
+    log(done);
+    console.log(done);
+  } catch (e) {
+    if (e.refused) {
+      clearPending(pending);
+      log(`ABANDON : ${file} : ${e.message}`);
+    }
+    throw e;
+  }
+}
+
+async function direct(arg) {
+  const file = path.resolve(arg);
+  const stat = validate(file);
+  const pending = JSON.stringify({ file, depuis: new Date().toISOString() });
+  fs.writeFileSync(PENDING + '.tmp', pending);
+  fs.renameSync(PENDING + '.tmp', PENDING);
+  try {
+    const done = await send(file, stat);
+    clearPending(pending);
+    log(done);
+    console.log(done);
+  } catch (e) {
+    if (e.refused) {
+      clearPending(pending);
+      throw e;
+    }
+    console.log(`EN ATTENTE : ${path.basename(file)} : ${e.message}. Nouvel essai automatique toutes les 5 minutes.`);
+    process.exitCode = 2;
+  }
+}
+
+async function main() {
+  const arg = process.argv[2];
+  if (!arg || process.argv.length !== 3) throw new Error('usage : node C:\\pkmn\\envoi_exe.js <chemin de l\'exe> | --reprise');
+  await (arg === '--reprise' ? resume() : direct(arg));
 }
 
 main().catch((e) => {
