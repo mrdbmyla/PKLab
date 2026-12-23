@@ -6768,8 +6768,6 @@ class State:
                 player_entries.append({"label": str(slot + 1), "mon": mon, "name": name, "t1": t1, "t2": t2})
         opp = self.ctr.opponents(party, now)
         wild = self.ctr.is_wild(opp) if opp else None
-        if opp and wild is not True:
-            self.ctr.mark_active_foe(opp)
         if len(opp) == 1 and (wild is True or (wild is None and opp[0].get("active"))):
             entries, battle_type = [("Wild", opp[0])], "wild"
         elif wild:

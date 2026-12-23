@@ -16,25 +16,26 @@ RPC_VERSION = 2
 REQ_READ, REQ_WRITE, REQ_PROCESSES = 1, 2, 3
 MAX_CHUNK = 32 * 1024
 HEAD = 0x50
+TEAM = 0x1C
 
 GAMES = {
     0x0004000000055E00: {"key": "POKEMON Y", "party": 0x08CE1CE8, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x081F0000, 0x08220000), "active_foe": 0x084208C8, "money": 0x08C6A69C,
+                         "battle": (0x081F0000, 0x08220000), "money": 0x08C6A69C,
                          "pockets": {1: (0x08C67554, 400), 50: (0x08C67EBC, 64)}, "pos": (0x08C67180, 0x08C67190), "repel": (0x08C7D22A, 250), "me": 0x08C79C2C, "expall": (0x08C6A6C0, 8),
                          "expcode": 0x34EF30, "keyitems": (0x08C67B94, 96),
                          "dex": (0x08C7A8D0, 8, 721)},
     0x000400000011C400: {"key": "POKEMON OR", "party": 0x08CF727C, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x081F0000, 0x08220000), "active_foe": 0x08432D80, "money": 0x08C6DDD0,
+                         "battle": (0x081F0000, 0x08220000), "money": 0x08C6DDD0,
                          "pockets": {1: (0x08C6AC80, 400), 50: (0x08C6B5F0, 64)}, "pos": (0x08C6A7B2, 0x08C6A7C0), "repel": (0x08C8147E, 250), "me": 0x08C7D350, "expall": (0x08C6DDF4, 8),
                          "expcode": 0x3674D4, "keyitems": (0x08C6B2C0, 96),
                          "dex": (0x08C7DFF4, 8, 721)},
     0x00040000001B5000: {"key": "POKEMON US", "party": 0x33F7FA44, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x30000000, 0x30020000), "active_foe": 0x33F40D70, "money": 0x33015210,
+                         "battle": (0x30000000, 0x30020000), "money": 0x33015210,
                          "pockets": {1: (0x33011934, 427, 7), 50: (0x330124A8, 60, 7)}, "pos": (0x300019CC, None), "repel": (0x33013958, 500), "me": 0x33012818, "clock": 0x330154B0, "expall": (0x33015214, 1),
                          "expcode": 0x31BC00, "keyitems": (0x33011FE0, 198),
                          "dex": (0x33013D08, 0x88, 807)},
     0x0004000000164800: {"key": "POKEMON S", "party": 0x34195E10, "stride": 0x1E4, "stats": 0x158,
-                         "battle": (0x30000000, 0x30020000), "active_foe": 0x34156920, "money": 0x330D8FC0,
+                         "battle": (0x30000000, 0x30020000), "money": 0x330D8FC0,
                          "pockets": {1: (0x330D5934, 430, 7), 50: (0x330D647C, 64, 7)}, "pos": (0x3038244A, None), "repel": (0x330D7898, 500), "me": 0x330D67D0, "clock": 0x330D9238, "expall": (0x330D8FC4, 1),
                          "expcode": 0x313AE8, "keyitems": (0x330D5FEC, 184),
                          "dex": (0x330D7CC0, 0x88, 802)},
@@ -292,7 +293,7 @@ class AzaharReader:
         self.host_delta = {}
         self.game = None
         self.title = None
-        self.battle_slots = []
+        self.battle_table = None
         self.battle_scan_at = 0.0
         self.exp_addr = None
         self.exp_code_old = None
@@ -361,67 +362,80 @@ class AzaharReader:
                     m["stages"] = sg
         return m
 
-    def _scan_battle(self, lo, hi):
-        found = []
-        for base in range(lo, hi, MAX_CHUNK):
-            buf = self.rpc.read(base, MAX_CHUNK)
-            if not buf:
-                continue
-            for off in range(0, len(buf) - HEAD, 4):
-                holder, zero = struct.unpack_from("<II", buf, off)
-                if zero or not (0x08000000 <= holder < 0x40000000):
-                    continue
-                sp, mx, cur = struct.unpack_from("<HHH", buf, off + 0xC)
-                if 1 <= sp <= 807 and 1 <= mx <= 999 and cur <= mx:
-                    m = self._battle_mon(base + off, buf[off:off + HEAD])
-                    if m:
-                        found.append((base + off, m))
-        return found
+    def _teams(self, raw, lo, hi):
+        teams = []
+        for off in range(0, TEAM * 4, TEAM):
+            words = struct.unpack_from("<7I", raw, off)
+            count = words[6]
+            if count > 6 or any(not lo <= x < hi or x % 4 for x in words[:count]) or any(words[count:6]):
+                return []
+            teams.append(words[:count])
+        return teams if teams[0] and teams[1] else []
+
+    def _find_table(self, lo, hi):
+        raw = b"".join(self.rpc.read(base, MAX_CHUNK) or bytes(MAX_CHUNK) for base in range(lo, hi, MAX_CHUNK))
+        words = memoryview(raw).cast("I")
+        for i in range(len(words) - TEAM):
+            if lo <= words[i] < hi and 1 <= words[i + 6] <= 6 and 1 <= words[i + 13] <= 6:
+                teams = self._teams(raw[4 * i:4 * i + TEAM * 4], lo, hi)
+                if teams and self._battle_mon(teams[0][0]) and self._battle_mon(teams[1][0]):
+                    return lo + 4 * i
+        return None
+
+    def _word(self, addr):
+        raw = self.rpc.read(addr, 4)
+        return struct.unpack("<I", raw)[0] if raw and len(raw) == 4 else 0
+
+    def _battle_style(self, table):
+        gen7 = table >= 0x30000000
+        setup = self._word(table - (4 if gen7 else 0x7C))
+        if gen7 and setup:
+            setup = self._word(setup + 0xC)
+        raw = self.rpc.read(setup, 2) if 0x08000000 <= setup < 0x40000000 else None
+        return raw[1] if raw and len(raw) == 2 and raw[1] <= 3 else 0
 
     def opponents(self, party, now):
         window = (self.game or {}).get("battle")
         if not window:
             return []
-        mine = {m["pid"] for m in party or []}
-        if self.battle_slots:
-            mons = [self._battle_mon(x) for x in self.battle_slots]
-            if all(mons):
-                self._live_mine(mons, party)
-                return self._unique(mons, mine)
-            self.battle_slots = []
-            self.battle_scan_at = 0.0
-        if now - self.battle_scan_at < 1.0:
-            return []
-        self.battle_scan_at = now
-        found = self._scan_battle(*window)
-        if not any(m["pid"] not in mine for _, m in found):
-            return []
-        self.battle_slots = [x for x, _ in found]
-        mons = [m for _, m in found]
-        self._live_mine(mons, party)
-        return self._unique(mons, mine)
+        for known in (True, False):
+            if not known:
+                if now - self.battle_scan_at < 0.5:
+                    return []
+                self.battle_scan_at = now
+                self.battle_table = self._find_table(*window)
+            if self.battle_table is None:
+                continue
+            raw = self.rpc.read(self.battle_table, TEAM * 4)
+            teams = self._teams(raw, *window) if raw and len(raw) == TEAM * 4 else []
+            sides = [[[self._battle_mon(x) for x in team] for team in teams[side::2] if team] for side in (0, 1)]
+            if teams and any(m for team in sides[0] for m in team) and any(m for team in sides[1] for m in team):
+                front = self._battle_style(self.battle_table) + 1
+                for side in sides:
+                    for team in side:
+                        for m in team[:max(1, min(3, front) // len(side))]:
+                            if m:
+                                m["active"] = True
+                mine, foes = ([m for team in side for m in team if m] for side in sides)
+                self._live_mine(mine, party)
+                return foes
+            self.battle_table = None
+        return []
 
     @staticmethod
     def _live_mine(mons, party):
         by_pid = {m["pid"]: m for m in party or []}
         for m in mons:
             p = by_pid.get(m["pid"])
-            if p is not None and p["hpMax"] == m["hpMax"]:
-                p["hpCur"], p["status"] = m["hpCur"], m["status"]
+            if p is not None and m.get("active"):
+                p["active"] = True
+            if p is not None:
+                p["hpCur"], p["hpMax"], p["status"] = m["hpCur"], m["hpMax"], m["status"]
+                p["level"] = max(p.get("level") or 0, m["level"])
                 if m.get("moves"):
                     p["moves"], p["pp"] = m["moves"], m["pp"]
                 if m.get("stages") is not None:
                     p["stages"] = m["stages"]
-
-    def mark_active_foe(self, opponents):
-        addr = (self.game or {}).get("active_foe")
-        raw = self.rpc.read(addr, 2) if addr else None
-        if not raw or len(raw) != 2:
-            return
-        species = struct.unpack("<H", raw)[0]
-        matches = [mon for mon in opponents if mon["species"] == species]
-        if len(matches) == 1:
-            matches[0]["active"] = True
 
     def is_wild(self, opponents):
         addr = (self.game or {}).get("me")
@@ -689,13 +703,3 @@ class AzaharReader:
             data = struct.pack("<HH", item_id, q)
         ok = self.write(start + 4 * n, data)
         return ok, None if ok else "Écriture impossible"
-
-    @staticmethod
-    def _unique(mons, mine):
-        seen, out = set(), []
-        for m in mons:
-            if m["pid"] in mine or m["pid"] in seen:
-                continue
-            seen.add(m["pid"])
-            out.append(m)
-        return out
