@@ -18,9 +18,14 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - NON vérifié (pas de ROM) : HeartGold, Noire, ROMs non françaises.
 - Essais du 23/12 dans les vrais émulateurs avec l'exe 1.0.7 (copies, bureau caché) : 9 parties DS/GBA/GBC lues ; 10 ROMs Hardcore créées par l'exe et reprises (Platine, Diamant, Perle, Argent, Blanche, Blanche 2, Y, Rubis Oméga, Soleil, Ultra-Soleil) ; combat de dresseur Hardcore gagné en entier (Blanche 2) ; plafond d'expérience vérifié (Blanche 2 à 5 et 6 badges, Rubis Oméga) ; encadré de capture lu en 5G et 6G ; sauvegardes Blanche, Argent, Platine abîmées, réparées par l'exe, rechargées en jeu.
 - Écran noir au chargement de Rubis Oméga dans Azahar : 3 sur 18 avec PKLab (1 Hardcore, 2 ROM d'origine), 2 sur 20 sans PKLab. Existe donc sans PKLab ni Hardcore ; trop peu d'essais pour comparer les taux. Le PC était chargé par d'autres travaux lors des écrans noirs : lien possible, NON vérifié. Cause dans Azahar ou le jeu NON trouvée. Bancs : _3dstest/verif_20dec/serie3ds.py, journaux exe2m/noir_*.txt.
-- NON testé en jeu : combat de dresseur 3DS, combats dans Y, Soleil et Ultra-Soleil, partie complète hardcore (équilibrage), coop avec ROM plafonnée, disposition autour d'un vrai émulateur visible, combats doubles 4G dans melonDS, échelle Windows ≠ 100 %.
+- NON testé en jeu : partie complète hardcore (équilibrage), coop avec ROM plafonnée, disposition autour d'un vrai émulateur visible, combats doubles 4G dans melonDS, échelle Windows ≠ 100 %.
 - Limites : début de partie bien plus dur (sets complets dès le niveau 5) ; EV 7G d'origine ; Super Bonbon et pension non bloqués ; 7G : plafond par grande épreuve (USUM : 54 avant Paulie, Ultra-Necrozma est plus haut).
 - Réparateur NON testé : save restaurée ou convertie chargée en jeu, vrais RetroArch/DeSmuME/NO$GBA, vrais .dsv/.duc/.sps/.gsv, vraie manette.
+
+## Statuts et combats 3DS (23/12, commits 0d2cfc4 et 41a1c1f, inclus dans exe_107zb)
+- Statuts : 2G/3G jamais transmis à l'écran ; équipe 5G à 7G = numéro (1 par, 2 slp, 3 frz, 4 brn, 5 psn), lu à tort comme champ de bits. Icônes comparées dans Rubis Oméga ; brûlure vue en combat dans Ultra-Soleil. 2G, 3G, 4G, 5G : tests unitaires seulement, NON testé en jeu. Poison grave affiché « PSN » en 5G à 7G.
+- Combats 3DS : app/azahar_reader.py lit la table de combat du jeu (ordre des équipes + indicateur simple/double/triple) au lieu d'une espèce isolée. Comparé aux images : Y (simple, double, triple, Multi), Rubis Oméga (dresseur), Soleil (duo, simple, sauvage), Ultra-Soleil (simple, double). Exe : 6 combats sur 6 lus juste. NON testé : X, Saphir Alpha, Lune, Ultra-Lune (mêmes adresses supposées), combat rotatif, horde, SOS, Battle Royal.
+- 790 tests OK (1 ignoré). Banc : _3dstest/ctr23 (banc3ds.py, c.py, obs.py, exe3ds.py) ; états dans exe2m/ctr23/etats ; ROM de test à recopier dans exe2m/ctr23/roms.
 
 ## Tranche en cours
 Aucune, aucun test RED. Corrigé le 23/12, inclus dans exe_107za : barre du haut hors écran sous 1700 px, fiche adverse coupée, boutons d'état rapide et nature Calme non traduits, message du réparateur, liste de dossier sur le serveur local (404). 777 tests OK (1 ignoré), Playwright OK.
@@ -40,8 +45,9 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 
 ## Commits et exécutables
-- `origin/main` = 1f541c9, CI verte. Commits suivants locaux, NON poussés (`git log origin/main..`) : l'utilisateur pousse et publie lui-même (23/12), ne pas le faire à sa place. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
-- Exe 1.0.7 actuel : _3dstest/exe_107za/PKLab.exe 6af9df133121 (code HEAD c2598a4, construit dans _3dstest/build_107 avec _3dstest/venv_build). Essayé en bureau caché : 9 parties DS/GBA/GBC lues, dossiers en 404, page et traductions identiques au code, aucun débordement de 1000 à 1920 px ; 777 tests et 51 Playwright OK. NON testé avec cet exe : 3DS, x4, coop, disposition melonDS visible. exe_107z (et w, x, y) périmé, ne pas publier.
+- `origin/main` = 1f541c9, CI verte. Commits suivants locaux, NON poussés (`git log origin/main..`) : l'utilisateur pousse et publie lui-même (23/12), ne pas le faire à sa place. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107zb sur GitHub.
+- Exe 1.0.7 actuel : _3dstest/exe_107zb/PKLab.exe be60e8742650 (code 41a1c1f, même recette, 9 parties DS/GBA/GBC et 6 combats 3DS lus). exe_107za est périmé : il n'a pas les correctifs de statut et de combat 3DS.
+- Précédent : _3dstest/exe_107za/PKLab.exe 6af9df133121 (code HEAD c2598a4, construit dans _3dstest/build_107 avec _3dstest/venv_build). Essayé en bureau caché : 9 parties DS/GBA/GBC lues, dossiers en 404, page et traductions identiques au code, aucun débordement de 1000 à 1920 px ; 777 tests et 51 Playwright OK. NON testé avec cet exe : 3DS, x4, coop, disposition melonDS visible. exe_107z (et w, x, y) périmé, ne pas publier.
 - AppImage NON reconstruite : la distribution WSL Ubuntu-24.04 est absente de ce PC (seul docker-desktop reste) ; celle d'exe_107z (845f2d1d44df) n'a pas les correctifs du 23/12.
 - Envoi des exe à l'ordi principal : envoi_exe.js (LocalSend, voir agents/build_publication.md). exe_107z/PKLab.exe envoyé le 23/12, accepté sans clic. Injoignable : mis en attente, tâche Windows « PKLab envoi exe » toutes les 5 min (vérifiée avec un faux récepteur, et avec l'ordi principal réellement injoignable : le fichier reste en attente). NON vérifié : départ automatique à son retour (test_reprise_PKLab.txt en attente, voir _3dstest/envoi_exe.log), changement de son adresse IP.
 - Choix « Jeu normal » du mode simple : rien de mélangé, Hardcore et niveau maximum cochés, ROM nommée « (Hardcore n) ». Fichiers comparés à l'original sur 13 jeux (2G à 7G) : seuls dresseurs et code du mode changent ; Champions et Ligue gardent leurs Pokémon et en gagnent. NON testé en jeu. Banc : _3dstest/hardcore/t_normal.py.
@@ -49,5 +55,5 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 ## Problèmes ouverts et prochaine étape
 - Réparateur : émulateur externe désormais refusé (NON testé avec un vrai processus).
-- L'utilisateur publiera la 1.0.7 depuis exe_107za (demander d'abord l'accord de Coup Critique, « Tous droits réservés ») puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
+- L'utilisateur publiera la 1.0.7 depuis exe_107zb puis check_release.py --online. Tests en jeu à faire : vraie partie coop (pseudo Jersey 10, mGBA/Azahar, échelle Windows ≠100 %), récupération d'un vrai .mlN.sav sur copie isolée, exe lui-même.
 - Restes de l'audit : Exp. Share DS et JIT, fermeture lente, recherches RAM périodiques, restauration des entrées après crash. HUD BW2 contre 2 dresseurs : capture _3dstest/diag_multi/diag.py requise.
