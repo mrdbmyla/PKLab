@@ -87,6 +87,12 @@ HELD_ITEMS = ([*range(149, 164), *range(184, 208), 209, 210, 213, 214, 217, 219,
 EXP_CURVES = {"mediumfast": 0, "fast": 4, "mediumslow": 3, "slow": 5}
 
 
+def rom_label(opts):
+    if opts["hardcore"] and all(opts[k] == "off" for k, v in DEFAULTS.items() if isinstance(v, str)):
+        return "Hardcore"
+    return {"en": "Random", "es": "Aleatorio"}.get(i18n.LANG, "Aleatoire")
+
+
 def file_span(rom, path):
     fnt_off, _, fat_off, _ = struct.unpack_from("<IIII", rom, 0x40)
     d = 0xF000
@@ -1979,7 +1985,7 @@ def _finish(src_path, out_path, rom, g, game_key, seed, opts, log, names, fiche_
             trainer_lines, wild_lines, trade_lines, static_lines, gift_lines, item_lines, starters):
     if out_path is None:
         root, ext = os.path.splitext(src_path)
-        out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = f"{root} ({rom_label(opts)} {seed}){ext}"
         out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")

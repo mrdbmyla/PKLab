@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 import hardcore as H
+import randomizer as R
 
 NORMAL, FIRE, WATER, GRASS, ELECTRIC, PSYCHIC, DARK = 0, 9, 10, 11, 12, 13, 16
 MOVES = {33: (NORMAL, 1, 40), 53: (FIRE, 2, 90), 52: (FIRE, 2, 40), 57: (WATER, 2, 90), 55: (WATER, 2, 40), 76: (GRASS, 2, 120),
@@ -126,6 +127,12 @@ class HardcoreTest(unittest.TestCase):
         self.assertEqual(H.effect(6, 15, 17), 0)
         self.assertEqual(H.effect(5, 15, 17), 1)
         self.assertEqual(math.prod(H.effect(7, ELECTRIC, t) for t in (WATER, 2)), 4)
+
+    def test_rom_without_randomization_is_not_called_random(self):
+        off = {k: "off" if isinstance(v, str) else v for k, v in R.DEFAULTS.items()}
+        self.assertEqual(R.rom_label(dict(off, hardcore=True, levelCap=True)), "Hardcore")
+        self.assertNotEqual(R.rom_label(dict(off, hardcore=True, wild="zone")), "Hardcore")
+        self.assertNotEqual(R.rom_label(off), "Hardcore")
 
     def test_ivs_rise_with_the_level(self):
         curve = [H.trainer_iv(lv) for lv in range(1, 101)]

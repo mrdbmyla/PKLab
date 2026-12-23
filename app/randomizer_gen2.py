@@ -1421,9 +1421,10 @@ def randomize(src_path, options, out_path=None, fiche_base=None):
 
 def _finish(src_path, out_path, rom, game_key, seed, opts, log, fiche_base, trainer_lines, wild_lines, starters, names,
             sections=()):
+    import randomizer as R
     if out_path is None:
         root, ext = os.path.splitext(src_path)
-        out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = f"{root} ({R.rom_label(opts)} {seed}){ext}"
         out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")

@@ -49,6 +49,23 @@ class Hardcore(unittest.TestCase):
         self.change(page, '[data-opt="hardcore"]', True)
         self.assertEqual(self.sent(page), {"hardcore": True, "levelCap": True})
 
+    def test_normal_game_changes_only_the_difficulty(self):
+        page = self.page()
+        for key in ("#simpleTotal", "#simpleEvo", "#simpleLeague", "#simpleShops"):
+            self.change(page, key, True)
+        page.eval_on_selector('.rando-level[data-level="normal"]', "e => e.click()")
+        opts = page.evaluate("() => { applySimple(); return randoOptions() }")
+        self.assertEqual((opts["hardcore"], opts["levelCap"], opts["noLegendaries"], opts["e4Unique"]), (True, True, True, False))
+        self.assertEqual({k: v for k, v in opts.items() if isinstance(v, str) and k not in ("seed", "minCatchRate")
+                          and v != "off"}, {})
+        shown = "e => e.closest('label').style.display !== 'none'"
+        self.assertFalse(page.eval_on_selector("#simpleTotal", shown))
+        self.assertTrue(page.eval_on_selector("#simpleHardcore", shown))
+        self.assertEqual(page.text_content("#randoGo"), "Créer ma partie")
+        page.eval_on_selector('.rando-level[data-level="aventure"]', "e => e.click()")
+        self.assertTrue(page.eval_on_selector("#simpleTotal", shown))
+        self.assertEqual(self.errors, [])
+
     def test_labels_are_translated(self):
         for lang, words in (("en", ("Hardcore mode", "Level cap")), ("es", ("Modo Hardcore", "Nivel máximo"))):
             page = self.page(lang)

@@ -897,7 +897,8 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
             bst, evo_changes, tm_labels, code_ips = RC.randomize_core(g, d, ev, rng, opts, pool, log, names, fiche_base, src_path, R)
         starters = _starters(g, rng, opts, pool, pre, log, names, R)
         garc, wild_log, wild_lines = _wild(g, rng, opts, pool, bst, names, pick, R)
-        log.append(wild_log)
+        if opts["wild"] != "off" or opts["wildLevels"]:
+            log.append(wild_log)
         tr_poke, trainer_lines = _trainers(g, rng, opts, pool, bst, log, names, pick, starters, R)
         hc = hardcore.Hardcore(d, 6, tm_labels, fiche_base, opts, rng, MAX_SPECIES, d.max_move, pre, pool, bst, pick,
                                hardcore.form_index(lambda s: d.p[s], min(len(d.p) - 1, len(d.learn)))) if opts["hardcore"] else None
@@ -968,7 +969,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
         raise ValueError("Aucun changement demandé")
     if out_path is None:
         root, ext = os.path.splitext(src_path)
-        out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = f"{root} ({R.rom_label(opts)} {seed}){ext}"
         out_path = available_path(out_path)
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")

@@ -705,7 +705,8 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
             bst, evo_changes, tm_labels, code_ips = RC.randomize_core(g, d, ev, rng, opts, pool, log, names, fiche_base, src_path, R)
         starters = _starters(g, rng, opts, pool, pre, log, names, R)
         areas, wild_log, wild_lines = _wild(g, rng, opts, pool, bst, names, pick, R)
-        log.append(wild_log)
+        if opts["wild"] != "off" or opts["wildLevels"]:
+            log.append(wild_log)
         trainers, trainer_lines = _trainers(g, rng, opts, pool, bst, log, names, pick, starters, R)
         hc = hardcore.Hardcore(d, 7, tm_labels, fiche_base, opts, rng, g.max, d.max_move, pre, pool, bst, pick,
                                hardcore.form_index(lambda s: d.p[s], min(len(d.p) - 1, len(d.learn)))) if opts["hardcore"] else None
@@ -773,7 +774,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
             raise ValueError(f"Données trop grandes pour la ROM ({garc_.name} n°{i})")
     if out_path is None:
         root, ext = os.path.splitext(src_path)
-        out_path = f"{root} ({ {'en': 'Random', 'es': 'Aleatorio'}.get(i18n.LANG, 'Aleatoire')} {seed}){ext}"
+        out_path = f"{root} ({R.rom_label(opts)} {seed}){ext}"
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     tid = G6.pick_tid(g.base_tid, azahar_dir, set(used_tids))

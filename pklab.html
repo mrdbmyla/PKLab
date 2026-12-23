@@ -2192,6 +2192,7 @@ if (I18N) {
     html .rando-level { position: relative; padding-top: 86px !important; overflow: hidden; border-radius: 14px; transition: transform .2s, border-color .2s; }
     html .rando-level:hover { transform: translateY(-3px); }
     html .rando-level::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 74px; background: var(--lv-sp) center / 60px no-repeat, var(--lv-bg); image-rendering: pixelated; }
+    .rando-level[data-level="normal"] { --lv-sp: url("/data/sprites/25.png"); --lv-bg: #f8edc0; }
     .rando-level[data-level="decouverte"] { --lv-sp: url("/data/sprites/1.png"); --lv-bg: #d7f0d2; }
     .rando-level[data-level="aventure"] { --lv-sp: url("/data/sprites/4.png"); --lv-bg: #ffe1cc; }
     .rando-level[data-level="chaos"] { --lv-sp: url("/data/sprites/94.png"); --lv-bg: #e5d6f7; }
@@ -2313,6 +2314,7 @@ if (I18N) {
     html #toolModal .tm-head::before { display: none; }
     html #libraryScreen #libraryHeader.has-shot { background: linear-gradient(90deg, color-mix(in srgb, var(--window) 92%, transparent) 0%, color-mix(in srgb, var(--window) 62%, transparent) 45%, color-mix(in srgb, var(--window) 15%, transparent) 100%), var(--last-shot) center 40% / cover no-repeat; image-rendering: pixelated; }
     html #libraryScreen #libraryHeader.has-shot :is(h1, p) { text-shadow: 0 1px 6px color-mix(in srgb, var(--window) 90%, transparent); }
+    .rando-level[data-level="normal"] { --lv-img: url("/data/snaps/POKEMON_PL.png"); }
     .rando-level[data-level="decouverte"] { --lv-img: url("/data/snaps/POKEMON_S.png"); }
     .rando-level[data-level="aventure"] { --lv-img: url("/data/snaps/POKEMON_X.png"); }
     .rando-level[data-level="chaos"] { --lv-img: url("/data/snaps/POKEMON_US.png"); }
@@ -3164,6 +3166,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 <div id="randoSimple">
                     <div class="rando-step">À quel point tout mélanger ?</div>
                     <div class="rando-levels">
+                        <button type="button" class="rando-level" data-level="normal"><b>Jeu normal</b>
+                            <span>Rien n'est mélangé : tu gardes le jeu d'origine et tu choisis seulement la difficulté, par exemple le mode Hardcore.</span></button>
                         <button type="button" class="rando-level" data-level="decouverte"><b>Découverte</b>
                             <span>Starters, Pokémon sauvages, Pokémon offerts, œufs et échanges changent. Le reste est normal.</span></button>
                         <button type="button" class="rando-level" data-level="aventure"><b>Aventure <em>conseillé</em></b>
@@ -4448,7 +4452,7 @@ function pickRomFor(data, gameValue) {
     const byName = p => { const n = p.split(/[\\/]/).pop().toLowerCase(); return aliases.some(a => n.includes(a)); };
     const found = (data.found || []).filter(r => r.game === gameValue);
     const mod = new Set(found.filter(r => r.modified).map(r => r.path));
-    const plain = p => !mod.has(p) && !/(\((Aleatoire|Aleatorio|Random) \d)|randomi[sz]ed/i.test(p.split(/[\\/]/).pop());
+    const plain = p => !mod.has(p) && !/(\((Aleatoire|Aleatorio|Random|Hardcore) \d)|randomi[sz]ed/i.test(p.split(/[\\/]/).pop());
     const base = p => p.split(/[\\/]/).pop();
     const ids = found.map(r => r.path).sort((a, b) => (plain(b) && byName(b)) - (plain(a) && byName(a)) || plain(b) - plain(a) || base(a).length - base(b).length);
     return ids[0] || null;
@@ -5338,6 +5342,7 @@ restoreRandoOptions();
 
 const RANDO_SIMPLE_KEY = "pklab.randoSimple";
 const RANDO_LEVELS = {
+    normal: {},
     decouverte: { wild: "zone", wildSimilar: true, starters: "random", gifts: "random", giftSimilar: true, eggs: "random",
                   trades: "received" },
     aventure: { wild: "zone", wildSimilar: true, starters: "random", gifts: "random", giftSimilar: true, eggs: "random",
@@ -5361,6 +5366,7 @@ const RANDO_OFF = { wild: "off", trainers: "off", tmMoves: "off", starters: "off
     fullyEvolvedAt: 0, extraBoss: 0, extraImportant: 0, extraRegular: 0 };
 let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false, hardcore: false, levelCap: false };
 try { Object.assign(randoSimple, JSON.parse(localStorage.getItem(RANDO_SIMPLE_KEY) || "{}")); } catch (e) {  }
+const isPlainGame = () => randoSimple.mode === "simple" && randoSimple.level === "normal";
 function saveRandoSimple() {
     try { localStorage.setItem(RANDO_SIMPLE_KEY, JSON.stringify(randoSimple)); } catch (e) {  }
 }
@@ -5379,20 +5385,21 @@ function applySimple() {
     });
     Object.entries(RANDO_OFF).forEach(([k, v]) => setOpt(k, v));
     Object.entries(RANDO_LEVELS[randoSimple.level] || RANDO_LEVELS.aventure).forEach(([k, v]) => setOpt(k, v));
-    setOpt("noLegendaries", randoSimple.noLegend);
+    const plain = randoSimple.level === "normal";
+    setOpt("noLegendaries", plain || randoSimple.noLegend);
     if (randoSimple.harder) setOpt("trainerLevels", 20);
-    if (randoSimple.evo) setOpt("evolutions", "random");
+    if (randoSimple.evo && !plain) setOpt("evolutions", "random");
     if (randoSimple.tradeEvo) setOpt("evoImpossible", true);
     if (randoSimple.hm) setOpt("fullHM", true);
-    if (randoSimple.total) {
+    if (randoSimple.total && !plain) {
         ["wildSimilar", "trainerSimilar", "sameStage", "evolveByLevel", "bossTheme", "rivalStarter", "giftSimilar",
          "fossilSimilar", "starter3stage", "starterTypes"].forEach(k => setOpt(k, false));
         setOpt("starters", "randomAny");
     }
-    if (randoSimple.league) setOpt("e4Unique", true);
+    if (randoSimple.league && !plain) setOpt("e4Unique", true);
     if (randoSimple.hardcore) setOpt("hardcore", true);
     if (randoSimple.levelCap) setOpt("levelCap", true);
-    if (randoSimple.shops) setOpt("shops", "random");
+    if (randoSimple.shops && !plain) setOpt("shops", "random");
     if (randoSimple.run) setOpt("runIndoors", true);
     if (randoSimple.text) setOpt("fastText", true);
     if (randoSimple.shoes) setOpt("startShoes", true);
@@ -5422,7 +5429,10 @@ function renderRandoMode() {
     document.getElementById("simpleCopySave").checked = !!randoSimple.copySave;
     document.getElementById("simpleHardcore").checked = !!randoSimple.hardcore;
     document.getElementById("simpleLevelCap").checked = !!randoSimple.levelCap;
-    randoGo.textContent = simple ? "Créer ma partie aléatoire" : "Créer la ROM aléatoire";
+    ["simpleTotal", "simpleNoLegend", "simpleEvo", "simpleLeague", "simpleShops"].forEach(id => {
+        document.getElementById(id).closest("label").style.display = randoSimple.level === "normal" ? "none" : "";
+    });
+    randoGo.textContent = isPlainGame() ? "Créer ma partie" : simple ? "Créer ma partie aléatoire" : "Créer la ROM aléatoire";
 }
 document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener("click", () => {
     if (b.dataset.mode === "detailed" && randoSimple.mode === "simple") applySimple();
@@ -5431,6 +5441,7 @@ document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener(
     renderRandoMode();
 }));
 document.querySelectorAll(".rando-level").forEach(b => b.addEventListener("click", () => {
+    if (b.dataset.level === "normal" && randoSimple.level !== "normal") randoSimple.hardcore = randoSimple.levelCap = true;
     randoSimple.level = b.dataset.level;
     saveRandoSimple();
     renderRandoMode();
@@ -5588,18 +5599,19 @@ randoGo.addEventListener("click", async () => {
 
         const notYet = (d.changes || []).find(c => c.startsWith("Pas encore disponible"));
 
-        const starterInfo = d.starters ? ""
+        const plain = isPlainGame();
+        const starterInfo = d.starters || plain ? ""
             : (notYet && notYet.includes("starters") ? "starters pas encore disponibles pour ce jeu, " : "starters inchangés, ");
-        randoHint.className = d.starters || (notYet && notYet.includes("starters")) ? "saved" : "error";
+        randoHint.className = d.starters || plain || (notYet && notYet.includes("starters")) ? "saved" : "error";
         const notYetInfo = notYet ? ` - ${escapeAttr(notYet.replace(" (ignoré)", ""))}` : "";
         randoHint.innerHTML = `Créée : ${escapeAttr(d.out.split(/[\\/]/).pop())} (graine ${d.seed}, ${starterInfo}${d.saveCopied ? "sauvegarde reprise" : "nouvelle partie"})${notYetInfo} - `
             + `<a id="randoReport">voir le détail</a> <button id="randoPlay" type="button" class="stats-btn" style="display:inline-block;margin:0 0 0 8px">Jouer maintenant</button>`
-            + `<span class="rando-next"><img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>Et maintenant : changer le taux de shiny de cette ROM aléatoire ?</span><button id="randoToShiny" type="button">Taux de shiny →</button></span>`;
+            + `<span class="rando-next"><img src="/data/ui/items/shiny_charm.png" alt="" onerror="this.remove()"><span>${plain ? "Et maintenant : changer le taux de shiny de cette ROM ?" : "Et maintenant : changer le taux de shiny de cette ROM aléatoire ?"}</span><button id="randoToShiny" type="button">Taux de shiny →</button></span>`;
         document.getElementById("randoToShiny").addEventListener("click", () => openShinyFor(d.out));
         document.getElementById("randoPlay").addEventListener("click", async () => {
             randoHint.className = "";
             randoHint.textContent = "lancement...";
-            const result = await launchGame(d.engine || "melonds", d.out, gameLabel(d.game) + " (aléatoire)", false, d.game);
+            const result = await launchGame(d.engine || "melonds", d.out, gameLabel(d.game) + (plain ? "" : " (aléatoire)"), false, d.game);
             if (!result.ok) { randoHint.className = "error"; randoHint.textContent = result.error || "erreur"; return; }
             resetStatsOverlay();
             const outcome = await waitForDetection();
