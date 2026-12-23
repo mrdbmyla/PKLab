@@ -33,7 +33,7 @@ Correctif natif melonDS NON validé : app/app.py (écart 13/1, modifier les deux
 
 ## Commits et exécutables
 - `origin/main` contient tout le travail du 22/12, CI verte sur 4408d31. Release 1.0.7 NON publiée : gh absent de ce PC, l'utilisateur dépose les fichiers d'exe_107z sur GitHub.
-- Livrables 1.0.7 à publier : _3dstest/exe_107z/ (commit « Rename the Randomizer tool »). exe_107w, exe_107x et exe_107y périmés, ne pas publier.
+- Livrables 1.0.7 à publier : _3dstest/exe_107z/ HEAD a4e0d04, PKLab.exe ae20710eec06, PKLab-x86_64.AppImage 845f2d1d44df. exe_107w, exe_107x et exe_107y périmés, ne pas publier.
 - Choix « Jeu normal » du mode simple : rien de mélangé, Hardcore et niveau maximum cochés, ROM nommée « (Hardcore n) ». Fichiers comparés à l'original sur 13 jeux (2G à 7G) : seuls dresseurs et code du mode changent ; Champions et Ligue gardent leurs Pokémon et en gagnent. NON testé en jeu. Banc : _3dstest/hardcore/t_normal.py.
 - _3dstest/exe2m/cap_sram_* (~256 Mo chacun) : restes des essais casquette, supprimables.
 
