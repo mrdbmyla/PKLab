@@ -945,7 +945,7 @@ ABOUT_LINKS = {
     "azahar": "https://azahar-emu.org",
     "azahar-src": "https://github.com/azahar-emu/azahar",
     "pokeapi": "https://pokeapi.co",
-    "font": "https://fonts.google.com/specimen/Barlow+Condensed",
+    "font": "https://fonts.google.com/specimen/Hanken+Grotesk",
 }
 UPDATE_REPO = "mrdbmyla/PKLab"
 UPDATE_INFO = {}
