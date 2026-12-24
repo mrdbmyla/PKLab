@@ -219,3 +219,5 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Fuzz utile d'un lecteur de ROM : abîmer de vraies ROMs (4 à 65 536 octets, coupures) avec `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true` ; les octets aléatoires seuls sont refusés trop tôt et n'ont rien trouvé (`PKLAB_FUZZ=150`, `tests/fuzz.rs` de `pklab-rom`).
 - `serde_json` sans `float_roundtrip` relit certains décimaux avec un dernier bit faux : comparer les flottants par leurs bits.
 - `i18n.LANG` vaut la langue du PC dès l'import : un oracle qui écrit un rapport doit la fixer lui-même.
+- Émulateur 3DS sous Windows : sur les cœurs économes, Rubis Oméga tombe de 263 à 43 i/s ; choisir les cœurs rapides avant de mesurer ou de jouer.
+- Un délai dépassé dans une comparaison n'est ni un écart ni une égalité : regarder l'heure des fichiers produits pour distinguer un blocage d'un PC surchargé.

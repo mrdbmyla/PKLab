@@ -12,7 +12,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - `pklab-save` porté et commité. Vérifier un commit sans être gêné par les caisses en chantier : `python -B _3dstest/rust_proto/miroir.py <chemins>` (copie propre du dépôt + `check`).
 - `pklab-rom` (randomizers) et `pklab-live` (2G/3G) portés et commités ; NON branchés, NON testés en jeu. Suite : lectures de ROM dans `pklab-save`, puis lecture en direct 4G à 7G.
 - `pklab-relay` porté et commité, NON déployé. Rejouer les preuves : `python -B _3dstest/relay_essai/final.py` (environ 20 min).
-- 3DS : `zakuro` pressenti, mesures dans PORTAGE.md ; JIT cranelift et fin de la porte confiés au sous-agent 3DS.
+- 3DS : `zakuro` + JIT retenu (mesures et réserves dans PORTAGE.md), source dans `_3dstest/rust_proto/ctr/zakuro` ; intégration à `pklab-emu` confiée au sous-agent 3DS, après la DS.
 
 ## Dernière étape
 - Randomizer, mode Hardcore (app/hardcore.py, data/strat_sets.json) de la 2G à la 7G : IV progressifs (trainer_iv : nv 5 = 1, nv 12 = 6, nv 50+ = 31 ; 31 pour le meilleur Pokémon d'un Boss ; jamais sous l'original ; 2G par classe), set complet à tout niveau (attaques CT/CS comprises, objet, nature, talent), IA renforcée ; Champions et Ligue : équipes plus grandes. Sets Coup Critique (équipes + usages de la même génération), sinon Showdown. 2G : pas de nature ni de talent.

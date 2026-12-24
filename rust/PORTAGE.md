@@ -19,7 +19,7 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 | GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
 | DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Retenu, porte passée avec réserves ; deux dépendances sans licence à remplacer avant intégration |
 | DS | `LouisMareau/pipit` 144598e (MIT) | 3 jeux sur 5, image fausse | Écarté |
-| 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots | 4 jeux sur 4, équipe lue ; Soleil 72 i/s | Pressenti, JIT en cours, porte non terminée |
+| 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots + JIT cranelift | 4 jeux sur 4, 248 à 265 i/s x1 | Retenu, porte passée avec réserves, à intégrer |
 
 ### Correctif rgba
 Défaut d'origine : `Gb::schedule`, `Gb::with_timing` et leurs équivalents GBA recopient dans `cpu.next_event` une valeur périmée de `Timing::next_event` (i32::MAX après un passage d'événements). Le GBC se bloque dès le démarrage d'Or, d'Argent et de Cristal. mGBA partage un seul pointeur et n'a pas ce défaut.
@@ -101,6 +101,24 @@ Rapporté par le sous-agent, sauf la ligne « Contrôle ». Porte de validation 
 - `recomp-abi` remplaçable par une caisse maison (essai `sansabi`).
 - Repli : Azahar libretro (C++, NON Rust), équipe retrouvée malgré azahar#2667 ; vitesse et image non validées.
 - Banc : `python _3dstest/rust_proto/ctr/scripts/multi.py S LOT=1`.
+
+#### Porte de validation 3DS (24/12/2026) : passée avec réserves, JIT adopté
+Rapporté par le sous-agent, sauf la ligne « Contrôle ».
+
+| i/s | Y | RO | S | US |
+|---|---|---|---|---|
+| x1, lots puis JIT | 104 puis 265 | 102 puis 263 | 76 puis 253 | 80 puis 248 |
+| x4 (la plus lente), lots puis JIT | 95 puis 196 | 88 puis 194 | 69 puis 179 | 52 puis 158 |
+| Contrôle de l'orchestrateur, PC chargé, x1 en marche | | | 73 puis 162 | |
+| Écarts JIT / interpréteur | 0 sur 20,6 M | 0 sur 15,4 M | 0 sur 20,2 M | 0 sur 33,1 M |
+| Sauvegarde vers Azahar et retour | oui | oui | oui | oui |
+
+- Sauvegardes par journal (`host_archive.rs`, relu par l'orchestrateur) : ancienne sauvegarde intacte 8 coupures sur 8, reprise 12 sur 12. Avant ce correctif, une coupure abîmait 4 à 14 blocs.
+- À fermer à l'intégration : `format` efface la sauvegarde sans copie de secours ; sans `.format` marqué `duplicate_data`, l'écriture est directe ; `Cargo.lock` cite encore `3dsrecomp`.
+- Cœurs économes de Windows : RO tombe à 43 i/s avec JIT. PKLab devra choisir les cœurs rapides.
+- Dix minutes de touches au hasard par jeu, état final identique avec JIT et avec lots.
+- NON testé : son écouté, combat de dresseur Hardcore 7G, vraie partie, coupures avec JIT actif, code modifié dans le bloc en cours (vu au bloc suivant).
+- Licences : zakuro MIT, cranelift 0.135 Apache-2.0 avec exception LLVM.
 
 ## Étape 0 : fenêtre
 Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
