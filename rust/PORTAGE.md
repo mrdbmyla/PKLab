@@ -126,6 +126,7 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-save` (lecture, édition, réparation, conversion, copies, états melonDS) | porté | 77 tests ; 9 851 éditions et 1 634 réparations ou conversions de vraies sauvegardes identiques à Python | jeu réel ; pannes simulées (`fsync`, copie de secours) ; routes de `app.py` |
 | `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | aucune copie essayée en jeu ; contrôle d'espace disque avant copie ; réduction de couleurs des sprites 666 et 680 ; Hardcore seul sur Soleil 9,2 s contre 3,8 s en Python, cause inconnue |
 | `pklab-live` (lecture en direct 2G/3G, écritures, journal, cartes) | porté en 2G/3G | 36 tests ; rapporté par le sous-agent : vrai mGBA sur 24 passages, 41 398 sorties des ponts et 78 795 sorties d'interface sans écart à mémoire égale | application, vraie partie, téléchargement des cartes, ROMs non françaises ; rejeu de Rubis et Saphir en combat décalé de quelques images |
+| `pklab-relay` (serveur relais) | porté | 41 tests ; rejoué par l'orchestrateur : 6 x 3000 requêtes, 1 009 étapes WebSocket, bases échangées dans les deux sens et 40 tests Python, 0 écart (binaire d'essai `horloge-essai`) | Linux, Python 3.10 du service réel, HTTPS ou proxy réel, vrai client, charge prolongée |
 
 Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Références régénérées par `rust/oracle/`.
 
@@ -137,6 +138,10 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 2G : `starterText` sur une ROM non française échouerait (lu dans le code, NON essayé).
 - 4G : sans `map_cache/pokeplatinum/charmap.txt`, les boss ne sont pas reconnus.
 - Images 3DS : une `bflim` pivotée non carrée sort décalée.
+- Relais, `coop_battle_stream.py:18` : `social_relay` importé deux fois ; une erreur sur l'auteur d'un message ferme le flux de combat sans acquittement.
+- Relais, `social_relay.py:633` : JSON trop imbriqué ou nombre trop grand, connexion coupée sans réponse.
+- Relais, `social_coop.py:171` : `kicked_links` non validé, erreur 503 ou coupure. `social_coop.py:351` : `TransportPackets.pairs` purgé trop tard.
+- Relais, `social_relay.py:44` : code refusé si ses tirets dépassent 16 caractères.
 
 ## Défaut connu du cœur `rgba`, à corriger
 - `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
@@ -166,7 +171,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `capture.py` | 556 | pklab-app | à faire | |
 | `check_release.py` | 162 | pklab-app | à faire | |
 | `coop_any.py` | 145 | pklab-net | à faire | |
-| `coop_battle_stream.py` | 567 | pklab-relay | à faire | |
+| `coop_battle_stream.py` | 567 | pklab-relay | en partie | serveur porté, client à faire ; réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `coop_collision.py` | 135 | pklab-net | à faire | |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
 | `coop_dialogue_any.py` | 84 | pklab-net | à faire | |
@@ -176,17 +181,17 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_maps.py` | 232 | pklab-net | à faire | |
 | `coop_mgba.py` | 171 | pklab-net | à faire | |
 | `coop_overlay_any.py` | 264 | pklab-net | à faire | |
-| `coop_soul_link.py` | 223 | pklab-relay | à faire | |
-| `coop_spectate_store.py` | 97 | pklab-relay | à faire | |
+| `coop_soul_link.py` | 223 | pklab-relay | en partie | serveur porté, client à faire ; réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
+| `coop_spectate_store.py` | 97 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `coop_spectator.py` | 391 | pklab-net | à faire | |
 | `coop_sprites.py` | 207 | pklab-net | à faire | |
-| `coop_stream.py` | 262 | pklab-relay | à faire | |
+| `coop_stream.py` | 262 | pklab-relay | en partie | serveur porté, client à faire ; réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `coop_talk.py` | 89 | pklab-net | à faire | |
 | `coop_trade_any.py` | 566 | pklab-net | à faire | |
 | `coop_trade_dialogue.py` | 963 | pklab-net | à faire | |
 | `coop_trade_files.py` | 485 | pklab-net | à faire | |
 | `coop_trade_live.py` | 277 | pklab-net | à faire | |
-| `coop_trade_store.py` | 124 | pklab-relay | à faire | |
+| `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `crash_report.py` | 106 | pklab-app | à faire | |
 | `ctr_avatar.py` | 290 | pklab-live | à faire | |
 | `ctr_field.py` | 363 | pklab-live | à faire | |
@@ -249,11 +254,11 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `shiny4_azahar.py` | 470 | pklab-live | à faire | |
 | `shiny_patch.py` | 385 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `social_client.py` | 449 | pklab-net | à faire | |
-| `social_coop.py` | 557 | pklab-relay | à faire | |
-| `social_crash.py` | 95 | pklab-relay | à faire | |
-| `social_messages.py` | 164 | pklab-relay | à faire | |
-| `social_progress.py` | 179 | pklab-relay | à faire | |
-| `social_relay.py` | 722 | pklab-relay | à faire | |
+| `social_coop.py` | 557 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
+| `social_crash.py` | 95 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
+| `social_messages.py` | 164 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
+| `social_progress.py` | 179 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
+| `social_relay.py` | 722 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `soul_link.py` | 210 | pklab-net | à faire | |
 | `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `ui_backgrounds.py` | 214 | pklab-app | à faire | |

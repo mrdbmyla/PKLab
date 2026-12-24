@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS coop_trades_pair ON coop_trades(session, first, second, ordinal)
