@@ -1,0 +1,22 @@
+[package]
+name = "pklab-coop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pklab-live = { path = "../pklab-live" }
+pklab-net = { path = "../pklab-net" }
+pklab-rom = { path = "../pklab-rom" }
+pklab-save = { path = "../pklab-save" }
+pklab-wire = { path = "../pklab-wire" }
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"

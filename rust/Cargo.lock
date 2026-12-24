@@ -2862,7 +2862,6 @@ dependencies = [
 name = "pklab-coop"
 version = "0.1.0"
 dependencies = [
- "pklab-emu",
  "pklab-live",
  "pklab-net",
  "pklab-rom",
