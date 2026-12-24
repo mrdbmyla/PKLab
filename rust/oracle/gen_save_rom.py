@@ -8,7 +8,9 @@ import gen_rom_corpus as roms
 import save_ops as O
 from gen_save_editor import WORK
 from gen_save_repair import real_cases
-from save_ops import G2, G6, G7, SE
+import save_gen6 as G6
+import save_gen7 as G7
+from save_ops import G2, SE
 
 FOLDER = os.path.join(WORK, "roms")
 CTR = os.path.join(roms.ROOT, "_3dstest", "exe2m", "ctr23")

@@ -146,7 +146,6 @@ def rom_tables():
     importlib.reload(C)
     import gen_rom_corpus as roms
     import gen_save_rom as G
-    import randomizer as R
     out = []
     for name in [*roms.ROMS, *G.CTR_ROMS]:
         for kind in ("", "tout", "hardcore"):

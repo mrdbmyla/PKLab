@@ -15,8 +15,6 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 import save_editor as SE
 import save_gen2 as G2
-import save_gen6 as G6
-import save_gen7 as G7
 
 
 class FixedDate(datetime.date):

@@ -114,7 +114,7 @@ def run(case):
 
 def rom2(rng):
     rom = bytearray(rng.randbytes(0x300) * 0x80)
-    bank, table = 0x4000, 0x4000 + rng.randrange(0x40)
+    table = 0x4000 + rng.randrange(0x40)
     sizes = [rng.randrange(1, 5) for _ in range(25)]
     pointers, at = [], table % 0x4000 + 0x4000 + 52
     for size in [*sizes, 0]:

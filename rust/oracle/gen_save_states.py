@@ -1,4 +1,3 @@
-import json
 import ntpath
 import os
 import struct

@@ -2,7 +2,9 @@ import random
 import struct
 
 import save_ops as O
-from save_ops import G2, G6, G7, SE
+import save_gen6 as G6
+import save_gen7 as G7
+from save_ops import G2, SE
 import save_fixtures as F
 
 SPECIES = [1, 25, 64, 129, 201, 151, 95, 133]

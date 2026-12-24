@@ -1,7 +1,6 @@
 import contextlib
 import hashlib
 import json
-import os
 import struct
 import sys
 import tempfile
