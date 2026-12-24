@@ -213,3 +213,5 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Valider un émulateur : partir du même état `.ss1`, rejouer les mêmes touches dans mGBA et dans le candidat, comparer RAM, images et `.sav` (`_3dstest/rust_proto/rejeu.py`). A trouvé des défauts que les ROMs de test et le simple lancement des jeux ne montraient pas, dont une sauvegarde 3G qui ne finissait jamais.
 - Un verdict de ROM de test ne vaut que si l'écran confirme que le test s'est terminé : un registre à 0 peut signifier « rien exécuté ». Comparer aussi au vrai mGBA, qui échoue sur une partie des tests.
 - L'état brut mGBA est dans le bloc `gbAs` (zlib) du PNG `.ss1`. `.sav` : 48 octets d'horloge après la SRAM en 2G, 16 après la Flash pour Rubis, Saphir et Émeraude ; mGBA y met l'heure locale.
+- Vérifier la licence des dépendances d'un émulateur, pas seulement la sienne : `dust` est GPL-3.0, mais deux de ses caisses du même auteur n'ont aucune licence.
+- Windows ralentit les processus sans fenêtre visible (jusqu'à 3 fois sur l'essai DS) : désactiver ce bridage avant toute mesure de vitesse et dans PKLab.

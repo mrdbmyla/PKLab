@@ -17,7 +17,8 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 | GBA | `portlandhodl/rgba` 7fcca2e (MPL-2.0) + correctif | 5 jeux FR sur 5 : vraie sauvegarde chargée, équipe lue en RAM (sommes justes), images correctes, 755 à 1 893 i/s, quatre instances sans perte | Retenu, voir la porte de validation |
 | GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Retenu, voir la porte de validation |
 | GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
-| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0), `LouisMareau/pipit` 144598e (MIT) | En cours | |
+| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Pressenti, deux dépendances sans licence à remplacer, porte non terminée |
+| DS | `LouisMareau/pipit` 144598e (MIT) | 3 jeux sur 5, image fausse | Écarté |
 | 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots | 4 jeux sur 4, équipe lue ; Soleil 72 i/s | Pressenti, JIT en cours, porte non terminée |
 
 ### Correctif rgba
@@ -47,6 +48,24 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 Bancs : `_3dstest/rust_proto/publics.py`, `mgba_ref.py`, `rejeu.py` (`--sauver`, et `--curseur` pour Saphir et Vert Feuille), `rba.py`, `porte2.py` puis `rejeu.py --hasard`, `relecture.py`.
 
 NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, son comparé à mGBA, heure affichée en jeu, vitesse de mGBA sur le même banc, blargg `oam_bug` et `dmg_sound` comparés à mGBA (captures prises trop tôt).
+
+### Essai DS (24/12/2026), pressenti : `dust`
+Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Diamant recontrôlées par l'orchestrateur. Porte de validation NON terminée.
+
+| i/s en jeu, 3D affichée (60 = pleine vitesse) | Diamant | Platine | SoulSilver | Blanche | Noire 2 |
+|---|---|---|---|---|---|
+| `dust` x1 | 239-241 | 253-254 | 241-248 (contrôle 221-230) | 234-236 | 197-198 (contrôle 185-192) |
+| `dust` x4, par instance | 193-212 | 197-209 | 189-213 (contrôle 177-192) | 174-189 | 155-169 (contrôle 143-155) |
+| `pipit` corrigé x1 | 90-91 | écran noir | écran noir | 95 | 98-99 |
+
+- `dust` : cinq jeux FR, sauvegarde chargée, équipe lue identique, son produit, horloge relue, états rejoués à l'identique, sauvegarde en jeu relue par l'éditeur Python et acceptée par DeSmuME. Aucun BIOS ni micrologiciel Nintendo nécessaire.
+- `pipit` écarté : Platine et SoulSilver bloqués, image fausse, deux fois plus lent.
+- BLOQUANT avant distribution : `emu-utils` (fff4bcd) et `arm-decoder` (f853ca6), dépendances de `dust`, n'ont aucune licence (vérifié sur GitHub). Réécriture propre lancée.
+- Compilateur figé à `nightly-2025-12-17` pour `dust`.
+- Réglages Wi-Fi à ajouter au micrologiciel généré, sinon « Erreur de communication » en 4G.
+- Windows bride les processus sans fenêtre (240 contre 83 à 100 i/s) : désactiver avec `SetProcessInformation`.
+- `dp.sav` : le jeu annonce un bloc corrompu que `save_editor.py` ne signale pas. À étudier.
+- Banc : `_3dstest/rust_proto/ds` (`lance.py`, `lit_ram.py`, `vitesse.py`).
 
 ### Essai 3DS (24/12/2026), pressenti : `zakuro` + exécution par lots + JIT à écrire
 Rapporté par le sous-agent, sauf la ligne « Contrôle ». Porte de validation NON terminée.
