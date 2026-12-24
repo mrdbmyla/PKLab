@@ -15,6 +15,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - DS : `dust` intégré à `pklab-emu` et commité, Rust stable. Veille et protection d'un `.sav` modifié ailleurs commitées. Nettoyage des fichiers temporaires commité.
 - `rust/crates/pklab-net` (réseau côté joueur) : en chantier, NON commité ; peut casser `check` dans C:/pkmn/rust, utiliser `miroir.py`.
 - Coupure de quota Claude le 24/12 de 10 h 10 à 11 h : agents repris, aucun fichier abîmé. `pklab-live` 4G à 7G commité (6G/7G : 7ede38d, NON branché au cœur 3DS, NON testé en jeu). Contrôler et commiter un lot : `_3dstest/rust_proto/lot.py`. En chantier NON commité : `pklab-play` (moteur de partie, chasse x4 ; reprise : `_3dstest/rust_proto/play/REPRISE.md`), `pklab-rom/src/capture` (taux de capture), `pklab-app` + `rust/ROUTES.md` (reprise : `_3dstest/rust_proto/app/REPRISE.md`), `pklab-net` et `pklab-wire` (en pause ; bancs dans `_3dstest/net_essai`, « relais sans réponse » sur 6 échanges, cause inconnue).
+- Incident du 24/12 (08 h 19 à 08 h 32) : un banc d'essai a envoyé par erreur 6 inscriptions (pseudo « N », aucune donnée de l'utilisateur) au vrai relais social.pklab.fr. 3 acceptées et 1 refusée observées, 2 autres sans doute acceptées : jusqu'à 5 profils « N » vides y restent probablement. NON nettoyé, à décider par l'utilisateur. Garde ajoutée aux bancs, NON commitée.
 - 3DS : `zakuro` + JIT retenu (mesures et réserves dans PORTAGE.md), source dans `_3dstest/rust_proto/ctr/zakuro` ; intégration à `pklab-emu` confiée au sous-agent 3DS, après la DS.
 
 ## Dernière étape
