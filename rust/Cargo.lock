@@ -2860,11 +2860,13 @@ dependencies = [
  "chrono",
  "flate2",
  "getrandom 0.4.4",
+ "gilrs",
  "http-body-util",
  "httpdate",
  "indexmap",
  "percent-encoding",
  "pklab-data",
+ "pklab-emu",
  "pklab-live",
  "pklab-play",
  "pklab-rom",
@@ -2886,6 +2888,8 @@ dependencies = [
 name = "pklab-coop"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "pklab-emu",
  "pklab-live",
  "pklab-net",
  "pklab-rom",

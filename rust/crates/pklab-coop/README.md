@@ -70,7 +70,38 @@ Victoires partagées (`wins`) : portées et comparées à Python, mais **à ne p
 
 - `Place { code: map_code(jeu, carte), x, y, look }.pose()` donne la position à envoyer ; `None` hors carte.
 - `partners(joueurs, ici, voisines)` rend les `Partner` à dessiner. `here` est faux s'ils sont ailleurs. `voisines` donne le décalage en cases de chaque carte voisine.
-- `Screen` et `Sprite` sont des outils de dessin. Il n'y a **pas encore** de marcheur pour ces jeux.
+- `Screen` et `Sprite` sont des outils de dessin.
+
+## Marcheur GB et GBA
+
+Une fois par ROM, hors du fil du jeu (7 à 27 ms) : `gb::Overlay::new(generation, &rom)`. Puis à chaque image, après `run_frame` :
+
+```rust
+let press = overlay.keys(&mut console, keys, collide, locked);     // touches à envoyer, demande de parler
+overlay.frame(&mut console, &mut screen, &shown, map, visible, &mut label);
+let here = overlay.place().zip(overlay.look()).map(|(spot, look)| spot.place(game, look));
+```
+
+- `map` : `Option<(u8, u8)>`, groupe et carte lus par `pklab-live`. `visible` : faux en combat.
+- `links::{map_links, offsets, code}` donne les cartes voisines à passer à `partners`.
+- `overlay.heads`, `overlay.zones` et `peer_at(x, y)` comme en DS ; collisions avec `ds::touch::blocked`.
+- Les étiquettes passent par-dessus les menus et les dialogues, comme en Python.
+
+## Marcheur DS (Diamant à Blanche)
+
+Une fois par ROM, hors du fil du jeu (0,1 s) : `Sheet::read(&rom)`, `Zones::read(&rom)`, `Overlay::new(sheet)`, `Local::default()`. Puis à chaque image :
+
+```rust
+let look = local.look(now, (zone, x, y), || reader.player_gender(&ram, party_at));
+let here = Place { code: zones.frame(zone, x, y).code(reader.game.key), x, y, look };   // here.pose() part au réseau
+let shown = partners(players, Some(&here), &HashMap::new());
+overlay.frame(now, &ram, &mut screen, &shown, Some((x, y, zone)), !in_battle, depth, &mut label);
+```
+
+- `visible` (ici `!in_battle`) doit être faux en combat : en Noir et Blanc, la profondeur ne suffit pas à cacher le partenaire.
+- `depth` : `None` tant que `pklab-emu` n'a pas `NintendoDs::scene()`. Le partenaire passe alors devant les décors et les menus.
+- `overlay.heads` et `overlay.zones` donnent têtes et zones cliquables ; `peer_at(x, y)` répond à un clic ; `ds::touch` dit si un partenaire bloque le passage ou est en face.
+- Coût : 0,35 ms par image et par partenaire. Ne copier la RAM qu'une fois par image pour tout le monde : c'est elle qui coûte (2,4 à 5 ms).
 
 ## Dialogue, étiquettes, bulles
 
@@ -101,11 +132,15 @@ runtime.zones = zones;                                    // pour la souris
 | Quoi | Preuve |
 |---|---|
 | Échanges de Pokémon, coupure des deux joueurs, reprise | vrai jeu : Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Blanche, Blanche 2 |
-| Même essai en Diamant, Platine, SoulSilver | échange OK en vrai jeu ; reprise après coupure : attend le correctif de `pklab-net` (`replay`) |
+| Même essai en Diamant, Platine, SoulSilver | vrai jeu, avec le correctif de `pklab-net` (`replay`) seulement ; sans lui la reprise échoue |
+| Un seul joueur coupé, l'autre a sauvegardé | vrai jeu : Cristal, Émeraude |
+| Objets et argent | vrai jeu : Cristal, Rubis, Saphir, Émeraude, Rouge Feu ; objet contre argent n'est pas refait après une coupure |
+| Marcheur DS | vrai jeu, deux consoles sans réseau : Diamant, Platine, SoulSilver, Blanche ; dessin comparé à Python, 0 pixel d'écart |
 | Marche à deux | vrai jeu, Blanche 2 seulement |
+| Marcheur GB et GBA | 40 100 images de vrai jeu (8 jeux, partenaires simulés) comparées aux ponts Lua, 0 écart rapporté |
 | Dialogue et déroulement | 230 490 actions comparées à Python, 0 écart hors 6 452 choix sur dialogue fermé, corrigés exprès |
 | Échanges Blanche 2 par le crochet, lecture de la carte, projection | comparés à Python sur données enregistrées |
 
-**NON testé** : dialogue, étiquettes et bulles en vrai jeu, avec un vrai réseau, une manette ou une souris ; Noir 2 et Noir en vrai jeu, objets et argent en vrai jeu, un seul joueur coupé, plus de deux joueurs, passage de porte à deux, combat pendant la marche, vrai réseau entre deux PC (le banc utilise le vrai courtier, dans la même machine), `place` et `partner` en vrai jeu, victoires partagées en vrai jeu. Banc : `_3dstest/rust_proto/coop/banc`.
+**NON testé** : dialogue, étiquettes et bulles en vrai jeu, avec un vrai réseau, une manette ou une souris ; Noir 2 et Noir en vrai jeu, objets et argent en DS, en Or, Argent et Vert Feuille, deux consoles reliées avec le marcheur GB et GBA, surf, vélo et intérieurs avec le marcheur DS, plus de deux joueurs, passage de porte à deux, combat pendant la marche, vrai réseau entre deux PC (le banc utilise le vrai courtier, dans la même machine), `place` et `partner` en vrai jeu, victoires partagées en vrai jeu. Banc : `_3dstest/rust_proto/coop/banc`.
 
 `tests/live_save.rs` saute les sauvegardes absentes de la machine et le dit.
