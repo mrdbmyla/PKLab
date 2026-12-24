@@ -315,7 +315,7 @@ impl FakeAccess {
 }
 
 fn storage<T>() -> Result<T> {
-    Err(Error::Storage(rusqlite::Error::InvalidQuery))
+    Err(rusqlite::Error::InvalidQuery.into())
 }
 
 impl Access for FakeAccess {

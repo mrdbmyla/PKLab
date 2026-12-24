@@ -7,6 +7,10 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).with_name("relay_site")))
+import garde
+
+assert garde.watch
 PKMN = Path(__file__).resolve().parents[2]
 APP = PKMN / "app"
 ESSAI = PKMN / "_3dstest" / "relay_essai"

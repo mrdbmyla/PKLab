@@ -82,7 +82,7 @@ pub fn bind(value: &Value) -> Result<Bound> {
         Value::Big(_) => return Err(Error::Crash("integer too large for SQLite")),
         Value::Odd(_) => return Err(Error::Invalid),
         Value::List(_) | Value::Dict(_) => {
-            return Err(Error::Storage(rusqlite::Error::InvalidQuery));
+            return Err(rusqlite::Error::InvalidQuery.into());
         }
     }))
 }

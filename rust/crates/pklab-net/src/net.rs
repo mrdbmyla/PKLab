@@ -1,0 +1,494 @@
+use std::io;
+use std::net::IpAddr;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+use pklab_wire::text::b64encode;
+use rustls::pki_types::ServerName;
+use rustls::{ClientConfig, RootCertStore};
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub secure: bool,
+    pub host: String,
+    pub port: u16,
+    pub netloc: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Proxy {
+    pub host: String,
+    pub port: u16,
+    pub auth: Option<String>,
+}
+
+const GUARDED: bool = cfg!(feature = "horloge-essai");
+
+pub(crate) fn guard_ip(address: IpAddr) -> bool {
+    !GUARDED || address.is_loopback()
+}
+
+pub(crate) fn guard(host: &str) -> io::Result<()> {
+    let local = host == "localhost" || host.parse().is_ok_and(|ip: IpAddr| ip.is_loopback());
+    if !GUARDED || local {
+        Ok(())
+    } else {
+        Err(io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+fn split_scheme(value: &str) -> Option<(String, &str)> {
+    let (scheme, rest) = value.split_once("://")?;
+    let known = scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+        && scheme
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+    known.then(|| (scheme.to_ascii_lowercase(), rest))
+}
+
+fn host_port(netloc: &str) -> Option<(String, Option<&str>)> {
+    let (host, port) = match netloc.strip_prefix('[') {
+        Some(rest) => {
+            let (host, rest) = rest.split_once(']')?;
+            host.parse::<IpAddr>().ok()?;
+            match rest.strip_prefix(':') {
+                Some(port) => (host, Some(port)),
+                None if rest.is_empty() => (host, None),
+                None => return None,
+            }
+        }
+        None => match netloc.split_once(':') {
+            Some((host, port)) => (host, Some(port)),
+            None => (netloc, None),
+        },
+    };
+    let clean = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| !c.is_control() && !c.is_whitespace() && !"[]@\\/?#".contains(c));
+    clean.then(|| (host.to_lowercase(), port.filter(|port| !port.is_empty())))
+}
+
+impl Target {
+    pub fn parse(value: &str) -> Option<Self> {
+        let (scheme, netloc) = split_scheme(value)?;
+        let secure = match scheme.as_str() {
+            "https" | "wss" => true,
+            "http" | "ws" => false,
+            _ => return None,
+        };
+        if netloc.contains(['/', '?', '#', '@']) {
+            return None;
+        }
+        let (host, port) = host_port(netloc)?;
+        let port = match port {
+            Some(port) if port.bytes().all(|b| b.is_ascii_digit()) => port.parse().ok()?,
+            Some(_) => return None,
+            None if secure => 443,
+            None => 80,
+        };
+        Some(Self {
+            secure,
+            host,
+            port,
+            netloc: netloc.to_string(),
+        })
+    }
+
+    pub fn loopback(&self) -> bool {
+        matches!(self.host.as_str(), "localhost" | "127.0.0.1" | "::1")
+    }
+
+    pub fn server_name(&self) -> io::Result<ServerName<'static>> {
+        ServerName::try_from(self.host.clone())
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))
+    }
+
+    pub fn bracketed(&self) -> String {
+        if self.host.contains(':') {
+            format!("[{}]", self.host)
+        } else {
+            self.host.clone()
+        }
+    }
+}
+
+fn unquote(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let digit = |index: usize| {
+            bytes
+                .get(index)
+                .and_then(|&byte| (byte as char).to_digit(16))
+        };
+        match (byte, digit(at + 1), digit(at + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high << 4 | low) as u8);
+                at += 3;
+            }
+            _ => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+impl Proxy {
+    pub fn parse(value: &str) -> io::Result<Self> {
+        let broken = || io::Error::new(io::ErrorKind::InvalidInput, "proxy");
+        let (scheme, rest) = split_scheme(value).unwrap_or(("http".into(), value));
+        let netloc = rest.split('/').next().unwrap_or("");
+        let (user, hostport) = match netloc.rsplit_once('@') {
+            Some((user, hostport)) => (Some(user), hostport),
+            None => (None, netloc),
+        };
+        let (host, port) = host_port(hostport).ok_or_else(broken)?;
+        let port = match port {
+            Some(port) => port.parse().map_err(|_| broken())?,
+            None if scheme == "https" => 443,
+            None => 80,
+        };
+        let auth = user
+            .and_then(|user| user.split_once(':'))
+            .filter(|(user, password)| !user.is_empty() && !password.is_empty())
+            .map(|(user, password)| format!("{}:{}", unquote(user), unquote(password)))
+            .map(|pair| format!("Basic {}", b64encode(pair.as_bytes())));
+        Ok(Self { host, port, auth })
+    }
+}
+
+type Pairs = Vec<(String, String)>;
+
+fn environment(variables: impl Iterator<Item = (String, String)> + Clone) -> Pairs {
+    let mut found = Pairs::new();
+    let mut put = |name: &str, value: String| {
+        found.retain(|(known, _)| known != name);
+        if !value.is_empty() {
+            found.push((name.to_string(), value));
+        }
+    };
+    for (name, value) in variables.clone() {
+        let name = name.to_lowercase();
+        if let Some(scheme) = name.strip_suffix("_proxy").filter(|_| !value.is_empty()) {
+            put(scheme, value);
+        }
+    }
+    for (name, value) in variables {
+        if let Some(scheme) = name.strip_suffix("_proxy") {
+            put(&scheme.to_lowercase(), value);
+        }
+    }
+    found
+}
+
+fn process_environment() -> Pairs {
+    let variables: Pairs = std::env::vars_os()
+        .filter_map(|(name, value)| {
+            let name = name.into_string().ok()?;
+            let name = if cfg!(windows) {
+                name.to_uppercase()
+            } else {
+                name
+            };
+            Some((name, value.into_string().ok()?))
+        })
+        .collect();
+    environment(variables.iter().cloned())
+}
+
+fn lookup<'a>(pairs: &'a Pairs, name: &str) -> Option<&'a str> {
+    pairs
+        .iter()
+        .find(|(known, _)| known == name)
+        .map(|(_, value)| value.as_str())
+}
+
+fn environment_bypass(host: &str, pairs: &Pairs) -> bool {
+    let Some(list) = lookup(pairs, "no") else {
+        return false;
+    };
+    if list == "*" {
+        return true;
+    }
+    let host = host.to_lowercase();
+    let only = host
+        .rsplit_once(':')
+        .filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()))
+        .map_or(host.as_str(), |(only, _)| only);
+    list.split(',')
+        .map(|name| name.trim().trim_start_matches('.').to_lowercase())
+        .filter(|name| !name.is_empty())
+        .any(|name| {
+            let suffix = format!(".{name}");
+            only == name || host == name || only.ends_with(&suffix) || host.ends_with(&suffix)
+        })
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn system_pairs(server: &str) -> Pairs {
+    let spread = if server.contains(['=', ';']) {
+        server.to_string()
+    } else {
+        format!("http={server};https={server};ftp={server}")
+    };
+    let mut found = Pairs::new();
+    for part in spread.split(';') {
+        let Some((protocol, address)) = part.split_once('=') else {
+            break;
+        };
+        let typed = address
+            .split_once("://")
+            .is_some_and(|(kind, _)| !kind.is_empty() && !kind.contains(['/', ':']));
+        let address = match protocol {
+            "http" | "https" | "ftp" if !typed => format!("http://{address}"),
+            "socks" if !typed => format!("socks://{address}"),
+            _ => address.to_string(),
+        };
+        found.retain(|(known, _)| known != protocol);
+        found.push((protocol.to_string(), address));
+    }
+    if let Some(socks) = lookup(&found, "socks").filter(|value| !value.is_empty()) {
+        let address = match socks.strip_prefix("socks://") {
+            Some(rest) => format!("socks4://{rest}"),
+            None => socks.to_string(),
+        };
+        for protocol in ["http", "https"] {
+            if lookup(&found, protocol).is_none_or(str::is_empty) {
+                found.retain(|(known, _)| known != protocol);
+                found.push((protocol.to_string(), address.clone()));
+            }
+        }
+    }
+    found
+}
+
+fn wildcard(pattern: &[char], text: &[char]) -> bool {
+    match (pattern.first(), text.first()) {
+        (None, None) => true,
+        (Some('*'), _) => {
+            wildcard(&pattern[1..], text) || (!text.is_empty() && wildcard(pattern, &text[1..]))
+        }
+        (Some('?'), Some(_)) => wildcard(&pattern[1..], &text[1..]),
+        (Some(wanted), Some(found)) if wanted == found => wildcard(&pattern[1..], &text[1..]),
+        _ => false,
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn system_bypass(host: &str, list: &str) -> bool {
+    let chars = |value: &str| value.to_lowercase().chars().collect::<Vec<_>>();
+    list.split(';').map(str::trim).any(|test| match test {
+        "<local>" => !host.contains('.'),
+        _ if test.len() > 256 => false,
+        _ => wildcard(&chars(&test.replace("**", "*")), &chars(host)),
+    })
+}
+
+#[cfg(windows)]
+fn system_setting(name: &str) -> Option<winsafe::RegistryValue> {
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    winsafe::HKEY::CURRENT_USER
+        .RegGetValue(Some(KEY), Some(name), winsafe::co::RRF::RT_ANY)
+        .ok()
+}
+
+#[cfg(windows)]
+fn system_proxy(host: &str) -> Option<Pairs> {
+    use winsafe::RegistryValue::{Dword, Sz};
+    if !matches!(system_setting("ProxyEnable"), Some(Dword(enabled)) if enabled != 0) {
+        return None;
+    }
+    let Some(Sz(server)) = system_setting("ProxyServer") else {
+        return None;
+    };
+    match system_setting("ProxyOverride") {
+        Some(Sz(list)) if system_bypass(host, &list) => None,
+        _ => Some(system_pairs(&server)),
+    }
+}
+
+#[cfg(not(windows))]
+fn system_proxy(_host: &str) -> Option<Pairs> {
+    None
+}
+
+fn choose(pairs: &Pairs, schemes: &[&str]) -> io::Result<Option<Proxy>> {
+    schemes
+        .iter()
+        .find_map(|scheme| lookup(pairs, scheme))
+        .map(Proxy::parse)
+        .transpose()
+}
+
+pub fn proxy_for(target: &Target, schemes: &[&str]) -> io::Result<Option<Proxy>> {
+    if !target.host.ends_with(".invalid") {
+        guard(&target.host)?;
+    }
+    let pairs = process_environment();
+    if pairs.is_empty() {
+        return match system_proxy(&target.host) {
+            Some(pairs) => choose(&pairs, schemes),
+            None => Ok(None),
+        };
+    }
+    if environment_bypass(&target.netloc, &pairs) {
+        return Ok(None);
+    }
+    choose(&pairs, schemes)
+}
+
+pub fn connect_request(target: &Target, proxy: &Proxy) -> String {
+    let authority = format!("{}:{}", target.bracketed(), target.port);
+    let auth = proxy.auth.as_ref().map_or(String::new(), |auth| {
+        format!("Proxy-Authorization: {auth}\r\n")
+    });
+    format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n{auth}\r\n")
+}
+
+pub fn tunnel_open(head: &[u8]) -> io::Result<()> {
+    let line = head.split(|&byte| byte == b'\n').next().unwrap_or(&[]);
+    let status = line.split(|&byte| byte == b' ').nth(1);
+    if head.starts_with(b"HTTP/1.") && status.is_some_and(|status| status.starts_with(b"2")) {
+        Ok(())
+    } else {
+        Err(io::Error::other("proxy refused the tunnel"))
+    }
+}
+
+pub fn head_end(buffer: &[u8]) -> Option<usize> {
+    let mut line = 0;
+    for (at, _) in buffer.iter().enumerate().filter(|(_, &byte)| byte == b'\n') {
+        if matches!(&buffer[line..at], b"" | b"\r") && line > 0 {
+            return Some(at + 1);
+        }
+        line = at + 1;
+    }
+    None
+}
+
+pub fn tls_with(roots: RootCertStore) -> io::Result<Arc<ClientConfig>> {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut config = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(io::Error::other)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(Arc::new(config))
+}
+
+pub fn tls() -> io::Result<Arc<ClientConfig>> {
+    static SHARED: OnceLock<Arc<ClientConfig>> = OnceLock::new();
+    if let Some(config) = SHARED.get() {
+        return Ok(config.clone());
+    }
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    if roots.is_empty() {
+        return Err(io::Error::other("no trusted certificate"));
+    }
+    let config = tls_with(roots)?;
+    Ok(SHARED.get_or_init(|| config).clone())
+}
+
+pub const STEP: Duration = Duration::from_secs(4);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tests_never_leave_the_machine() {
+        for host in ["localhost", "127.0.0.1", "::1"] {
+            assert!(guard(host).is_ok(), "{host}");
+        }
+        for host in [
+            "",
+            "192.0.2.1",
+            "192.168.1.2",
+            "relais.invalid",
+            "exemple.org",
+        ] {
+            assert!(guard(host).is_err(), "{host}");
+        }
+        let step = Duration::from_secs(4);
+        let refused = crate::http::dial("192.0.2.1", 443, step).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+        let target = Target::parse("https://192.0.2.1").unwrap();
+        assert!(proxy_for(&target, &["https"]).is_err());
+        assert!(!guard_ip([192, 0, 2, 1].into()) && guard_ip([127, 0, 0, 1].into()));
+    }
+
+    fn pairs(values: &[(&str, &str)]) -> Pairs {
+        values
+            .iter()
+            .map(|(name, value)| (name.to_string(), value.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn targets_are_strict() {
+        let target = Target::parse("HTTPS://Example.org:8443").unwrap();
+        assert_eq!(
+            (target.host.as_str(), target.port, target.secure),
+            ("example.org", 8443, true)
+        );
+        assert_eq!(Target::parse("http://[::1]:80").unwrap().host, "::1");
+        for bad in [
+            "",
+            "example.org",
+            "ftp://a",
+            "https://",
+            "https://a/b",
+            "https://a?b",
+            "https://u@a",
+            "https://a#b",
+            "https://[::1",
+            "https://[::1]x",
+            "https://:443",
+            "https://a:99999",
+            "https://a b",
+        ] {
+            assert_eq!(Target::parse(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn proxies_follow_the_python_rules() {
+        let found = environment(
+            pairs(&[
+                ("HTTPS_PROXY", "http://upper:1"),
+                ("https_proxy", "http://u:p%40@lower:2"),
+                ("NO_PROXY", ".local, 127.0.0.1"),
+            ])
+            .iter()
+            .cloned(),
+        );
+        assert_eq!(lookup(&found, "https"), Some("http://u:p%40@lower:2"));
+        let proxy = choose(&found, &["https"]).unwrap().unwrap();
+        assert_eq!((proxy.host.as_str(), proxy.port), ("lower", 2));
+        assert_eq!(proxy.auth.as_deref(), Some("Basic dTpwQA=="));
+        assert!(environment_bypass("127.0.0.1:8000", &found));
+        assert!(environment_bypass("a.LOCAL", &found));
+        assert!(!environment_bypass("notlocal", &found));
+        let system = system_pairs("proxy:3128");
+        assert_eq!(lookup(&system, "https"), Some("http://proxy:3128"));
+        let system = system_pairs("socks=box:1080;http=web:80");
+        assert_eq!(lookup(&system, "https"), Some("socks4://box:1080"));
+        assert_eq!(lookup(&system, "http"), Some("http://web:80"));
+        assert!(system_bypass("pc", "*.lan;<local>"));
+        assert!(system_bypass("a.LAN", "*.lan;<local>"));
+        assert!(!system_bypass("social.pklab.fr", "*.lan;<local>;10.*"));
+    }
+
+    #[test]
+    fn a_head_ends_at_its_empty_line() {
+        assert_eq!(head_end(b"HTTP/1.1 200 OK\r\nA: b\r\n\r\nrest"), Some(25));
+        assert_eq!(head_end(b"HTTP/1.1 200 OK\n\nrest"), Some(17));
+        assert_eq!(head_end(b"HTTP/1.1 200 OK\r\nA: b\r\n"), None);
+    }
+}

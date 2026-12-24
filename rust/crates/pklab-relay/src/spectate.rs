@@ -9,33 +9,11 @@ use crate::error::{refuse, Result};
 use crate::text::{b64decode, is_lower_hex};
 use crate::transport::lock;
 use crate::value::Dict;
+use crate::video::jpeg_size_ok;
 
 const MAX_FRAME: usize = 24 * 1024;
 pub const MAX_SPECTATE_BODY: usize = MAX_FRAME * 4 / 3 + 512;
 const LEASE: f64 = 2.5;
-
-pub fn jpeg_size_ok(jpeg: &[u8], max_width: usize, max_height: usize) -> bool {
-    if !jpeg.starts_with(&[0xff, 0xd8]) || !jpeg.ends_with(&[0xff, 0xd9]) {
-        return false;
-    }
-    let mut rest = &jpeg[2..];
-    while let [0xff, marker, high, low, ..] = *rest {
-        let size = usize::from(high) << 8 | usize::from(low);
-        if size < 2 || size + 2 > rest.len() {
-            return false;
-        }
-        if matches!(marker, 0xc0 | 0xc2) && size >= 8 {
-            let height = usize::from(rest[5]) << 8 | usize::from(rest[6]);
-            let width = usize::from(rest[7]) << 8 | usize::from(rest[8]);
-            return (16..=max_width).contains(&width) && (16..=max_height).contains(&height);
-        }
-        if marker == 0xda {
-            return false;
-        }
-        rest = &rest[size + 2..];
-    }
-    false
-}
 
 type Key = (String, String);
 

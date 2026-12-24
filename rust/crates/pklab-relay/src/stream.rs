@@ -6,13 +6,13 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Semaphore};
 use tokio::time::timeout;
 
-use crate::battle::{blocking, BattleRelay, Closed, End, Message, Socket};
+use crate::battle::{blocking, BattleRelay, End};
 use crate::clock;
 use crate::error::{Error, Result};
 use crate::store::SocialStore;
 use crate::transport::{Event, Status, StreamPeer};
 use crate::value::{loads, Dict, Value};
-use crate::ws::WebSocket;
+use crate::ws::{accept, Closed, Message, Socket, WebSocket};
 
 const STREAM_PATH: &str = "/v1/coop-stream";
 const PACKET_BYTES: usize = 53;
@@ -96,13 +96,13 @@ async fn read(
     }
 }
 
-async fn stream_connection(socket: &WebSocket, hub: &Hub) -> Ended {
-    if socket.request.path != STREAM_PATH {
+async fn stream_connection(path: &str, socket: &WebSocket, hub: &Hub) -> Ended {
+    if path != STREAM_PATH {
         socket.close(1008, "Unknown path").await;
         return Ok(());
     }
-    let tokens = socket.request.all("Authorization");
-    let sessions = socket.request.all("X-PKLab-Coop");
+    let tokens = socket.headers.all("Authorization");
+    let sessions = socket.headers.all("X-PKLab-Coop");
     let (Some(token), [_], [session]) = (
         tokens
             .first()
@@ -113,7 +113,7 @@ async fn stream_connection(socket: &WebSocket, hub: &Hub) -> Ended {
         socket.close(1008, "Session required").await;
         return Ok(());
     };
-    match &socket.request.all("X-PKLab-Battle")[..] {
+    match &socket.headers.all("X-PKLab-Battle")[..] {
         [] => {}
         [role] => {
             return hub
@@ -162,10 +162,10 @@ async fn stream_connection(socket: &WebSocket, hub: &Hub) -> Ended {
 
 async fn serve(stream: TcpStream, hub: Rc<Hub>) {
     let _ = stream.set_nodelay(true);
-    let Some(socket) = WebSocket::accept(stream).await else {
+    let Some((path, socket)) = accept(stream).await else {
         return;
     };
-    let code = match stream_connection(&socket, &hub).await {
+    let code = match stream_connection(&path, &socket, &hub).await {
         Ok(()) => 1000,
         Err(_) => 1011,
     };

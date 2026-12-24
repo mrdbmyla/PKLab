@@ -1,0 +1,33 @@
+[package]
+name = "pklab-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+horloge-essai = ["pklab-wire/horloge-essai"]
+
+[dependencies]
+pklab-data = { path = "../pklab-data" }
+pklab-live = { path = "../pklab-live" }
+pklab-rom = { path = "../pklab-rom" }
+pklab-save = { path = "../pklab-save" }
+pklab-wire = { path = "../pklab-wire" }
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8"
+tokio = { version = "1.55", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["advapi"] }
+
+[dev-dependencies]
+pklab-net = { path = ".", features = ["horloge-essai"] }
+pklab-relay = { path = "../pklab-relay" }
+proptest.workspace = true
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
