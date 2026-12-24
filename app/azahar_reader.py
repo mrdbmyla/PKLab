@@ -392,7 +392,7 @@ class AzaharReader:
         if gen7 and setup:
             setup = self._word(setup + 0xC)
         raw = self.rpc.read(setup, 2) if 0x08000000 <= setup < 0x40000000 else None
-        return raw[1] if raw and len(raw) == 2 and raw[1] <= 3 else 0
+        return raw[1] if raw and len(raw) == 2 and raw[1] <= (3 if gen7 else 4) else 0
 
     def opponents(self, party, now):
         window = (self.game or {}).get("battle")
@@ -410,10 +410,10 @@ class AzaharReader:
             teams = self._teams(raw, *window) if raw and len(raw) == TEAM * 4 else []
             sides = [[[self._battle_mon(x) for x in team] for team in teams[side::2] if team] for side in (0, 1)]
             if teams and any(m for team in sides[0] for m in team) and any(m for team in sides[1] for m in team):
-                front = self._battle_style(self.battle_table) + 1
-                for side in sides:
+                style = self._battle_style(self.battle_table)
+                for side, front in zip(sides, (1, 5) if style == 4 else (min(3, style + 1),) * 2):
                     for team in side:
-                        for m in team[:max(1, min(3, front) // len(side))]:
+                        for m in team[:max(1, front // len(side))]:
                             if m:
                                 m["active"] = True
                 mine, foes = ([m for team in side for m in team if m] for side in sides)

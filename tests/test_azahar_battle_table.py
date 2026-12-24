@@ -108,6 +108,15 @@ class BattleTableTests(unittest.TestCase):
             b.groups("ab", "xzy", style=1)
             self.assertEqual(b.shown(10.1), [(436, 100), (343, 100)])
 
+    def test_horde_puts_every_foe_and_only_my_first_pokemon_on_the_field(self):
+        b = Battle(*LAYOUTS["Y"])
+        for i, key in enumerate("abvwxyz"):
+            b.add(key, 54, i + 1)
+        b.groups("ab", "vwxyz", style=4)
+        party = [{"pid": 1, "hpMax": 100}, {"pid": 2, "hpMax": 100}]
+        self.assertEqual([m.get("active") for m in b.reader.opponents(party, 10)], [True] * 5)
+        self.assertEqual([m.get("active") for m in party], [True, None])
+
     def test_two_enemy_trainers_each_show_their_own_foe(self):
         for b in self.each():
             b.groups("a", "xz", "b", "y", style=1)
