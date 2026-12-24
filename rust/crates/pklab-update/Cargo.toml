@@ -1,0 +1,32 @@
+[package]
+name = "pklab-update"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pklab-livraison"
+path = "src/bin/livraison.rs"
+
+[dependencies]
+pklab-data = { path = "../pklab-data" }
+pklab-net = { path = "../pklab-net" }
+flate2 = "1"
+regex = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = "1"
+serde_json.workspace = true
+sha2.workspace = true
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["kernel"] }
+
+[dev-dependencies]
+pklab-net = { path = "../pklab-net", features = ["horloge-essai"] }
+proptest.workspace = true
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
