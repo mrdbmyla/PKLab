@@ -4,8 +4,10 @@ import garde
 
 assert garde.watch
 if os.environ.get("PKLAB_RELAY_CLOCK"):
-    import http.server
+    import importlib
     import time
+
+    importlib.import_module("http.server")
 
     def fixed(path=os.environ["PKLAB_RELAY_CLOCK"], real=time.time):
         try:
