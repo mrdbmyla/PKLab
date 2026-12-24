@@ -1602,7 +1602,6 @@ if (I18N) {
         letter-spacing: .02em; color: var(--c, var(--accent)); }
     .tm-close { background: none; border: 0; color: var(--text-dim); font-size: 30px; line-height: 1; cursor: pointer; padding: 0 8px; }
     .tm-close:hover { color: var(--text); }
-    .tm-card.tm-tall { height: calc((100vh - 48px) / var(--ui-zoom, 1)); }
     #toolModal .tm-body { margin: 0; padding: 14px; border: 0; flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 
     #aboutBtn { padding: 5px 14px; font-size: 13px; }
@@ -2235,12 +2234,13 @@ if (I18N) {
     .lab-app .sc-grass { background: url("/data/ui/rando.png") 50% 40% / cover no-repeat; }
     .lab-app .sc-night { background: url("/data/ui/shiny.png") 50% 45% / cover no-repeat; }
     .lab-app .sc-pc { background: url("/data/ui/save.png") 70% 50% / cover no-repeat; }
+    .lab-app .sc-repair { background: url("/data/ui/repair.png") 50% 60% / cover no-repeat; }
     .lab-app .lab-scene { image-rendering: pixelated; }
     .lab-app .lab-inst { opacity: .9; transform: scale(.36) translate(62%, 62%); }
     html #toolModal:has(#randoPanel) .tm-head { --pk-scene: url("/data/ui/rando.png") 50% 42% / cover no-repeat; }
     html #toolModal:has(#shinyPanel) .tm-head { --pk-scene: url("/data/ui/shiny.png") 50% 48% / cover no-repeat; }
     html #toolModal:has(#savePanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
-    html #toolModal:has(#repairPanel) .tm-head { --pk-scene: url("/data/ui/save.png") 50% 45% / cover no-repeat; }
+    html #toolModal:has(#repairPanel) .tm-head { --pk-scene: url("/data/ui/repair_banner.png") 100% 60% / cover no-repeat; }
     html :is(#seSave, #repairGo) { background: var(--accent); color: #0b1220; border: 0; border-radius: 6px; padding: 9px 20px; font: 700 14px var(--cond); cursor: pointer; }
     html :is(#seSave, #repairGo):disabled { opacity: .45; cursor: not-allowed; }
     html #libraryScreen #libSide:not([data-fit="0"]) { gap: 12px; padding-bottom: 12px; }
@@ -3429,7 +3429,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         </div>
         <div id="repairDock" class="tool-dock">
             <button id="repairToggle" class="tool-toggle" type="button">
-                <span class="lab-app"><span class="lab-scene sc-pc"></span><span class="lab-inst lab-lens"><img src="/data/sprites/113.png" alt=""></span></span>
+                <span class="lab-app"><span class="lab-scene sc-repair"></span></span>
                 <span class="cat-icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></svg></span>
                 <div class="tool-toggle-text">
                     <span class="tool-toggle-title">Réparateur de sauvegarde</span>
@@ -8105,22 +8105,16 @@ try {
     const modal = document.createElement("div");
     modal.id = "toolModal";
     modal.hidden = true;
-    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head"><span class="tm-icon"></span>
-        <b class="tm-title"></b><button type="button" class="tm-close" aria-label="Fermer" title="Fermer">×</button></div>
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head"><button type="button" class="tm-close" translate="no"></button><span class="tm-icon"></span>
+        <b class="tm-title"></b></div>
         <div class="tm-body tool-dock expanded"></div></div>`;
     document.body.appendChild(modal);
     const card = modal.querySelector(".tm-card"), body = modal.querySelector(".tm-body");
-    let cur = null, lockH = 0;
+    let cur = null;
     const parts = new Map();
-    new ResizeObserver(() => {
-        if (!cur) return;
-        const z = parseFloat(getComputedStyle(card).zoom) || 1, h = Math.ceil(card.getBoundingClientRect().height / z);
-        if (h > lockH) { lockH = h; card.style.minHeight = h + "px"; }
-    }).observe(card);
     function fit() {
         if (!cur) return;
         const top = body.scrollTop, over = () => body.scrollHeight > body.clientHeight + 1;
-        card.style.minHeight = "";
         card.style.removeProperty("--ui-zoom");
         const base = parseFloat(getComputedStyle(card).zoom) || 1;
         let z = base;
@@ -8128,12 +8122,7 @@ try {
             z *= .97;
             card.style.setProperty("--ui-zoom", z.toFixed(3));
         }
-        if (over()) {
-            z = base;
-            card.style.removeProperty("--ui-zoom");
-        }
-        lockH = Math.min(lockH, Math.floor((innerHeight - 48) / z));
-        if (lockH) card.style.minHeight = lockH + "px";
+        if (over()) card.style.removeProperty("--ui-zoom");
         body.scrollTop = top;
     }
     let fitFrame = 0;
@@ -8144,9 +8133,7 @@ try {
         if (!cur) return;
         const d = cur;
         cur = null;
-        lockH = 0;
         card.style.removeProperty("--ui-zoom");
-        card.style.minHeight = "";
         parts.get(d).forEach(el => d.appendChild(el));
         modal.hidden = true;
         d.classList.remove("expanded");
@@ -8166,13 +8153,11 @@ try {
             modal.querySelector(".tm-title").textContent = tg.querySelector(".tool-toggle-title").textContent;
             modal.querySelector(".tm-icon").innerHTML = tg.querySelector(".cat-icon").innerHTML;
             card.style.setProperty("--c", getComputedStyle(tg).getPropertyValue("--c"));
-            card.classList.toggle("tm-tall", id === "randoDock");
             modal.hidden = false;
             body.scrollTop = 0;
         }).observe(dock, { attributes: true, attributeFilter: ["class"] });
     });
     modal.querySelector(".tm-close").addEventListener("click", close);
-    modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
 })();
 
@@ -8571,7 +8556,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
 (() => {
     const $ = id => document.getElementById(id);
     const grid = $("libraryGrid"), search = $("libSearch"), plat = $("libPlat"), sort = $("libSort"), empty = $("libEmpty");
-    $("romsBack").textContent = "‹ " + libT("back");
+    $("romsBack").textContent = document.querySelector("#toolModal .tm-close").textContent = "‹ " + libT("back");
     $("setBtn").removeAttribute("title"); $("setBtn").dataset.tip = libT("settings");
     $("helpBtn").removeAttribute("title"); $("helpBtn").dataset.tip = libT("help");
     $("sideToolsTitle").textContent = libT("tools");
