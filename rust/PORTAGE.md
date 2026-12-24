@@ -191,16 +191,16 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_i18n.py` | 184 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
-| `bw2_coop_actor.py` | 438 | pklab-net | à faire | |
-| `bw2_coop_live.py` | 226 | pklab-net | à faire | |
+| `bw2_coop_actor.py` | 438 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
+| `bw2_coop_live.py` | 226 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
 | `bw2_coop_nameplate.py` | 785 | pklab-net | à faire | |
-| `bw2_coop_party.py` | 280 | pklab-net | à faire | |
+| `bw2_coop_party.py` | 280 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
 | `bw2_coop_patch.py` | 195 | pklab-rom | porté | `pklab-rom` et `pklab-save` ; 107 cas et 11 ROMs identiques, rapporté ; aucune partie coop jouée |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `bw2_coop_story.py` | 117 | pklab-net | à faire | |
+| `bw2_coop_story.py` | 117 | pklab-coop | en partie | premier lot (4568ad2) ; victoires partagées désactivées comme dans PKLab ; NON branché |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
 | `check_release.py` | 162 | pklab-update | testé | remplacé par `pklab-livraison verifier` ; la version Python ne lit pas un exe Rust |
-| `coop_any.py` | 145 | pklab-net | à faire | |
+| `coop_any.py` | 145 | pklab-coop | en partie | position des jeux portée (4568ad2) ; NON branché |
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-net | à faire | |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
@@ -220,7 +220,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
 | `coop_trade_dialogue.py` | 963 | pklab-net | à faire | |
 | `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
-| `coop_trade_live.py` | 277 | pklab-net | à faire | |
+| `coop_trade_live.py` | 277 | pklab-coop | en partie | 13 vrais jeux 2G à 5G : échange OK ; reprise après coupure en ÉCHEC sur Diamant, Platine, SoulSilver ; NON branché |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `crash_report.py` | 106 | pklab-app | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `ctr_avatar.py` | 290 | pklab-live | à faire | sert seulement à la coop |
