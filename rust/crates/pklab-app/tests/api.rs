@@ -4,6 +4,7 @@ use pklab_app::http::{Call, Method, Reply};
 use pklab_app::live::{Live, Playing};
 use pklab_app::paths::Paths;
 use pklab_app::{py, routes, server, App};
+use pklab_save::melonds_states;
 use pklab_save::repair::sha256;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, VecDeque};
@@ -12,6 +13,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
 use tempfile::TempDir;
 
 const ROM_MISMATCH: &str =
@@ -266,6 +268,83 @@ fn normal_editing_does_not_look_for_other_emulators() {
     assert_eq!(reply["ok"], true, "{reply}");
     assert_eq!(*bench.fake.0.looked.lock().unwrap(), 0);
     assert!(bench.edited());
+}
+
+#[test]
+fn places_outside_the_save_are_refused() {
+    let bench = Bench::new("Noire.sav", &fixture("recent.sav.gz"));
+    let loaded = bench.post("save-load", bench.with(json!({})));
+    assert_eq!(loaded["ok"], true, "{loaded}");
+    let exported = bench.roms().join("un.pk5");
+    fs::write(&exported, [0; 136]).unwrap();
+    let before = bench.snapshot();
+    for place in [
+        json!(["box", 99, 0]),
+        json!(["box", 24, 0]),
+        json!(["box", 0, 30]),
+        json!(["party", 6]),
+    ] {
+        let edit = json!({"where": place, "changes": {"friendship": 10}});
+        let evolution = json!({"where": place, "tradeEvolution": [64, 65]});
+        for (route, body) in [
+            ("save-write", json!({"edits": [edit]})),
+            ("save-write", json!({"edits": [evolution]})),
+            (
+                "save-import-mon",
+                json!({"where": place, "file": py::text(&exported)}),
+            ),
+            ("save-create-mon", json!({"where": place, "species": 1})),
+            ("save-remove-mon", json!({"where": place})),
+            ("save-export-mon", json!({"where": place})),
+        ] {
+            let reply = bench.post(route, bench.with(body));
+            assert_eq!(reply["ok"], false, "{route} {place}");
+            assert_eq!(
+                reply["error"], "Emplacement du Pokémon invalide",
+                "{route} {place}"
+            );
+        }
+    }
+    assert_eq!(bench.snapshot(), before);
+    assert!(!bench.edited());
+}
+
+#[test]
+fn a_broken_patched_state_is_recovered_before_resuming() {
+    let bench = Bench::new("Noire.sav", &fixture("recent.sav.gz"));
+    let rom = bench.roms().join("Noire.nds");
+    let mut raw = b"POKEMON B".to_vec();
+    raw.resize(0x4000, 0);
+    fs::write(&rom, raw).unwrap();
+    let state = melonds_states::slot(bench.folder.path(), &rom, true)
+        .unwrap()
+        .unwrap();
+    fs::create_dir_all(state.parent().unwrap()).unwrap();
+    let good = [b"MELN".as_slice(), &[7; 60]].concat();
+    let kept = PathBuf::from(format!("{}.avant_jit", py::text(&state)));
+    let later = SystemTime::now() + Duration::from_secs(5);
+    let write = |path: &Path, data: &[u8], time: SystemTime| {
+        fs::write(path, data).unwrap();
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    write(&state, &good, later);
+    melonds_states::seal(&state).unwrap();
+    let query = format!(
+        "state1?engine=melonds&rom={}",
+        percent_encoding::utf8_percent_encode(&py::text(&rom), percent_encoding::NON_ALPHANUMERIC)
+    );
+    assert_eq!(bench.get(&query)["exists"], true);
+    let later = later + Duration::from_secs(5);
+    let broken = [b"MELN".as_slice(), &[9; 60]].concat();
+    write(&state, &broken, later);
+    assert_eq!(bench.get(&query)["exists"], false);
+    write(&kept, &good, later - Duration::from_secs(60));
+    assert_eq!(bench.get(&query)["exists"], false);
+    assert_eq!(fs::read(&state).unwrap(), broken);
+    write(&kept, &good, later);
+    assert_eq!(bench.get(&query)["exists"], true);
+    assert_eq!(fs::read(&state).unwrap(), good);
 }
 
 #[test]

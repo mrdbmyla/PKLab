@@ -1,7 +1,8 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use pklab_app::live::NoGame;
 use pklab_app::paths::Paths;
+use pklab_app::play::Player;
+use pklab_app::stage::Stage;
 use pklab_app::window::{self, Shell};
 use pklab_app::{desktop, discord, server, App};
 use std::sync::Arc;
@@ -24,7 +25,10 @@ fn main() -> std::process::ExitCode {
 fn run() -> Result<(), String> {
     let paths = Paths::from_environment().map_err(|error| error.to_string())?;
     let shell = Arc::new(Shell::default());
-    let app = App::new(paths, Box::new(NoGame), Box::new(Arc::clone(&shell)));
+    let stage = Arc::new(Stage::default());
+    let silent = std::env::var_os("PKLAB_SILENT").is_some_and(|value| !value.is_empty());
+    let player = Player::new(Arc::clone(&stage), silent);
+    let app = App::new(paths, Box::new(player), Box::new(Arc::clone(&shell)));
     let app = Arc::new(app);
     let Ok(listener) = server::bind(app.paths.port) else {
         return Err(app.say("PKLab est déjà ouvert."));
@@ -47,7 +51,7 @@ fn run() -> Result<(), String> {
         .then(|| runtime.spawn(discord::run(Arc::clone(&stop))));
     let presence = std::cell::RefCell::new(presence);
     let handle = runtime.handle().clone();
-    let shown = window::run(&app, &shell, move || {
+    let shown = window::run(&app, &shell, &stage, move || {
         stop.notify_one();
         if let Some(presence) = presence.take() {
             let last = async { tokio::time::timeout(Duration::from_millis(400), presence).await };

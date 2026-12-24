@@ -1,6 +1,7 @@
 use crate::app::{held, App};
 use crate::desktop::{Ask, Desktop};
 use crate::py;
+use crate::stage::Stage;
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use tao::dpi::LogicalSize;
@@ -15,6 +16,8 @@ pub enum Wish {
     Open(Ask, Sender<Option<String>>),
     Save(Ask, Sender<Option<String>>),
     Say(String),
+    Choose(String, Sender<Option<bool>>),
+    Arrange,
     Close,
 }
 
@@ -27,7 +30,7 @@ pub struct Shell {
 }
 
 impl Shell {
-    fn ask(&self, wish: impl FnOnce(Sender<Option<String>>) -> Wish) -> Option<String> {
+    fn ask<T>(&self, wish: impl FnOnce(Sender<Option<T>>) -> Wish) -> Option<T> {
         let (send, receive) = channel();
         let proxy = held(&self.proxy).clone()?;
         proxy.send_event(wish(send)).ok()?;
@@ -46,6 +49,16 @@ impl Desktop for Arc<Shell> {
 
     fn save_file(&self, ask: Ask) -> Option<String> {
         self.ask(|to| Wish::Save(ask, to))
+    }
+
+    fn warn(&self, text: &str) {
+        if let Some(proxy) = held(&self.proxy).as_ref() {
+            let _ = proxy.send_event(Wish::Say(text.into()));
+        }
+    }
+
+    fn choose(&self, text: &str) -> Option<bool> {
+        self.ask(|to| Wish::Choose(text.into(), to))
     }
 
     #[cfg(windows)]
@@ -85,6 +98,46 @@ fn dialog(window: &Window, ask: &Ask) -> rfd::FileDialog {
     dialog
 }
 
+fn say(window: &Window, text: &str) {
+    rfd::MessageDialog::new()
+        .set_parent(window)
+        .set_title("PKLab")
+        .set_description(text)
+        .show();
+}
+
+fn choose(window: &Window, text: &str) -> Option<bool> {
+    let answer = rfd::MessageDialog::new()
+        .set_parent(window)
+        .set_title("PKLab")
+        .set_description(text)
+        .set_buttons(rfd::MessageButtons::YesNoCancel)
+        .show();
+    match answer {
+        rfd::MessageDialogResult::Yes => Some(true),
+        rfd::MessageDialogResult::No => Some(false),
+        _ => None,
+    }
+}
+
+fn may_leave(window: &Window, app: &App) -> bool {
+    if !app.live.in_game() {
+        return true;
+    }
+    let question = app.say("Sauvegarder en Save State 1 avant de quitter ?");
+    match choose(window, &question) {
+        None => false,
+        Some(false) => true,
+        Some(true) => match app.live.save_state(app) {
+            Ok(()) => true,
+            Err(error) => {
+                say(window, &error);
+                false
+            }
+        },
+    }
+}
+
 fn grant(window: &Window, wish: Wish) -> bool {
     match wish {
         Wish::Open(ask, to) => {
@@ -95,13 +148,11 @@ fn grant(window: &Window, wish: Wish) -> bool {
             let path = dialog(window, &ask).save_file();
             let _ = to.send(path.map(|path| py::text(&path)));
         }
-        Wish::Say(text) => {
-            rfd::MessageDialog::new()
-                .set_parent(window)
-                .set_title("PKLab")
-                .set_description(text)
-                .show();
+        Wish::Say(text) => say(window, &text),
+        Wish::Choose(text, to) => {
+            let _ = to.send(choose(window, &text));
         }
+        Wish::Arrange => {}
         Wish::Close => return true,
     }
     false
@@ -179,7 +230,12 @@ fn frame(events: &EventLoop<Wish>, app: &App) -> Result<Window, String> {
     builder.build(events).map_err(|error| error.to_string())
 }
 
-pub fn run(app: &Arc<App>, shell: &Arc<Shell>, ended: impl Fn() + 'static) -> Result<(), String> {
+pub fn run(
+    app: &Arc<App>,
+    shell: &Arc<Shell>,
+    stage: &Arc<Stage>,
+    ended: impl Fn() + 'static,
+) -> Result<(), String> {
     let events = EventLoopBuilder::<Wish>::with_user_event().build();
     let window = frame(&events, app)?;
     #[cfg(windows)]
@@ -192,22 +248,47 @@ pub fn run(app: &Arc<App>, shell: &Arc<Shell>, ended: impl Fn() + 'static) -> Re
         .map_err(|error| error.to_string())?;
     let _ = shell.handle.set(handle);
     *held(&shell.proxy) = Some(events.create_proxy());
+    let proxy = events.create_proxy();
+    stage.on_change(Box::new(move || {
+        let _ = proxy.send_event(Wish::Arrange);
+    }));
+    #[cfg(windows)]
+    let mut canvas = crate::win::Canvas::new(handle, stage)
+        .map_err(|error| app.log.ignored(&error))
+        .ok();
     let app = Arc::clone(app);
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
+        #[cfg(windows)]
+        if let Some(canvas) = &mut canvas {
+            match &event {
+                Event::UserEvent(Wish::Arrange)
+                | Event::WindowEvent {
+                    event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. },
+                    ..
+                } => canvas.arrange(window.scale_factor()),
+                Event::WindowEvent {
+                    event: WindowEvent::Focused(true),
+                    ..
+                } => canvas.come_back(),
+                _ => {}
+            }
+        }
         let leave = match event {
             Event::UserEvent(wish) => grant(&window, wish),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
-            } => app.live.may_close(&app),
+            } => may_leave(&window, &app),
             _ => false,
         };
         if leave {
             window.set_visible(false);
             drop(shown.take());
-            app.live.stop();
+            if let Some(lost) = app.live.stop(&app) {
+                say(&window, &lost);
+            }
             ended();
             *flow = ControlFlow::Exit;
         }

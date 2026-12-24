@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::http::{Call, Reply};
+use pklab_live::tracker::Tracker;
 
 pub const AZAHAR: &str = if cfg!(windows) {
     "azahar.exe"
@@ -20,6 +21,13 @@ pub struct Launch<'a> {
     pub coop_session: Option<&'a str>,
 }
 
+pub fn no_emulator(app: &App, launch: &Launch) -> Result<String, String> {
+    if launch.engine == "azahar" && !app.paths.azahar().join(AZAHAR).is_file() {
+        return Err("AZAHAR_MISSING".into());
+    }
+    Err("Exécutable introuvable dans l'appli".into())
+}
+
 pub trait Live: Send + Sync {
     fn start(&self, _app: &App) {}
 
@@ -32,17 +40,24 @@ pub trait Live: Send + Sync {
     }
 
     fn launch(&self, app: &App, launch: &Launch) -> Result<String, String> {
-        if launch.engine == "azahar" && !app.paths.azahar().join(AZAHAR).is_file() {
-            return Err("AZAHAR_MISSING".into());
-        }
-        Err("Exécutable introuvable dans l'appli".into())
+        no_emulator(app, launch)
     }
 
-    fn may_close(&self, _app: &App) -> bool {
-        true
+    fn in_game(&self) -> bool {
+        false
     }
 
-    fn stop(&self) {}
+    fn journal(&self, _rom: &str, _work: &mut dyn FnMut(&mut Tracker)) -> bool {
+        false
+    }
+
+    fn save_state(&self, _app: &App) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn stop(&self, _app: &App) -> Option<String> {
+        None
+    }
 }
 
 pub struct NoGame;

@@ -19,6 +19,7 @@ indexmap = "2"
 percent-encoding = "2"
 pklab-data = { path = "../pklab-data" }
 pklab-live = { path = "../pklab-live" }
+pklab-play = { path = "../pklab-play" }
 pklab-rom = { path = "../pklab-rom" }
 pklab-save = { path = "../pklab-save" }
 regex = "1"
@@ -33,7 +34,7 @@ wry = "0.58"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(windows)'.dependencies]
-winsafe = { version = "0.0.29", features = ["shell"] }
+winsafe = { version = "0.0.29", features = ["gdi", "shell"] }
 
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }

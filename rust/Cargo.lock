@@ -2842,6 +2842,7 @@ dependencies = [
  "percent-encoding",
  "pklab-data",
  "pklab-live",
+ "pklab-play",
  "pklab-rom",
  "pklab-save",
  "regex",

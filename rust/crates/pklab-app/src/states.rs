@@ -2,10 +2,12 @@ use crate::app::App;
 use crate::library::title_id;
 use crate::live::AZAHAR;
 use crate::py;
-use crate::{files, settings};
-use pklab_save::{melonds_states, repair};
+use crate::settings;
+use pklab_save::bw2_coop_state::recover_state;
+use pklab_save::melonds_states;
 use serde_json::{json, Value};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -65,22 +67,14 @@ pub fn state1(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
     }
 }
 
-fn recover(state: &Path) -> Option<()> {
-    let backup = py::with(&py::text(state), ".avant_jit");
-    if !backup.is_file() || !state.is_file() || melonds_states::matches(Some(state)) {
-        return None;
-    }
-    let (now, old) = (fs::metadata(state).ok()?, fs::metadata(&backup).ok()?);
-    if (now.len(), now.modified().ok()?) != (old.len(), old.modified().ok()?) {
-        return None;
-    }
-    let sealed = fs::read(state.with_extension("ml1.pklab.json")).ok()?;
-    let sealed: Value = serde_json::from_slice(&sealed).ok()?;
-    let digest = repair::sha256(&fs::read(&backup).ok()?);
-    if sealed.get("state").and_then(Value::as_str) == Some(digest.as_str()) {
-        files::copy(&backup, state).ok()?;
-    }
-    Some(())
+pub fn is_own(state: &[u8]) -> bool {
+    state.starts_with(b"PKLABNDS")
+}
+
+fn made_here(state: &Path) -> bool {
+    let mut head = [0; 8];
+    let read = fs::File::open(state).and_then(|mut file| file.read_exact(&mut head));
+    read.is_ok() && is_own(&head)
 }
 
 fn stamp(path: &Path) -> Option<u64> {
@@ -93,10 +87,8 @@ pub fn resume(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
     let state = state1(app, engine, rom);
     let _alone = app.launching();
     let state = if engine == "melonds" {
-        if let Some(state) = &state {
-            recover(state);
-        }
-        if melonds_states::matches(state.as_deref()) {
+        recover_state(state.as_deref());
+        if melonds_states::matches(state.as_deref()) || state.as_deref().is_some_and(made_here) {
             state?
         } else if state.is_some_and(|state| state.exists()) {
             return None;

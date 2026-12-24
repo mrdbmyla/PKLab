@@ -128,6 +128,13 @@ impl App {
         held(&self.edits)
     }
 
+    pub fn journal<T>(&self, rom: &str, mut work: impl FnMut(&mut Tracker) -> T) -> T {
+        let mut done = None;
+        self.live
+            .journal(rom, &mut |tracker| done = Some(work(tracker)));
+        done.unwrap_or_else(|| work(&mut held(&self.tracker)))
+    }
+
     pub fn say(&self, text: &str) -> String {
         self.speech.say(text, &self.log)
     }

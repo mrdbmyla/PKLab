@@ -2,6 +2,8 @@
 
 Lu dans `Handler` (`app.py:7444-8181`). `pklab-app` = caisse du socle. « Accroche » = la route passe d'abord par le trait `Live` ; sans jeu elle rend la réponse indiquée.
 
+Parties GB, GBA et DS : l'accroche est `src/play.rs` (24/12/2026). Branchés : lancement, arrêt, `detect-status`, `pokemon_battle_data.json`, volume, place de l'image, question de fermeture. Pas encore : actions en jeu, vitesse, états rapides, manettes, chasse x4, 3DS, coop (`coop_direct_unreachable`). Écart voulu avec Python : une position hors limites donne « Emplacement du Pokémon invalide ».
+
 ## Règles communes
 
 | Règle | Valeur |

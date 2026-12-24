@@ -140,6 +140,14 @@ impl Image {
         })
     }
 
+    pub fn shown(pixels: &[u32], width: usize) -> Self {
+        Self {
+            width,
+            height: pixels.len().checked_div(width).unwrap_or(0),
+            pixels: pixels.iter().map(|pixel| pixel.to_le_bytes()).collect(),
+        }
+    }
+
     pub fn encode(&self) -> std::io::Result<Vec<u8>> {
         let mut packed = ZlibEncoder::new(Vec::new(), Compression::best());
         for line in self.pixels.chunks_exact(self.width.max(1)) {
@@ -267,6 +275,13 @@ impl Image {
         }
         self.cut(&zone)
     }
+}
+
+pub fn keep(path: &Path, png: &[u8]) -> std::io::Result<()> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    files::write(path, png)
 }
 
 pub fn recrop(app: &App, path: &Path, engine: Option<&str>) {

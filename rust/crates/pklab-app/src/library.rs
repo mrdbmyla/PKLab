@@ -394,13 +394,19 @@ pub fn delete_created(app: &App, data: &Value) -> Value {
     let (mut deleted, mut failed) = (Vec::new(), Vec::new());
     let alone = held(&app.deleting);
     let created = created_roms(app);
+    let playing = app
+        .live
+        .playing()
+        .map(|playing| py::same_file_key(&playing.rom));
     for (key, path) in requested {
         let target = created
             .iter()
             .find(|rom| py::same_file_key(&rom.path) == key);
         match target {
             None => failed.push((path, MISSING)),
-            Some(rom) if trash(app, &rom.path) => deleted.push(path),
+            Some(rom) if playing.as_ref() != Some(&key) && trash(app, &rom.path) => {
+                deleted.push(path);
+            }
             Some(_) => failed.push((
                 path,
                 "Impossible de la mettre à la corbeille (ROM ouverte ?)",

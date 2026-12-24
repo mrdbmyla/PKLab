@@ -1,4 +1,4 @@
-use crate::app::{held, App};
+use crate::app::App;
 use crate::http::{Call, Method, Reply};
 use crate::live::Launch;
 use crate::paths::VERSION;
@@ -120,7 +120,9 @@ fn get(app: &App, call: &Call) -> Outcome<Reply> {
         _ if target.starts_with("/api/battles") => battles(app, call)?,
         _ if target.starts_with("/api/journal") => {
             let journal = match asked_rom(app, call.query("rom")) {
-                Some(rom) => held(&app.tracker).get(&rom).map_err(journal_failed)?,
+                Some(rom) => app
+                    .journal(&rom, |tracker| tracker.get(&rom))
+                    .map_err(journal_failed)?,
                 None => None,
             };
             json!({"journal": journal})
@@ -179,8 +181,8 @@ fn battles(app: &App, call: &Call) -> Outcome<Value> {
     let playing = app.live.playing().map(|game| game.rom);
     let rom = asked_rom(app, call.query("rom"));
     let battles = match &rom {
-        Some(rom) => held(&app.tracker)
-            .battles_of(rom)
+        Some(rom) => app
+            .journal(rom, |tracker| tracker.battles_of(rom))
             .map_err(journal_failed)?
             .unwrap_or_default(),
         None => Vec::new(),
@@ -320,6 +322,7 @@ fn launch(app: &App, data: &Value) -> Outcome<Value> {
     {
         return Ok(json!({"ok": false, "error": "coop_game_open"}));
     }
+    let new_game = !load_state && !saves::has_save(app, &rom);
     let done = start(app, &engine, &rom, load_state, session)?;
     if done.is_ok() {
         app.launched.store(true, Ordering::SeqCst);
@@ -328,7 +331,7 @@ fn launch(app: &App, data: &Value) -> Outcome<Value> {
     Ok(json!({
         "ok": done.is_ok(),
         "error": done.as_ref().err(),
-        "newGame": done.is_ok() && !load_state && !saves::has_save(app, started),
+        "newGame": done.is_ok() && new_game,
         "rom": started,
     }))
 }
@@ -401,15 +404,12 @@ fn edit_journal(app: &App, data: &Value) -> Outcome<Value> {
         (Value::Array(_) | Value::Object(_), _) => return Err(Broken::kind("lieu")),
         _ => None,
     };
-    let mut tracker = held(&app.tracker);
-    let done = tracker
-        .edit(&rom, nuzlocke.map(py::truthy), route, py::now())
-        .map_err(journal_failed)?;
-    let journal = if done {
-        tracker.get(&rom).map_err(journal_failed)?
-    } else {
-        None
-    };
+    let edited = app.journal(&rom, |tracker| {
+        let done = tracker.edit(&rom, nuzlocke.map(py::truthy), route, py::now())?;
+        let journal = if done { tracker.get(&rom)? } else { None };
+        Ok::<_, pklab_live::tracker::Error>((done, journal))
+    });
+    let (done, journal) = edited.map_err(journal_failed)?;
     Ok(json!({"ok": done, "journal": journal}))
 }
 
@@ -515,8 +515,8 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         "/api/randomize" => tools::randomize(app, &data)?,
         "/api/battles/clear" => {
             let done = match body_rom(app, &data)? {
-                Some(rom) => held(&app.tracker)
-                    .clear_battles(&rom, py::now())
+                Some(rom) => app
+                    .journal(&rom, |tracker| tracker.clear_battles(&rom, py::now()))
                     .map_err(journal_failed)?,
                 None => false,
             };

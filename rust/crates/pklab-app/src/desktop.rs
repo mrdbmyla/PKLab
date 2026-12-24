@@ -14,6 +14,12 @@ pub trait Desktop: Send + Sync {
     fn save_file(&self, ask: Ask) -> Option<String>;
     fn notify(&self, title: &str, body: &str) -> bool;
 
+    fn warn(&self, _text: &str) {}
+
+    fn choose(&self, _text: &str) -> Option<bool> {
+        Some(false)
+    }
+
     fn reveal(&self, path: &str) -> io::Result<bool> {
         system::reveal(path)
     }

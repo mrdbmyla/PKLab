@@ -656,6 +656,20 @@ fn place_of(value: &Value) -> Result<Where, String> {
     Where::from_json(&place).map_err(said)
 }
 
+fn inside(save: &Save, place: Where) -> Result<Where, String> {
+    let known = match place {
+        Where::Party(slot) => slot < 6,
+        Where::Box(number, slot) => {
+            let boxes = save.pc().0;
+            let slots = boxes.get(number as usize).map_or(0, Vec::len);
+            (slot as usize) < slots
+        }
+    };
+    known
+        .then_some(place)
+        .ok_or_else(|| "Emplacement du Pokémon invalide".into())
+}
+
 fn wanted_bag(value: &Value) -> Result<Value, String> {
     let bag = value.as_object().ok_or("contenu du sac invalide")?;
     let mut out = Map::new();
@@ -754,6 +768,7 @@ fn write_known(app: &App, path: &str, data: &Value) -> Done {
         let place = py::given(edit, "where");
         if let Some(trade) = py::given(edit, "tradeEvolution") {
             let place = place.ok_or("Emplacement du Pokémon invalide")?;
+            let place = inside(&save, Where::from_json(place).map_err(said)?)?;
             if known.is_none() {
                 let rules = trade_rules(&source, &save).map_err(said)?;
                 known = Some((rules, names(app, &source)?));
@@ -766,7 +781,7 @@ fn write_known(app: &App, path: &str, data: &Value) -> Done {
             let (from, to) = (species(from)?, species(to)?);
             if let Some((rules, names)) = &known {
                 save.trade_evolve(
-                    Where::from_json(place).map_err(said)?,
+                    place,
                     (from, to),
                     &changes.unwrap_or_default(),
                     rules,
@@ -777,7 +792,7 @@ fn write_known(app: &App, path: &str, data: &Value) -> Done {
             }
             evolved.insert(i64::from(to));
         } else if let (Some(changes), Some(place)) = (changes, place) {
-            let place = Where::from_json(place).map_err(said)?;
+            let place = inside(&save, Where::from_json(place).map_err(said)?)?;
             save.edit_mon(place, &changes, Some(&table)).map_err(said)?;
         }
     }
@@ -803,7 +818,7 @@ pub fn write(app: &App, data: &Value) -> Outcome<Value> {
 
 fn export_known(app: &App, path: &str, data: &Value) -> Done {
     let save = open_save(Path::new(path), rom_of(app, path).title()).map_err(said)?;
-    let place = place_of(py::field(data, "where"))?;
+    let place = inside(&save, place_of(py::field(data, "where"))?)?;
     let Some(raw) = save.export_mon(place).map_err(said)? else {
         return Err("place vide".into());
     };
@@ -873,7 +888,7 @@ fn import_known(app: &App, path: &str, data: &Value) -> Done {
     let mut raw = std::fs::read(&file).map_err(said)?;
     raw.truncate(400);
     let table = table(app, &source, save.gen())?;
-    let place = place_of(py::field(data, "where"))?;
+    let place = inside(&save, place_of(py::field(data, "where"))?)?;
     save.import_mon(place, &raw, Some(&table)).map_err(said)?;
     write_save(&mut save, Path::new(path)).map_err(said)?;
     Ok(json!({"ok": true, "file": file}))
@@ -905,7 +920,7 @@ fn create_known(app: &App, path: &str, data: &Value) -> Done {
             day: today.day() as u8,
         },
     };
-    let place = place_of(py::field(data, "where"))?;
+    let place = inside(&save, place_of(py::field(data, "where"))?)?;
     let table = table(app, &source, save.gen())?;
     let names = names(app, &source)?;
     let mut random = system_random();
@@ -924,8 +939,8 @@ pub fn create_mon(app: &App, data: &Value) -> Outcome<Value> {
 
 fn remove_known(app: &App, path: &str, data: &Value) -> Done {
     let mut save = open_save(Path::new(path), rom_of(app, path).title()).map_err(said)?;
-    save.remove_mon(place_of(py::field(data, "where"))?)
-        .map_err(said)?;
+    let place = inside(&save, place_of(py::field(data, "where"))?)?;
+    save.remove_mon(place).map_err(said)?;
     write_save(&mut save, Path::new(path)).map_err(said)?;
     Ok(json!({"ok": true}))
 }
