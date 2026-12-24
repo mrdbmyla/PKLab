@@ -1,0 +1,313 @@
+use chrono::{Local, NaiveDate, NaiveDateTime};
+use pklab_emu::ctr::{Nintendo3Ds, Options};
+use pklab_emu::{key, Emulator, Error};
+use std::fs::{create_dir_all, read, read_dir, write, OpenOptions};
+use std::path::{Path, PathBuf};
+use tempfile::TempDir;
+use zakuro_fs::testing::ncch;
+
+const TITLE: u64 = 0x0004_0000_0FF3_DE01;
+const CODE: u32 = 0x0010_0000;
+const COUNTER: u32 = 0x0FFF_FF00;
+const COUNT: [u32; 8] = [
+    0xE59F_2014,
+    0xE592_1000,
+    0xE281_1001,
+    0xE582_1000,
+    0xEAFF_FFFB,
+    0xE1A0_0000,
+    0xE1A0_0000,
+    COUNTER,
+];
+
+fn rom(folder: &TempDir, title: u64) -> PathBuf {
+    let code: Vec<u8> = COUNT.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let path = folder.path().join(format!("{title:X}.3ds"));
+    write(&path, ncch(title, Some(&code), &[])).unwrap();
+    path
+}
+
+fn noon() -> NaiveDateTime {
+    let day = NaiveDate::from_ymd_opt(2026, 12, 24).unwrap();
+    day.and_hms_opt(12, 0, 0).unwrap()
+}
+
+fn options(data: &Path) -> Options {
+    Options {
+        gpu: false,
+        clock: Some(noon()),
+        ..Options::new(data)
+    }
+}
+
+fn start(folder: &TempDir) -> Nintendo3Ds {
+    Nintendo3Ds::open(&rom(folder, TITLE), options(folder.path())).unwrap()
+}
+
+fn word(core: &mut Nintendo3Ds, address: u32) -> u32 {
+    let mut out = [0; 4];
+    core.read(address, &mut out);
+    u32::from_le_bytes(out)
+}
+
+fn save_path(folder: &TempDir) -> PathBuf {
+    let saves = folder.path().join("user").join("savedata");
+    saves.join(format!("{TITLE:016X}")).join("main")
+}
+
+#[test]
+fn runs_and_fills_both_screens() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    core.set_touch(Some((400, 400)));
+    core.set_circle_pad(i16::MIN, i16::MAX);
+    core.run_frame(key::A | key::X | key::Y | 0xFFFF_0000);
+    let first = word(&mut core, COUNTER);
+    core.run_frame(0);
+    assert!(first > 1000 && word(&mut core, COUNTER) > first);
+    assert!(!core.is_stopped() && core.has_jit() && !core.draws_on_gpu());
+    let frame = core.frame();
+    assert_eq!((frame.width, frame.height), (400, 480));
+    assert_eq!(frame.pixels.len(), 400 * 480);
+    assert_eq!(core.audio_rate(), 32_728);
+}
+
+#[test]
+fn compiled_and_interpreted_runs_agree() {
+    let folder = TempDir::new().unwrap();
+    let rom = rom(&folder, TITLE);
+    let run = |jit| {
+        let mut core = Nintendo3Ds::open(
+            &rom,
+            Options {
+                jit,
+                ..options(folder.path())
+            },
+        )
+        .unwrap();
+        (0..5).for_each(|_| core.run_frame(0));
+        (core.cycles(), core.registers(), word(&mut core, COUNTER))
+    };
+    assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn memory_access_stays_inside_the_title() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    core.run_frame(0);
+    let mut out = [7; 64];
+    for address in [0, 0x0800_0000, 0x3000_0000, 0xFFFF_FFE0] {
+        core.write(address, &[1; 64]);
+        core.read(address, &mut out);
+        assert_eq!(out, [0; 64]);
+    }
+    core.write(CODE - 4, &[9; 6]);
+    core.read(CODE - 4, &mut out[..8]);
+    assert_eq!(out[..8], [0, 0, 0, 0, 9, 9, 0x9F, 0xE5]);
+}
+
+#[test]
+fn patched_code_takes_effect_at_once() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    (0..5).for_each(|_| core.run_frame(0));
+    let mut step = [0; 4];
+    core.read(CODE + 8, &mut step);
+    assert_eq!(u32::from_le_bytes(step), 0xE281_1001);
+    core.write(CODE + 8, &0xE281_1000u32.to_le_bytes());
+    core.run_frame(0);
+    let stopped_at = word(&mut core, COUNTER);
+    core.run_frame(0);
+    assert_eq!(word(&mut core, COUNTER), stopped_at);
+}
+
+#[test]
+fn a_state_comes_back_and_damaged_ones_are_refused() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    let counted = word(&mut core, COUNTER);
+    core.run_frame(0);
+    let after = (word(&mut core, COUNTER), core.cycles());
+    for size in [0, 1, 8, 23, 24, 200, state.len() / 2, state.len() - 1] {
+        assert!(core.load_state(&state[..size]).is_err());
+    }
+    for at in [0, 9, 13, 21, 30, state.len() / 2, state.len() - 1] {
+        let mut damaged = state.clone();
+        damaged[at] ^= 0x55;
+        assert!(core.load_state(&damaged).is_err());
+    }
+    assert_eq!((word(&mut core, COUNTER), core.cycles()), after);
+    core.load_state(&state).unwrap();
+    assert_eq!(word(&mut core, COUNTER), counted);
+    core.run_frame(0);
+    assert_eq!((word(&mut core, COUNTER), core.cycles()), after);
+
+    let mut other = Nintendo3Ds::open(&rom(&folder, TITLE + 1), options(folder.path())).unwrap();
+    let refused = other.load_state(&state);
+    assert_eq!(refused, Err(Error::BadState("state of another game")));
+}
+
+#[test]
+fn a_forged_state_stops_the_console_without_a_panic() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    let mut seed = 1u64;
+    for _ in 0..40 {
+        let mut forged = state.clone();
+        for _ in 0..4 {
+            seed = seed.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(1);
+            let at = 24 + (seed >> 33) as usize % 3000.min(state.len() - 24);
+            forged[at] = (seed >> 20) as u8;
+        }
+        let mut crc = flate2::Crc::new();
+        crc.update(&forged[24..]);
+        forged[20..24].copy_from_slice(&crc.sum().to_le_bytes());
+        if core.load_state(&forged).is_ok() {
+            core.run_frame(0);
+        } else {
+            assert!(core.is_stopped());
+        }
+    }
+    core.load_state(&state).unwrap();
+    core.run_frame(0);
+    assert!(!core.is_stopped());
+}
+
+#[test]
+fn bad_roms_are_refused() {
+    let folder = TempDir::new().unwrap();
+    let good = read(rom(&folder, TITLE)).unwrap();
+    let path = folder.path().join("bad.3ds");
+    let open = |data: &[u8]| {
+        write(&path, data).unwrap();
+        Nintendo3Ds::open(&path, options(folder.path())).err()
+    };
+    let mut seed = 7u32;
+    let noise: Vec<u8> = (0..0x4000)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        })
+        .collect();
+    for data in [
+        &[][..],
+        &good[..0x100],
+        &good[..0x1FF],
+        &good[..0x600],
+        &good[..good.len() - 1],
+        &noise,
+    ] {
+        assert_eq!(open(data), Some(Error::BadRom));
+    }
+    let missing = Nintendo3Ds::open(&folder.path().join("none.3ds"), options(folder.path()));
+    assert_eq!(missing.err(), Some(Error::BadRom));
+    for start in (0x100..0xA00).step_by(68) {
+        let mut damaged = good.clone();
+        damaged[start..start + 4].copy_from_slice(&noise[start..start + 4]);
+        write(&path, damaged).unwrap();
+        if let Ok(mut core) = Nintendo3Ds::open(&path, options(folder.path())) {
+            core.run_frame(0);
+        }
+    }
+}
+
+#[test]
+fn a_save_belongs_to_one_console() {
+    let folder = TempDir::new().unwrap();
+    let rom = rom(&folder, TITLE);
+    let first = Nintendo3Ds::open(&rom, options(folder.path())).unwrap();
+    let second = Nintendo3Ds::open(&rom, options(folder.path()));
+    assert_eq!(second.err(), Some(Error::SaveInUse));
+    drop(first);
+    assert!(Nintendo3Ds::open(&rom, options(folder.path())).is_ok());
+}
+
+#[test]
+fn an_imported_save_replaces_the_old_one_and_keeps_it() {
+    let folder = TempDir::new().unwrap();
+    let mut core = start(&folder);
+    assert_eq!(core.save_data(), None);
+    assert!(core.load_save_data(&[]).is_err());
+    core.load_save_data(&[1; 4096]).unwrap();
+    assert_eq!(core.save_data(), Some(vec![1; 4096]));
+    let short = core.load_save_data(&[2; 100]);
+    assert!(matches!(
+        short,
+        Err(Error::BadSaveSize {
+            expected: 4096,
+            got: 100
+        })
+    ));
+    core.load_save_data(&[2; 4096]).unwrap();
+    assert_eq!(read(save_path(&folder)).unwrap(), [2; 4096]);
+    let kept = folder.path().join("user").join("savedata-secours");
+    let kept = kept.join(format!("{TITLE:016X}"));
+    let copies: Vec<PathBuf> = read_dir(kept)
+        .unwrap()
+        .map(|entry| entry.unwrap().path().join("main"))
+        .filter(|path| path.exists())
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert_eq!(read(&copies[0]).unwrap(), [1; 4096]);
+    assert!(core.take_errors().is_empty());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_held_save_is_an_error_the_player_sees() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let folder = TempDir::new().unwrap();
+    create_dir_all(save_path(&folder).parent().unwrap()).unwrap();
+    write(save_path(&folder), [1; 512]).unwrap();
+    let mut core = start(&folder);
+    let mut hold = OpenOptions::new();
+    let held = hold.read(true).share_mode(0).open(save_path(&folder));
+    assert!(core.load_save_data(&[2; 512]).is_err());
+    assert_eq!(core.save_data(), None);
+    assert!(!core.take_errors().is_empty() && core.take_errors().is_empty());
+    drop(held);
+    assert_eq!(core.save_data(), Some(vec![1; 512]));
+}
+
+#[test]
+fn the_clock_is_local_time() {
+    let folder = TempDir::new().unwrap();
+    let start = NaiveDate::from_ymd_opt(1900, 1, 1).unwrap();
+    let since =
+        |time: NaiveDateTime| (time - start.and_hms_opt(0, 0, 0).unwrap()).num_milliseconds();
+    assert_eq!(start_clock(&folder, Some(noon())) as i64, since(noon()));
+    let read = start_clock(&folder, None) as i64;
+    assert!((since(Local::now().naive_local()) - read).abs() < 5_000);
+}
+
+fn start_clock(folder: &TempDir, clock: Option<NaiveDateTime>) -> u64 {
+    let rom = rom(folder, TITLE);
+    let options = Options {
+        clock,
+        ..options(folder.path())
+    };
+    Nintendo3Ds::open(&rom, options).unwrap().clock()
+}
+
+#[test]
+fn four_consoles_run_side_by_side() {
+    let results: Vec<(u64, u32)> = std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    let folder = TempDir::new().unwrap();
+                    let mut core = start(&folder);
+                    (0..10).for_each(|_| core.run_frame(0));
+                    (core.cycles(), word(&mut core, COUNTER))
+                })
+            })
+            .collect();
+        runs.into_iter().map(|run| run.join().unwrap()).collect()
+    });
+    assert!(results.iter().all(|result| *result == results[0]));
+}

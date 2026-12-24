@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.2.33"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/fearkov/zakuro"
+
+[workspace.dependencies]
+zakuro-common = { path = "crates/zakuro-common" }
+zakuro-fs = { path = "crates/zakuro-fs" }
+zakuro-cpu = { path = "crates/zakuro-cpu" }
+zakuro-gpu = { path = "crates/zakuro-gpu" }
+log = "0.4"
+thiserror = "2"
+bitflags = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+rayon = "1"
+memmap2 = "0.9"

@@ -102,7 +102,7 @@ pub(crate) enum Reading {
 pub(crate) struct Shared {
     model: Model,
     keys: Arc<Keys>,
-    touch: Mutex<Option<(u8, u8)>>,
+    touch: Mutex<Option<(u16, u16)>>,
     image: Mutex<Arc<Image>>,
     track: Arc<Track>,
     events: Mutex<Vec<Event>>,
@@ -583,7 +583,7 @@ impl Link {
         Arc::clone(&locked(&self.shared.image))
     }
 
-    pub fn set_touch(&self, point: Option<(u8, u8)>) {
+    pub fn set_touch(&self, point: Option<(u16, u16)>) {
         *locked(&self.shared.touch) = point;
     }
 

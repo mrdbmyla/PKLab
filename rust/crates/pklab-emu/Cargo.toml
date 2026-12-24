@@ -15,6 +15,10 @@ flate2 = "1"
 rgba-core = { path = "../../vendor/rgba/crates/rgba-core" }
 rgba-gb = { path = "../../vendor/rgba/crates/rgba-gb" }
 rgba-gba = { path = "../../vendor/rgba/crates/rgba-gba" }
+zakuro-common = { path = "../../vendor/zakuro/crates/zakuro-common" }
+zakuro-core = { path = "../../vendor/zakuro/crates/zakuro-core" }
+zakuro-fs = { path = "../../vendor/zakuro/crates/zakuro-fs" }
 
 [dev-dependencies]
 tempfile = "3"
+zakuro-fs = { path = "../../vendor/zakuro/crates/zakuro-fs", features = ["testing"] }

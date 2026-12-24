@@ -1,0 +1,25 @@
+# zakuro dans PKLab
+
+Source : https://github.com/fearkov/zakuro, commit 14e5786904727f8438600741e6b74b65be5e9f42 (version 0.2.33), licence MIT (`LICENSE`).
+Caisses reprises : `zakuro-common`, `zakuro-core`, `zakuro-cpu`, `zakuro-fs`, `zakuro-gpu`. L'interface d'origine (`zakuro`) n'est pas reprise ; c'est elle qui dépendait de `github.com/fearkov/3dsrecomp`, un dépôt sans licence. Aucune dépendance ne vient de git.
+
+Retraits :
+1. Code recompilé à l'avance : `recompiled.rs`, `hints.rs`, `spin.rs`, `recomp-abi` et tous leurs appels.
+2. Affichage dans une fenêtre : `backend/` (OpenGL, Vulkan, surimpression) et ses shaders. Le dessin Vulkan hors écran reste.
+3. Exemples, `build.rs`, `replay.rs` et codes 60 images/s de tiers (`enhancements.txt` est vide, ces codes n'ont pas de licence).
+
+Ajouts et corrections :
+4. Exécution par lots jusqu'au prochain événement (`Config::batch`, actif par défaut).
+5. JIT ARM, Thumb et VFP avec Cranelift, dans `zakuro-cpu/src/jit` (`Config::jit`, actif par défaut). S'il ne démarre pas, si son compilateur s'arrête ou si 64 régions de suite échouent, les lots prennent la suite. Un arrêt brutal (`panic`) dans la mémoire appelée par le code compilé ressort chez l'appelant au lieu de tuer le programme.
+6. Suivi des pages de code écrites ou remplacées (`memory/mod.rs`), pour jeter le code compilé périmé.
+7. Résultats NaN du VFP fixés à une valeur unique, pour que le JIT et l'interpréteur donnent les mêmes bits.
+8. Sauvegardes par journal (`host_archive.rs`) : copie `.pending`, puis `.committed`, puis remplacement fichier par fichier, avec reprise au démarrage. Toute sauvegarde de titre est protégée, même sans fichier `.format`.
+9. Un titre qui ne valide pas lui-même ses écritures est validé après environ deux secondes de jeu sans changement, et à la fermeture (`System::settle_save`).
+10. Avant un formatage ou un effacement, la sauvegarde part dans `savedata-secours/<titre>/<date>`, hors de vue du jeu. Si la copie échoue, rien n'est effacé.
+11. Lecture, écriture ou validation refusée par le PC : nouvelle tentative pendant une demi-seconde, erreur dans `System::host_errors`, et erreur rendue au jeu pour une écriture.
+12. États sauvegardés : chemins ramenés au dossier de la partie en cours, tailles et échéances vérifiées avant usage.
+13. `System::clock` et `set_clock`, `Memory::peek` et `poke`, `host::fast_cores` (cœurs rapides de Windows).
+14. Une ROM plus courte que ses données (`RomFS` coupé) est refusée au chargement (`zakuro-fs/src/lib.rs`).
+15. Carte graphique perdue en route (pilote redémarré) : plus aucun appel vers elle (`check` dans `raster/hardware.rs`), dessin en logiciel, puis le cœur `ctr.rs` en rouvre une. Sans cela, le pilote NVIDIA fermait le programme.
+
+`#![allow(warnings)]` est en tête de chaque caisse. Un état sauvegardé dépend de la version `0.2.33` : ne pas la changer sans raison.

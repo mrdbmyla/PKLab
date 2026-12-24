@@ -390,8 +390,8 @@ impl Emulator for NintendoDs {
         Ok(())
     }
 
-    fn set_touch(&mut self, point: Option<(u8, u8)>) {
-        self.touch = point.map(|(x, y)| (x, y.min(191)));
+    fn set_touch(&mut self, point: Option<(u16, u16)>) {
+        self.touch = point.map(|(x, y)| (x.min(255) as u8, y.min(191) as u8));
     }
 
     fn set_microphone(&mut self, samples: &[i16]) {

@@ -1,3 +1,4 @@
+pub mod ctr;
 pub mod gb;
 pub mod gba;
 pub mod nds;
@@ -24,6 +25,8 @@ pub enum Error {
     BadRom,
     BadSaveSize { expected: usize, got: usize },
     BadState(&'static str),
+    SaveInUse,
+    Storage(String),
 }
 
 impl std::fmt::Display for Error {
@@ -34,6 +37,8 @@ impl std::fmt::Display for Error {
                 write!(f, "save has {got} bytes, expected {expected}")
             }
             Error::BadState(why) => write!(f, "invalid state: {why}"),
+            Error::SaveInUse => write!(f, "this save is already in use"),
+            Error::Storage(why) => write!(f, "the save could not be written: {why}"),
         }
     }
 }
@@ -57,8 +62,12 @@ pub trait Emulator {
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error>;
     fn save_state(&mut self) -> Result<Vec<u8>, Error>;
     fn load_state(&mut self, data: &[u8]) -> Result<(), Error>;
-    fn set_touch(&mut self, _point: Option<(u8, u8)>) {}
+    fn set_touch(&mut self, _point: Option<(u16, u16)>) {}
     fn set_microphone(&mut self, _samples: &[i16]) {}
+    fn set_circle_pad(&mut self, _x: i16, _y: i16) {}
+    fn take_errors(&mut self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 fn drain(ring: &mut rgba_core::ring::RingI16, out: &mut Vec<i16>) {
