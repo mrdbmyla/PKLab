@@ -11,6 +11,7 @@ pklab-net = { path = "../pklab-net" }
 pklab-rom = { path = "../pklab-rom" }
 pklab-save = { path = "../pklab-save" }
 pklab-wire = { path = "../pklab-wire" }
+skrifa = "0.50.0"
 
 [dev-dependencies]
 proptest.workspace = true

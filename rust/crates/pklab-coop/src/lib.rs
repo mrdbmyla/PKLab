@@ -10,7 +10,16 @@
 )]
 
 pub mod bw2;
+pub mod canvas;
+pub mod dialogue;
+pub mod dialogue_draw;
 pub mod door;
 pub mod live_save;
 pub mod partner;
 pub mod place;
+pub mod plate;
+pub mod runtime;
+pub mod talk;
+pub mod text;
+pub mod textwrap;
+pub mod toast;
