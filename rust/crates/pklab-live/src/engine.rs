@@ -170,6 +170,17 @@ pub fn modern_ability(species: u16, pid: u32, gen: u8, hidden: bool) -> Option<&
     rare.or(second.filter(|_| slot == 1)).or(Some(first))
 }
 
+pub fn slot_ability(species: u16, slot: u8) -> Option<&'static str> {
+    let index = usize::from(species).checked_sub(1)?;
+    let (first, second, rare) = ABILITIES.get(index)?;
+    let other = match slot {
+        2 => *second,
+        4 => *rare,
+        _ => None,
+    };
+    other.or(Some(first))
+}
+
 fn hidden_power_type(index: u32) -> &'static str {
     let index = index as usize + HIDDEN_POWER_TYPES;
     TYPE_NAMES.get(index).copied().unwrap_or_default()

@@ -18,6 +18,7 @@ pub mod water;
 
 pub use cheats::{Cheat, Failure};
 pub use decode::decode;
+pub(crate) use decode::{individual_values, party_status};
 pub use dialogue::Texts;
 pub use ram::{MainRam, BASE, SIZE};
 pub use reader::{Location, Reader, Snapshot};

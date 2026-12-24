@@ -6,7 +6,7 @@ use pklab_save::pk::pk45_unpack;
 pub const HEAD: usize = 0x94;
 const LAST_SPECIES: u16 = 649;
 
-fn party_status(number: u16) -> u32 {
+pub(crate) fn party_status(number: u16) -> u32 {
     match number & 0xFF {
         1 => 0x40,
         2 => 1,
@@ -17,7 +17,7 @@ fn party_status(number: u16) -> u32 {
     }
 }
 
-fn individual_values(word: u32) -> Spread {
+pub(crate) fn individual_values(word: u32) -> Spread {
     let value = |index: u32| (word >> (5 * index) & 31) as u8;
     Spread {
         hp: value(0),

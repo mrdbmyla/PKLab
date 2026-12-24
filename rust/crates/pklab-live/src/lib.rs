@@ -12,6 +12,7 @@
 pub mod budget;
 mod bytes;
 pub mod console;
+pub mod ctr;
 pub mod engine;
 pub mod gen2;
 pub mod gen3;

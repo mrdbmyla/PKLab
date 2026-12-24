@@ -6,7 +6,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "app"))
 sys.path.insert(0, os.path.join(ROOT, "rust"))
 
+import azahar_reader
 import cargo
+import ctr_maps
 import engine
 import ds_water
 import gen4_maps
@@ -121,6 +123,45 @@ def ds_tables():
     ]
 
 
+def spot(pair):
+    return f"({pair[0]}, {pair[1]})"
+
+
+def ctr_game(title, game):
+    new = game["battle"][0] >= 0x30000000
+    assert (game["stride"], game["stats"], azahar_reader.BATTLE_PK_STATS) == (0x1E4, 0x158, 0x158)
+    assert sorted(game["pockets"]) == [1, 50] and all(len(p) == (3 if new else 2) for p in game["pockets"].values())
+    dex, skip, last = game["dex"]
+    return (f"CtrGame {{ key: {text(game['key'])}, title: 0x{title:016X}, gen: {7 if new else 6}, party: {game['party']}, battle: {spot(game['battle'])}, "
+            f"me: {game['me']}, zone: {game['pos'][0]}, money: {game['money']}, items: {spot(game['pockets'][1])}, medicine: {spot(game['pockets'][50])}, "
+            f"key_items: {spot(game['keyitems'])}, repel: {spot(game['repel'])}, exp_all: {spot(game['expall'])}, exp_code: {game['expcode']}, "
+            f"clock: {option(game.get('clock'))}, dex: ({dex + skip}, {last}) }}")
+
+
+def ctr_map_game(key):
+    game, town = ctr_maps.GAMES[key], ctr_maps.GAMES[key]["townmap"]
+    if game.get("worlds"):
+        kind = f"CtrKind::Alola {{ worlds: {text(game['worlds'])}, areas: {text(game['areas'])}, islands: {text(town['alola'])} }}"
+    else:
+        assert game["enc_section"] == 3 and town["pane"] == "0" and all(len(rates) == count for _, count, rates in game["layout"])
+        layout = ", ".join(f"({text(name)}, &{rates})" for name, _, rates in game["layout"])
+        kind = (f"CtrKind::Kalos {{ encounters: {game['enc_start']}, layout: &[{layout}], archive: {text(town['archive'])}, image: {text(town['image'])}, "
+                f"panes: {text(town['blyt'])}, points: {text(town['points'])}, point: {town['rec']} }}")
+    return (f"CtrMapGame {{ key: {text(key)}, zones: {text(game['zones'])}, from_end: {option(-game['table'] or None)}, row: {game.get('stride', 0x38)}, "
+            f"text: {text(game['text'])}, names: {game['names']}, tag: {text(town['tag'])}, kind: {kind} }}")
+
+
+def ctr_tables():
+    assert ctr_maps.TOWNMAP_VERSION == 1 and azahar_reader.SHINY_THRESHOLD == 16
+    return [
+        "use crate::ctr::maps::{Kind as CtrKind, MapGame as CtrMapGame};",
+        "use crate::ctr::Game as CtrGame;",
+        table("CTR_GAMES", "CtrGame", [ctr_game(title, game) for title, game in azahar_reader.GAMES.items()]),
+        f'pub static CTR_EXP_CODE: &str = r"(?s-u){azahar_reader.EXP_CHECK.pattern.decode()}";',
+        table("CTR_MAPS", "CtrMapGame", map(ctr_map_game, ctr_maps.GAMES)),
+    ]
+
+
 species = sorted(P.SPECIES)
 assert species == list(range(1, len(species) + 1)) and sorted(P.ABILITIES) == list(range(1, len(P.ABILITIES) + 1))
 assert sorted(P.NATURES) == list(range(1, 26)) and sorted(P.EFF) == list(range(1, 19))
@@ -138,7 +179,7 @@ lines = [
     table("ELITE", "(&str, &str)", [f"({text(a)}, {text(b)})" for a, b in gen4_maps._E4.items()]),
     kept_by_windows(),
 ]
-lines[:0] = ds_tables()
+lines[:0] = ds_tables() + ctr_tables()
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(lines) + "\n")
 env = cargo.environment()

@@ -1,12 +1,13 @@
+use crate::ctr::{self, Game as CtrGame};
 use crate::engine::{serialize_mon, species_data, species_name, Chart, Player, TypeOverrides};
 use crate::json::dumps;
 use crate::maps::SharedBundle;
 use crate::mon::{mon_key, Mon};
-use crate::nds::{Game as DsGame, Texts, Watch};
+use crate::nds::{Cheat, Game as DsGame, Texts, Watch};
 use crate::tracker::{BattleKind, Seen, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 const HEARTBEAT: f64 = 0.5;
@@ -17,6 +18,7 @@ const LAST_AREA: i64 = 999;
 const CATCH_EVERY: f64 = 1.0;
 const TRAINER_EVERY: f64 = 2.0;
 const DS_RATIO: f64 = 0.6667;
+const CTR_RATIO: f64 = 0.8333;
 
 pub struct Settings<'a> {
     pub rom: Option<&'a str>,
@@ -53,6 +55,7 @@ pub struct Throw<'a> {
     pub underwater: Option<Value>,
     pub bundle: Option<&'a SharedBundle>,
     pub clock: Option<(u8, u8)>,
+    pub shift: Option<u8>,
 }
 
 pub type Odds = Option<Map<String, Value>>;
@@ -81,6 +84,15 @@ pub trait Host {
         Arc::default()
     }
 
+    fn ctr_map(
+        &mut self,
+        _game: &'static CtrGame,
+        _zone: u16,
+        _shift: Option<u8>,
+    ) -> Result<Option<SharedBundle>, String> {
+        Ok(None)
+    }
+
     fn trainer(
         &mut self,
         _game: &'static DsGame,
@@ -89,6 +101,13 @@ pub trait Host {
     ) -> Result<Option<Trainer>, String> {
         Ok(None)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CtrAct {
+    Give(Cheat),
+    Heal,
+    ToggleExpAll,
 }
 
 struct Catch {
@@ -158,6 +177,8 @@ pub struct State {
     held: Held,
     held_at: f64,
     clock: Option<(u8, u8)>,
+    pub ctr: ctr::Reader,
+    shifts: BTreeMap<&'static str, u8>,
 }
 
 fn glance(mon: &Mon) -> Glance {
@@ -188,6 +209,24 @@ fn entries(mons: &[Mon], battle: Option<BattleKind>) -> Vec<(String, Mon)> {
     }
 }
 
+fn numbered(foes: &[Mon], battle: Option<BattleKind>) -> Vec<(String, Mon)> {
+    match (battle, foes.len()) {
+        (None, _) => vec![],
+        (Some(BattleKind::Wild), 1) => entries(foes, battle),
+        _ => entries(foes, Some(BattleKind::Trainer)),
+    }
+}
+
+fn target(foes: &[Mon]) -> Option<&Mon> {
+    match foes {
+        [only] => Some(only),
+        _ => match standing(foes.iter()).as_slice() {
+            [(_, only)] => Some(*only),
+            _ => None,
+        },
+    }
+}
+
 pub fn numbers(raw: &[u8], last: u16) -> BTreeSet<u16> {
     let bit = |number: &u16| {
         let index = usize::from(number - 1);
@@ -211,7 +250,7 @@ fn is_down(mon: &Mon) -> bool {
     mon.hp_max.is_some_and(|most| most > 0) && mon.hp == 0
 }
 
-fn visible_foes(entries: &[(String, Mon)], battle: Option<BattleKind>) -> Vec<usize> {
+pub(crate) fn visible_foes(entries: &[(String, Mon)], battle: Option<BattleKind>) -> Vec<usize> {
     let mons = || entries.iter().map(|(_, mon)| mon).enumerate();
     let alive = mons().filter(|(_, mon)| !is_down(mon));
     if battle == Some(BattleKind::Trainer) {
@@ -248,6 +287,8 @@ fn game_ratio(game: &str, chosen: Option<f64>) -> f64 {
         ratio
     } else if DsGame::of(game).is_some() {
         DS_RATIO
+    } else if CtrGame::of(game).is_some() {
+        CTR_RATIO
     } else if matches!(game, "GOLD" | "SILVER" | "CRYSTAL") {
         1.1111
     } else {
@@ -299,6 +340,8 @@ impl State {
             held: (None, None),
             held_at: 0.0,
             clock: None,
+            ctr: ctr::Reader::default(),
+            shifts: BTreeMap::new(),
         }
     }
 
@@ -312,6 +355,7 @@ impl State {
             ..Minimap::default()
         };
         self.watch = Watch::default();
+        self.ctr = ctr::Reader::default();
         self.held = (None, None);
         self.held_at = 0.0;
     }
@@ -489,14 +533,7 @@ impl State {
             self.held_at = now;
             self.held = (reader.balls(ram, at), reader.owned(ram, at));
         }
-        let target = match foes.as_slice() {
-            [only] => Some(only),
-            _ => match standing(foes.iter()).as_slice() {
-                [(_, only)] => Some(*only),
-                _ => None,
-            },
-        };
-        let target = target.filter(|_| battle == Some(BattleKind::Wild));
+        let target = target(&foes).filter(|_| battle == Some(BattleKind::Wild));
         let (balls, owned) = self.held.clone();
         let catch = Catch {
             gen: game.gen,
@@ -507,11 +544,7 @@ impl State {
             contest: false,
             safari: false,
         };
-        let entries = match (battle, foes.len()) {
-            (None, _) => vec![],
-            (Some(BattleKind::Wild), 1) => entries(&foes, battle),
-            _ => entries(&foes, Some(BattleKind::Trainer)),
-        };
+        let entries = numbered(&foes, battle);
         let place = reader.location(ram, at);
         let clock = reader.clock(ram, now);
         let scene = Scene {
@@ -541,6 +574,107 @@ impl State {
                 Some(place.group).filter(|month| *month != 0),
             )
         });
+    }
+
+    pub fn ctr(
+        &mut self,
+        memory: &mut dyn ctr::Memory,
+        title: Option<u64>,
+        settings: &Settings,
+        host: &mut dyn Host,
+        now: f64,
+    ) {
+        let settings = &Settings {
+            chart: Chart::Gen6,
+            season: None,
+            ..*settings
+        };
+        let Some((game, found)) = self.ctr.watch(title, now) else {
+            return;
+        };
+        if found {
+            host.log(&format!("[3DS] {} détecté", game.key));
+        }
+        let Some(snapshot) = self.ctr.snapshot(memory, now) else {
+            return;
+        };
+        let players = players(snapshot.party, settings);
+        let foes = snapshot.foes;
+        let alone = matches!(foes.as_slice(), [foe] if foe.active);
+        let battle = (!foes.is_empty()).then(|| {
+            if snapshot.wild.unwrap_or(alone) {
+                BattleKind::Wild
+            } else {
+                BattleKind::Trainer
+            }
+        });
+        if now - self.held_at >= CATCH_EVERY {
+            self.held_at = now;
+            let held = self.ctr.held(memory);
+            self.held = (held.balls, held.owned);
+            if let Some(shift) = held.shift {
+                self.shifts.insert(game.key, shift);
+            }
+        }
+        let target = target(&foes).filter(|_| battle == Some(BattleKind::Wild));
+        let (balls, owned) = self.held.clone();
+        let catch = Catch {
+            gen: game.gen,
+            balls,
+            owned: owned.and_then(|owned| believed(owned, &players)),
+            status: target.map_or(0, |foe| foe.status),
+            fishing: None,
+            contest: false,
+            safari: false,
+        };
+        let scene = Scene {
+            game: game.key,
+            entries: numbered(&foes, battle),
+            players,
+            battle,
+            foes: vec![],
+            trainer: None,
+            catch,
+        };
+        self.clock = None;
+        self.publish(scene, settings, host, now);
+        let shown = self.minimap.bundle.is_some() && self.minimap.game == Some(game.key);
+        if battle.is_some() && shown {
+            return;
+        }
+        let place = snapshot.zone.map(|zone| Place {
+            x: 0,
+            y: 0,
+            group: 0,
+            map: zone,
+        });
+        let shift = self.shifts.get(game.key).copied();
+        self.follow_map(game.key, place, host, |host, place| {
+            host.ctr_map(game, place.map, shift)
+        });
+    }
+
+    pub fn ctr_act(
+        &mut self,
+        memory: &mut dyn ctr::Memory,
+        act: CtrAct,
+        now: f64,
+    ) -> Result<Option<bool>, ctr::Failure> {
+        let found = self.ctr.game().is_some();
+        match act {
+            CtrAct::Heal if self.in_battle(now) => return Err(ctr::Failure::InBattle),
+            CtrAct::Give(_) if !found => return Err(ctr::Failure::NoGame),
+            _ if !found || self.players.is_empty() => return Err(ctr::Failure::NoPlayer),
+            _ => {}
+        }
+        match act {
+            CtrAct::Give(cheat) => self.ctr.cheat(memory, cheat).map(|()| None),
+            CtrAct::Heal => self.ctr.heal_party(memory).map(|()| None),
+            CtrAct::ToggleExpAll => {
+                let on = !self.ctr.exp_all(memory).ok_or(ctr::Failure::Read)?;
+                self.ctr.set_exp_all(memory, on).map(|()| Some(on))
+            }
+        }
     }
 
     fn follow_map(
@@ -723,6 +857,7 @@ impl State {
                     underwater: underwater.clone(),
                     bundle: bundle.as_ref(),
                     clock: self.clock,
+                    shift: self.shifts.get(game).copied(),
                 };
                 match shown_odds(throw, host) {
                     Ok(odds) => {
@@ -995,6 +1130,7 @@ mod tests {
             underwater: None,
             bundle: None,
             clock: None,
+            shift: None,
         };
         shown_odds(throw, &mut Fixed(known)).unwrap()
     }

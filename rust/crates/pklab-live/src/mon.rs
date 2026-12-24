@@ -45,6 +45,12 @@ impl Genes {
 
 pub type Stages = [i8; 7];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sex {
+    Male,
+    Female,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Mon {
     pub species: u16,
@@ -68,6 +74,7 @@ pub struct Mon {
     pub trainer: Option<(u16, u16)>,
     pub ability_id: Option<u8>,
     pub pp_max: Option<[u8; 4]>,
+    pub sex: Option<Sex>,
 }
 
 pub fn identity(mon: &Mon) -> String {
