@@ -1,0 +1,39 @@
+[package]
+name = "pklab-app"
+version = "1.0.7"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "PKLab"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+flate2 = "1"
+http-body-util = "0.1"
+httpdate = "1"
+indexmap = "2"
+percent-encoding = "2"
+pklab-data = { path = "../pklab-data" }
+pklab-live = { path = "../pklab-live" }
+pklab-rom = { path = "../pklab-rom" }
+pklab-save = { path = "../pklab-save" }
+regex = "1"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+serde_json.workspace = true
+sha1 = "0.10"
+tao = "0.38"
+tempfile = "3"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+unicode-normalization = "0.1"
+wry = "0.58"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["shell"] }
+
+[build-dependencies]
+winresource = { version = "0.1", default-features = false }

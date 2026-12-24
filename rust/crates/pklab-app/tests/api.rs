@@ -1,0 +1,558 @@
+use pklab_app::crash::Sender;
+use pklab_app::desktop::{Ask, Desktop};
+use pklab_app::http::{Call, Method, Reply};
+use pklab_app::live::{Live, Playing};
+use pklab_app::paths::Paths;
+use pklab_app::{py, routes, server, App};
+use pklab_save::repair::sha256;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, VecDeque};
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
+
+const ROM_MISMATCH: &str =
+    "La sauvegarde ne correspond pas au jeu de la ROM associée : rien n'est modifié.";
+
+#[derive(Default)]
+struct Shared {
+    picked: Mutex<Option<String>>,
+    asked: Mutex<Vec<Ask>>,
+    running: Mutex<VecDeque<bool>>,
+    looked: Mutex<usize>,
+    playing: Mutex<Option<Playing>>,
+    reports: Mutex<Vec<(String, String, String)>>,
+}
+
+#[derive(Clone, Default)]
+struct Fake(Arc<Shared>);
+
+impl Desktop for Fake {
+    fn has_window(&self) -> bool {
+        true
+    }
+
+    fn open_file(&self, ask: Ask) -> Option<String> {
+        self.0.asked.lock().unwrap().push(ask);
+        self.0.picked.lock().unwrap().clone()
+    }
+
+    fn save_file(&self, _ask: Ask) -> Option<String> {
+        None
+    }
+
+    fn notify(&self, _title: &str, _body: &str) -> bool {
+        false
+    }
+
+    fn emulators_running(&self) -> bool {
+        *self.0.looked.lock().unwrap() += 1;
+        let mut answers = self.0.running.lock().unwrap();
+        let next = answers.front().copied().unwrap_or(false);
+        if answers.len() > 1 {
+            answers.pop_front();
+        }
+        next
+    }
+}
+
+impl Live for Fake {
+    fn playing(&self) -> Option<Playing> {
+        self.0.playing.lock().unwrap().clone()
+    }
+}
+
+impl Sender for Fake {
+    fn submit(&self, kind: &str, message: &str, stack: &str) {
+        let row = (kind.into(), message.into(), stack.into());
+        self.0.reports.lock().unwrap().push(row);
+    }
+}
+
+struct Bench {
+    folder: TempDir,
+    fake: Fake,
+    app: Arc<App>,
+    save: String,
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/data")
+        .join(name);
+    let raw = fs::read(path).unwrap();
+    if !name.ends_with(".gz") {
+        return raw;
+    }
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(raw.as_slice())
+        .read_to_end(&mut out)
+        .unwrap();
+    out
+}
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .skip(1)
+        .find(|path| path.join("pklab.html").is_file())
+        .unwrap()
+        .to_path_buf()
+}
+
+impl Bench {
+    fn on_port(port: u16, name: &str, raw: &[u8]) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let paths = Paths::new(folder.path(), &repository(), port, true).unwrap();
+        let fake = Fake::default();
+        let app = App::new(paths, Box::new(fake.clone()), Box::new(fake.clone()));
+        let save = folder.path().join("roms").join(name);
+        fs::write(&save, raw).unwrap();
+        let bench = Self {
+            folder,
+            fake,
+            app: Arc::new(app),
+            save: py::text(&save),
+        };
+        *bench.fake.0.picked.lock().unwrap() = Some(bench.save.clone());
+        assert_eq!(bench.post("save-pick", json!({}))["path"], bench.save);
+        bench
+    }
+
+    fn new(name: &str, raw: &[u8]) -> Self {
+        Self::on_port(9, name, raw)
+    }
+
+    fn call(&self, method: Method, path: &str, body: &[u8]) -> Reply {
+        let mut call = Call::new(method, path);
+        call.kind = Some("application/json".into());
+        call.length = Some(body.len().to_string());
+        call.body = body.to_vec();
+        routes::answer(&self.app, &call)
+    }
+
+    fn post(&self, route: &str, body: Value) -> Value {
+        let reply = self.call(
+            Method::Post,
+            &format!("/api/{route}"),
+            body.to_string().as_bytes(),
+        );
+        assert_eq!(reply.status, 200, "{route}");
+        serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    fn get(&self, route: &str) -> Value {
+        let reply = self.call(Method::Get, &format!("/api/{route}"), b"");
+        assert_eq!(reply.status, 200, "{route}");
+        serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    fn roms(&self) -> PathBuf {
+        self.folder.path().join("roms")
+    }
+
+    fn snapshot(&self) -> BTreeMap<String, Vec<u8>> {
+        let rows = fs::read_dir(self.roms()).unwrap().map(|entry| {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name, fs::read(entry.path()).unwrap())
+        });
+        rows.collect()
+    }
+
+    fn names(&self) -> Vec<String> {
+        self.snapshot().into_keys().collect()
+    }
+
+    fn edited(&self) -> bool {
+        self.folder.path().join("save-editor-edits.json").exists()
+    }
+
+    fn with(&self, extra: Value) -> Value {
+        let mut body = json!({"path": self.save});
+        for (key, value) in extra.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        body
+    }
+
+    fn play(&self) {
+        *self.fake.0.playing.lock().unwrap() = Some(Playing {
+            engine: "melonds".into(),
+            rom: self.save.replace(".sav", ".nds"),
+        });
+    }
+
+    fn emulator(&self, answers: &[bool]) {
+        *self.fake.0.running.lock().unwrap() = answers.iter().copied().collect();
+    }
+}
+
+fn damaged() -> Bench {
+    Bench::new("Noire.sav", &fixture("abime.sav.gz"))
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+#[test]
+fn diagnose_flags_missing_rom_and_returns_sha() {
+    let bench = damaged();
+    let reply = bench.post("save-diagnose", bench.with(json!({})));
+    assert_eq!(reply["ok"], true);
+    assert_eq!(reply["sha256"], reply["report"]["sha256"]);
+    let rows = reply["report"]["structure"].as_array().unwrap();
+    assert!(rows.iter().any(|row| row["id"] == "rom"));
+    let other = json!({"path": format!("{}x", bench.save)});
+    assert_eq!(bench.post("save-diagnose", other)["ok"], false);
+}
+
+fn repair_body(bench: &Bench) -> Value {
+    let sha = bench.post("save-diagnose", bench.with(json!({})))["sha256"].clone();
+    bench.with(json!({"sha256": sha, "fixes": ["g5_restore_4"]}))
+}
+
+#[test]
+fn repair_goes_through_running_game_guard() {
+    let bench = damaged();
+    let before = bench.snapshot();
+    let body = repair_body(&bench);
+    bench.play();
+    let reply = bench.post("save-repair", body);
+    assert_eq!(reply["ok"], false);
+    assert_eq!(
+        reply["error"],
+        "Quitte la partie avant de modifier cette sauvegarde."
+    );
+    assert_eq!(bench.snapshot(), before);
+}
+
+#[test]
+fn repair_writes_backup_and_records_edit() {
+    let bench = damaged();
+    let reply = bench.post("save-repair", repair_body(&bench));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["changed"], true);
+    assert!(bench.roms().join(text(&reply["backup"])).is_file());
+    assert_eq!(reply["report"]["state"], "ok");
+    let edits = fs::read(bench.folder.path().join("save-editor-edits.json")).unwrap();
+    let edits: Value = serde_json::from_slice(&edits).unwrap();
+    assert_eq!(edits.as_object().unwrap().len(), 1);
+}
+
+#[test]
+fn any_running_emulator_refuses_repair() {
+    let bench = damaged();
+    let before = bench.snapshot();
+    let body = repair_body(&bench);
+    bench.emulator(&[true]);
+    let reply = bench.post("save-repair", body);
+    assert_eq!(reply["ok"], false);
+    assert!(text(&reply["error"]).contains("Quitte"));
+    assert_eq!(bench.snapshot(), before);
+    assert_eq!(bench.names(), ["Noire.sav"]);
+}
+
+#[test]
+fn normal_editing_does_not_look_for_other_emulators() {
+    let bench = Bench::new("Noire.sav", &fixture("recent.sav.gz"));
+    bench.emulator(&[true]);
+    assert_eq!(bench.post("save-load", bench.with(json!({})))["ok"], true);
+    let reply = bench.post("save-write", bench.with(json!({"money": 5})));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(*bench.fake.0.looked.lock().unwrap(), 0);
+    assert!(bench.edited());
+}
+
+#[test]
+fn gba_rom_title_reaches_the_save_list() {
+    let bench = Bench::new("Emeraude.sav", &[0; 16]);
+    let mut rom = vec![0; 0xA0];
+    rom.extend(b"POKEMON EMER");
+    rom.extend([0; 0x60]);
+    fs::write(bench.roms().join("Emeraude.gba"), rom).unwrap();
+    let saves = bench.get("saves");
+    assert_eq!(saves["saves"][0]["game"], "EMERALD");
+}
+
+#[test]
+fn save_load_reports_read_only() {
+    for (title, expected) in [
+        ("POKEMON B", json!(ROM_MISMATCH)),
+        ("POKEMON W2", Value::Null),
+    ] {
+        let bench = Bench::new("Noire.sav", &fixture("blanche2.sav.gz"));
+        let mut rom = title.as_bytes().to_vec();
+        rom.resize(0x4000, 0);
+        fs::write(bench.roms().join("Noire.nds"), rom).unwrap();
+        let reply = bench.post("save-load", bench.with(json!({})));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(reply["readOnly"], expected, "{title}");
+    }
+}
+
+#[test]
+fn invalid_repair_request_is_refused() {
+    let bench = damaged();
+    for body in [
+        json!({"sha256": "x", "fixes": "g5_restore_4"}),
+        json!({"sha256": null, "fixes": []}),
+        json!({"sha256": "x", "fixes": [1]}),
+    ] {
+        assert_eq!(bench.post("save-repair", bench.with(body))["ok"], false);
+    }
+}
+
+fn copied() -> (Bench, Value) {
+    let (now, old) = (fixture("recent.sav.gz"), fixture("ancien.sav.gz"));
+    let bench = Bench::new("Noire.sav", &now);
+    fs::write(bench.roms().join("Noire.sav.bak"), &old).unwrap();
+    let body = json!({
+        "name": "Noire.sav.bak", "sha256": sha256(&now), "copySha256": sha256(&old),
+    });
+    let body = bench.with(body);
+    (bench, body)
+}
+
+#[test]
+fn copies_are_listed_and_restored() {
+    let (bench, body) = copied();
+    let reply = bench.post("save-copies", bench.with(json!({})));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(reply["copies"].as_array().unwrap().len(), 1);
+    assert_eq!(reply["copies"][0]["name"], "Noire.sav.bak");
+    let folder = bench.folder.path().file_name().unwrap().to_string_lossy();
+    assert!(!reply["copies"].to_string().contains(folder.as_ref()));
+    let reply = bench.post("save-copy-restore", body);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let kept = fs::read(bench.roms().join(text(&reply["backup"]))).unwrap();
+    assert_eq!(kept, fixture("recent.sav.gz"));
+    assert_eq!(fs::read(&bench.save).unwrap(), fixture("ancien.sav.gz"));
+    assert!(bench.edited());
+}
+
+#[test]
+fn copies_refusals_write_nothing() {
+    let (bench, body) = copied();
+    let before = bench.snapshot();
+    bench.play();
+    let reply = bench.post("save-copy-restore", body.clone());
+    assert!(text(&reply["error"]).contains("Quitte"), "{reply}");
+    *bench.fake.0.playing.lock().unwrap() = None;
+    bench.emulator(&[true]);
+    let reply = bench.post("save-copy-restore", body.clone());
+    assert!(text(&reply["error"]).contains("Quitte"), "{reply}");
+    bench.emulator(&[false]);
+    for (key, value) in [
+        ("path", json!(format!("{}x", bench.save))),
+        ("path", json!(3)),
+        ("name", Value::Null),
+        ("name", json!(["a"])),
+        ("sha256", json!(1)),
+        ("copySha256", Value::Null),
+    ] {
+        let mut bad = body.clone();
+        bad[key] = value;
+        let reply = bench.post("save-copy-restore", bad);
+        assert_eq!(reply["ok"], false, "{key}");
+    }
+    for bad in [
+        json!({}),
+        json!({"path": 3}),
+        json!({"path": format!("{}x", bench.save)}),
+    ] {
+        assert_eq!(bench.post("save-copies", bad)["ok"], false);
+    }
+    assert_eq!(bench.snapshot(), before);
+}
+
+#[test]
+fn emulator_is_checked_again_before_writing() {
+    let (bench, body) = copied();
+    bench.emulator(&[false, true]);
+    assert_eq!(bench.post("save-copy-restore", body)["ok"], false);
+    assert_eq!(fs::read(&bench.save).unwrap(), fixture("recent.sav.gz"));
+}
+
+fn container() -> (Bench, Vec<u8>) {
+    let mut raw = fixture("noire.sav.gz");
+    raw.extend(fixture("desmume.bin"));
+    (Bench::new("Noire.dsv", &raw), raw)
+}
+
+#[test]
+fn check_then_convert_adds_the_copy_to_the_list() {
+    let (bench, raw) = container();
+    let reply = bench.post("save-size", bench.with(json!({})));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let asked = bench.with(json!({"sha256": reply["sha256"]}));
+    let reply = bench.post("save-convert", asked);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let saves = bench.get("saves");
+    let mut listed = saves["saves"].as_array().unwrap().iter();
+    assert!(listed.any(|row| row["path"] == reply["path"]));
+    let path = PathBuf::from(text(&reply["path"]));
+    assert_eq!(
+        reply["name"],
+        py::text(Path::new(path.file_name().unwrap()))
+    );
+    assert_eq!(reply["folder"], py::folder(&bench.save));
+    assert!(!bench.edited());
+    assert_eq!(fs::read(path).unwrap(), fixture("noire.sav.gz"));
+    assert_eq!(fs::read(&bench.save).unwrap(), raw);
+}
+
+#[test]
+fn convert_refuses_bad_requests() {
+    let (bench, raw) = container();
+    for body in [
+        json!({}),
+        json!({"path": 3}),
+        json!({"path": format!("{}x", bench.save)}),
+    ] {
+        assert_eq!(bench.post("save-size", body.clone())["ok"], false);
+        let mut body = body;
+        body["sha256"] = sha256(&raw).into();
+        assert_eq!(bench.post("save-convert", body)["ok"], false);
+    }
+    for bad in [Value::Null, json!(3), json!("0".repeat(64))] {
+        let body = bench.with(json!({"sha256": bad}));
+        assert_eq!(bench.post("save-convert", body)["ok"], false);
+    }
+    assert_eq!(bench.get("saves")["saves"].as_array().unwrap().len(), 1);
+    assert_eq!(bench.names(), ["Noire.dsv"]);
+}
+
+#[test]
+fn every_save_kind_is_offered() {
+    let bench = damaged();
+    let asked = bench.fake.0.asked.lock().unwrap();
+    assert_eq!(
+        asked[0].kinds[0].1,
+        ["sav", "dsv", "duc", "srm", "sps", "gsv"]
+    );
+}
+
+#[test]
+fn crash_consent_and_routes() {
+    let bench = damaged();
+    assert!(bench.app.crashes.connect(Box::new(bench.fake.clone())));
+    let state = |ok: bool, enabled: bool| json!({"ok": ok, "enabled": enabled});
+    let sent = || bench.fake.0.reports.lock().unwrap().clone();
+    let good = json!({"kind": "js", "message": "broken", "stack": "frames"});
+    assert_eq!(bench.get("crash-setting"), state(true, false));
+    bench.post("crash", good.clone());
+    assert!(sent().is_empty());
+    for bad in [json!("false"), json!(1), Value::Null] {
+        let reply = bench.post("crash-setting", json!({"enabled": bad}));
+        assert_eq!(reply, state(false, false));
+    }
+    bench.post("crash-setting", json!({"enabled": true}));
+    assert_eq!(bench.get("crash-setting"), state(true, true));
+    let fake = br#"{"kind": "python", "message": "fake", "stack": ""}"#;
+    assert_eq!(bench.call(Method::Post, "/api/crash", fake).status, 400);
+    assert!(sent().is_empty());
+    bench.post("crash", good.clone());
+    assert_eq!(sent(), [("js".into(), "broken".into(), "frames".into())]);
+    let path = bench.folder.path().join("crash-setting.json");
+    assert!(pklab_app::crash::Crashes::new(path.clone()).enabled());
+    bench.post("crash-setting", json!({"enabled": false}));
+    bench.post("crash", good);
+    assert_eq!(sent().len(), 1);
+    assert!(!pklab_app::crash::Crashes::new(path.clone()).enabled());
+    fs::write(&path, br#"{"enabled": "true"}"#).unwrap();
+    assert!(!pklab_app::crash::Crashes::new(path).enabled());
+}
+
+#[test]
+fn every_nature_is_translated_inside_a_report_line() {
+    let bench = damaged();
+    let data = repository().join("data");
+    for lang in ["en", "es"] {
+        let raw = fs::read_to_string(data.join(format!("i18n_{lang}.js"))).unwrap();
+        let (start, end) = (raw.find('{').unwrap(), raw.rfind('}').unwrap());
+        let exact: Value = serde_json::from_str(&raw[start..=end]).unwrap();
+        bench.app.speech.set(lang);
+        for name in natures() {
+            let translated = text(&exact["exact"][name]);
+            assert!(!translated.is_empty(), "{name}");
+            assert_eq!(
+                bench.app.say(&format!("(IV 16, {name}, #1)")),
+                format!("(IV 16, {translated}, #1)")
+            );
+        }
+    }
+}
+
+fn natures() -> [&'static str; 25] {
+    [
+        "Hardi", "Solo", "Brave", "Rigide", "Mauvais", "Assuré", "Docile", "Relax", "Malin",
+        "Lâche", "Timide", "Pressé", "Sérieux", "Jovial", "Naïf", "Modeste", "Doux", "Discret",
+        "Pudique", "Foufou", "Calme", "Gentil", "Malpoli", "Prudent", "Bizarre",
+    ]
+}
+
+fn send(port: u16, request: &[u8]) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream.write_all(request).unwrap();
+    let mut out = Vec::new();
+    let _ = stream.read_to_end(&mut out);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn served() -> (Bench, u16, tokio::runtime::Runtime) {
+    let listener = server::bind(0).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let bench = Bench::on_port(port, "Noire.sav", &fixture("abime.sav.gz"));
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.spawn(server::serve(Arc::clone(&bench.app), listener));
+    (bench, port, runtime)
+}
+
+#[test]
+fn folders_are_never_listed() {
+    let (_bench, port, _runtime) = served();
+    for method in ["GET", "HEAD"] {
+        for (path, status) in [("/", 404), ("/data/", 404), ("/pklab.html", 200)] {
+            let request = format!(
+                "{method} {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
+            );
+            let reply = send(port, request.as_bytes());
+            let wanted = format!("HTTP/1.1 {status} ");
+            assert!(reply.starts_with(&wanted), "{method} {path}");
+        }
+    }
+}
+
+#[test]
+fn bad_lengths_never_change_anything() {
+    let (bench, port, _runtime) = served();
+    let send_with = |length: &str, body: &str| {
+        let request = format!(
+            "POST /api/coop HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nContent-Length: {length}\r\n\r\n{body}"
+        );
+        send(port, request.as_bytes())
+    };
+    let body = r#"{"action": "collision", "enabled": false}"#;
+    let setting = bench.folder.path().join("coop_collision.json");
+    for length in ["-1", "abc", "1099511627776", ""] {
+        let reply = send_with(length, body);
+        assert!(!reply.starts_with("HTTP/1.1 200"), "{length}");
+        assert!(!setting.exists(), "{length}");
+    }
+    let reply = send_with(&body.len().to_string(), body);
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    assert!(setting.exists());
+}
+
+#[test]
+fn a_busy_port_is_refused() {
+    let first = server::bind(0).unwrap();
+    let port = first.local_addr().unwrap().port();
+    assert!(server::bind(port).is_err());
+}

@@ -1,0 +1,36 @@
+#![deny(unsafe_code)]
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::indexing_slicing
+    )
+)]
+
+pub mod app;
+pub mod crash;
+pub mod desktop;
+pub mod discord;
+pub mod files;
+pub mod http;
+pub mod lang;
+pub mod library;
+pub mod live;
+pub mod log;
+pub mod paths;
+pub mod py;
+pub mod routes;
+pub mod saves;
+pub mod screens;
+pub mod server;
+pub mod settings;
+pub mod states;
+pub mod statics;
+pub mod tools;
+#[cfg(windows)]
+mod win;
+pub mod window;
+
+pub use app::App;

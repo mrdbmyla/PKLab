@@ -1,0 +1,178 @@
+use std::io;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub struct Ask {
+    pub folder: Option<PathBuf>,
+    pub name: Option<String>,
+    pub kinds: Vec<(String, Vec<String>)>,
+}
+
+pub trait Desktop: Send + Sync {
+    fn has_window(&self) -> bool;
+    fn open_file(&self, ask: Ask) -> Option<String>;
+    fn save_file(&self, ask: Ask) -> Option<String>;
+    fn notify(&self, title: &str, body: &str) -> bool;
+
+    fn reveal(&self, path: &str) -> io::Result<bool> {
+        system::reveal(path)
+    }
+
+    fn open(&self, path: &str) -> io::Result<()> {
+        system::open(path)
+    }
+
+    fn browse(&self, url: &str) {
+        let _ = system::open(url);
+    }
+
+    fn trash(&self, paths: &[String]) -> bool {
+        system::trash(paths)
+    }
+
+    fn emulators_running(&self) -> bool {
+        system::emulators_running()
+    }
+}
+
+fn is_emulator(name: &str) -> bool {
+    const KNOWN: [&str; 5] = [
+        "melonds.exe",
+        "mgba.exe",
+        "azahar.exe",
+        "retroarch.exe",
+        "no$gba.exe",
+    ];
+    let name = name.to_lowercase();
+    KNOWN.contains(&name.as_str()) || name.starts_with("desmume") && name.ends_with(".exe")
+}
+
+pub fn say(text: &str) {
+    system::message(text);
+}
+
+#[cfg(windows)]
+mod system {
+    pub use crate::win::{message, open, trash};
+    use std::io;
+    use std::os::windows::process::CommandExt;
+
+    pub fn reveal(path: &str) -> io::Result<bool> {
+        let path = crate::py::absolute(path);
+        std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{path}\""))
+            .spawn()?;
+        Ok(true)
+    }
+
+    pub fn emulators_running() -> bool {
+        crate::win::programs().is_none_or(|names| names.iter().any(|name| super::is_emulator(name)))
+    }
+}
+
+#[cfg(not(windows))]
+mod system {
+    use std::io;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+
+    fn quiet(program: &str) -> Command {
+        let mut command = Command::new(program);
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command
+    }
+
+    pub fn open(target: &str) -> io::Result<()> {
+        quiet("xdg-open").arg(target).spawn().map(drop)
+    }
+
+    pub fn reveal(path: &str) -> io::Result<bool> {
+        let path = crate::py::absolute(path);
+        let uri = percent_encoding::utf8_percent_encode(&path, percent_encoding::CONTROLS);
+        let shown = quiet("gdbus")
+            .args([
+                "call",
+                "--session",
+                "--dest",
+                "org.freedesktop.FileManager1",
+            ])
+            .args(["--object-path", "/org/freedesktop/FileManager1"])
+            .args(["--method", "org.freedesktop.FileManager1.ShowItems"])
+            .arg(format!(
+                "['file://{}']",
+                uri.to_string().replace('\'', "%27")
+            ))
+            .arg("")
+            .status();
+        if !shown.is_ok_and(|status| status.success()) {
+            open(crate::py::folder(&path))?;
+        }
+        Ok(true)
+    }
+
+    pub fn trash(paths: &[String]) -> bool {
+        let done = quiet("gio").arg("trash").arg("--").args(paths).status();
+        done.is_ok_and(|status| status.success())
+    }
+
+    pub fn message(text: &str) {
+        eprintln!("{text}");
+        rfd::MessageDialog::new()
+            .set_title("PKLab")
+            .set_description(text)
+            .show();
+    }
+
+    pub fn emulators_running() -> bool {
+        const KNOWN: [&str; 10] = [
+            "mgba-qt",
+            "mgba",
+            "melonds",
+            "azahar",
+            "azahar-qt",
+            "retroarch",
+            "desmume",
+            "desmume-gtk",
+            "desmume-cli",
+            "azahar.appimage",
+        ];
+        let Ok(entries) = std::fs::read_dir("/proc") else {
+            return true;
+        };
+        entries.flatten().any(|entry| {
+            let name = std::fs::read_to_string(entry.path().join("comm")).unwrap_or_default();
+            let exe = std::fs::read_link(entry.path().join("exe")).unwrap_or_default();
+            let exe = exe
+                .file_name()
+                .map(|name| name.to_string_lossy().to_lowercase());
+            let name = name.trim().to_lowercase();
+            KNOWN
+                .iter()
+                .any(|known| *known == name || exe.as_deref() == Some(known))
+                && Path::new("/proc").join(entry.file_name()).is_dir()
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_emulator;
+
+    #[test]
+    fn every_emulator_is_known() {
+        for name in [
+            "melonDS.exe",
+            "MGBA.EXE",
+            "DeSmuME_0.9.13_x64.exe",
+            "NO$GBA.EXE",
+        ] {
+            assert!(is_emulator(name), "{name}");
+        }
+        for name in ["PKLab.exe", "desmume", "melonds.exe.txt", ""] {
+            assert!(!is_emulator(name), "{name}");
+        }
+    }
+}
