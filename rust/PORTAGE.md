@@ -32,6 +32,21 @@ Correction : `timing.set_next_event(self.cpu.next_event)` avant chaque `schedule
 ### NON testé pour GB/GBA
 ROM de test publiques, marche, combat, sauvegarde dans le jeu puis relecture par mGBA et par l'éditeur, comparaison RAM à mGBA à entrées identiques, son, horloge, ROM randomisées, relecture des états mGBA `.ss1`, vitesse de mGBA mesurée sur le même banc.
 
+## Étape 0 : fenêtre
+Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
+
+| Mesure (24/12/2026, `pklab.html` réelle, fenêtre cachée) | wry + axum | Tauri 2 + axum |
+|---|---|---|
+| Exe | 1,7 Mo | 6,6 Mo |
+| Mémoire privée, WebView2 compris | 502 à 531 Mo | 492 à 527 Mo |
+| Page prête, 5 essais alternés après un premier | 7,9 à 20,0 s, médiane 8,7 | 6,0 à 14,7 s, médiane 11,6 |
+
+- Critère : mémoire équivalente, temps non départageables ; la page n'utilise que HTTP, donc le pont et le paquet Tauri ne servent à rien ici, et l'exe est plus petit.
+- Temps NON représentatifs : quatre portages compilaient en même temps. Le relevé wry compte en plus 300 ms d'attente ajoutés par l'essai. À remesurer au calme contre la version Python.
+- Piège : avec GCC, `WebView2Loader.dll` doit être à côté de l'exe (sinon code 3221225781). Tauri la copie, pas wry : à fournir à la livraison.
+- Bancs : `_3dstest/rust_proto/fenetre/essai.py` (compilation), `mesure.py` (mesure).
+- NON testé : fenêtre visible, boîtes de dialogue de fichiers, agrandissement, icône, fermeture, Linux (WebKitGTK), appels `/api` réels (réponses vides dans l'essai).
+
 ## Briques Rust
 | Brique | État | Preuve | NON testé |
 |---|---|---|---|
