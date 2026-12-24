@@ -205,6 +205,44 @@ class Room:
             if found == new and new != old:
                 assert row["phase"] in ("committed", "done"), "échange écrit sans accord des deux joueurs"
 
+    def full(self, mode, offers):
+        if mode == "disque" or self.game == "POKEMON B2" or None not in offers:
+            return None
+        at = offers.index(None)
+        party = any_trades.open_save(self.saves[at], self.game).party()
+        return at if sum(bool(mon) for mon in party) == 6 else None
+
+    def welcome(self, mode, offers):
+        saves, at = list(self.saves), self.full(mode, offers)
+        if at is not None:
+            save = any_trades.open_save(saves[at], self.game)
+            SE.remove_mon(save, ("party", 5))
+            saves[at] = seal(SE.save_bytes(save, saves[at]), self.game)
+        return saves
+
+    def turned_away(self, mode, offers, kind):
+        at = self.full(mode, offers)
+        self.forget()
+        self.check = lambda: None
+        for side, raw in zip(self.sides, self.saves):
+            side.become(kind)
+            side.reset(raw, mode)
+        giver, taker = self.sides[1 - at], self.sides[at]
+        self.ask(giver, "begin")
+        self.ask(giver, "offer", selection=offers[1 - at])
+        self.ask(giver, "prepare")
+        try:
+            self.ask(taker, "prepare")
+            raise AssertionError("équipe pleine acceptée")
+        except Refused as error:
+            assert str(error) == "coop_trade_no_space", str(error)
+        self.ask(giver, "cancel")
+        for side, raw in zip(self.sides, self.saves):
+            self.ask(side, "state")
+            assert side.save.read_bytes() == raw and side.ram.read_bytes() == raw, ("refus qui modifie la partie", side.player.name)
+        assert self.row()["phase"] == "cancelled" and not any(self.left(side) for side in self.sides)
+        print(f"{self.game}, {mode}, don à une équipe pleine, joueurs {kind} : refusé, sauvegardes et mémoire intactes", flush=True)
+
     def play(self, mode, offers, kinds, cut, fate, victim=0, cancel=False):
         free = shutil.disk_usage(self.folder).free
         if free < 3 << 30:
@@ -212,7 +250,8 @@ class Room:
             sys.exit(3)
         self.forget()
         hurt = self.sides[victim]
-        for side, raw in zip(self.sides, self.saves):
+        saves = self.welcome(mode, offers)
+        for side, raw in zip(self.sides, saves):
             side.become(OTHER[0])
             side.reset(raw, mode)
         hurt.become(kinds[0])
@@ -226,7 +265,7 @@ class Room:
                 save = any_trades.open_save(side.save.read_bytes(), self.game)
                 chosen = dict(any_trades._members(save))[offer["slot"]] if offer["kind"] == "pokemon" else None
                 given[at] = str(any_trades._member_identity(save.gen, chosen)) if chosen else None
-        before = [contents(raw, self.game) for raw in self.saves]
+        before = [contents(raw, self.game) for raw in saves]
         after = list(before)
         if not cancel:
             for at, offer in enumerate(offers):
@@ -363,6 +402,9 @@ def main():
             for number, (mode, offers, fate, cancel) in enumerate(cases(game)):
                 if str(number) not in options.cas.split(","):
                     continue
+                if room.full(mode, offers) is not None:
+                    for kind in sorted({OTHER[0], "python"}):
+                        room.turned_away(mode, offers, kind)
                 started = time.monotonic()
                 killed, runs, calm, cut = 0, 0, 0, 0
                 while calm < 3:
@@ -374,9 +416,9 @@ def main():
                         died = True
                         failures.append((label, repr(error)))
                         print("ÉCHEC", label, repr(error)[:600], f"{shutil.disk_usage(folder).free / 1e9:.1f} Go libres", flush=True)
+                        room.close()
                         if len(failures) > 5:
                             return 1
-                        room.close()
                         again = Path(folder) / f"reprise{len(failures)}"
                         again.mkdir()
                         room = Room(again, options.relais, game)

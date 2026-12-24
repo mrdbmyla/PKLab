@@ -158,6 +158,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - Éditeur : `write_mon` (`save_editor.py:643`) ne vérifie pas le numéro de boîte ; une boîte inexistante abîme une sauvegarde 4G/5G. Jamais envoyé par la page. `pklab-save` fait pareil : à corriger côté Rust.
 - `app.py:826` : `created_roms_dirs.json` écrit sans fichier temporaire.
 - Échanges coop 3G avec deux emplacements de sauvegarde valides : le Pokémon ne part pas, l'autre joueur le reçoit, l'échange reste en attente. Reproduit en simulation avec le code Python ; vrai jeu en cours (`_3dstest/rust_proto/coop/banc/preuve3g`).
+- Réseau : réponse HTTP mal formée non interceptée (`social_client.py:110`) ; fichier temporaire laissé (`:90`) ; paquet absent ou invalide = erreur (`coop_direct.py:393`) ; mandataire SOCKS = flux arrêté (`coop_stream.py:243`) ; état mal formé = vue spectateur arrêtée sans message (`coop_battle_stream.py:185`) ; journal non préparé laissé après annulation, sans danger (`app.py:5128`).
 - 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
@@ -215,9 +216,9 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_sprites.py` | 207 | pklab-net | à faire | |
 | `coop_stream.py` | 262 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_talk.py` | 89 | pklab-net | à faire | |
-| `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 1 101 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
+| `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
 | `coop_trade_dialogue.py` | 963 | pklab-net | à faire | |
-| `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 1 101 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
+| `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
 | `coop_trade_live.py` | 277 | pklab-net | à faire | |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `crash_report.py` | 106 | pklab-app | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
