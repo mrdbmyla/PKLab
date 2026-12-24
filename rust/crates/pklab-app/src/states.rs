@@ -71,7 +71,7 @@ pub fn is_own(state: &[u8]) -> bool {
     state.starts_with(b"PKLABNDS")
 }
 
-fn made_here(state: &Path) -> bool {
+pub fn made_here(state: &Path) -> bool {
     let mut head = [0; 8];
     let read = fs::File::open(state).and_then(|mut file| file.read_exact(&mut head));
     read.is_ok() && is_own(&head)
@@ -88,13 +88,7 @@ pub fn resume(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
     let _alone = app.launching();
     let state = if engine == "melonds" {
         recover_state(state.as_deref());
-        if melonds_states::matches(state.as_deref()) || state.as_deref().is_some_and(made_here) {
-            state?
-        } else if state.is_some_and(|state| state.exists()) {
-            return None;
-        } else {
-            melonds_states::legacy((!rom.is_empty()).then_some(Path::new(rom)))?
-        }
+        state.filter(|state| made_here(state))?
     } else {
         state?
     };

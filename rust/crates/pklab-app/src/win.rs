@@ -1,6 +1,7 @@
 #![allow(unsafe_code)]
 use crate::app::held;
-use crate::stage::{fit, Area, Stage};
+use crate::dual::Screens;
+use crate::stage::{pieces, Area, Stage, Wanted};
 use pklab_play::Image;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -104,11 +105,15 @@ impl Tray {
 const LOOK: Duration = Duration::from_millis(2);
 const REST: Duration = Duration::from_millis(30);
 const HELD: usize = 1;
+const F1: u16 = 0x70;
+const SHIFT: u16 = 0x10;
+const REPEATED: isize = 1 << 30;
 const SETTLING: Duration = Duration::from_secs(1);
 
 static STAGE: OnceLock<Arc<Stage>> = OnceLock::new();
 static STALE: AtomicBool = AtomicBool::new(true);
 static CHOSEN: AtomicBool = AtomicBool::new(false);
+static SHIFTED: AtomicBool = AtomicBool::new(false);
 static WOKEN: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn other(error: impl std::fmt::Display) -> io::Error {
@@ -144,6 +149,20 @@ fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize
         (part(0), part(16))
     };
     match message {
+        co::WM::KEYDOWN | co::WM::KEYUP if key == SHIFT => {
+            let down = message == co::WM::KEYDOWN;
+            SHIFTED.store(down, Ordering::Relaxed);
+            stage.controls.key(key, down);
+        }
+        co::WM::KEYDOWN if key == F1 => {
+            if second & REPEATED == 0 {
+                stage.wish(if SHIFTED.load(Ordering::Relaxed) {
+                    Wanted::SaveState
+                } else {
+                    Wanted::LoadState
+                });
+            }
+        }
         co::WM::KEYDOWN => stage.controls.key(key, true),
         co::WM::KEYUP => stage.controls.key(key, false),
         co::WM::SYSKEYDOWN => {
@@ -163,6 +182,7 @@ fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize
                     CHOSEN.store(false, Ordering::Relaxed);
                 }
             }
+            SHIFTED.store(false, Ordering::Relaxed);
             stage.leave();
         }
         co::WM::LBUTTONDOWN => {
@@ -200,75 +220,97 @@ struct Brush {
     bytes: Vec<u8>,
     canvas: Option<(
         winsafe::guard::DeleteObjectGuard<winsafe::HBITMAP>,
-        u32,
-        u32,
+        i32,
+        i32,
     )>,
 }
 
-fn sides(size: (i32, i32), shown: Area) -> [RECT; 4] {
-    let side = |left, top, right, bottom| RECT {
-        left,
-        top,
-        right,
-        bottom,
+fn turned(pixels: &[u32], width: usize, rotation: u8, bytes: &mut Vec<u8>) -> (usize, usize) {
+    let height = pixels.len() / width.max(1);
+    let (wide, tall) = if rotation % 2 == 1 {
+        (height, width)
+    } else {
+        (width, height)
     };
-    let (right, bottom) = (shown.x + shown.width, shown.y + shown.height);
-    [
-        side(0, 0, size.0, shown.y),
-        side(0, bottom, size.0, size.1),
-        side(0, shown.y, shown.x, bottom),
-        side(right, shown.y, size.0, bottom),
-    ]
+    let source = |x: usize, y: usize| match rotation {
+        1 => (y, height - 1 - x),
+        2 => (width - 1 - x, height - 1 - y),
+        3 => (width - 1 - y, x),
+        _ => (x, y),
+    };
+    bytes.clear();
+    bytes.reserve(pixels.len() * 4);
+    for y in 0..tall {
+        for x in 0..wide {
+            let (from, row) = source(x, y);
+            let pixel = pixels.get(row * width + from).copied().unwrap_or_default();
+            let [red, green, blue, _] = pixel.to_le_bytes();
+            bytes.extend([blue, green, red, 0]);
+        }
+    }
+    (wide, tall)
 }
 
 impl Brush {
-    fn draw(&mut self, own: &HWND, image: &Image, stale: bool) -> winsafe::SysResult<()> {
+    fn draw(
+        &mut self,
+        own: &HWND,
+        image: &Image,
+        screens: &Screens,
+        stale: bool,
+    ) -> winsafe::SysResult<()> {
         let size = size_of(own);
         let screen = own.GetDC()?;
-        let black = winsafe::HBRUSH::GetStockObject(co::STOCK_BRUSH::BLACK)?;
-        if image.width == 0 || image.height == 0 {
-            let all = Area::default();
-            return sides(size, all)
-                .into_iter()
-                .try_for_each(|side| screen.FillRect(side, &black));
+        let empty = image.width == 0 || image.height == 0;
+        if stale || empty {
+            let black = winsafe::HBRUSH::GetStockObject(co::STOCK_BRUSH::BLACK)?;
+            let all = RECT {
+                left: 0,
+                top: 0,
+                right: size.0,
+                bottom: size.1,
+            };
+            screen.FillRect(all, &black)?;
         }
-        let shown = fit((image.width, image.height), size.0, size.1);
-        self.bytes.clear();
-        self.bytes.extend(image.pixels.iter().flat_map(|pixel| {
-            let [red, green, blue, _] = pixel.to_le_bytes();
-            [blue, green, red, 0]
-        }));
-        let (width, height) = (image.width as i32, image.height as i32);
-        let same = |known: &(_, u32, u32)| (known.1, known.2) == (image.width, image.height);
+        if empty {
+            return Ok(());
+        }
+        screen.SetStretchBltMode(co::STRETCH_MODE::COLORONCOLOR)?;
+        let width = image.width as usize;
+        for piece in pieces((image.width, image.height), size, screens) {
+            let first = piece.first_row * width;
+            let pixels = image.pixels.get(first..first + piece.rows * width);
+            let pixels = pixels.unwrap_or_default();
+            let (wide, tall) = turned(pixels, width, piece.rotation, &mut self.bytes);
+            self.stretch(&screen, (wide as i32, tall as i32), piece.shown)?;
+        }
+        Ok(())
+    }
+
+    fn stretch(
+        &mut self,
+        screen: &winsafe::HDC,
+        from: (i32, i32),
+        shown: Area,
+    ) -> winsafe::SysResult<()> {
+        let same = |known: &(_, i32, i32)| (known.1, known.2) == from;
         if !self.canvas.as_ref().is_some_and(same) {
-            let made = screen.CreateCompatibleBitmap(width, height)?;
-            self.canvas = Some((made, image.width, image.height));
+            let made = screen.CreateCompatibleBitmap(from.0, from.1)?;
+            self.canvas = Some((made, from.0, from.1));
         }
         let Some((canvas, ..)) = &self.canvas else {
             return Ok(());
         };
         let mut info = winsafe::BITMAPINFO::default();
-        info.bmiHeader.biWidth = width;
-        info.bmiHeader.biHeight = -height;
+        info.bmiHeader.biWidth = from.0;
+        info.bmiHeader.biHeight = -from.1;
         info.bmiHeader.biPlanes = 1;
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = co::BI::RGB;
-        screen.SetDIBits(
-            canvas,
-            0,
-            image.height,
-            &self.bytes,
-            &info,
-            co::DIB::RGB_COLORS,
-        )?;
+        let rows = from.1.unsigned_abs();
+        screen.SetDIBits(canvas, 0, rows, &self.bytes, &info, co::DIB::RGB_COLORS)?;
         let source = screen.CreateCompatibleDC()?;
         let _held = source.SelectObject(&**canvas)?;
-        if stale {
-            for side in sides(size, shown) {
-                screen.FillRect(side, &black)?;
-            }
-        }
-        screen.SetStretchBltMode(co::STRETCH_MODE::COLORONCOLOR)?;
         screen.StretchBlt(
             POINT {
                 x: shown.x,
@@ -281,8 +323,8 @@ impl Brush {
             &source,
             POINT::default(),
             SIZE {
-                cx: width,
-                cy: height,
+                cx: from.0,
+                cy: from.1,
             },
             co::ROP::SRCCOPY,
         )
@@ -303,7 +345,7 @@ fn paint(raw: isize, stage: &Stage) {
         let stale = STALE.swap(false, Ordering::Relaxed);
         if stale || image.number != drawn {
             drawn = image.number;
-            if brush.draw(&own, &image, stale).is_err() {
+            if brush.draw(&own, &image, &stage.screens(), stale).is_err() {
                 brush = Brush::default();
             }
         }
@@ -432,5 +474,25 @@ impl Canvas {
         {
             self.own.SetFocus();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turned_picture_has_its_corner_where_the_touch_expects_it() {
+        let pixels = [1, 2, 3, 4, 5, 6];
+        let blue = |rotation| {
+            let mut bytes = vec![];
+            let size = turned(&pixels, 3, rotation, &mut bytes);
+            let red: Vec<u8> = bytes.chunks(4).map(|pixel| pixel[2]).collect();
+            (size, red)
+        };
+        assert_eq!(blue(0), ((3, 2), vec![1, 2, 3, 4, 5, 6]));
+        assert_eq!(blue(1), ((2, 3), vec![4, 1, 5, 2, 6, 3]));
+        assert_eq!(blue(2), ((3, 2), vec![6, 5, 4, 3, 2, 1]));
+        assert_eq!(blue(3), ((2, 3), vec![3, 6, 2, 5, 1, 4]));
     }
 }

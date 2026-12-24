@@ -3,8 +3,9 @@ use pklab_app::http::{Call, Method};
 use pklab_app::paths::Paths;
 use pklab_app::play::Player;
 use pklab_app::stage::Stage;
-use pklab_app::{py, routes, App};
-use pklab_play::Keymap;
+use pklab_app::{gate, py, routes, App};
+use pklab_emu::{Emulator, Error, Frame};
+use pklab_play::{Cartridge, Core, Keymap, Model};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -77,6 +78,14 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
 
 impl Bench {
     fn new() -> Self {
+        Self::ruled(gate::open())
+    }
+
+    fn ruled(rule: gate::Rule) -> Self {
+        Self::with(|player| player.with_rule(rule))
+    }
+
+    fn with(change: impl FnOnce(Player) -> Player) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let resources = Path::new(env!("CARGO_MANIFEST_DIR"));
         let resources = resources
@@ -86,8 +95,9 @@ impl Bench {
             .unwrap();
         let paths = Paths::new(folder.path(), resources, 9, true).unwrap();
         let (fake, stage) = (Fake::default(), Arc::new(Stage::default()));
-        let player = Player::new(Arc::clone(&stage), true);
+        let player = change(Player::new(Arc::clone(&stage), true));
         let app = App::new(paths, Box::new(player), Box::new(fake.clone()));
+        app.speech.set("fr");
         Self {
             folder,
             fake,
@@ -232,6 +242,319 @@ fn the_quick_state_asked_when_leaving_can_be_resumed() {
     assert_eq!(bench.launch(&rom, true)["ok"], false);
     assert!(bench.app.live.playing().is_none());
     assert_eq!(bench.first_byte("Un.sav"), Some(0x42));
+}
+
+#[test]
+fn the_speed_follows_the_page_and_starts_again_at_one() {
+    let bench = Bench::new();
+    assert_eq!(bench.get("fast-forward")["available"], false);
+    assert_eq!(bench.post("fast-forward", json!({"speed": 5}))["ok"], false);
+    let rom = bench.cartridge("Un", &ONCE);
+    bench.launch(&rom, false);
+    let speed = |speed: Value| bench.post("fast-forward", json!({"speed": speed}));
+    assert_eq!(speed(json!(5)), json!({"ok": true, "speed": 5}));
+    assert_eq!(speed(json!("10")), json!({"ok": true, "speed": 10}));
+    assert_eq!(speed(json!(3)), json!({"ok": false, "speed": 10}));
+    assert_eq!(speed(json!(2.0)), json!({"ok": true, "speed": 2}));
+    until("images comptées", || {
+        let shown = bench.get("fast-forward");
+        shown["fps"]
+            .as_u64()
+            .is_some_and(|fps| (90..=150).contains(&fps))
+    });
+    assert_eq!(speed(json!(100)), json!({"ok": true, "speed": 100}));
+    until("sans limite", || {
+        let shown = bench.get("fast-forward");
+        shown["fps"].as_u64().is_some_and(|fps| fps > 130)
+    });
+    assert_eq!(speed(json!(null)), json!({"ok": true, "speed": 1}));
+    speed(json!(20));
+    bench.launch(&rom, false);
+    let shown = bench.get("fast-forward");
+    assert_eq!(
+        (&shown["speed"], &shown["available"]),
+        (&json!(1), &json!(true))
+    );
+    assert_eq!(bench.get("shiny4-status")["quickState"], false);
+}
+
+#[test]
+fn a_quick_state_is_loaded_while_playing_and_the_mgba_one_is_kept() {
+    let bench = Bench::new();
+    let rom = bench.cartridge("Un", &BUTTONS);
+    let live = &bench.app.live;
+    assert_eq!(
+        live.load_state(&bench.app),
+        Err("Aucun jeu en cours".into())
+    );
+    bench.launch(&rom, false);
+    let none = live.load_state(&bench.app).unwrap_err();
+    assert!(none.starts_with("Aucun état rapide"), "{none}");
+    let state = bench.file("Un.ss1");
+    fs::write(&state, b"\x89PNG ancien").unwrap();
+    assert!(live
+        .load_state(&bench.app)
+        .unwrap_err()
+        .contains("incompatible"));
+    live.save_state(&bench.app).unwrap();
+    let kept = fs::read_dir(bench.folder.path().join("roms")).unwrap();
+    let kept: Vec<_> = kept
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| py::text(path).contains("Un.mgba-"))
+        .collect();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(fs::read(&kept[0]).unwrap(), b"\x89PNG ancien");
+    let frames = || bench.stage.link().unwrap().stats().frames;
+    until("la partie avance", || frames() > 30);
+    live.load_state(&bench.app).unwrap();
+    live.save_state(&bench.app).unwrap();
+    assert!(bench.get("fast-forward")["available"] == true);
+}
+
+#[test]
+fn every_state_goes_through_the_same_gate_and_each_run_is_new() {
+    let seen: Arc<Mutex<Vec<(gate::Moment, String)>>> = Arc::default();
+    let shut = Arc::new(Mutex::new(false));
+    let (notes, door) = (Arc::clone(&seen), Arc::clone(&shut));
+    let bench = Bench::ruled(Box::new(move |_, loading| {
+        assert!(!loading.data.is_empty() && loading.state.is_file());
+        assert!(loading.rom.ends_with("Un.gbc") && loading.save.ends_with("Un.sav"));
+        let note = (loading.moment, loading.run.to_string());
+        notes.lock().unwrap().push(note);
+        if *door.lock().unwrap() {
+            Err("échange pas encore sauvegardé".into())
+        } else {
+            Ok(())
+        }
+    }));
+    let rom = bench.cartridge("Un", &BUTTONS);
+    let live = &bench.app.live;
+    assert_eq!(live.run(), None);
+    bench.launch(&rom, false);
+    let first = live.run().unwrap();
+    assert_eq!(first.len(), 32);
+    live.save_state(&bench.app).unwrap();
+    live.load_state(&bench.app).unwrap();
+    *shut.lock().unwrap() = true;
+    let refused = live.load_state(&bench.app).unwrap_err();
+    assert_eq!(refused, "échange pas encore sauvegardé");
+    assert!(live.in_game());
+    bench.post("stop", json!({}));
+    let reply = bench.launch(&rom, true);
+    assert_eq!(
+        (&reply["ok"], &reply["error"]),
+        (&json!(false), &json!("échange pas encore sauvegardé"))
+    );
+    assert!(live.playing().is_none());
+    *shut.lock().unwrap() = false;
+    assert_eq!(bench.launch(&rom, true)["ok"], true);
+    let second = live.run().unwrap();
+    assert_ne!(first, second);
+    let seen = seen.lock().unwrap();
+    let moments: Vec<_> = seen.iter().map(|(moment, _)| *moment).collect();
+    use gate::Moment::{Launch, Playing};
+    assert_eq!(moments, [Playing, Playing, Launch, Launch]);
+    assert_eq!((&seen[0].1, &seen[3].1), (&first, &second));
+    assert_ne!(seen[2].1, second);
+}
+
+#[test]
+fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
+    let bench = Bench::new();
+    let melon = bench.folder.path().join("melonds");
+    fs::create_dir_all(&melon).unwrap();
+    let theirs =
+        "[Instance0.Keyboard]\nA = 74\n[Instance0.Window0]\nScreenLayout = 2\nScreenSizing = 1\n";
+    fs::write(melon.join("melonDS.toml"), theirs).unwrap();
+    let set = |body: Value| bench.post("game-settings", body);
+    let shown = bench.get("game-settings");
+    assert_eq!(shown["model"], Value::Null);
+    let settings = &shown["settings"];
+    assert_eq!(
+        (&settings["ds"]["A"], &settings["ds"]["B"]),
+        (&json!(74), &json!(0x5A))
+    );
+    assert_eq!(settings["screens"]["ScreenLayout"], 2);
+    assert_eq!(settings["gb"].get("X"), None);
+    assert_eq!(shown["preview"].as_array().unwrap().len(), 2);
+    let after = set(json!({"action": "set", "part": "ds", "button": "A", "code": 0x5A}));
+    assert_eq!(after["ok"], true, "{after}");
+    let ds = &after["settings"]["ds"];
+    assert_eq!((&ds["A"], &ds["B"]), (&json!(0x5A), &json!(74)));
+    let pad = set(json!({"action": "set", "part": "pad", "button": "A", "input": "South"}));
+    let pad = &pad["settings"]["pad"];
+    assert_eq!((&pad["A"], &pad["B"]), (&json!("South"), &json!("East")));
+    for wrong in [
+        json!({"action": "set", "part": "ds", "button": "A", "code": 0x70}),
+        json!({"action": "set", "part": "gb", "button": "X", "code": 0x41}),
+        json!({"action": "set", "part": "ds", "button": "Z", "code": 0x41}),
+        json!({"action": "set", "part": "ds", "button": "A", "code": 70000}),
+        json!({"action": "set", "part": "pad", "button": "A", "input": "Nez"}),
+        json!({"action": "set", "part": "screens", "screens": {"ScreenSizing": 3}}),
+        json!({"action": "set", "part": "autre"}),
+        json!([]),
+    ] {
+        let refused = set(wrong);
+        assert!(
+            refused["ok"] == false && refused["error"].is_string(),
+            "{refused}"
+        );
+        assert_eq!(refused["settings"]["ds"], *ds);
+    }
+    let screens = json!({"ScreenSizing": 4, "ScreenSwap": true});
+    let single = set(json!({"action": "set", "part": "screens", "screens": screens}));
+    assert_eq!(single["preview"].as_array().unwrap().len(), 1);
+    assert_eq!(bench.stage.screens().sizing, 4);
+    let kept = fs::read(bench.folder.path().join("reglages_jeu.json")).unwrap();
+    let again = Bench::new();
+    fs::write(again.folder.path().join("reglages_jeu.json"), kept).unwrap();
+    let settings = again.get("game-settings")["settings"].clone();
+    assert_eq!(
+        (&settings["ds"]["A"], &settings["pad"]["A"]),
+        (&json!(0x5A), &json!("South"))
+    );
+    assert_eq!(settings["screens"]["ScreenSwap"], true);
+    let back = set(json!({"action": "reset", "part": "ds"}));
+    assert_eq!(back["settings"]["ds"]["A"], 74);
+    assert_eq!(back["settings"]["pad"]["A"], "South");
+    assert_eq!(
+        fs::read_to_string(melon.join("melonDS.toml")).unwrap(),
+        theirs
+    );
+    let rom = bench.cartridge("Un", &BUTTONS);
+    set(json!({"action": "set", "part": "gb", "button": "A", "code": 0x4D}));
+    assert_eq!(bench.get("embedded-menu")["menu"], json!([]));
+    bench.launch(&rom, false);
+    assert_eq!(
+        bench.get("embedded-menu")["menu"].as_array().unwrap().len(),
+        1
+    );
+    assert_eq!(bench.get("game-settings")["model"], "gb");
+    until("repos", || bench.first_byte("Un.sav") == Some(0x0F));
+    bench.stage.controls.key(0x4D, true);
+    until("nouvelle touche", || {
+        bench.first_byte("Un.sav") == Some(0x0E)
+    });
+    bench.stage.controls.key(0x4D, false);
+    set(json!({"action": "set", "part": "gb", "button": "A", "code": 0x4B}));
+    until("repos", || bench.first_byte("Un.sav") == Some(0x0F));
+    bench.stage.controls.key(0x4B, true);
+    until("touche changée en jeu", || {
+        bench.first_byte("Un.sav") == Some(0x0E)
+    });
+    assert_eq!(
+        bench.post("quick-state", json!({"action": "save"}))["ok"],
+        true
+    );
+    assert!(bench.file("Un.ss1").is_file());
+}
+
+struct Stuck {
+    frames: u32,
+    freed: Arc<Mutex<bool>>,
+}
+
+impl Core for Stuck {}
+
+impl Emulator for Stuck {
+    fn run_frame(&mut self, _keys: u32) {
+        self.frames += 1;
+        while self.frames > 20 && !*self.freed.lock().unwrap() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn frame(&self) -> Frame<'_> {
+        Frame {
+            width: 1,
+            height: 1,
+            pixels: &[0],
+        }
+    }
+
+    fn audio_rate(&self) -> u32 {
+        32768
+    }
+
+    fn take_audio(&mut self, _out: &mut Vec<i16>) {}
+
+    fn read(&mut self, _address: u32, out: &mut [u8]) {
+        out.fill(0);
+    }
+
+    fn write(&mut self, _address: u32, _data: &[u8]) {}
+
+    fn save_data(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn load_save_data(&mut self, _data: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn save_state(&mut self) -> Result<Vec<u8>, Error> {
+        Ok(vec![1])
+    }
+
+    fn load_state(&mut self, _data: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_stuck_game_never_holds_the_page_nor_the_way_out() {
+    let freed = Arc::new(Mutex::new(false));
+    let end = Arc::clone(&freed);
+    let bench = Bench::with(|player| {
+        player.with_opener(Box::new(move |path| {
+            if !path.ends_with("Fige.gbc") {
+                return Cartridge::open(path);
+            }
+            let freed = Arc::clone(&end);
+            Ok(Cartridge::with_core(Model::GameBoy, move || {
+                let freed = Arc::clone(&freed);
+                Ok(Box::new(Stuck { frames: 0, freed }))
+            }))
+        }))
+    });
+    let stuck = bench.cartridge("Fige", &BUTTONS);
+    let sound = bench.cartridge("Un", &ONCE);
+    assert_eq!(bench.launch(&stuck, false)["ok"], true);
+    let link = bench.stage.link().unwrap();
+    until("cœur figé", || link.stats().frames >= 20);
+    let mut slowest = Duration::ZERO;
+    until("le joueur est prévenu", || {
+        let asked = Instant::now();
+        for route in [
+            "volume",
+            "fast-forward",
+            "detect-status",
+            "cheats",
+            "game-settings",
+        ] {
+            bench.get(route);
+        }
+        slowest = slowest.max(asked.elapsed());
+        !bench.warned().is_empty()
+    });
+    assert!(slowest < Duration::from_millis(500), "{slowest:?}");
+    assert!(bench.warned()[0].starts_with("Le jeu ne répond plus."));
+    let asked = Instant::now();
+    assert!(bench.app.live.save_state(&bench.app).is_err());
+    assert_eq!(
+        bench.post("give-cheat", json!({"cheat": "heal"}))["ok"],
+        false
+    );
+    assert!(asked.elapsed() < Duration::from_millis(500));
+    let asked = Instant::now();
+    assert_eq!(bench.launch(&sound, false)["ok"], true);
+    assert!(asked.elapsed() < Duration::from_secs(7));
+    until("sauvegarde écrite", || {
+        bench.first_byte("Un.sav") == Some(0x42)
+    });
+    assert_eq!(bench.warned().len(), 2);
+    bench.post("stop", json!({}));
+    *freed.lock().unwrap() = true;
 }
 
 #[test]

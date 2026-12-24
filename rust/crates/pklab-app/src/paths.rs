@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 8731;
-pub const TEST_PORT: u16 = 8732;
+pub const TEST_PORTS: [u16; 3] = [8732, 8733, 8734];
 
 #[derive(Debug, Clone)]
 pub struct Paths {
@@ -77,7 +77,7 @@ impl Paths {
                 exe.clone()
             }
         });
-        let test = variable("PKLAB_TEST_DATA_DIR").filter(|_| port == TEST_PORT);
+        let test = variable("PKLAB_TEST_DATA_DIR").filter(|_| TEST_PORTS.contains(&port));
         if let Some(base) = &test {
             return Self::new(base, &res, port, true);
         }

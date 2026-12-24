@@ -1,31 +1,72 @@
 use crate::app::{held, App};
+use crate::gate::{Loading, Moment, Rule};
 use crate::http::{Call, Method, Reply};
 use crate::live::{no_emulator, Launch, Live, Playing};
 use crate::log::Log;
+use crate::pads::{PadDesk, Pads};
+use crate::prefs::Prefs;
 use crate::py;
-use crate::stage::{Drawer, Stage};
-use crate::{screens, states};
+use crate::stage::{pieces, Area, Drawer, Stage};
+use crate::{dual, gate, screens, states};
 use pklab_live::live::State;
 use pklab_live::paths::normal_case;
 use pklab_live::tracker::Tracker;
-use pklab_play::live::Live as Reader;
-use pklab_play::{Cartridge, Event, Game, Keymap, Model, Setup, Speakers, Station};
+use pklab_play::live::{Cheat, Live as Reader};
+use pklab_play::{Cartridge, Event, Game, Model, Setup, Speakers, Speed, Station};
 use pklab_rom::report::{side_path, side_threshold};
 use pklab_save::file::create_dated;
 use pklab_save::melonds_states;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const FOREIGN_STATE: &str = "État rapide incompatible ou non vérifié. Charge ta sauvegarde normale ou crée un nouvel état dans PKLab.";
 const QUIT: &str = "Sauvegarder en Save State 1 avant de quitter ?";
+const NO_STATE: &str = "Aucun état rapide pour ce jeu. Crée-en un d'abord.";
+const OLD_STATE: &str =
+    "Cet état rapide est plus ancien que ta sauvegarde modifiée dans PKLab. Crée un nouvel état.";
+const SETTINGS: &str = "Touches et écrans";
+const NOT_PLAYING: &str = "Aucun jeu en cours";
+const NO_GAME: &str = "Aucun jeu détecté";
+const CHEATS: [(&str, &str); 6] = [
+    ("master_ball", "Master Ball"),
+    ("rare_candy", "Super Bonbon"),
+    ("money", "Argent"),
+    ("heal", "Soigner l'équipe"),
+    ("repel", "Repousse"),
+    ("exp_share", "Multi Exp"),
+];
+const FROZEN: &str = "Le jeu ne répond plus. Ta dernière sauvegarde est gardée. Retourne à la bibliothèque pour le relancer.";
+const SILENCE: Duration = Duration::from_secs(5);
+const UNLIMITED: u32 = 100;
+const PREVIEW: (i32, i32) = (240, 160);
+const COUNTED: Duration = Duration::from_millis(700);
+const PNG: &[u8] = b"\x89PNG";
+
+type Opener = Box<dyn Fn(&Path) -> Result<Cartridge, String> + Send + Sync>;
+
+struct Pulse {
+    frames: u64,
+    since: Instant,
+    told: bool,
+}
 
 struct Session {
+    run: String,
     playing: Playing,
     save: PathBuf,
     speakers: Option<Speakers>,
     reader: Reader,
     game: Game,
+    pace: Mutex<Pace>,
+    pulse: Mutex<Pulse>,
+}
+
+struct Pace {
+    since: Instant,
+    frames: u64,
+    shown: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,26 +78,16 @@ struct Sound {
 pub struct Player {
     stage: Arc<Stage>,
     silent: bool,
+    rule: Rule,
+    opener: Opener,
     session: Mutex<Option<Session>>,
     sound: Mutex<Sound>,
+    prefs: Mutex<Option<Prefs>>,
+    desk: Arc<PadDesk>,
+    pads: Mutex<Option<Pads>>,
 }
 
-fn keymap(app: &App, model: Model) -> Keymap {
-    if model == Model::NintendoDs {
-        return Keymap::load_melonds(&app.paths.file("melonds").join("melonDS.toml"));
-    }
-    let folder = if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|folder| PathBuf::from(folder).join("mGBA"))
-    } else {
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
-        config
-            .or_else(|| Some(crate::paths::home().join(".config")))
-            .map(|folder| folder.join("mgba"))
-    };
-    Keymap::load_mgba(&folder.unwrap_or_default().join("config.ini"))
-}
-
-fn setup(app: &App, rom: &str, model: Model) -> Setup {
+fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
     let side = side_path(Path::new(py::stem(rom)));
     let data = std::fs::read(&side)
         .ok()
@@ -82,7 +113,7 @@ fn setup(app: &App, rom: &str, model: Model) -> Setup {
             .collect(),
         ratio: Some(match model {
             Model::GameBoy => 10.0 / 9.0,
-            Model::NintendoDs => 2.0 / 3.0,
+            Model::NintendoDs => dual::ratio(&prefs.screens),
             _ => 1.5,
         }),
         ..Setup::default()
@@ -138,6 +169,39 @@ fn told(app: &App, event: &Event) -> Option<String> {
     None
 }
 
+fn whole(value: &Value) -> Option<i64> {
+    match value {
+        Value::Bool(on) => Some(i64::from(*on)),
+        Value::Number(number) => number
+            .as_i64()
+            .or_else(|| number.as_f64().map(|number| number as i64)),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+fn quick_state(app: &App, playing: &Playing) -> Result<PathBuf, String> {
+    let Playing { engine, rom } = playing;
+    let known = states::state1(app, engine, rom).filter(|state| state.is_file());
+    let known = known.ok_or_else(|| app.say(NO_STATE))?;
+    states::resume(app, engine, rom).ok_or_else(|| {
+        let usable = engine != "melonds" || states::made_here(&known);
+        app.say(if usable { OLD_STATE } else { FOREIGN_STATE })
+    })
+}
+
+fn keep_mgba_state(state: &Path) -> Result<(), String> {
+    let old = match std::fs::read(state) {
+        Ok(old) if old.starts_with(PNG) => old,
+        _ => return Ok(()),
+    };
+    let stem = state.file_stem().unwrap_or_default().to_string_lossy();
+    let prefix = state.with_file_name(format!("{stem}.mgba-"));
+    create_dated(&prefix, ".ss1", &old, None)
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
 fn keep_lost(app: &App, save: &Path, data: &[u8]) -> Option<PathBuf> {
     let stem = save.file_stem().unwrap_or_default().to_string_lossy();
     let name = format!("{stem}.non-ecrite-");
@@ -162,6 +226,68 @@ impl Session {
         (!game.is_null() && team, game)
     }
 
+    fn known_game(&self) -> Value {
+        if self.game.model() == Model::NintendoDs {
+            return self.detected().1;
+        }
+        let output = self.reader.output();
+        let output = output.and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+        output
+            .and_then(|data| data.get("game").cloned())
+            .unwrap_or_default()
+    }
+
+    fn cheats(&self) -> Value {
+        if self.known_game().is_null() {
+            return json!([]);
+        }
+        let fighting = self.reader.with_state(|state| state.in_battle(py::now()));
+        let shown = CHEATS.iter().map(|(key, label)| match *key {
+            "exp_share" => json!({"key": key, "label": label, "on": self.reader.exp_all()}),
+            "heal" if fighting => json!({"key": key, "label": label, "off": true}),
+            _ => json!({"key": key, "label": label}),
+        });
+        shown.collect()
+    }
+
+    fn give(&self, cheat: &str) -> Result<(), String> {
+        self.awake()?;
+        let cheat = match cheat {
+            "heal" => return self.reader.heal(),
+            "exp_share" => return self.reader.toggle_exp_all().map(drop),
+            "master_ball" => Cheat::MasterBall,
+            "rare_candy" => Cheat::RareCandy,
+            "money" => Cheat::Money,
+            "repel" => Cheat::Repel,
+            _ if self.known_game().is_null() => return Err(NO_GAME.into()),
+            _ => return Err("Triche inconnue".into()),
+        };
+        self.reader.give(cheat)
+    }
+
+    fn awake(&self) -> Result<(), String> {
+        if held(&self.pulse).told {
+            return Err(FROZEN.into());
+        }
+        Ok(())
+    }
+
+    fn just_froze(&self) -> bool {
+        let mut pulse = held(&self.pulse);
+        let frames = self.game.stats().frames;
+        if frames != pulse.frames || self.game.is_paused() || self.game.is_stopped() {
+            *pulse = Pulse {
+                frames,
+                since: Instant::now(),
+                told: false,
+            };
+            return false;
+        }
+        let frozen = !pulse.told && pulse.since.elapsed() > SILENCE;
+        pulse.told |= frozen;
+        frozen
+    }
+
     fn apply(&self, sound: Sound) {
         let track = self.game.track();
         track.set_volume(f32::from(sound.volume) / 100.0);
@@ -169,13 +295,16 @@ impl Session {
     }
 
     fn save_state(&self, app: &App) -> Result<(), String> {
+        self.awake().map_err(|error| app.say(&error))?;
         let rom = Path::new(&self.playing.rom);
         let state = if self.playing.engine == "melonds" {
             melonds_states::slot(&app.paths.base, rom, true)
                 .map_err(|error| error.to_string())?
                 .ok_or("dossier des états introuvable")?
         } else {
-            py::with(py::stem(&self.playing.rom), ".ss1")
+            let state = py::with(py::stem(&self.playing.rom), ".ss1");
+            keep_mgba_state(&state)?;
+            state
         };
         self.game.save_state_file(&state)?;
         let image = self.game.image();
@@ -188,6 +317,53 @@ impl Session {
         }
         Ok(())
     }
+
+    fn speed(&self) -> u32 {
+        match self.game.speed() {
+            Speed::Times(times) => times,
+            Speed::Unlimited => UNLIMITED,
+        }
+    }
+
+    fn set_speed(&self, times: i64) -> bool {
+        let known = Speed::STEPS
+            .into_iter()
+            .find(|step| i64::from(*step) == times);
+        let Some(times) = known.filter(|_| !self.game.is_stopped()) else {
+            return false;
+        };
+        self.game.set_speed(if times == UNLIMITED {
+            Speed::Unlimited
+        } else {
+            Speed::Times(times)
+        });
+        *held(&self.pace) = Pace::new(self.game.stats().frames);
+        true
+    }
+
+    fn pace(&self) -> Option<u64> {
+        let mut pace = held(&self.pace);
+        let spent = pace.since.elapsed();
+        if spent >= COUNTED {
+            let frames = self.game.stats().frames;
+            let made = frames.saturating_sub(pace.frames) as f64;
+            *pace = Pace {
+                shown: Some((made / spent.as_secs_f64()).round() as u64),
+                ..Pace::new(frames)
+            };
+        }
+        pace.shown.filter(|shown| *shown > 0)
+    }
+}
+
+impl Pace {
+    fn new(frames: u64) -> Self {
+        Self {
+            since: Instant::now(),
+            frames,
+            shown: None,
+        }
+    }
 }
 
 impl Player {
@@ -195,20 +371,92 @@ impl Player {
         Self {
             stage,
             silent,
+            rule: gate::open(),
+            opener: Box::new(Cartridge::open),
             session: Mutex::default(),
             sound: Mutex::new(Sound {
                 volume: 100,
                 muted: false,
             }),
+            prefs: Mutex::default(),
+            desk: Arc::default(),
+            pads: Mutex::default(),
         }
     }
 
+    pub fn with_opener(mut self, opener: Opener) -> Self {
+        self.opener = opener;
+        self
+    }
+
+    pub fn with_rule(mut self, rule: Rule) -> Self {
+        self.rule = rule;
+        self
+    }
+
+    fn prefs(&self, app: &App) -> Prefs {
+        let mut prefs = held(&self.prefs);
+        prefs.get_or_insert_with(|| Prefs::load(app)).clone()
+    }
+
+    fn follow(&self, prefs: &Prefs, session: Option<&Session>) {
+        self.desk.bind(prefs.pad_masks());
+        self.stage.set_screens(prefs.screens);
+        let Some(session) = session else {
+            return;
+        };
+        let model = session.game.model();
+        self.stage.controls.set_keymap(prefs.keymap(model));
+        if model == Model::NintendoDs {
+            let ratio = dual::ratio(&prefs.screens);
+            session.reader.set_up(|setup| setup.ratio = Some(ratio));
+        }
+    }
+
+    fn shown_settings(&self, app: &App, done: Result<(), String>) -> Value {
+        let prefs = self.prefs(app);
+        let model = held(&self.session)
+            .as_ref()
+            .map(|session| match session.game.model() {
+                Model::NintendoDs => "ds",
+                _ => "gb",
+            });
+        let preview = pieces((256, 384), PREVIEW, &prefs.screens);
+        let preview = preview.iter().map(|piece| {
+            let Area {
+                x,
+                y,
+                width,
+                height,
+            } = piece.shown;
+            json!({"top": piece.first_row == 0, "x": x, "y": y, "width": width, "height": height})
+        });
+        json!({
+            "ok": done.is_ok(), "error": done.err(), "model": model,
+            "settings": prefs.json(), "preview": preview.collect::<Vec<_>>(),
+        })
+    }
+
+    fn change_settings(&self, app: &App, data: &Value) -> Value {
+        let done = {
+            let mut prefs = held(&self.prefs);
+            let prefs = prefs.get_or_insert_with(|| Prefs::load(app));
+            prefs.change(app, data).map(|()| prefs.clone())
+        };
+        let done = done.map(|prefs| self.follow(&prefs, held(&self.session).as_ref()));
+        self.shown_settings(app, done)
+    }
+
     fn news(&self, app: &App) {
-        let events = match held(&self.session).as_ref() {
-            Some(session) => session.game.events(),
+        let (events, frozen) = match held(&self.session).as_ref() {
+            Some(session) => (session.game.events(), session.just_froze()),
             None => return,
         };
         self.tell(app, &events);
+        if frozen {
+            app.log.write("[Partie] le jeu ne répond plus");
+            app.desktop.warn(&app.say(FROZEN));
+        }
     }
 
     fn tell(&self, app: &App, events: &[Event]) {
@@ -251,15 +499,20 @@ impl Player {
         }
         let save = states::battery(app, launch.engine, launch.rom).ok_or("ROM introuvable")?;
         let state = match state {
-            Some(path) => Some(std::fs::read(&path).map_err(|error| error.to_string())?),
+            Some(path) => {
+                let data = std::fs::read(&path).map_err(|error| error.to_string())?;
+                Some((path, data))
+            }
             None => None,
         };
-        let cartridge = Cartridge::open(Path::new(launch.rom))?;
+        let run = gate::new_run()?;
+        let cartridge = (self.opener)(Path::new(launch.rom))?;
         let is_ds = cartridge.model == Model::NintendoDs;
         if is_ds != (launch.engine == "melonds") {
             return Err("ROM introuvable".into());
         }
-        if is_ds && state.as_deref().is_some_and(|state| !states::is_own(state)) {
+        let foreign = |(_, data): &(PathBuf, Vec<u8>)| !states::is_own(data);
+        if is_ds && state.as_ref().is_some_and(foreign) {
             return Err(FOREIGN_STATE.into());
         }
         if let Some(lost) = self.end(app) {
@@ -272,17 +525,24 @@ impl Player {
                 .map_err(|error| error.to_string())?;
         }
         let game = Game::start(&cartridge, Some(&save))?;
-        if let Some(state) = state {
-            game.load_state(state).map_err(|error| {
-                app.log.write(&format!("[Partie] état refusé : {error}"));
-                FOREIGN_STATE.to_string()
-            })?;
+        if let Some((state, data)) = &state {
+            let loading = Loading {
+                run: &run,
+                moment: Moment::Launch,
+                engine: launch.engine,
+                rom: launch.rom,
+                save: &save,
+                state,
+                data,
+            };
+            gate::load(app, &self.rule, &game, &loading)?;
         }
+        let prefs = self.prefs(app);
         let reader = Reader::start(
             game.link(),
             State::new(Tracker::new(&app.paths.base)),
             Box::new(station(app, launch.rom)),
-            setup(app, launch.rom, cartridge.model),
+            setup(app, launch.rom, cartridge.model, &prefs),
             &app.paths.file("multi_exp.json"),
         )?;
         let speakers = if self.silent {
@@ -297,6 +557,7 @@ impl Player {
             speakers.play(Some(game.track()));
         }
         let session = Session {
+            run,
             playing: Playing {
                 engine: launch.engine.into(),
                 rom: launch.rom.into(),
@@ -304,10 +565,16 @@ impl Player {
             save,
             speakers,
             reader,
+            pace: Mutex::new(Pace::new(game.stats().frames)),
+            pulse: Mutex::new(Pulse {
+                frames: 0,
+                since: Instant::now(),
+                told: false,
+            }),
             game,
         };
         session.apply(*held(&self.sound));
-        self.stage.controls.set_keymap(keymap(app, cartridge.model));
+        self.follow(&prefs, Some(&session));
         self.stage.show(Some(session.game.link().clone()));
         *held(&self.session) = Some(session);
         Ok(launch.rom.into())
@@ -373,8 +640,17 @@ impl Player {
         json!({"choice": choice})
     }
 
-    fn get(&self, call: &Call) -> Option<Value> {
+    fn get(&self, app: &App, call: &Call) -> Option<Value> {
         match call.target.as_str() {
+            "/api/game-settings" => Some(self.shown_settings(app, Ok(()))),
+            "/api/game-pads" => {
+                let (held, pads) = self.desk.listen();
+                Some(json!({"held": held, "pads": pads}))
+            }
+            "/api/embedded-menu" => {
+                self.playing()?;
+                Some(json!({"menu": [{"label": app.say(SETTINGS), "items": []}]}))
+            }
             "/api/detect-status" => {
                 let session = held(&self.session);
                 let (detected, game) = session.as_ref().map(Session::detected)?;
@@ -385,8 +661,39 @@ impl Player {
                 held(&self.session).as_ref()?;
                 Some(json!({"available": true, "volume": sound.volume, "muted": sound.muted}))
             }
+            "/api/cheats" => {
+                let session = held(&self.session);
+                Some(json!({"cheats": session.as_ref()?.cheats()}))
+            }
+            "/api/fast-forward" => {
+                let session = held(&self.session);
+                let session = session.as_ref()?;
+                Some(json!({
+                    "available": !session.game.is_stopped(), "speed": session.speed(),
+                    "speeds": Speed::STEPS, "fps": session.pace(), "autoReset": false,
+                }))
+            }
+            "/api/shiny4-status" => {
+                let session = held(&self.session);
+                let session = session.as_ref()?;
+                Some(json!({
+                    "active": false, "found": null, "loading": false, "kept": null, "slots": [],
+                    "timing": {"last": 0.0, "max": 0.0, "n": 0}, "speed": session.speed(),
+                    "online": false, "available": false,
+                    "quickState": session.playing.engine == "melonds",
+                }))
+            }
             _ => None,
         }
+    }
+
+    fn quick(&self, app: &App, data: &Value) -> Value {
+        let done = match data.get("action").and_then(Value::as_str) {
+            Some("save") => self.save_state(app),
+            Some("load") => self.load_state(app),
+            _ => return json!({"ok": false}),
+        };
+        json!({"ok": done.is_ok(), "error": done.err()})
     }
 
     fn post(&self, app: &App, call: &Call) -> Option<Reply> {
@@ -397,6 +704,34 @@ impl Player {
         };
         Some(Reply::json(&match call.target.as_str() {
             "/api/volume" => self.volume(&data),
+            "/api/game-settings" => self.change_settings(app, &data),
+            "/api/quick-state" => self.quick(app, &data),
+            "/api/fast-forward" => {
+                let times = whole(data.get("speed").unwrap_or(&json!(1))).unwrap_or(1);
+                let session = held(&self.session);
+                let session = session.as_ref()?;
+                json!({"ok": session.set_speed(times), "speed": session.speed()})
+            }
+            "/api/give-cheat" => {
+                let cheat = data.get("cheat").map_or_else(String::new, py::shown);
+                let session = held(&self.session);
+                let done = session.as_ref()?.give(cheat.trim());
+                json!({"ok": done.is_ok(), "error": done.err()})
+            }
+            "/api/redetect" => {
+                let session = held(&self.session);
+                let session = session.as_ref()?;
+                session.reader.follow(session.game.link());
+                json!({"ok": true})
+            }
+            "/api/nds-quick-state" => {
+                let on_ds = self.playing()?.engine == "melonds";
+                if on_ds {
+                    self.quick(app, &data)
+                } else {
+                    json!({"ok": false})
+                }
+            }
             "/api/embed-visibility" => {
                 self.stage.arrange(|layout| {
                     layout.visible = given("visible").unwrap_or(layout.visible);
@@ -427,6 +762,14 @@ impl Player {
 }
 
 impl Live for Player {
+    fn start(&self, app: &App) {
+        self.follow(&self.prefs(app), None);
+        match Pads::start(Arc::clone(&self.desk), self.stage.controls.clone()) {
+            Ok(pads) => *held(&self.pads) = Some(pads),
+            Err(error) => app.log.ignored(&error),
+        }
+    }
+
     fn answer(&self, app: &App, call: &Call) -> Option<Reply> {
         self.news(app);
         match call.method {
@@ -434,7 +777,7 @@ impl Live for Player {
                 let output = held(&self.session).as_ref()?.reader.output()?;
                 Some(Reply::typed("application/json", output.to_vec()))
             }
-            Method::Get => self.get(call).map(|value| Reply::json(&value)),
+            Method::Get => self.get(app, call).map(|value| Reply::json(&value)),
             Method::Post => self.post(app, call),
             Method::Head => None,
         }
@@ -444,6 +787,11 @@ impl Live for Player {
         held(&self.session)
             .as_ref()
             .map(|session| session.playing.clone())
+    }
+
+    fn run(&self) -> Option<String> {
+        let session = held(&self.session);
+        session.as_ref().map(|session| session.run.clone())
     }
 
     fn in_game(&self) -> bool {
@@ -484,6 +832,26 @@ impl Live for Player {
             Some(session) => session.save_state(app),
             None => Ok(()),
         }
+    }
+
+    fn load_state(&self, app: &App) -> Result<(), String> {
+        let playing = self.playing().ok_or_else(|| app.say(NOT_PLAYING))?;
+        let state = quick_state(app, &playing)?;
+        let session = held(&self.session);
+        let session = session.as_ref().filter(|now| now.playing == playing);
+        let session = session.ok_or_else(|| app.say(NOT_PLAYING))?;
+        session.awake().map_err(|error| app.say(&error))?;
+        let data = std::fs::read(&state).map_err(|error| error.to_string())?;
+        let loading = Loading {
+            run: &session.run,
+            moment: Moment::Playing,
+            engine: &playing.engine,
+            rom: &playing.rom,
+            save: &session.save,
+            state: &state,
+            data: &data,
+        };
+        gate::load(app, &self.rule, &session.game, &loading)
     }
 
     fn stop(&self, app: &App) -> Option<String> {

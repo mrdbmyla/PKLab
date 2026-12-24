@@ -5,6 +5,69 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
+const OWN: [(&str, &str, &str); 12] = [
+    (
+        "Touches et écrans",
+        "Controls and screens",
+        "Controles y pantallas",
+    ),
+    (
+        "État rapide incompatible ou non vérifié. Charge ta sauvegarde normale ou crée un nouvel état dans PKLab.",
+        "This save state is incompatible or unverified. Load your normal save or create a new save state in PKLab.",
+        "Estado rápido incompatible o no verificado. Carga tu partida normal o crea un nuevo estado en PKLab.",
+    ),
+    (
+        "Aucun état rapide pour ce jeu. Crée-en un d'abord.",
+        "No save state for this game yet. Create one first.",
+        "Aún no hay un estado rápido para este juego. Crea uno primero.",
+    ),
+    (
+        "Cet état rapide est plus ancien que ta sauvegarde modifiée dans PKLab. Crée un nouvel état.",
+        "This save state is older than the save you edited in PKLab. Create a new save state.",
+        "Este estado rápido es anterior a la partida que modificaste en PKLab. Crea un nuevo estado.",
+    ),
+    (
+        "Aucun jeu en cours",
+        "No game is running",
+        "No hay ningún juego en marcha",
+    ),
+    (
+        "Cette touche est déjà réservée par PKLab.",
+        "PKLab already uses this key.",
+        "PKLab ya usa esta tecla.",
+    ),
+    (
+        "Ta sauvegarde a été modifiée hors de cette partie. L'autre version est gardée à côté :",
+        "Your save was changed outside this game. The other version is kept next to it:",
+        "Tu partida se modificó fuera de este juego. La otra versión se guarda al lado:",
+    ),
+    (
+        "Ta sauvegarde n'a pas pu être écrite. Ne ferme pas la partie, PKLab réessaie :",
+        "Your save could not be written. Do not close the game, PKLab is trying again:",
+        "No se pudo escribir tu partida. No cierres el juego, PKLab lo intenta de nuevo:",
+    ),
+    (
+        "Le jeu s'est arrêté. Ta dernière sauvegarde est gardée. Retourne à la bibliothèque pour le relancer.",
+        "The game stopped. Your last save is kept. Go back to the library to start it again.",
+        "El juego se detuvo. Tu última partida está guardada. Vuelve a la biblioteca para iniciarlo de nuevo.",
+    ),
+    (
+        "Le jeu ne répond plus. Ta dernière sauvegarde est gardée. Retourne à la bibliothèque pour le relancer.",
+        "The game stopped responding. Your last save is kept. Go back to the library to start it again.",
+        "El juego ya no responde. Tu última partida está guardada. Vuelve a la biblioteca para iniciarlo de nuevo.",
+    ),
+    (
+        "Ta sauvegarde n'a pas pu être écrite :",
+        "Your save could not be written:",
+        "No se pudo escribir tu partida:",
+    ),
+    (
+        "Elle est gardée dans ce fichier :",
+        "It is kept in this file:",
+        "Se guarda en este archivo:",
+    ),
+];
+
 struct State {
     code: &'static str,
     dict: Option<Lang>,
@@ -53,6 +116,15 @@ impl Speech {
     }
 
     pub fn say(&self, text: &str, log: &Log) -> String {
-        self.dictionary(log).lines(text)
+        let code = {
+            let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            state.code
+        };
+        let own = OWN.iter().find(|(french, ..)| *french == text);
+        match (own, code) {
+            (Some((_, english, _)), "en") => (*english).into(),
+            (Some((.., spanish)), "es") => (*spanish).into(),
+            _ => self.dictionary(log).lines(text),
+        }
     }
 }

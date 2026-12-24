@@ -1,7 +1,7 @@
 use crate::app::{held, App};
 use crate::desktop::{Ask, Desktop};
 use crate::py;
-use crate::stage::Stage;
+use crate::stage::{Stage, Wanted};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use tao::dpi::LogicalSize;
@@ -11,6 +11,7 @@ use tao::window::{Window, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
 const QUIET: &str = include_str!("window.js");
+const PANEL: &str = include_str!("panel.js");
 
 pub enum Wish {
     Open(Ask, Sender<Option<String>>),
@@ -181,6 +182,7 @@ fn view(
         .with_hotkeys_zoom(true)
         .with_focused(true)
         .with_initialization_script_for_main_only(QUIET, true)
+        .with_initialization_script_for_main_only(PANEL, true)
         .with_navigation_handler(move |url| url.starts_with(&home) || url == "about:blank")
         .with_download_started_handler(|_, _| false)
         .with_new_window_req_handler(move |url, _| {
@@ -213,9 +215,9 @@ fn view(
 
 fn frame(events: &EventLoop<Wish>, app: &App) -> Result<Window, String> {
     let title = if app.paths.test_roms.is_some() {
-        "PKLab test 8732"
+        format!("PKLab test {}", app.paths.port)
     } else {
-        "PKLab"
+        "PKLab".into()
     };
     let builder = WindowBuilder::new()
         .with_title(title)
@@ -251,6 +253,19 @@ pub fn run(
     let proxy = events.create_proxy();
     stage.on_change(Box::new(move || {
         let _ = proxy.send_event(Wish::Arrange);
+    }));
+    let worker = Arc::clone(app);
+    stage.on_wish(Box::new(move |wanted| {
+        let app = Arc::clone(&worker);
+        std::thread::spawn(move || {
+            let done = match wanted {
+                Wanted::SaveState => app.live.save_state(&app),
+                Wanted::LoadState => app.live.load_state(&app),
+            };
+            if let Err(error) = done {
+                app.desktop.warn(&error);
+            }
+        });
     }));
     #[cfg(windows)]
     let mut canvas = crate::win::Canvas::new(handle, stage)

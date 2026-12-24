@@ -334,7 +334,7 @@ fn a_broken_patched_state_is_recovered_before_resuming() {
         "state1?engine=melonds&rom={}",
         percent_encoding::utf8_percent_encode(&py::text(&rom), percent_encoding::NON_ALPHANUMERIC)
     );
-    assert_eq!(bench.get(&query)["exists"], true);
+    assert_eq!(bench.get(&query)["exists"], false);
     let later = later + Duration::from_secs(5);
     let broken = [b"MELN".as_slice(), &[9; 60]].concat();
     write(&state, &broken, later);
@@ -343,8 +343,10 @@ fn a_broken_patched_state_is_recovered_before_resuming() {
     assert_eq!(bench.get(&query)["exists"], false);
     assert_eq!(fs::read(&state).unwrap(), broken);
     write(&kept, &good, later);
-    assert_eq!(bench.get(&query)["exists"], true);
+    assert_eq!(bench.get(&query)["exists"], false);
     assert_eq!(fs::read(&state).unwrap(), good);
+    write(&state, b"PKLABNDS et la suite", later);
+    assert_eq!(bench.get(&query)["exists"], true);
 }
 
 #[test]

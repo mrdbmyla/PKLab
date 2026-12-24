@@ -39,6 +39,10 @@ pub trait Live: Send + Sync {
         None
     }
 
+    fn run(&self) -> Option<String> {
+        None
+    }
+
     fn launch(&self, app: &App, launch: &Launch) -> Result<String, String> {
         no_emulator(app, launch)
     }
@@ -52,6 +56,10 @@ pub trait Live: Send + Sync {
     }
 
     fn save_state(&self, _app: &App) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn load_state(&self, _app: &App) -> Result<(), String> {
         Ok(())
     }
 

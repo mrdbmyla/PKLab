@@ -1,10 +1,13 @@
 use crate::app::held;
+use crate::dual::{place, Matrix, Placed, Screens};
 use pklab_play::{Controls, Link, Model};
 use std::sync::Mutex;
 
 const BAR: f64 = 48.0;
 const PANEL: f64 = 320.0;
 const TOUCH: (i32, i32) = (256, 192);
+const DUAL: (u32, u32) = (256, 384);
+const EDGE: f64 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drawer {
@@ -92,14 +95,63 @@ pub fn fit(image: (u32, u32), width: i32, height: i32) -> Area {
     }
 }
 
-fn touched(at: (i32, i32), size: (i32, i32), stay: bool) -> Option<(u16, u16)> {
-    let shown = fit((256, 384), size.0, size.1);
-    let inside = |at: i32, start: i32, length: i32, cells: i32| {
-        let cell = f64::from(at - start) * f64::from(cells) / f64::from(length.max(1));
-        cell.floor() as i32
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Piece {
+    pub first_row: usize,
+    pub rows: usize,
+    pub shown: Area,
+    pub rotation: u8,
+}
+
+fn placed(size: (i32, i32), screens: &Screens) -> Placed {
+    let (width, height) = (f64::from(size.0.max(1)), f64::from(size.1.max(1)));
+    let large = |placed: &Placed| {
+        let mut screens = [placed.0, placed.1].into_iter().flatten();
+        screens.all(|screen| {
+            let [left, top, right, bottom] = screen.corners();
+            left >= -1.0 && top >= -1.0 && right - left >= 1.0 && bottom - top >= 1.0
+        })
     };
-    let x = inside(at.0, shown.x, shown.width, TOUCH.0);
-    let y = inside(at.1, shown.y, shown.height, TOUCH.1 * 2) - TOUCH.1;
+    place(width, height, screens)
+        .filter(large)
+        .or_else(|| place(width, height, &Screens::default()))
+        .unwrap_or_default()
+}
+
+pub fn pieces(image: (u32, u32), size: (i32, i32), screens: &Screens) -> Vec<Piece> {
+    let rows = image.1 as usize;
+    if image != DUAL {
+        return vec![Piece {
+            first_row: 0,
+            rows,
+            shown: fit(image, size.0, size.1),
+            rotation: 0,
+        }];
+    }
+    let (top, bottom) = placed(size, screens);
+    let piece = |screen: Matrix, first_row: usize| {
+        let [left, top, right, bottom] = screen.corners().map(|edge| edge.round() as i32);
+        Piece {
+            first_row,
+            rows: rows / 2,
+            shown: Area {
+                x: left,
+                y: top,
+                width: (right - left).max(1),
+                height: (bottom - top).max(1),
+            },
+            rotation: screens.rotation % 4,
+        }
+    };
+    let top = top.map(|screen| piece(screen, 0));
+    let bottom = bottom.map(|screen| piece(screen, rows / 2));
+    top.into_iter().chain(bottom).collect()
+}
+
+fn touched(at: (i32, i32), size: (i32, i32), stay: bool, screens: &Screens) -> Option<(u16, u16)> {
+    let (_, bottom) = placed(size, screens);
+    let (x, y) = bottom?.back(f64::from(at.0), f64::from(at.1))?;
+    let (x, y) = ((x + EDGE).floor() as i32, (y + EDGE).floor() as i32);
     if !stay && !((0..TOUCH.0).contains(&x) && (0..TOUCH.1).contains(&y)) {
         return None;
     }
@@ -108,14 +160,23 @@ fn touched(at: (i32, i32), size: (i32, i32), stay: bool) -> Option<(u16, u16)> {
 }
 
 type Hook = Box<dyn Fn() + Send + Sync>;
+type Wished = Box<dyn Fn(Wanted) + Send + Sync>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wanted {
+    SaveState,
+    LoadState,
+}
 
 #[derive(Default)]
 pub struct Stage {
     pub controls: Controls,
     layout: Mutex<Layout>,
+    screens: Mutex<Screens>,
     link: Mutex<Option<Link>>,
     touching: Mutex<bool>,
     changed: Mutex<Option<Hook>>,
+    wished: Mutex<Option<Wished>>,
 }
 
 impl Stage {
@@ -123,10 +184,29 @@ impl Stage {
         *held(&self.changed) = Some(hook);
     }
 
+    pub fn on_wish(&self, hook: Wished) {
+        *held(&self.wished) = Some(hook);
+    }
+
+    pub fn wish(&self, wanted: Wanted) {
+        if let Some(hook) = held(&self.wished).as_ref() {
+            hook(wanted);
+        }
+    }
+
     pub fn tell(&self) {
         if let Some(hook) = held(&self.changed).as_ref() {
             hook();
         }
+    }
+
+    pub fn screens(&self) -> Screens {
+        *held(&self.screens)
+    }
+
+    pub fn set_screens(&self, screens: Screens) {
+        *held(&self.screens) = screens;
+        self.tell();
     }
 
     pub fn layout(&self) -> Layout {
@@ -185,7 +265,7 @@ impl Stage {
         let link = self
             .link()
             .filter(|link| link.model() == Model::NintendoDs && !self.layout().blocked());
-        let point = touched(at, size, stay);
+        let point = touched(at, size, stay, &self.screens());
         if let Some((link, point)) = link.zip(point) {
             *held(&self.touching) = true;
             link.set_touch(Some(point));
@@ -265,6 +345,7 @@ mod tests {
     #[test]
     fn only_the_bottom_screen_is_touched() {
         let size = (256, 384);
+        let touched = |at, size, stay| touched(at, size, stay, &Screens::default());
         assert_eq!(touched((0, 192), size, false), Some((0, 0)));
         assert_eq!(touched((255, 383), size, false), Some((255, 191)));
         assert_eq!(touched((100, 100), size, false), None);
@@ -274,5 +355,43 @@ mod tests {
             touched((300 + 256, 384), (1112, 768), false),
             Some((128, 0))
         );
+    }
+
+    #[test]
+    fn two_screens_follow_the_choice_of_the_player() {
+        let usual = pieces((256, 384), (1112, 768), &Screens::default());
+        let shown: Vec<_> = usual.iter().map(|piece| piece.shown).collect();
+        assert_eq!(shown, [area(300, 0, 512, 384), area(300, 384, 512, 384)]);
+        assert_eq!((usual[1].first_row, usual[1].rows), (192, 192));
+        let beside = Screens {
+            layout: 2,
+            swapped: true,
+            ..Screens::default()
+        };
+        let shown = pieces((256, 384), (1024, 400), &beside);
+        assert_eq!(shown[0].shown, area(512, 8, 512, 384));
+        assert_eq!(touched((0, 8), (1024, 400), false, &beside), Some((0, 0)));
+        assert_eq!(touched((600, 20), (1024, 400), false, &beside), None);
+        let turned = Screens {
+            rotation: 1,
+            sizing: 5,
+            ..Screens::default()
+        };
+        let shown = pieces((256, 384), (192, 256), &turned);
+        assert_eq!((shown.len(), shown[0].rotation), (1, 1));
+        assert_eq!(touched((191, 0), (192, 256), true, &turned), Some((0, 1)));
+        let hidden = Screens {
+            sizing: 4,
+            ..Screens::default()
+        };
+        assert_eq!(touched((100, 100), (256, 192), true, &hidden), None);
+        let tiny = Screens {
+            layout: 2,
+            sizing: 1,
+            ..Screens::default()
+        };
+        assert_eq!(pieces((256, 384), (50, 50), &tiny).len(), 2);
+        let single = pieces((240, 160), (1216, 842), &beside);
+        assert_eq!(single[0].shown, area(0, 15, 1216, 811));
     }
 }

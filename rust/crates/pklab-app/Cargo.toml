@@ -10,9 +10,14 @@ build = "build.rs"
 name = "PKLab"
 path = "src/main.rs"
 
+[dev-dependencies]
+pklab-emu = { path = "../pklab-emu" }
+
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 flate2 = "1"
+getrandom = "0.4"
+gilrs = { version = "0.11.2", default-features = false, features = ["xinput"] }
 http-body-util = "0.1"
 httpdate = "1"
 indexmap = "2"

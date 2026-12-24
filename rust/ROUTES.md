@@ -2,7 +2,7 @@
 
 Lu dans `Handler` (`app.py:7444-8181`). `pklab-app` = caisse du socle. « Accroche » = la route passe d'abord par le trait `Live` ; sans jeu elle rend la réponse indiquée.
 
-Parties GB, GBA et DS : l'accroche est `src/play.rs` (24/12/2026). Branchés : lancement, arrêt, `detect-status`, `pokemon_battle_data.json`, volume, place de l'image, question de fermeture. Pas encore : actions en jeu, vitesse, états rapides, manettes, chasse x4, 3DS, coop (`coop_direct_unreachable`). Écart voulu avec Python : une position hors limites donne « Emplacement du Pokémon invalide ».
+Parties GB, GBA et DS : l'accroche est `src/play.rs` (24/12/2026). Branchés : lancement, arrêt, `detect-status`, `pokemon_battle_data.json`, volume, place de l'image, question de fermeture, vitesse, états rapides, triches, touches, manettes, écrans DS. Pas encore : cartes à télécharger, chances de capture, chasse x4, 3DS, coop (`coop_direct_unreachable`). Tout chargement d'état passe par `src/gate.rs` (`Rule`, `Loading`), où se branchera la règle des échanges ; `Live::run()` donne l'identifiant neuf de chaque lancement. Écart voulu avec Python : une position hors limites donne « Emplacement du Pokémon invalide ».
 
 ## Règles communes
 
@@ -44,8 +44,10 @@ Fichiers statiques : `BASE_DIR` puis dossier des ressources ; `Last-Modified`, 3
 | `/api/shiny4-status` | | `{active, found, loading, kept, slots, timing, speed, online, quickState, available}` | accroche |
 | `/api/update-progress` | | `{done, total}` | accroche (updater) |
 | `/api/check-update`* | `local=1` | `{ok, version, configured, …}` ; hors ligne `ok: false` + `error` | pklab-app (`local=1`), accroche |
-| `/api/embedded-menu` | | `{menu: []}` | accroche |
-| `/api/cheats` | | `{cheats: []}` | accroche |
+| `/api/embedded-menu` | | `{menu}` ; en jeu, une entrée qui ouvre `src/panel.js` | accroche |
+| `/api/game-settings` | | `{ok, error, model, settings: {ds, gb, pad, screens}, preview}` ; propre à Rust | accroche |
+| `/api/game-pads` | | `{held, pads}` ; suspend la manette en jeu 0,6 s ; propre à Rust | accroche |
+| `/api/cheats` | | `{cheats: [{key, label, on, off}]}` | accroche |
 | `/api/detect-status` | | `{detected: false, game: null}` | accroche |
 | `/api/azahar-install` | | `{state, done, total, error, installed}` | pklab-app ; téléchargement : accroche |
 | `/api/volume` | | `{available, volume, muted}` | accroche |
@@ -106,6 +108,8 @@ Fichiers statiques : `BASE_DIR` puis dossier des ressources ; `Last-Modified`, 3
 | `/api/shiny4-start`, `-quit`, `-reset`, `-keep` | `i` pour keep | `{ok, error}` | accroche |
 | `/api/stop` | | `{ok: true}` | accroche |
 | `/api/sidebar` | `collapsed`, `band` | `{ok: true}` | accroche |
+| `/api/game-settings` | `action` = `set`, `reset` ; `part` = `ds`, `gb`, `pad`, `screens` ; `button`, `code`, `input`, `screens` | comme la lecture ; propre à Rust | accroche |
+| `/api/quick-state` | `action` = `save`, `load` | `{ok, error}`, tous jeux ; propre à Rust | accroche |
 | `/api/nds-quick-state` | `action` = `save`, `load` | `{ok: false}` sans jeu DS | accroche |
 | `/api/embedded-menu-command` | `id` | `{ok}` | accroche |
 
