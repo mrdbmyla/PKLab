@@ -181,7 +181,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
-| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; actions, vitesse, états, manettes, chasse x4, 3DS, réseau et mise à jour NON branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
+| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop et mise à jour NON branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
 | `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
 | `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; NON branché au cœur 3DS |
 | `azahar_screens.py` | 142 | pklab-live | à faire | |
