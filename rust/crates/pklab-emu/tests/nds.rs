@@ -1,0 +1,303 @@
+use chrono::{NaiveDate, NaiveDateTime};
+use pklab_emu::nds::{NintendoDs, SAVE_SIZE, TOP_SCREEN};
+use pklab_emu::{key, Emulator, Error};
+use std::sync::Arc;
+
+const CODE: usize = 0x8000;
+const ARM7: usize = 0x9000;
+const DATA: u32 = 0x0200_0800;
+const OUT: u32 = 0x0210_0000;
+const OUT7: u32 = 0x0220_0000;
+
+fn put(rom: &mut [u8], offset: usize, value: u32) {
+    rom[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+}
+
+#[derive(Default)]
+struct Program(Vec<u32>);
+
+impl Program {
+    fn set(&mut self, register: u32, value: u32) {
+        self.0
+            .extend([0xE59F_0000 | register << 12, 0xEA00_0000, value]);
+    }
+
+    fn call(&mut self, number: u32, arguments: [u32; 4]) {
+        for (register, value) in (0..).zip(arguments) {
+            self.set(register, value);
+        }
+        self.0.push(0xEF00_0000 | number << 16);
+    }
+
+    fn store(&mut self, register: u32, address: u32) {
+        self.set(4, address);
+        self.0.push(0xE584_0000 | register << 12);
+    }
+}
+
+fn rom(code: &[u8; 4], arm9: &Program, arm7: &Program, data: &[u8]) -> Vec<u8> {
+    let mut rom = vec![0; 0x2_0000];
+    rom[..7].copy_from_slice(b"PM_TEST");
+    rom[12..16].copy_from_slice(code);
+    for (field, start, target) in [(0x20, CODE, 0x0200_0000), (0x30, ARM7, 0x0238_0000)] {
+        put(&mut rom, field, start as u32);
+        put(&mut rom, field + 4, target);
+        put(&mut rom, field + 8, target);
+        put(&mut rom, field + 12, 0x1000);
+    }
+    for (program, start) in [(arm9, CODE), (arm7, ARM7)] {
+        for (i, value) in program.0.iter().chain(&[0xEAFF_FFFE]).enumerate() {
+            put(&mut rom, start + i * 4, *value);
+        }
+        assert!(program.0.len() * 4 < 0x800);
+    }
+    rom[CODE + 0x800..CODE + 0x800 + data.len()].copy_from_slice(data);
+    rom
+}
+
+fn noon() -> NaiveDateTime {
+    NaiveDate::from_ymd_opt(2026, 12, 24)
+        .unwrap()
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+}
+
+fn start(rom: Vec<u8>) -> NintendoDs {
+    NintendoDs::with_clock(Arc::new(rom), Box::new(noon)).unwrap()
+}
+
+fn idle() -> Vec<u8> {
+    rom(b"ADAF", &Program::default(), &Program::default(), &[])
+}
+
+fn read(core: &mut NintendoDs, address: u32, size: usize) -> Vec<u8> {
+    let mut out = vec![0; size];
+    core.read(address, &mut out);
+    out
+}
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn bytes(&mut self, size: usize) -> Vec<u8> {
+        (0..size).map(|_| (self.next() >> 32) as u8).collect()
+    }
+}
+
+#[test]
+fn bios_calls_of_both_processors() {
+    let mut data = vec![0; 0x100];
+    data[..8].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    data[0x10..0x1C].copy_from_slice(&[0x10, 10, 0, 0, 0x20, b'a', b'b', 0x40, 1, b'c', 0, 0]);
+    data[0x20..0x2A].copy_from_slice(&[0x30, 7, 0, 0, 0x81, b'x', 0x02, b'1', b'2', b'3']);
+    data[0x30..0x38].copy_from_slice(&[0x81, 4, 0, 0, 5, 1, 1, 0xFF]);
+    data[0x40..0x4A].copy_from_slice(&[0x82, 6, 0, 0, 0xFF, 0, 1, 0, 0, 0x80]);
+    data[0x50..0x52].copy_from_slice(&[0b1110_0100, 0x1B]);
+    data[0x58..0x60].copy_from_slice(&[2, 0, 2, 8, 0x10, 0, 0, 0]);
+    data[0x60..0x68].copy_from_slice(&[2, 0, 2, 8, 0x10, 0, 0, 0x80]);
+    let mut arm9 = Program::default();
+    arm9.call(0x0B, [DATA, OUT, 4, 0]);
+    arm9.call(0x0B, [DATA, OUT + 0x10, 1 << 24 | 1 << 26 | 3, 0]);
+    arm9.call(0x0C, [DATA, OUT + 0x20, 1 << 24 | 8, 0]);
+    arm9.call(0x16, [DATA + 0x30, OUT + 0xA0, 0, 0]);
+    arm9.call(0x18, [DATA + 0x40, OUT + 0xB0, 0, 0]);
+    let mut arm7 = Program::default();
+    for (program, out) in [(&mut arm9, OUT), (&mut arm7, OUT7)] {
+        program.call(0x09, [0x8000_0000, u32::MAX, 0, 0]);
+        for (register, offset) in [(0, 0x40), (1, 0x44), (3, 0x48)] {
+            program.store(register, out + offset);
+        }
+        program.call(0x11, [DATA + 0x10, out + 0x50, 0, 0]);
+        program.call(0x14, [DATA + 0x20, out + 0x60, 0, 0]);
+        program.call(0x10, [DATA + 0x50, out + 0x70, DATA + 0x58, 0]);
+        program.call(0x10, [DATA + 0x50, out + 0x80, DATA + 0x60, 0]);
+    }
+    let mut core = start(rom(b"ADAF", &arm9, &arm7, &data));
+    for _ in 0..3 {
+        core.run_frame(0);
+    }
+    assert!(!core.is_stopped());
+    let mut at = |address, size| read(&mut core, address, size);
+    assert_eq!(at(OUT, 10), [1, 2, 3, 4, 5, 6, 7, 8, 0, 0]);
+    assert_eq!(at(OUT + 0x10, 13), [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 3, 4, 0]);
+    assert_eq!(at(OUT + 0x20, 32), [1, 2, 3, 4].repeat(8));
+    assert_eq!(at(OUT + 0xA0, 5), [5, 6, 7, 6, 0]);
+    assert_eq!(at(OUT + 0xB0, 7), [0xFF, 0, 0, 1, 0, 0x81, 0]);
+    for out in [OUT, OUT7] {
+        assert_eq!(at(out + 0x40, 4), 0x8000_0000u32.to_le_bytes());
+        assert_eq!(at(out + 0x44, 4), [0; 4]);
+        assert_eq!(at(out + 0x48, 4), 0x8000_0000u32.to_le_bytes());
+        assert_eq!(at(out + 0x50, 11), *b"ababababac\0");
+        assert_eq!(at(out + 0x60, 8), *b"xxxx123\0");
+        assert_eq!(at(out + 0x70, 8), [0, 17, 18, 19, 19, 18, 17, 0]);
+        assert_eq!(at(out + 0x80, 8), [16, 17, 18, 19, 19, 18, 17, 16]);
+    }
+}
+
+#[test]
+fn screens_audio_and_memory() {
+    let mut core = start(idle());
+    let mut audio = vec![];
+    for _ in 0..60 {
+        core.set_touch(Some((255, 255)));
+        core.set_microphone(&[1000; 735]);
+        core.run_frame(key::A | key::X | key::Y | 0xFFFF_0000);
+        core.take_audio(&mut audio);
+    }
+    assert!(!core.is_stopped());
+    let expected = core.audio_rate() as usize * 2;
+    assert!(
+        audio.len().abs_diff(expected) < expected / 50,
+        "{}",
+        audio.len()
+    );
+    let frame = core.frame();
+    assert_eq!((frame.width, frame.height), (256, 384));
+    assert_eq!(frame.pixels.len(), TOP_SCREEN * 2);
+    core.write(0x0230_0000, &[1, 2, 3]);
+    assert_eq!(read(&mut core, 0x0230_0000, 3), [1, 2, 3]);
+    assert_eq!(read(&mut core, 0x0270_0000, 3), [1, 2, 3]);
+    core.write(0x02FF_FFFF, &[9, 9]);
+    assert_eq!(read(&mut core, 0x02FF_FFFF, 2), [9, 0]);
+    core.write(u32::MAX, &[7; 4]);
+    assert_eq!(read(&mut core, u32::MAX, 4), [0; 4]);
+}
+
+#[test]
+fn save_is_kept_byte_for_byte_and_bad_sizes_are_refused() {
+    let mut core = start(idle());
+    assert!(core.save_data().unwrap() == [0xFF; SAVE_SIZE]);
+    let save = Random(5).bytes(SAVE_SIZE);
+    core.load_save_data(&save).unwrap();
+    for size in [
+        0,
+        1,
+        512,
+        SAVE_SIZE / 2,
+        SAVE_SIZE - 1,
+        SAVE_SIZE + 1,
+        SAVE_SIZE * 2,
+    ] {
+        assert_eq!(
+            core.load_save_data(&vec![0; size]),
+            Err(Error::BadSaveSize {
+                expected: SAVE_SIZE,
+                got: size
+            })
+        );
+    }
+    core.run_frame(0);
+    assert!(core.save_data().unwrap() == save);
+}
+
+#[test]
+fn infrared_follows_the_game_code() {
+    let none = Program::default();
+    for (code, infrared) in [
+        (b"ADAF", false),
+        (b"CPUF", false),
+        (b"IPGF", true),
+        (b"IRAF", true),
+        (b"IREF", true),
+    ] {
+        assert_eq!(start(rom(code, &none, &none, &[])).has_infrared(), infrared);
+    }
+}
+
+#[test]
+fn state_replays_identically() {
+    let mut counter = Program::default();
+    counter.set(5, OUT);
+    counter.0.extend([0xE286_6001, 0xE585_6000, 0xEAFF_FFFC]);
+    let mut core = start(rom(b"ADAF", &counter, &Program::default(), &[]));
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    let mut results = vec![];
+    for _ in 0..2 {
+        for _ in 0..5 {
+            core.run_frame(key::B);
+        }
+        results.push(core.save_state().unwrap());
+        core.load_state(&state).unwrap();
+    }
+    assert!(results[0] == results[1] && results[0] != state);
+}
+
+#[test]
+fn hostile_states_are_refused_and_change_nothing() {
+    let mut core = start(idle());
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    let mut random = Random(11);
+    for size in [0, 7, 8, 19, 20, 21, 4096, state.len() - 1] {
+        assert!(core.load_state(&state[..size]).is_err());
+        assert!(core.load_state(&random.bytes(size)).is_err());
+    }
+    for _ in 0..10 {
+        let mut bad = state.clone();
+        bad[random.next() as usize % state.len()] ^= 0x10;
+        assert!(core.load_state(&bad).is_err());
+    }
+    let mut unreadable = state[..5000].to_vec();
+    let mut crc = flate2::Crc::new();
+    crc.update(&unreadable[20..]);
+    unreadable[16..20].copy_from_slice(&crc.sum().to_le_bytes());
+    assert_eq!(
+        core.load_state(&unreadable),
+        Err(Error::BadState("unreadable state"))
+    );
+    assert!(core.save_state().unwrap() == state);
+    let none = Program::default();
+    let mut other = start(rom(b"CPUF", &none, &none, &[]));
+    assert_eq!(
+        other.load_state(&state),
+        Err(Error::BadState("state of another game"))
+    );
+}
+
+#[test]
+fn hostile_roms_never_panic() {
+    let refused = |rom: Vec<u8>| NintendoDs::new(Arc::new(rom)).is_err();
+    let mut random = Random(77);
+    for size in [0, 1, 0x16F, 0x170, 0x3FFF, 0x4000, 0x2_0000] {
+        assert!(refused(vec![0; size]));
+        assert!(refused(vec![0xFF; size]));
+        assert!(refused(random.bytes(size)));
+    }
+    let good = idle();
+    assert!(refused(good[..0x9800].to_vec()));
+    for field in [0x20, 0x24, 0x28, 0x2C, 0x30, 0x34, 0x38, 0x3C, 0x80] {
+        let mut bad = good.clone();
+        put(&mut bad, field, 0xFFFF_FFF0);
+        assert!(refused(bad), "{field:#x}");
+    }
+    for _ in 0..40 {
+        let mut noise = good.clone();
+        let code = random.bytes(0x2000);
+        noise[CODE..CODE + 0x2000].copy_from_slice(&code);
+        let Ok(mut core) = NintendoDs::new(Arc::new(noise)) else {
+            continue;
+        };
+        for _ in 0..5 {
+            core.run_frame(random.next() as u32);
+        }
+        assert_eq!(core.save_data().unwrap().len(), SAVE_SIZE);
+        assert_eq!(core.frame().pixels.len(), TOP_SCREEN * 2);
+    }
+}
+
+#[test]
+fn unaligned_rom_size_reads_zero_past_its_end() {
+    let mut odd = idle();
+    odd.truncate(0x1_2345);
+    let mut core = start(odd);
+    core.run_frame(0);
+    assert!(!core.is_stopped());
+}

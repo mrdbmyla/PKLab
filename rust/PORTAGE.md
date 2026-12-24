@@ -17,7 +17,7 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 | GBA | `portlandhodl/rgba` 7fcca2e (MPL-2.0) + correctif | 5 jeux FR sur 5 : vraie sauvegarde chargée, équipe lue en RAM (sommes justes), images correctes, 755 à 1 893 i/s, quatre instances sans perte | Retenu, voir la porte de validation |
 | GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Retenu, voir la porte de validation |
 | GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
-| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Retenu, porte passée avec réserves ; deux dépendances sans licence à remplacer avant intégration |
+| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Retenu et intégré (`rust/vendor/dust`, `pklab-emu`), porte passée avec réserves |
 | DS | `LouisMareau/pipit` 144598e (MIT) | 3 jeux sur 5, image fausse | Écarté |
 | 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots + JIT cranelift | 4 jeux sur 4, 248 à 265 i/s x1 | Retenu, porte passée avec réserves, à intégrer |
 
@@ -60,8 +60,8 @@ Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Di
 
 - `dust` : cinq jeux FR, sauvegarde chargée, équipe lue identique, son produit, horloge relue, états rejoués à l'identique, sauvegarde en jeu relue par l'éditeur Python et acceptée par DeSmuME. Aucun BIOS ni micrologiciel Nintendo nécessaire.
 - `pipit` écarté : Platine et SoulSilver bloqués, image fausse, deux fois plus lent.
-- BLOQUANT avant distribution : `emu-utils` (fff4bcd) et `arm-decoder` (f853ca6), dépendances de `dust`, n'ont aucune licence (vérifié sur GitHub). Réécriture propre lancée.
-- Compilateur figé à `nightly-2025-12-17` pour `dust`.
+- Licence réglée : `emu-utils` et `arm-decoder` (sans licence) remplacées par des caisses écrites pour PKLab (GPL-3.0-only), sans ouvrir le code d'origine. Contrôle de l'orchestrateur : 0 écart sur Diamant, Platine, SoulSilver et Blanche ; Noire 2 en cours.
+- `dust` adapté à Rust stable 1.100.1 : plus besoin de nightly.
 - Réglages Wi-Fi à ajouter au micrologiciel généré, sinon « Erreur de communication » en 4G.
 - Windows bride les processus sans fenêtre (240 contre 83 à 100 i/s) : désactiver avec `SetProcessInformation`.
 - `dp.sav` : le jeu annonce un bloc corrompu que `save_editor.py` ne signale pas. À étudier.
@@ -141,6 +141,7 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-data::pyrand` (hasard de Python) | vérifié | 16 graines x 400 opérations identiques à Python 3.11.9 (`tests/python_oracle.rs`) | graine entière au-delà de 64 bits ou négative (non utilisée) |
 | `pklab-data::pyjson` (`json.dumps`) | vérifié | plus de 5 000 décimaux et 4 documents identiques | texte `-0` ou entier de plus de 64 bits lu depuis un JSON |
 | `pklab-emu` (interface commune, cœurs GB et GBA) | porté | 11 tests : Flash, horloge des `.sav`, états, tailles fausses, son | voir la porte de validation |
+| `pklab-emu` (cœur DS, écriture du `.sav`) | porté | 24 tests dans la caisse ; rapporté par le sous-agent : image et sauvegarde identiques au banc sur 5 jeux, 30 allers-retours melonDS sur 30, 60 arrêts brutaux sans perte, 188 à 250 i/s x1 et 131 à 165 x4 | son écouté, micro, longue partie ; mise en veille : arrête la console émulée ; `.sav` modifié par un autre programme pendant la partie : écrasé ; fichiers `.pklab-*` laissés par un arrêt brutal à nettoyer ; `.sav` de taille autre que 512 Ko refusé |
 | `pklab-save` (lecture, édition, réparation, conversion, copies, états melonDS) | porté | 77 tests ; 9 851 éditions et 1 634 réparations ou conversions de vraies sauvegardes identiques à Python | jeu réel ; pannes simulées (`fsync`, copie de secours) ; routes de `app.py` |
 | `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | aucune copie essayée en jeu ; contrôle d'espace disque avant copie ; réduction de couleurs des sprites 666 et 680 ; Hardcore seul sur Soleil 9,2 s contre 3,8 s en Python, cause inconnue |
 | `pklab-live` (lecture en direct 2G/3G, écritures, journal, cartes) | porté en 2G/3G | 36 tests ; rapporté par le sous-agent : vrai mGBA sur 24 passages, 41 398 sorties des ponts et 78 795 sorties d'interface sans écart à mémoire égale | application, vraie partie, téléchargement des cartes, ROMs non françaises ; rejeu de Rubis et Saphir en combat décalé de quelques images |

@@ -1,0 +1,9 @@
+[package]
+name = "arm-decoder"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Tables de decodage ARMv4T et ARMv5TE ecrites pour PKLab"
+publish = false
+
+[dependencies]

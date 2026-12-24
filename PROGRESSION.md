@@ -4,7 +4,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 ## Portage en Rust (24/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
 - Fait : Rust et WinLibs GCC installés ; workspace `rust/` ; hasard et JSON de Python reproduits à l'identique (`pklab-data`, 50fad4a). Vérifier : `python -B rust/cargo.py check`.
 - GBA/GB : cœur `rgba` retenu et intégré (`rust/vendor/rgba`, 12 modifications notées), caisse `pklab-emu`. Marche, combat et sauvegarde en jeu comparés à mGBA sur les 8 jeux FR. ROMs randomisées et relecture des `.sav` vérifiées. Reste : son, horloge en jeu, vitesse de mGBA (PORTAGE.md).
-- En cours, sous-agents en arrière-plan sans commit : cœur DS `dust` (porte passée, banc et `dust.patch` dans `_3dstest/rust_proto/ds`, dépendances sans licence réécrites dans `_3dstest/rust_proto/ds_libre`), cœur 3DS (`_3dstest/rust_proto/ctr`). Fenêtre : `wry` retenu.
+- En cours, sous-agents en arrière-plan sans commit : cœur 3DS (`_3dstest/rust_proto/ctr`). Fenêtre : `wry` retenu.
 - Reprise : lire les comptes rendus ou l'état de ces dossiers, lancer `check`, relire, commiter caisse par caisse, conclure le tableau de l'étape 0 de PORTAGE.md, puis étape 3 (trait `pklab-emu`).
 - Agents Codex indisponibles dans OpenCode le 24/12 (`Missing bearer or basic authentication`) : l'utilisateur doit reconnecter son compte ChatGPT ; travail confié à Claude en attendant.
 - Le PKLab Python n'a pas changé ; la 1.0.7 ne dépend pas de ce chantier.
@@ -12,6 +12,8 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - `pklab-save` porté et commité. Vérifier un commit sans être gêné par les caisses en chantier : `python -B _3dstest/rust_proto/miroir.py <chemins>` (copie propre du dépôt + `check`).
 - `pklab-rom` (randomizers) et `pklab-live` (2G/3G) portés et commités ; NON branchés, NON testés en jeu. Suite : lectures de ROM dans `pklab-save`, puis lecture en direct 4G à 7G.
 - `pklab-relay` porté et commité, NON déployé. Rejouer les preuves : `python -B _3dstest/relay_essai/final.py` (environ 20 min).
+- DS : `dust` intégré à `pklab-emu` et commité, Rust stable. Reste avant l'application : mise en veille, `.sav` modifié de l'extérieur, nettoyage des fichiers temporaires.
+- `rust/crates/pklab-net` (réseau côté joueur) : en chantier, NON commité ; peut casser `check` dans C:/pkmn/rust, utiliser `miroir.py`.
 - 3DS : `zakuro` + JIT retenu (mesures et réserves dans PORTAGE.md), source dans `_3dstest/rust_proto/ctr/zakuro` ; intégration à `pklab-emu` confiée au sous-agent 3DS, après la DS.
 
 ## Dernière étape

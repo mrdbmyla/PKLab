@@ -1,0 +1,39 @@
+[package]
+name = "dust-core"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+log = ["slog"]
+
+# Bus fallback toggling (to temporarily switch to slow memory handlers for breakpoint checking or
+# JIT block invalidation)
+bft-r = []
+bft-w = []
+
+pu-checks = []
+
+interp-timing-details = []
+interp-pipeline = []
+interp-pipeline-accurate-reloads = ["interp-pipeline"]
+interp-arm9-interlocks = ["interp-pipeline"]
+interp-r15-write-checks = []
+
+3d-hi-res-coords = []
+
+serde = ["dep:serde"]
+xq-audio = []
+channel-audio-capture = []
+debugger-hooks = ["bft-r", "bft-w"]
+
+[dependencies]
+emu-utils = { path = "../emu-utils" }
+proc-bitfield = "0.5"
+bitflags = "2.6"
+cfg-if = "1.0"
+slog = { version = "2.7", optional = true }
+serde = { version = "1.0", features = ["derive"], optional = true }
+
+[build-dependencies]
+arm-decoder = { path = "../arm-decoder" }

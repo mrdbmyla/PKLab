@@ -1,5 +1,7 @@
 pub mod gb;
 pub mod gba;
+pub mod nds;
+pub mod save_file;
 mod state;
 
 pub mod key {
@@ -13,6 +15,8 @@ pub mod key {
     pub const DOWN: u32 = 1 << 7;
     pub const R: u32 = 1 << 8;
     pub const L: u32 = 1 << 9;
+    pub const X: u32 = 1 << 10;
+    pub const Y: u32 = 1 << 11;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,6 +57,8 @@ pub trait Emulator {
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error>;
     fn save_state(&mut self) -> Result<Vec<u8>, Error>;
     fn load_state(&mut self, data: &[u8]) -> Result<(), Error>;
+    fn set_touch(&mut self, _point: Option<(u8, u8)>) {}
+    fn set_microphone(&mut self, _samples: &[i16]) {}
 }
 
 fn drain(ring: &mut rgba_core::ring::RingI16, out: &mut Vec<i16>) {

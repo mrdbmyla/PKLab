@@ -1,0 +1,11 @@
+[package]
+name = "emu-utils"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Memoire, ordonnanceur et etats de sauvegarde ecrits pour PKLab"
+publish = false
+
+[dependencies]
+emu-utils-derive = { path = "derive" }
+proc-bitfield = "0.5"

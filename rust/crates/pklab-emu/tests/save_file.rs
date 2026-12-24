@@ -1,0 +1,109 @@
+use pklab_emu::save_file::SaveFile;
+use pklab_emu::{Emulator, Error, Frame};
+use std::fs;
+
+struct Fake(Vec<u8>);
+
+impl Emulator for Fake {
+    fn run_frame(&mut self, _: u32) {}
+    fn frame(&self) -> Frame<'_> {
+        Frame {
+            width: 0,
+            height: 0,
+            pixels: &[],
+        }
+    }
+    fn audio_rate(&self) -> u32 {
+        1
+    }
+    fn take_audio(&mut self, _: &mut Vec<i16>) {}
+    fn read(&mut self, _: u32, _: &mut [u8]) {}
+    fn write(&mut self, _: u32, _: &[u8]) {}
+    fn save_data(&mut self) -> Option<Vec<u8>> {
+        Some(self.0.clone())
+    }
+    fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error> {
+        if data.len() != self.0.len() {
+            return Err(Error::BadSaveSize {
+                expected: self.0.len(),
+                got: data.len(),
+            });
+        }
+        self.0.copy_from_slice(data);
+        Ok(())
+    }
+    fn save_state(&mut self) -> Result<Vec<u8>, Error> {
+        Ok(vec![])
+    }
+    fn load_state(&mut self, _: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+fn run(file: &mut SaveFile, core: &mut Fake, frames: u32) -> usize {
+    (0..frames)
+        .filter(|_| file.after_frame(core).unwrap())
+        .count()
+}
+
+#[test]
+fn writes_once_the_game_has_finished() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("jeu.sav");
+    fs::write(&path, [1; 64]).unwrap();
+    let mut core = Fake(vec![0; 64]);
+    let mut file = SaveFile::open(&path, &mut core).unwrap();
+    assert_eq!(core.0, [1; 64]);
+    assert_eq!(run(&mut file, &mut core, 300), 0);
+    for i in 0..40 {
+        core.0[i] = 2;
+        assert_eq!(run(&mut file, &mut core, 3), 0);
+    }
+    assert_eq!(fs::read(&path).unwrap(), [1; 64]);
+    assert_eq!(run(&mut file, &mut core, 90), 1);
+    assert_eq!(fs::read(&path).unwrap(), core.0);
+    assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn writes_even_if_the_data_never_settles() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("jeu.sav");
+    let mut core = Fake(vec![0; 64]);
+    let mut file = SaveFile::open(&path, &mut core).unwrap();
+    let writes = (0..700)
+        .filter(|i: &u32| {
+            core.0[..4].copy_from_slice(&i.to_le_bytes());
+            file.after_frame(&mut core).unwrap()
+        })
+        .count();
+    assert_eq!(writes, 1);
+    assert!(file.flush(&mut core).unwrap());
+    assert!(!file.flush(&mut core).unwrap());
+    assert_eq!(fs::read(&path).unwrap(), core.0);
+}
+
+#[test]
+fn a_bad_file_is_never_overwritten() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("jeu.sav");
+    for size in [0, 63, 65] {
+        fs::write(&path, vec![3; size]).unwrap();
+        assert!(SaveFile::open(&path, &mut Fake(vec![0; 64])).is_err());
+        assert_eq!(fs::read(&path).unwrap(), vec![3; size]);
+    }
+}
+
+#[test]
+fn a_failed_write_is_reported_and_tried_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("jeu.sav");
+    let mut core = Fake(vec![0; 64]);
+    let mut file = SaveFile::open(&path, &mut core).unwrap();
+    core.0.fill(9);
+    fs::create_dir(&path).unwrap();
+    assert!(file.flush(&mut core).is_err());
+    fs::remove_dir(&path).unwrap();
+    assert!(file.flush(&mut core).unwrap());
+    assert_eq!(fs::read(&path).unwrap(), [9; 64]);
+}
