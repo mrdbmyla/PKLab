@@ -159,6 +159,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - `app.py:826` : `created_roms_dirs.json` écrit sans fichier temporaire.
 - Échanges coop 3G avec deux emplacements de sauvegarde valides : le Pokémon ne part pas, l'autre joueur le reçoit, l'échange reste en attente. Reproduit en simulation avec le code Python ; vrai jeu en cours (`_3dstest/rust_proto/coop/banc/preuve3g`).
 - Réseau : réponse HTTP mal formée non interceptée (`social_client.py:110`) ; fichier temporaire laissé (`:90`) ; paquet absent ou invalide = erreur (`coop_direct.py:393`) ; mandataire SOCKS = flux arrêté (`coop_stream.py:243`) ; état mal formé = vue spectateur arrêtée sans message (`coop_battle_stream.py:185`) ; journal non préparé laissé après annulation, sans danger (`app.py:5128`).
+- Mise à jour (`updater.py`) : plus de `PKLab.exe` si l'arrêt tombe entre les deux renommages (risque conservé au passage vers Rust) ; `_light_version` efface des fichiers avant `recover()`, version mélangée à 6 coupures sur 40 ; ancien exe jamais remis si le nouveau a disparu ; archive invalide non interceptée ; noms réservés acceptés ; pas de verrou sur la mise à jour de l'exe (lu, pas reproduit).
 - 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
@@ -198,7 +199,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `bw2_coop_story.py` | 117 | pklab-net | à faire | |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
-| `check_release.py` | 162 | pklab-app | à faire | |
+| `check_release.py` | 162 | pklab-update | testé | remplacé par `pklab-livraison verifier` ; la version Python ne lit pas un exe Rust |
 | `coop_any.py` | 145 | pklab-net | à faire | |
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-net | à faire | |
@@ -242,7 +243,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `level_cap_ctr.py` | 296 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `level_cap_ds.py` | 418 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `level_cap_gb.py` | 293 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `make_update.py` | 57 | pklab-app | à faire | |
+| `make_update.py` | 57 | pklab-update | testé | remplacé par `pklab-livraison maj` |
 | `map_worker.py` | 47 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `melon_depth.py` | 490 | pklab-live | à faire | |
 | `melon_layout.py` | 91 | pklab-live | à faire | |
@@ -261,7 +262,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `osdep.py` | 642 | pklab-app | à faire | |
-| `paths.py` | 91 | pklab-app | à faire | |
+| `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, NON branchée |
 | `pokedata.py` | 1829 | pklab-data | à faire | |
 | `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `randomizer_ctr.py` | 815 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -291,5 +292,5 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `soul_link.py` | 210 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `ui_backgrounds.py` | 214 | pklab-app | à faire | |
-| `updater.py` | 494 | pklab-app | à faire | |
+| `updater.py` | 494 | pklab-update | testé, NON branché à `pklab-app` | 161 scénarios contre Python : 145 identiques, 16 écarts voulus ; 115 arrêts forcés sans mélange ; passage exe Python vers Rust essayé avec une application Rust simulée ; vrai GitHub, Linux et Windows 10 NON testés |
 | `win_notify.py` | 67 | pklab-app | à faire | |
