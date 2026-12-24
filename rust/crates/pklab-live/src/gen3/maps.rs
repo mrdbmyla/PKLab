@@ -2,7 +2,7 @@ use super::places::{charmap, folder_names, read_names, zone_name, Names};
 use super::wild::{self, LAND, RODS, ROD_SLOTS, WATER};
 use super::Game;
 use crate::json::dumps;
-use crate::maps::{fill, Drawn, SharedBundle, Worker};
+use crate::maps::{fill, locked, png, Drawn, SharedBundle, Worker};
 use crate::paths::normal_case;
 use pklab_save::data::gen3_national;
 use regex::Regex;
@@ -12,7 +12,7 @@ use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 
 pub use super::places::{building_label, display_name};
 
@@ -48,10 +48,6 @@ fn title(game: Game) -> &'static [u8; TITLE_SIZE] {
 
 fn shown(error: impl std::fmt::Display) -> String {
     error.to_string()
-}
-
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn field<'a>(value: &'a Value, key: &str) -> Result<&'a Value> {
@@ -204,19 +200,6 @@ impl Canvas {
         if let Some(pixel) = self.pixels.get_mut(at..at + 3) {
             pixel.copy_from_slice(&color);
         }
-    }
-
-    fn png(&self) -> Result<Vec<u8>> {
-        let height = self.pixels.len() / 3 / self.width.max(1);
-        let side = |size: usize| u32::try_from(size).map_err(shown);
-        let mut out = vec![];
-        let mut encoder = png::Encoder::new(&mut out, side(self.width)?, side(height)?);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().map_err(shown)?;
-        writer.write_image_data(&self.pixels).map_err(shown)?;
-        writer.finish().map_err(shown)?;
-        Ok(out)
     }
 }
 
@@ -453,6 +436,7 @@ impl Maps {
             image: format!("/{CACHE}/{repo}/images/{name}.png"),
             width,
             height,
+            origin: None,
         };
         if image.exists() && meta.exists() {
             let meta = fs::read(meta).map_err(shown)?;
@@ -496,7 +480,7 @@ impl Maps {
             let top = i / columns * METATILE;
             pair.draw(&mut canvas, left, top, usize::from(raw & 0x3FF));
         }
-        write_atomic(&image, &canvas.png()?).map_err(shown)?;
+        write_atomic(&image, &png(canvas.width, &canvas.pixels)?).map_err(shown)?;
         let sides = dumps(&json!({"width": width, "height": height}));
         write_atomic(&meta, &sides).map_err(shown)?;
         Ok(drawn(width, height))
@@ -652,7 +636,7 @@ impl Maps {
             paths.is_ok_and(|(image, meta)| image.exists() && meta.exists())
         };
         let (maps, drawn, progress) = (self.clone(), name.clone(), Arc::clone(log));
-        let draw = move || maps.image(game, &drawn, &progress);
+        let draw = move || maps.image(game, &drawn, &progress).map(Some);
         let (failed_name, failed) = (name.clone(), Arc::clone(log));
         let failed = move |error: String| {
             failed(&format!("Erreur rendu minimap ({failed_name}): {error}"));

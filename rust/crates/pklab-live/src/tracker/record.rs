@@ -1,5 +1,5 @@
 use super::store::set;
-use super::{BattleKind, Seen};
+use super::{BattleKind, Seen, Trainer};
 use crate::json::tenth;
 use crate::mon::{mon_key, status_key, Mon, Stages};
 use serde_json::{json, Map, Value};
@@ -154,6 +154,8 @@ pub struct Record {
     crowd: Option<usize>,
     foe_seen: Option<Vec<String>>,
     captured: bool,
+    trainer: Option<Trainer>,
+    extras: Vec<&'static str>,
 }
 
 fn names(event: &Value, keys: &HashSet<&str>) -> bool {
@@ -179,7 +181,20 @@ impl Record {
             crowd: None,
             foe_seen: None,
             captured: false,
+            trainer: None,
+            extras: vec![],
         }
+    }
+
+    fn has_extra(&mut self, key: &'static str) {
+        if !self.extras.contains(&key) {
+            self.extras.push(key);
+        }
+    }
+
+    pub fn name(&mut self, trainer: &Trainer) {
+        self.trainer = Some(trainer.clone());
+        self.has_extra("tr");
     }
 
     pub fn has_foe(&self, key: &str) -> bool {
@@ -205,7 +220,10 @@ impl Record {
     pub fn capture(&mut self, species: u16) -> bool {
         let mut foes = self.foe.mons.iter();
         let found = foes.any(|(_, foe)| foe.species == species);
-        self.captured |= found;
+        if found {
+            self.captured = true;
+            self.has_extra("cap");
+        }
         found
     }
 
@@ -238,11 +256,13 @@ impl Record {
         let count = seen.entries.len();
         if count > 1 {
             self.crowd = Some(self.crowd.unwrap_or(1).max(count));
+            self.has_extra("n");
         }
         if foes.len() > count {
             self.kind = BattleKind::Trainer;
         }
         if let (BattleKind::Trainer, Some(visible)) = (self.kind, &seen.visible) {
+            self.has_extra("foeSeen");
             let known = self.foe_seen.get_or_insert_with(Vec::new);
             for key in visible.iter().map(|mon| mon_key(mon)) {
                 if !known.contains(&key) {
@@ -284,14 +304,18 @@ impl Record {
             "foeOrder": self.foe.order, "me": self.me.to_json(), "meOrder": self.me.order,
             "ev": self.log.events,
         });
-        if let Some(count) = self.crowd {
-            set(&mut out, "n", count.into());
-        }
-        if let Some(seen) = &self.foe_seen {
-            set(&mut out, "foeSeen", json!(seen));
-        }
-        if self.captured {
-            set(&mut out, "cap", true.into());
+        for key in &self.extras {
+            let value = match *key {
+                "n" => json!(self.crowd),
+                "foeSeen" => json!(self.foe_seen),
+                "tr" => json!(self
+                    .trainer
+                    .as_ref()
+                    .map(|trainer| { json!({"name": trainer.name, "cls": trainer.class}) })),
+                _ if self.captured => true.into(),
+                _ => continue,
+            };
+            set(&mut out, key, value);
         }
         out
     }

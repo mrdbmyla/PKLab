@@ -2,16 +2,21 @@ use crate::engine::{serialize_mon, species_data, species_name, Chart, Player, Ty
 use crate::json::dumps;
 use crate::maps::SharedBundle;
 use crate::mon::{mon_key, Mon};
-use crate::tracker::{BattleKind, Seen, Tracker};
+use crate::nds::{Game as DsGame, Texts, Watch};
+use crate::tracker::{BattleKind, Seen, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 const HEARTBEAT: f64 = 0.5;
 const EMPTY_BEFORE_CLEAR: u32 = 4;
 const IN_BATTLE_FOR: f64 = 5.0;
 const PRESSURE: &str = "Pression";
 const LAST_AREA: i64 = 999;
+const CATCH_EVERY: f64 = 1.0;
+const TRAINER_EVERY: f64 = 2.0;
+const DS_RATIO: f64 = 0.6667;
 
 pub struct Settings<'a> {
     pub rom: Option<&'a str>,
@@ -19,6 +24,8 @@ pub struct Settings<'a> {
     pub chart: Chart,
     pub shiny_threshold: u32,
     pub types: &'a TypeOverrides,
+    pub season: Option<u8>,
+    pub ratio: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +33,7 @@ pub struct Place {
     pub x: i32,
     pub y: i32,
     pub group: u8,
-    pub map: u8,
+    pub map: u16,
 }
 
 pub type Balls = Vec<(u16, u16)>;
@@ -44,6 +51,8 @@ pub struct Throw<'a> {
     pub contest: bool,
     pub safari: bool,
     pub underwater: Option<Value>,
+    pub bundle: Option<&'a SharedBundle>,
+    pub clock: Option<(u8, u8)>,
 }
 
 pub type Odds = Option<Map<String, Value>>;
@@ -58,6 +67,28 @@ pub trait Host {
     fn gen3_map(&mut self, game: &str, place: Place) -> Result<Option<SharedBundle>, String>;
     fn odds(&mut self, throw: &Throw) -> Result<Odds, String>;
     fn log(&mut self, message: &str);
+
+    fn nds_map(
+        &mut self,
+        _game: &'static DsGame,
+        _zone: u16,
+        _month: Option<u8>,
+    ) -> Result<Option<SharedBundle>, String> {
+        Ok(None)
+    }
+
+    fn battle_texts(&mut self, _game: &'static DsGame) -> Arc<Texts> {
+        Arc::default()
+    }
+
+    fn trainer(
+        &mut self,
+        _game: &'static DsGame,
+        _candidates: &[(u32, u32)],
+        _species: &[u16],
+    ) -> Result<Option<Trainer>, String> {
+        Ok(None)
+    }
 }
 
 struct Catch {
@@ -76,13 +107,14 @@ struct Scene {
     players: Vec<Player>,
     battle: Option<BattleKind>,
     foes: Vec<Mon>,
+    trainer: Option<Trainer>,
     catch: Catch,
 }
 
 #[derive(Default)]
 struct Minimap {
     game: Option<&'static str>,
-    map: Option<(u8, u8)>,
+    map: Option<(u8, u16)>,
     bundle: Option<SharedBundle>,
     place: Option<Place>,
     pending: Option<Place>,
@@ -90,6 +122,8 @@ struct Minimap {
 }
 
 type Glance = (u16, u16, u32);
+type Moves = (Option<[u16; 4]>, Option<[u8; 4]>);
+type Held = (Option<Balls>, Option<BTreeSet<u16>>);
 
 #[derive(PartialEq)]
 struct Signature {
@@ -97,6 +131,7 @@ struct Signature {
     status: u32,
     balls: Option<Balls>,
     players: Vec<Glance>,
+    moves: Vec<Moves>,
     game: &'static str,
     battle: Option<BattleKind>,
     turns: Option<(Option<u32>, Option<String>)>,
@@ -117,6 +152,12 @@ pub struct State {
     empty: u32,
     battle: Option<(BattleKind, f64)>,
     minimap: Minimap,
+    pub watch: Watch,
+    trainer: Option<Trainer>,
+    trainer_tried: f64,
+    held: Held,
+    held_at: f64,
+    clock: Option<(u8, u8)>,
 }
 
 fn glance(mon: &Mon) -> Glance {
@@ -147,13 +188,20 @@ fn entries(mons: &[Mon], battle: Option<BattleKind>) -> Vec<(String, Mon)> {
     }
 }
 
-fn owned_species(raw: &[u8], last: u16, players: &[Player]) -> Option<BTreeSet<u16>> {
+pub fn numbers(raw: &[u8], last: u16) -> BTreeSet<u16> {
     let bit = |number: &u16| {
         let index = usize::from(number - 1);
         raw.get(index >> 3)
             .is_some_and(|byte| byte >> (index & 7) & 1 == 1)
     };
-    let owned: BTreeSet<u16> = (1..=last).filter(bit).collect();
+    (1..=last).filter(bit).collect()
+}
+
+fn owned_species(raw: &[u8], last: u16, players: &[Player]) -> Option<BTreeSet<u16>> {
+    believed(numbers(raw, last), players)
+}
+
+fn believed(owned: BTreeSet<u16>, players: &[Player]) -> Option<BTreeSet<u16>> {
     let mine: BTreeSet<u16> = players.iter().map(|player| player.mon.species).collect();
     let sound = 2 * mine.intersection(&owned).count() >= mine.len();
     sound.then_some(owned)
@@ -167,7 +215,7 @@ fn visible_foes(entries: &[(String, Mon)], battle: Option<BattleKind>) -> Vec<us
     let mons = || entries.iter().map(|(_, mon)| mon).enumerate();
     let alive = mons().filter(|(_, mon)| !is_down(mon));
     if battle == Some(BattleKind::Trainer) {
-        let shown = alive.filter(|(_, mon)| mon.announced || mon.active);
+        let shown = alive.filter(|(_, mon)| mon.announced.unwrap_or(mon.active));
         return shown.map(|(i, _)| i).collect();
     }
     let alive: Vec<usize> = alive.map(|(i, _)| i).collect();
@@ -195,8 +243,12 @@ fn active_or(mons: &[(usize, &Mon)], other: impl Fn(&Mon) -> bool) -> Vec<usize>
     }
 }
 
-fn game_ratio(game: &str) -> f64 {
-    if matches!(game, "GOLD" | "SILVER" | "CRYSTAL") {
+fn game_ratio(game: &str, chosen: Option<f64>) -> f64 {
+    if let Some(ratio) = chosen {
+        ratio
+    } else if DsGame::of(game).is_some() {
+        DS_RATIO
+    } else if matches!(game, "GOLD" | "SILVER" | "CRYSTAL") {
         1.1111
     } else {
         1.5
@@ -241,6 +293,12 @@ impl State {
             empty: 0,
             battle: None,
             minimap: Minimap::default(),
+            watch: Watch::default(),
+            trainer: None,
+            trainer_tried: 0.0,
+            held: (None, None),
+            held_at: 0.0,
+            clock: None,
         }
     }
 
@@ -253,6 +311,9 @@ impl State {
             time,
             ..Minimap::default()
         };
+        self.watch = Watch::default();
+        self.held = (None, None);
+        self.held_at = 0.0;
     }
 
     pub fn output(&self) -> Option<&[u8]> {
@@ -315,6 +376,7 @@ impl State {
             players,
             battle,
             foes: vec![],
+            trainer: None,
             catch,
         };
         self.publish(scene, settings, host, now);
@@ -330,7 +392,7 @@ impl State {
             x: at.x.into(),
             y: at.y.into(),
             group: at.group,
-            map: at.map,
+            map: at.map.into(),
         });
         self.follow_map(game, place, host, |host, place| {
             host.gen2_map(game, place, time)
@@ -353,7 +415,7 @@ impl State {
         let foes = mons(&snapshot.enemy);
         let marked = foes.iter().zip(&snapshot.enemy).map(|(foe, raw)| Mon {
             active: raw.stages.is_some(),
-            announced: raw.announced,
+            announced: raw.announced.then_some(true),
             ..foe.clone()
         });
         let shown: Vec<Mon> = marked.collect();
@@ -380,6 +442,7 @@ impl State {
             players,
             battle,
             foes,
+            trainer: None,
             catch,
         };
         self.publish(scene, settings, host, now);
@@ -387,9 +450,97 @@ impl State {
             x: at.x.into(),
             y: at.y.into(),
             group: at.group,
-            map: at.map,
+            map: at.map.into(),
         });
         self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
+    }
+
+    pub fn nds(&mut self, ram: &[u8], settings: &Settings, host: &mut dyn Host, now: f64) {
+        let shiny = settings.shiny_threshold;
+        let Some(snapshot) = self.watch.tick(ram, shiny, host, now) else {
+            return;
+        };
+        let Some(reader) = &mut self.watch.reader else {
+            return;
+        };
+        let (game, at, foes) = (reader.game, snapshot.party_at, snapshot.foes);
+        let players = players(snapshot.party, settings);
+        let fighting = snapshot.in_battle && !foes.is_empty();
+        let alone = matches!(foes.as_slice(), [foe] if foe.active && foe.announced.is_none());
+        let battle = fighting.then(|| {
+            if reader.is_wild(ram, &foes, at).unwrap_or(alone) {
+                BattleKind::Wild
+            } else {
+                BattleKind::Trainer
+            }
+        });
+        if battle != Some(BattleKind::Trainer) || game.gen != 5 {
+            self.trainer = None;
+            self.trainer_tried = 0.0;
+        } else if self.trainer.is_none() && now - self.trainer_tried >= TRAINER_EVERY {
+            self.trainer_tried = now;
+            let species: Vec<u16> = foes.iter().map(|foe| foe.species).collect();
+            match host.trainer(game, &reader.trainer_candidates(ram), &species) {
+                Ok(trainer) => self.trainer = trainer,
+                Err(error) => host.log(&format!("[Dresseur] {error}")),
+            }
+        }
+        if now - self.held_at >= CATCH_EVERY {
+            self.held_at = now;
+            self.held = (reader.balls(ram, at), reader.owned(ram, at));
+        }
+        let target = match foes.as_slice() {
+            [only] => Some(only),
+            _ => match standing(foes.iter()).as_slice() {
+                [(_, only)] => Some(*only),
+                _ => None,
+            },
+        };
+        let target = target.filter(|_| battle == Some(BattleKind::Wild));
+        let (balls, owned) = self.held.clone();
+        let catch = Catch {
+            gen: game.gen,
+            balls,
+            owned: owned.and_then(|owned| believed(owned, &players)),
+            status: target.map_or(0, |foe| foe.status),
+            fishing: None,
+            contest: false,
+            safari: false,
+        };
+        let entries = match (battle, foes.len()) {
+            (None, _) => vec![],
+            (Some(BattleKind::Wild), 1) => entries(&foes, battle),
+            _ => entries(&foes, Some(BattleKind::Trainer)),
+        };
+        let place = reader.location(ram, at);
+        let clock = reader.clock(ram, now);
+        let scene = Scene {
+            game: game.key,
+            entries,
+            players,
+            battle,
+            foes: vec![],
+            trainer: self.trainer.clone(),
+            catch,
+        };
+        self.publish(scene, settings, host, now);
+        self.clock = clock;
+        let month = clock.map(|(month, _)| month).filter(|_| game.gen == 5);
+        let season = settings.season.filter(|_| game.gen == 5);
+        let month = season.map(|season| season + 1).or(month);
+        let place = place.map(|place| Place {
+            x: place.x.into(),
+            y: place.y.into(),
+            group: month.unwrap_or(0),
+            map: place.zone,
+        });
+        self.follow_map(game.key, place, host, |host, place| {
+            host.nds_map(
+                game,
+                place.map,
+                Some(place.group).filter(|month| *month != 0),
+            )
+        });
     }
 
     fn follow_map(
@@ -444,6 +595,7 @@ impl State {
             mut players,
             battle,
             foes,
+            trainer,
             catch,
         } = scene;
         self.battle = battle.map(|battle| (battle, now));
@@ -467,6 +619,7 @@ impl State {
             battle,
             area: area.as_deref(),
             game: Some(game),
+            trainer: trainer.as_ref(),
         };
         if let Err(error) = self.tracker.update(settings.rom, &seen, now) {
             host.log(&format!("[Journal] {error}"));
@@ -508,6 +661,11 @@ impl State {
             status: catch.status,
             balls: catch.balls.clone(),
             players: players.iter().map(|player| glance(&player.mon)).collect(),
+            moves: players
+                .iter()
+                .filter(|_| battle.is_some() && DsGame::of(game).is_some_and(DsGame::is_sequel))
+                .map(|player| (player.mon.moves, player.mon.pp))
+                .collect(),
             game,
             battle,
             turns: (battle == Some(BattleKind::Wild)).then(turns),
@@ -563,6 +721,8 @@ impl State {
                     contest: catch.contest,
                     safari: catch.safari,
                     underwater: underwater.clone(),
+                    bundle: bundle.as_ref(),
+                    clock: self.clock,
                 };
                 match shown_odds(throw, host) {
                     Ok(odds) => {
@@ -600,7 +760,7 @@ impl State {
             "playerMons": mine,
             "foeBench": bench,
             "foeUnseen": unseen,
-            "gameRatio": game_ratio(game),
+            "gameRatio": game_ratio(game, settings.ratio),
         })));
         self.signature = Some(signature);
     }
@@ -726,6 +886,8 @@ mod tests {
                 chart: Chart::Classic,
                 shiny_threshold: 8,
                 types: &types,
+                season: None,
+                ratio: None,
             };
             let entries = (0..)
                 .map(|i: usize| i.to_string())
@@ -736,6 +898,7 @@ mod tests {
                 players: players(party.to_vec(), &settings),
                 battle,
                 foes: vec![],
+                trainer: None,
                 catch: Catch {
                     gen: 3,
                     balls: None,
@@ -830,6 +993,8 @@ mod tests {
             contest: false,
             safari: false,
             underwater: None,
+            bundle: None,
+            clock: None,
         };
         shown_odds(throw, &mut Fixed(known)).unwrap()
     }

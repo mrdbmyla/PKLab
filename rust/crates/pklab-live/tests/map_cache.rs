@@ -147,12 +147,13 @@ fn bundle(value: Value) -> Map<String, Value> {
     value.as_object().unwrap().clone()
 }
 
-fn drawn() -> Result<Drawn, String> {
-    Ok(Drawn {
+fn drawn() -> Result<Option<Drawn>, String> {
+    Ok(Some(Drawn {
         image: "/a.png".into(),
         width: 4,
         height: 5,
-    })
+        origin: None,
+    }))
 }
 
 fn unexpected(error: String) {

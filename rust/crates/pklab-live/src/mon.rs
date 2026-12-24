@@ -64,7 +64,10 @@ pub struct Mon {
     pub pp: Option<[u8; 4]>,
     pub stages: Option<Stages>,
     pub active: bool,
-    pub announced: bool,
+    pub announced: Option<bool>,
+    pub trainer: Option<(u16, u16)>,
+    pub ability_id: Option<u8>,
+    pub pp_max: Option<[u8; 4]>,
 }
 
 pub fn identity(mon: &Mon) -> String {

@@ -146,6 +146,7 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | aucune copie essayée en jeu ; contrôle d'espace disque avant copie ; réduction de couleurs des sprites 666 et 680 ; Hardcore seul sur Soleil 9,2 s contre 3,8 s en Python, cause inconnue |
 | `pklab-live` (lecture en direct 2G/3G, écritures, journal, cartes) | porté en 2G/3G | 36 tests ; rapporté par le sous-agent : vrai mGBA sur 24 passages, 41 398 sorties des ponts et 78 795 sorties d'interface sans écart à mémoire égale | application, vraie partie, téléchargement des cartes, ROMs non françaises ; rejeu de Rubis et Saphir en combat décalé de quelques images |
 | `pklab-relay` (serveur relais) | porté | 41 tests ; rejoué par l'orchestrateur : 6 x 3000 requêtes, 1 009 étapes WebSocket, bases échangées dans les deux sens et 40 tests Python, 0 écart (binaire d'essai `horloge-essai`) | Linux, Python 3.10 du service réel, HTTPS ou proxy réel, vrai client, charge prolongée |
+| `pklab-live` (lecture en direct 4G/5G, écritures, journal, cartes) | porté en 4G/5G | 55 tests dans la caisse ; rapporté par le sous-agent : 96 978 lectures, 5 885 écritures, 4 559 zones de cartes sans écart | application, vraie partie ; dresseurs, doubles, triples et statuts seulement sur RAM fabriquée ; Multi Exp modifie du code : à vérifier avec le cœur DS ; `tests/nds_maps.rs` ne compare rien sans les ROMs locales |
 
 Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Références régénérées par `rust/oracle/`.
 
@@ -157,6 +158,8 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 2G : `starterText` sur une ROM non française échouerait (lu dans le code, NON essayé).
 - 4G : sans `map_cache/pokeplatinum/charmap.txt`, les boss ne sont pas reconnus.
 - Images 3DS : une `bflim` pivotée non carrée sort décalée.
+- 4G/5G, `nds_reader.py:932` : `KeyError` sur `nickname` si l'adversaire a une somme de contrôle fausse mais le même PID ; toute la lecture échoue.
+- `app.py`, `request_redetect` : ne remet pas à zéro `hist_trainer`, `tr5_try` ni `game_clock`.
 - Relais, `coop_battle_stream.py:18` : `social_relay` importé deux fois ; une erreur sur l'auteur d'un message ferme le flux de combat sans acquittement.
 - Relais, `social_relay.py:633` : JSON trop imbriqué ou nombre trop grand, connexion coupée sans réponse.
 - Relais, `social_coop.py:171` : `kicked_links` non validé, erreur 503 ou coupure. `social_coop.py:351` : `TransportPackets.pairs` purgé trop tard.
@@ -218,15 +221,15 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `ctr_maps.py` | 358 | pklab-live | à faire | |
 | `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `discord_presence.py` | 161 | pklab-app | à faire | |
-| `ds_water.py` | 125 | pklab-live | à faire | |
-| `engine.py` | 237 | pklab-data | en partie | 2G/3G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
-| `games.py` | 72 | pklab-data | à faire | |
+| `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
+| `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
+| `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `games_gen3.py` | 34 | pklab-data | à faire | |
 | `gen2_maps.py` | 185 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `gen3_engine.py` | 25 | pklab-data | à faire | |
 | `gen3_maps.py` | 586 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
-| `gen4_maps.py` | 922 | pklab-live | à faire | |
-| `gen5_maps.py` | 536 | pklab-live | à faire | |
+| `gen4_maps.py` | 922 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
+| `gen5_maps.py` | 536 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `hardcore.py` | 482 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `i18n.py` | 71 | pklab-data | à faire | |
 | `level_cap_ctr.py` | 296 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -246,10 +249,10 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nature_ds.py` | 176 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nature_gb.py` | 79 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nds_gfx.py` | 92 | pklab-data | à faire | |
-| `nds_mem.py` | 102 | pklab-live | à faire | |
-| `nds_reader.py` | 977 | pklab-live | à faire | |
+| `nds_mem.py` | 102 | pklab-live | supprimé | le cœur DS intégré fournit directement sa RAM ; plus de recherche dans un processus melonDS |
+| `nds_reader.py` | 977 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `nitro3d.py` | 313 | pklab-data | à faire | |
+| `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `osdep.py` | 642 | pklab-app | à faire | |
 | `paths.py` | 91 | pklab-app | à faire | |
 | `pokedata.py` | 1829 | pklab-data | à faire | |

@@ -36,7 +36,7 @@ impl Stamp {
     }
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -89,23 +89,43 @@ pub struct Drawn {
     pub image: String,
     pub width: u32,
     pub height: u32,
+    pub origin: Option<(u32, u32)>,
+}
+
+pub(crate) fn png(width: usize, pixels: &[u8]) -> Result<Vec<u8>, String> {
+    let shown = |error: png::EncodingError| error.to_string();
+    let side = |size: usize| u32::try_from(size).map_err(|error| error.to_string());
+    let height = pixels.len() / 3 / width.max(1);
+    let mut out = vec![];
+    let mut encoder = png::Encoder::new(&mut out, side(width)?, side(height)?);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(shown)?;
+    writer.write_image_data(pixels).map_err(shown)?;
+    writer.finish().map_err(shown)?;
+    Ok(out)
 }
 
 pub fn fill(
     bundle: Map<String, Value>,
     cached: impl FnOnce() -> bool,
-    draw: impl FnOnce() -> Result<Drawn, String> + Send + 'static,
+    draw: impl FnOnce() -> Result<Option<Drawn>, String> + Send + 'static,
     failed: impl FnOnce(String) + Send + 'static,
     worker: Option<&Worker>,
 ) -> SharedBundle {
     let bundle = Arc::new(Mutex::new(bundle));
     let target = Arc::clone(&bundle);
     let run = move || match draw() {
-        Ok(drawn) => {
+        Ok(None) => {}
+        Ok(Some(drawn)) => {
             let mut target = locked(&target);
             target.insert("image".into(), drawn.image.into());
             target.insert("width".into(), drawn.width.into());
             target.insert("height".into(), drawn.height.into());
+            if let Some((x, y)) = drawn.origin {
+                target.insert("originX".into(), x.into());
+                target.insert("originY".into(), y.into());
+            }
         }
         Err(error) => failed(error),
     };

@@ -153,8 +153,21 @@ pub fn ability_and_nature(
     let abilities = usize::from(species)
         .checked_sub(1)
         .and_then(|index| ABILITIES.get(index));
-    let ability = abilities.map(|(first, second)| second.filter(|_| slot == 1).unwrap_or(*first));
-    (ability, NATURES.get((pid % 25) as usize).copied())
+    let ability =
+        abilities.map(|(first, second, _)| second.filter(|_| slot == 1).unwrap_or(*first));
+    (ability, nature_name((pid % 25) as u8))
+}
+
+pub fn nature_name(nature: u8) -> Option<&'static str> {
+    NATURES.get(usize::from(nature)).copied()
+}
+
+pub fn modern_ability(species: u16, pid: u32, gen: u8, hidden: bool) -> Option<&'static str> {
+    let index = usize::from(species).checked_sub(1)?;
+    let (first, second, rare) = ABILITIES.get(index)?;
+    let slot = if gen == 5 { pid >> 16 } else { pid } & 1;
+    let rare = rare.filter(|_| gen == 5 && hidden);
+    rare.or(second.filter(|_| slot == 1)).or(Some(first))
 }
 
 fn hidden_power_type(index: u32) -> &'static str {
@@ -227,11 +240,17 @@ pub fn serialize_mon(
     }) else {
         return None;
     };
+    if let Some(ability) = mon.ability_id {
+        out.insert("abilityId".into(), ability.into());
+    }
     if let Some(moves) = mon.moves {
         out.insert("moves".into(), json!(moves));
     }
     if let Some(pp) = mon.pp {
         out.insert("pp".into(), json!(pp));
+    }
+    if let Some(most) = mon.pp_max {
+        out.insert("ppMaxMoves".into(), json!(most));
     }
     if let Some(players) = players {
         let (four, two) = threats(&kind, players, chart);

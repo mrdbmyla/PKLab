@@ -1,0 +1,285 @@
+use super::ram::View;
+use super::reader::Reader;
+use super::{decode, Cheat, Failure, Game, Location, BASE, SIZE};
+use crate::engine::{modern_ability, serialize_mon, Chart, TypeOverrides};
+use crate::mon::{Mon, Spread};
+use pklab_save::pk::{pk45_pack, Unpacked};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+fn stored(pid: u32, species: u16, most: u16, change: impl FnOnce(&mut Unpacked)) -> Vec<u8> {
+    let mut head = pid.to_le_bytes().to_vec();
+    head.extend([0; 4]);
+    let mut pk = Unpacked {
+        head,
+        parts: std::array::from_fn(|_| vec![0; 32]),
+        tail: vec![0; 100],
+    };
+    pk.parts[0][..2].copy_from_slice(&species.to_le_bytes());
+    pk.tail[4] = 50;
+    pk.tail[6..8].copy_from_slice(&most.to_le_bytes());
+    pk.tail[8..10].copy_from_slice(&most.to_le_bytes());
+    change(&mut pk);
+    pk45_pack(&pk).unwrap()
+}
+
+fn put(ram: &mut [u8], at: u32, data: &[u8]) {
+    let at = (at - BASE) as usize;
+    ram[at..at + data.len()].copy_from_slice(data);
+}
+
+fn put32(ram: &mut [u8], at: u32, value: u32) {
+    put(ram, at, &value.to_le_bytes());
+}
+
+fn ability(pid: u32, gen: u8, hidden: bool) -> Option<&'static str> {
+    let raw = stored(pid, 16, 100, |pk| pk.parts[1][0x1A] = hidden.into());
+    decode(&raw, gen, 8).unwrap().ability
+}
+
+#[test]
+fn the_ability_comes_from_the_right_bit() {
+    let known = [(1, 4, false), (2, 4, false), (2, 5, true)];
+    let [second, first, hidden] = known.map(|(pid, gen, on)| modern_ability(16, pid, gen, on));
+    assert!(first != second && second != hidden && hidden != first);
+    assert_eq!(ability(0x0001_0000, 5, false), second);
+    assert_eq!(ability(0x0000_0001, 5, false), first);
+    assert_eq!(ability(0x0000_0002, 5, true), hidden);
+    assert_eq!(ability(0x0000_0001, 4, false), second);
+    assert_eq!(ability(0x0001_0000, 4, false), first);
+}
+
+#[test]
+fn effort_values_are_read_from_the_first_block() {
+    let evs = [252, 1, 2, 3, 4, 5];
+    let raw = stored(0x1234_5678, 25, 100, |pk| {
+        pk.parts[0][0x10..0x16].copy_from_slice(&evs);
+    });
+    let wanted = Spread {
+        hp: 252,
+        atk: 1,
+        def: 2,
+        spe: 3,
+        spa: 4,
+        spd: 5,
+    };
+    assert_eq!(decode(&raw, 4, 8).unwrap().evs, Some(wanted));
+}
+
+fn shown_status(value: u32, gen: u8) -> Value {
+    let raw = stored(0x1234_5678, 25, 100, |pk| {
+        pk.tail[..4].copy_from_slice(&value.to_le_bytes());
+    });
+    let mon = decode(&raw, gen, 8).unwrap();
+    json!(serialize_mon(
+        "1",
+        &mon,
+        Chart::Modern,
+        &TypeOverrides::new(),
+        None
+    ))["status"]
+        .clone()
+}
+
+#[test]
+fn the_status_reaches_the_screen() {
+    for (value, name) in [
+        (0, None),
+        (1, Some("slp")),
+        (3, Some("slp")),
+        (0x08, Some("psn")),
+        (0x10, Some("brn")),
+        (0x20, Some("frz")),
+        (0x40, Some("par")),
+        (0x80, Some("tox")),
+        (0x380, Some("tox")),
+    ] {
+        assert_eq!(shown_status(value, 4), json!(name), "{value}");
+    }
+    for (value, name) in [
+        (0, None),
+        (1, Some("par")),
+        (2, Some("slp")),
+        (3, Some("frz")),
+        (4, Some("brn")),
+        (5, Some("psn")),
+    ] {
+        assert_eq!(shown_status(value, 5), json!(name), "{value}");
+    }
+}
+
+#[test]
+fn white_reads_the_place_beside_the_party() {
+    const PARTY: u32 = 0x0223_4954;
+    let reader = Reader::new(Game::of("POKEMON W").unwrap(), 8);
+    for (zone, wanted) in [
+        (
+            317,
+            Some(Location {
+                zone: 317,
+                x: 788,
+                y: 722,
+            }),
+        ),
+        (0, None),
+    ] {
+        let mut ram = vec![0; SIZE];
+        for (by, value) in [(0x1AF58, zone), (0x1AF5E, 788_u16), (0x1AF66, 722)] {
+            put(&mut ram, PARTY + by, &value.to_le_bytes());
+        }
+        assert_eq!(reader.location(&ram, PARTY), wanted);
+    }
+}
+
+fn wanted(pid: u32) -> Mon {
+    Mon {
+        species: 25,
+        hp: 10,
+        hp_max: Some(10),
+        pid: Some(pid),
+        trainer: Some((0, 0)),
+        ..Mon::default()
+    }
+}
+
+#[test]
+fn an_absent_pokemon_is_searched_three_times_only() {
+    let ram = vec![0; SIZE];
+    let mut reader = Reader::new(Game::of("POKEMON PL").unwrap(), 8);
+    let mut scans = vec![];
+    for turn in 0..5 {
+        let now = 10.0 + 2.0 * f64::from(turn);
+        reader.follow_live4(View::new(&ram), &mut [wanted(0x1234_5678)], &mut [], now);
+        scans.push(reader.scanned);
+    }
+    assert_eq!(reader.missed.get(&0x1234_5678), Some(&3));
+    assert_eq!(scans, [10.0, 12.0, 14.0, 14.0, 14.0]);
+}
+
+#[test]
+fn exhausted_slots_are_not_searched_again() {
+    const FOES: u32 = BASE + 100;
+    const PARTY: u32 = BASE + 500;
+    let ram = vec![0; SIZE];
+    let mut reader = Reader::new(Game::of("POKEMON B2").unwrap(), 8);
+    reader.missed.extend([(FOES, 3), (PARTY, 4)]);
+    let follow = |reader: &mut Reader| {
+        let (foes, party) = (&mut [wanted(1)], &mut [wanted(2)]);
+        reader.follow_live5(View::new(&ram), (FOES, foes), (PARTY, party), 10.0);
+    };
+    follow(&mut reader);
+    assert_eq!(reader.scanned, 0.0);
+    reader.missed.insert(PARTY, 2);
+    follow(&mut reader);
+    assert_eq!(reader.scanned, 10.0);
+    assert_eq!((reader.missed[&FOES], reader.missed[&PARTY]), (3, 3));
+}
+
+fn active(groups: &[&[u32]], style: u8) -> Vec<usize> {
+    const PARTY: u32 = 0x0220_0000;
+    let mut ram = vec![0; SIZE];
+    for (group, slots) in (0..).zip(groups) {
+        let table = PARTY + 0x38F80 + group * 0x1C;
+        for (i, n) in (0..).zip(*slots) {
+            let (fighter, mon) = (PARTY + 0x90000 + n * 0x10, PARTY + 0xA0000 + n * 0x100);
+            put32(&mut ram, table + 4 * i, fighter);
+            put32(&mut ram, fighter, mon);
+            put(&mut ram, mon, &stored(100 + n, 25, 50 + *n as u16, |_| {}));
+        }
+        put32(&mut ram, table + 0x18, slots.len() as u32);
+    }
+    put(&mut ram, PARTY + 0x76978, &[style]);
+    let reader = Reader::new(Game::of("POKEMON B2").unwrap(), 8);
+    let mon = |n: u32| decode(&stored(100 + n, 25, 50 + n as u16, |_| {}), 5, 8).unwrap();
+    let mut party: Vec<Mon> = (0..4).map(mon).collect();
+    reader.mark_mine(View::new(&ram), PARTY, &mut party);
+    (0..4).filter(|i| party[*i].active).collect()
+}
+
+#[test]
+fn the_game_says_who_is_fighting() {
+    assert_eq!(active(&[&[2, 1, 0, 3], &[9]], 0), [2]);
+    assert_eq!(active(&[&[1, 3, 0, 2], &[9, 10]], 1), [1, 3]);
+    assert_eq!(active(&[&[1, 0], &[9], &[20, 21], &[10]], 1), [1]);
+    assert_eq!(active(&[], 0), [0; 0]);
+}
+
+#[test]
+fn a_stale_party_blocks_every_write() {
+    let game = Game::of("POKEMON PL").unwrap();
+    let party = 0x0227_0000 + game.party;
+    let mut ram = vec![0; SIZE];
+    put32(&mut ram, game.root, 0x0227_0000);
+    put32(&mut ram, party - 4, 1);
+    put(&mut ram, party, &stored(7, 25, 40, |_| {}));
+    let money = party.wrapping_add_signed(game.money);
+    put32(&mut ram, money, 3000);
+    let reader = Reader::locate(&ram, game, 8).unwrap();
+
+    let mut valid = ram.clone();
+    assert_eq!(reader.cheat(&mut valid, party, Cheat::Money), Ok(()));
+    assert_eq!(View::new(&valid).u32(money), Ok(999_999));
+    let mut empty = ram.clone();
+    put(&mut empty, party - 4, &[0; 0xF0]);
+    put(&mut empty, party.wrapping_add_signed(game.place.0), &[9, 0]);
+    put32(&mut empty, money, 3000);
+    assert_eq!(reader.cheat(&mut empty, party, Cheat::Money), Ok(()));
+    assert_eq!(View::new(&empty).u32(money), Ok(999_999));
+
+    put32(&mut ram, party - 4, 9);
+    let before = ram.clone();
+    for cheat in [
+        Cheat::Money,
+        Cheat::Repel,
+        Cheat::MasterBall,
+        Cheat::RareCandy,
+    ] {
+        assert_eq!(reader.cheat(&mut ram, party, cheat), Err(Failure::NoPlayer));
+    }
+    assert_eq!(reader.heal_party(&mut ram, party), Err(Failure::NoPlayer));
+    assert!(ram == before);
+}
+
+pub(super) fn say(ram: &mut [u8], at: u32, text: &str) {
+    let units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let sizes = 0x300 | (units.len() as u32 / 2) << 16;
+    put(ram, at, b"btlv_core.c\0");
+    put32(ram, at + 0xC4, at + 0x100);
+    put32(ram, at + 0x100, sizes);
+    put32(ram, at + 0x104, 0xB6F8_D2EC);
+    put(ram, at + 0x108, &units);
+    put(ram, at + 0x108 + units.len() as u32, &[0xFF; 2]);
+}
+
+pub(super) fn a_map_survives_a_failed_write(
+    image: &Path,
+    wanted: &Value,
+    render: &(dyn Fn() -> Result<(), String> + Sync),
+) {
+    let mut meta = image.as_os_str().to_owned();
+    meta.push(".json");
+    let meta = PathBuf::from(meta);
+    let left = || {
+        let files = std::fs::read_dir(image.parent().unwrap()).unwrap();
+        let mut files: Vec<PathBuf> = files.map(|file| file.unwrap().path()).collect();
+        files.sort();
+        files
+    };
+    let read = || -> Value { serde_json::from_slice(&std::fs::read(&meta).unwrap()).unwrap() };
+    std::fs::create_dir(image).unwrap();
+    assert!(render().is_err());
+    assert_eq!(left(), [image.to_path_buf(), meta.clone()]);
+    assert_eq!(&read(), wanted);
+    std::fs::remove_dir(image).unwrap();
+    assert_eq!((render(), render()), (Ok(()), Ok(())));
+    std::thread::scope(|scope| {
+        let writers: Vec<_> = (0..4).map(|_| scope.spawn(render)).collect();
+        let mut done = writers.into_iter().map(|writer| writer.join().unwrap());
+        assert!(done.any(|done| done.is_ok()));
+    });
+    assert!(std::fs::read(image)
+        .unwrap()
+        .starts_with(b"\x89PNG\r\n\x1a\n"));
+    assert_eq!(&read(), wanted);
+    assert_eq!(left(), [image.to_path_buf(), meta]);
+}

@@ -8,6 +8,7 @@ publish.workspace = true
 [dependencies]
 pklab-data = { path = "../pklab-data" }
 pklab-emu = { path = "../pklab-emu" }
+pklab-rom = { path = "../pklab-rom" }
 pklab-save = { path = "../pklab-save" }
 flate2 = "1"
 png = "0.17"

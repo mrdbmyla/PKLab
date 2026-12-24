@@ -42,6 +42,13 @@ pub struct Seen<'a> {
     pub battle: Option<BattleKind>,
     pub area: Option<&'a str>,
     pub game: Option<&'a str>,
+    pub trainer: Option<&'a Trainer>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Trainer {
+    pub name: String,
+    pub class: String,
 }
 
 #[derive(Clone)]
@@ -214,6 +221,9 @@ impl Tracker {
     fn follow(&mut self, seen: &Seen, now: f64) -> Result<()> {
         self.battles(seen, now)?;
         if let Some((battle, record)) = &mut self.session.battle {
+            if let Some(trainer) = seen.trainer.filter(|_| battle.kind == BattleKind::Trainer) {
+                record.name(trainer);
+            }
             let other = battle.kind == BattleKind::Trainer && seen.battle == Some(BattleKind::Wild);
             if !other && !seen.entries.is_empty() {
                 record.log(seen, battle.area.as_deref(), self.game.as_deref(), now);

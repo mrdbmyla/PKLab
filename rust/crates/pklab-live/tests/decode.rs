@@ -295,6 +295,8 @@ fn replay(case: &Value, folder: &std::path::Path) -> Vec<(Value, u64)> {
                     },
                     shiny_threshold: number(&case["shiny"]),
                     types: &types,
+                    season: None,
+                    ratio: None,
                 };
                 let before = tick(&state);
                 if case["gen"] == 2 {

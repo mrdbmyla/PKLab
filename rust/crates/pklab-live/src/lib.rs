@@ -19,6 +19,7 @@ pub mod json;
 pub mod live;
 pub mod maps;
 pub mod mon;
+pub mod nds;
 pub mod paths;
 pub mod request;
 mod tables;
