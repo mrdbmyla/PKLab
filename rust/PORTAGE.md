@@ -17,7 +17,7 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 | GBA | `portlandhodl/rgba` 7fcca2e (MPL-2.0) + correctif | 5 jeux FR sur 5 : vraie sauvegarde chargée, équipe lue en RAM (sommes justes), images correctes, 755 à 1 893 i/s, quatre instances sans perte | Retenu, voir la porte de validation |
 | GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Retenu, voir la porte de validation |
 | GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
-| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Pressenti, deux dépendances sans licence à remplacer, porte non terminée |
+| DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0) | 5 jeux FR sur 5, 185 à 254 i/s | Retenu, porte passée avec réserves ; deux dépendances sans licence à remplacer avant intégration |
 | DS | `LouisMareau/pipit` 144598e (MIT) | 3 jeux sur 5, image fausse | Écarté |
 | 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots | 4 jeux sur 4, équipe lue ; Soleil 72 i/s | Pressenti, JIT en cours, porte non terminée |
 
@@ -66,6 +66,23 @@ Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Di
 - Windows bride les processus sans fenêtre (240 contre 83 à 100 i/s) : désactiver avec `SetProcessInformation`.
 - `dp.sav` : le jeu annonce un bloc corrompu que `save_editor.py` ne signale pas. À étudier.
 - Banc : `_3dstest/rust_proto/ds` (`lance.py`, `lit_ram.py`, `vitesse.py`).
+
+#### Porte de validation DS (24/12/2026) : passée avec réserves
+Rapporté par le sous-agent, NON rejoué par l'orchestrateur. Référence : melonDS 068ef39 sans fenêtre, et vrai `melonDS.exe` 1.1 pour les sauvegardes.
+
+| | Diamant | Platine | SoulSilver | Blanche | Noire 2 |
+|---|---|---|---|---|---|
+| Sauvegardes alternées `dust`/melonDS | 8/8 | 8/8 | 8/8 | 8/8 | 8/8 |
+| ROM randomisée et ROM Hardcore + niveau max (marche, combat sauvage, sauvegarde) | OK | OK | OK | OK | OK |
+| `dust` x1 / x4 (i/s) | 168-189 / 150-154 | 235-241 / 179-194 | 204-228 / 163-179 | 182-188 / 148-152 | 155-164 / 127-131 |
+| melonDS interprète x1 / x4 | 189-190 / 156-169 | 182-186 / 152-174 | 159-173 / 112-124 | 140-142 / 123-125 | 113-123 / 104-110 |
+| melonDS JIT x1 / x4 | 297-305 / 218-237 | 308-335 / 239-259 | 242-274 / 195-217 | 181-203 / 149-154 | 182-186 / 152-156 |
+
+- Équipe, adversaire et position comparés à graine forcée : identiques, ou décalés d'une image ou d'une case. Sans forcer la graine, les deux émulateurs divergent dès le démarrage.
+- Son : aucun trou sur 10 minutes de tampon simulé, 5 jeux ; NON écouté. rockwrestler 23/23 ; armwrestler : pages ALU, LOAD et LDM.
+- Correctifs de `dust` : longueur de `CpuSet`/`CpuFastSet` (ARM9), division `0x80000000 / -1` (plantage), décompressions du BIOS ajoutées.
+- NON testé : combat de dresseur Hardcore, effet du niveau maximum, partie longue, sans-fil, Linux, fonctions BIOS 12, 13 et 15 (non écrites, jamais appelées par les cinq jeux).
+- `dp.sav` : la copie de secours (0x40000) est abîmée, la copie active est saine. `save_editor.py:316` ne le signale pas ; `save_repair.py:838` le donne en simple information.
 
 ### Essai 3DS (24/12/2026), pressenti : `zakuro` + exécution par lots + JIT à écrire
 Rapporté par le sous-agent, sauf la ligne « Contrôle ». Porte de validation NON terminée.
