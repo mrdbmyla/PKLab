@@ -117,6 +117,16 @@ class BattleTableTests(unittest.TestCase):
         self.assertEqual([m.get("active") for m in b.reader.opponents(party, 10)], [True] * 5)
         self.assertEqual([m.get("active") for m in party], [True, None])
 
+    def test_wild_ally_called_for_help_is_on_the_field(self):
+        b = Battle(*LAYOUTS["S"])
+        for key, species, pid, hp in (("a", 282, 1, 100), ("x", 210, 11, 30), ("y", 210, 12, 0), ("z", 210, 13, 90)):
+            b.add(key, species, pid, hp=hp)
+        b.groups("a", "xzy")
+        b.reader.is_wild = lambda foes: True
+        self.assertEqual([m.get("active") for m in b.reader.opponents([], 10)], [True, True, None])
+        b.reader.is_wild = lambda foes: False
+        self.assertEqual([m.get("active") for m in b.reader.opponents([], 10)], [True, None, None])
+
     def test_two_enemy_trainers_each_show_their_own_foe(self):
         for b in self.each():
             b.groups("a", "xz", "b", "y", style=1)

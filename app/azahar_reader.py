@@ -418,6 +418,10 @@ class AzaharReader:
                                 m["active"] = True
                 mine, foes = ([m for team in side for m in team if m] for side in sides)
                 self._live_mine(mine, party)
+                if len(foes) > 1 and self.is_wild(foes):
+                    for m in foes:
+                        if m["hpCur"] > 0:
+                            m["active"] = True
                 return foes
             self.battle_table = None
         return []
