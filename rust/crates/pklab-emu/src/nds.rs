@@ -23,7 +23,7 @@ const AUDIO_RATE: u32 = 32_728;
 const AUDIO_LIMIT: usize = AUDIO_RATE as usize * 4;
 const AUDIO_CHUNK: u16 = 128;
 const STATE_MAGIC: &[u8; 8] = b"PKLABNDS";
-const STATE_VERSION: u32 = 1;
+const STATE_VERSION: u32 = 2;
 const STATE_HEADER: usize = 20;
 
 pub type Clock = Box<dyn FnMut() -> NaiveDateTime>;
@@ -33,6 +33,7 @@ pub struct NintendoDs {
     audio: Arc<Mutex<Vec<i16>>>,
     microphone: Arc<Mutex<Vec<i16>>>,
     touch: Option<(u8, u8)>,
+    lid_closed: bool,
     cartridge: u32,
     stopped: bool,
 }
@@ -240,6 +241,7 @@ impl NintendoDs {
             audio,
             microphone,
             touch: None,
+            lid_closed: false,
             cartridge: id,
             stopped: false,
         })
@@ -251,6 +253,14 @@ impl NintendoDs {
 
     pub fn is_stopped(&self) -> bool {
         self.stopped
+    }
+
+    pub fn is_sleeping(&self) -> bool {
+        self.core.arm7.irqs.sleeping()
+    }
+
+    pub fn set_lid_closed(&mut self, closed: bool) {
+        self.lid_closed = closed;
     }
 
     fn restore(&mut self, state: &[u8]) -> bool {
@@ -281,6 +291,7 @@ impl Emulator for NintendoDs {
         let buttons = Keys::all().difference(Keys::DEBUG);
         self.core.release_keys(buttons.difference(pressed));
         self.core.press_keys(pressed);
+        self.core.set_lid_closed(self.lid_closed);
         match self.touch {
             Some((x, y)) => self
                 .core

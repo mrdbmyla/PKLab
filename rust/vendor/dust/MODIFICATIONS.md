@@ -27,5 +27,9 @@ Ajout et réglages :
 12. `emu-utils` et `arm-decoder` sont des chemins locaux, options `jit`, `disasm` et `threaded` retirées.
 13. `#![allow(warnings)]` en tête des caisses de dust, pour ne pas noyer les vérifications de PKLab.
 
+14. Mise en veille (`HALTCNT` = 3) : l'image en cours se termine, puis `run` rend la main sans avancer tant qu'aucune interruption autorisée n'arrive sur l'ARM7. Réveil par le capot (`set_lid_closed`), les touches de `KEYCNT` ou les alarmes 1 et 2 de l'horloge (GBATEK). Les autres modes de `INT1` ne sont pas faits.
+
+Fonctions du BIOS non écrites : 12h, 13h et 15h. Elles lisent leurs données en appelant des fonctions du jeu, ce que le BIOS remplacé par dust ne sait pas faire.
+
 Le format des états est propre à PKLab : les états faits avec dust d'origine ne se chargent pas.
 Tests : `cargo test` dans `emu-utils` et `arm-decoder` ; fonctions du BIOS testées par `crates/pklab-emu/tests/nds.rs`.

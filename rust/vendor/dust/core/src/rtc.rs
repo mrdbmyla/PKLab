@@ -1,7 +1,7 @@
 use crate::utils::Savestate;
 use core::any::Any;
 
-// TODO: Implement INT1 and INT2 (and also expose them)
+// TODO: Implement the INT1 frequency and per-minute modes (only alarms are supported)
 
 proc_bitfield::bitfield! {
     #[derive(Clone, Copy, PartialEq, Eq, Savestate)]
@@ -138,6 +138,7 @@ pub struct Rtc {
     status2: Status2,
     int1: [u8; 3],
     int2: [u8; 3],
+    last_alarms: [u16; 2],
     pub clock_adjust: u8,
     pub free_reg: u8,
 }
@@ -174,6 +175,7 @@ impl Rtc {
             status2: Status2(0x01),
             int1: [0, 0, 1],
             int2: [0; 3],
+            last_alarms: [0; 2],
             clock_adjust: 0,
             free_reg: 0,
         }
@@ -244,13 +246,9 @@ impl Rtc {
             #[cfg(feature = "log")]
             slog::warn!(self.logger, "Tried to enter unimplemented test mode");
         }
-        if value.int1_mode() != 0 {
+        if !matches!(value.int1_mode(), 0 | 4) {
             #[cfg(feature = "log")]
-            slog::warn!(self.logger, "Tried to enable unimplemented alarm 1");
-        }
-        if value.int2_enabled() {
-            #[cfg(feature = "log")]
-            slog::warn!(self.logger, "Tried to enable unimplemented alarm 2");
+            slog::warn!(self.logger, "Tried to enable unimplemented INT1 mode");
         }
         self.status2 = value;
     }
@@ -262,13 +260,49 @@ impl Rtc {
         self.latched_date_time[3] = date.days_from_sunday;
     }
 
-    fn latch_time(&mut self, time: Time) {
-        self.latched_date_time[4] = ((time.hour >= 12) as u8) << 6
-            | to_bcd(if self.status1.is_in_24_hour_mode() || time.hour < 12 {
-                time.hour
+    fn encode_hour(&self, hour: u8) -> u8 {
+        ((hour >= 12) as u8) << 6
+            | to_bcd(if self.status1.is_in_24_hour_mode() || hour < 12 {
+                hour
             } else {
-                time.hour - 12
-            });
+                hour - 12
+            })
+    }
+
+    pub(crate) fn poll_alarms(&mut self) -> bool {
+        let enabled = [self.status2.int1_mode() == 4, self.status2.int2_enabled()];
+        if enabled == [false; 2] {
+            self.last_alarms = [0; 2];
+            return false;
+        }
+        let (date, time) = self.backend.get_date_time();
+        let now = [
+            date.days_from_sunday,
+            self.encode_hour(time.hour),
+            to_bcd(time.minute),
+        ];
+        let minute_of_week =
+            (date.days_from_sunday as u16 * 24 + time.hour as u16) * 60 + time.minute as u16;
+        let mut triggered = [false; 2];
+        for (i, alarm) in [self.int1, self.int2].into_iter().enumerate() {
+            let matches = enabled[i]
+                && alarm
+                    .iter()
+                    .zip(now)
+                    .all(|(alarm, now)| alarm & 0x80 == 0 || alarm & 0x7F == now);
+            let current = if matches { minute_of_week + 1 } else { 0 };
+            triggered[i] = matches && current != self.last_alarms[i];
+            self.last_alarms[i] = current;
+        }
+        self.status1
+            .set_int1_flag(self.status1.int1_flag() || triggered[0]);
+        self.status1
+            .set_int2_flag(self.status1.int2_flag() || triggered[1]);
+        triggered != [false; 2]
+    }
+
+    fn latch_time(&mut self, time: Time) {
+        self.latched_date_time[4] = self.encode_hour(time.hour);
         self.latched_date_time[5] = to_bcd(time.minute);
         self.latched_date_time[6] = to_bcd(time.second);
     }

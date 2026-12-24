@@ -1,7 +1,7 @@
-use chrono::{NaiveDate, NaiveDateTime};
+use chrono::{NaiveDate, NaiveDateTime, TimeDelta};
 use pklab_emu::nds::{NintendoDs, SAVE_SIZE, TOP_SCREEN};
 use pklab_emu::{key, Emulator, Error};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 const CODE: usize = 0x8000;
 const ARM7: usize = 0x9000;
@@ -300,4 +300,124 @@ fn unaligned_rom_size_reads_zero_past_its_end() {
     let mut core = start(odd);
     core.run_frame(0);
     assert!(!core.is_stopped());
+}
+
+fn half_words(program: &mut Program, address: u32, values: &[u8]) {
+    program.set(4, address);
+    for value in values {
+        program
+            .0
+            .extend([0xE3A0_0000 | u32::from(*value), 0xE1C4_00B0]);
+    }
+}
+
+fn sleeper(wake: u32, prepare: impl FnOnce(&mut Program)) -> Vec<u8> {
+    let mut counter = Program::default();
+    counter.set(5, OUT);
+    counter.0.extend([0xE286_6001, 0xE585_6000, 0xEAFF_FFFC]);
+    let mut arm7 = Program::default();
+    prepare(&mut arm7);
+    arm7.set(0, wake);
+    arm7.store(0, 0x0400_0210);
+    arm7.call(0x07, [0; 4]);
+    arm7.set(4, 0x0400_0214);
+    arm7.0.push(0xE594_1000);
+    arm7.store(1, OUT7);
+    rom(b"ADAF", &counter, &arm7, &[])
+}
+
+fn count(core: &mut NintendoDs) -> u32 {
+    u32::from_le_bytes(read(core, OUT, 4).try_into().unwrap())
+}
+
+fn asleep(core: &mut NintendoDs, keys: u32) -> bool {
+    core.run_frame(keys);
+    let before = count(core);
+    for _ in 0..5 {
+        core.run_frame(keys);
+    }
+    let frozen = core.is_sleeping();
+    assert!(!core.is_stopped());
+    assert_eq!(count(core) == before, frozen);
+    assert_eq!(read(core, OUT7, 4) == [0; 4], frozen);
+    frozen
+}
+
+fn woken_by(core: &mut NintendoDs) -> u32 {
+    u32::from_le_bytes(read(core, OUT7, 4).try_into().unwrap())
+}
+
+#[test]
+fn sleep_ends_when_the_lid_opens() {
+    let mut core = start(sleeper(1 << 22, |_| {}));
+    core.set_lid_closed(true);
+    assert!(asleep(&mut core, 0));
+    assert!(asleep(&mut core, key::A | key::START));
+    let state = core.save_state().unwrap();
+    core.set_lid_closed(false);
+    assert!(!asleep(&mut core, 0));
+    assert_eq!(woken_by(&mut core), 1 << 22);
+    core.load_state(&state).unwrap();
+    assert!(core.is_sleeping());
+    assert!(!asleep(&mut core, 0));
+    let mut other = start(sleeper(1 << 22, |_| {}));
+    other.set_lid_closed(true);
+    other.load_state(&state).unwrap();
+    assert!(asleep(&mut other, 0));
+}
+
+#[test]
+fn sleep_ends_on_the_chosen_key() {
+    let mut core = start(sleeper(1 << 12, |arm7| {
+        arm7.set(0, 0x4008 << 16);
+        arm7.store(0, 0x0400_0130);
+    }));
+    assert!(asleep(&mut core, 0));
+    assert!(asleep(&mut core, key::A | key::X));
+    core.set_lid_closed(true);
+    assert!(asleep(&mut core, 0));
+    core.set_lid_closed(false);
+    assert!(asleep(&mut core, 0));
+    assert!(!asleep(&mut core, key::START));
+    assert_eq!(woken_by(&mut core), 1 << 12 | 1 << 22);
+}
+
+#[test]
+fn sleep_ends_at_the_alarm() {
+    for (mode, register, alarm, minutes) in [
+        (0x04, 0x16, [0, 0, 0x81], 1),
+        (0x40, 0x56, [0x85, 0xD2, 0x81], 24 * 60 + 1),
+    ] {
+        let now = Arc::new(Mutex::new(noon()));
+        let clock = Arc::clone(&now);
+        let rom = sleeper(1 << 7, |arm7| {
+            let mut lines = vec![];
+            for bytes in [
+                &[0x06, 0x02][..],
+                &[0x46, mode],
+                &[register, alarm[0], alarm[1], alarm[2]],
+            ] {
+                lines.extend([0x72, 0x76]);
+                for bit in bytes
+                    .iter()
+                    .flat_map(|byte| (0..8).map(move |i| byte >> i & 1))
+                {
+                    lines.extend([0x74 | bit, 0x76 | bit]);
+                }
+                lines.push(0x72);
+            }
+            half_words(arm7, 0x0400_0138, &lines);
+            arm7.set(0, 0x8144);
+            arm7.set(4, 0x0400_0134);
+            arm7.0.push(0xE1C4_00B0);
+        });
+        let read_clock = move || *clock.lock().unwrap();
+        let mut core = NintendoDs::with_clock(Arc::new(rom), Box::new(read_clock)).unwrap();
+        assert!(asleep(&mut core, 0));
+        *now.lock().unwrap() += TimeDelta::minutes(minutes) - TimeDelta::seconds(1);
+        assert!(asleep(&mut core, key::A));
+        *now.lock().unwrap() += TimeDelta::seconds(1);
+        assert!(!asleep(&mut core, 0));
+        assert_eq!(woken_by(&mut core), 1 << 7);
+    }
 }

@@ -144,6 +144,17 @@ impl<E: cpu::Engine> Emu<E> {
         self.input.key_irq_triggered[ARM9 as usize] = triggered;
     }
 
+    pub fn set_lid_closed(&mut self, value: bool) {
+        let opened = self.input.status.lid_closed() && !value;
+        self.input.status.set_lid_closed(value);
+        if opened {
+            self.arm7.irqs.write_requested(
+                self.arm7.irqs.requested().with_lid_opened(true),
+                &mut self.arm7.schedule,
+            );
+        }
+    }
+
     pub fn set_touch_pos(&mut self, pos: [u16; 2]) {
         self.spi.tsc.set_x_pos(pos[0]);
         self.spi.tsc.set_y_pos(pos[1]);

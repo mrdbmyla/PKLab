@@ -721,6 +721,15 @@ impl<E: cpu::Engine> Emu<E> {
 
     #[inline(never)]
     pub fn run(&mut self) -> RunOutput {
+        if self.rtc.poll_alarms() && self.rcnt & 0xC100 == 0x8100 {
+            self.arm7.irqs.write_requested(
+                self.arm7.irqs.requested().with_sio_rtc(true),
+                &mut self.arm7.schedule,
+            );
+        }
+        if self.arm7.irqs.sleeping() {
+            return RunOutput::FrameFinished;
+        }
         self.spi.tsc.start_frame(self.schedule.cur_time());
         loop {
             run!(self, E);

@@ -52,6 +52,7 @@ pub struct Irqs {
     requested: IrqFlags,
     master_enable: bool,
     halted: bool,
+    sleeping: bool,
     cpu_irq_line: bool,
     enabled_in_cpsr: bool,
     triggered: bool,
@@ -64,6 +65,7 @@ impl Irqs {
             requested: IrqFlags(0),
             master_enable: false,
             halted: false,
+            sleeping: false,
             cpu_irq_line: false,
             enabled_in_cpsr: false,
             triggered: false,
@@ -96,6 +98,17 @@ impl Irqs {
         if self.halted {
             schedule.stop_execution();
         }
+    }
+
+    #[inline]
+    pub fn sleeping(&self) -> bool {
+        self.sleeping
+    }
+
+    #[inline]
+    pub fn sleep<S: ScheduleUpdate>(&mut self, schedule: S) {
+        self.halt(schedule);
+        self.sleeping = self.halted;
     }
 
     #[inline]
@@ -140,6 +153,7 @@ impl Irqs {
     fn update_pending<S: ScheduleUpdate>(&mut self, schedule: S) {
         let pending = self.enabled.0 & self.requested.0;
         self.halted &= pending == 0;
+        self.sleeping &= pending == 0;
         if self.master_enable {
             self.set_irq_line(pending != 0, schedule);
         }
