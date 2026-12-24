@@ -367,6 +367,12 @@ impl<const N: usize> OwnedBytesCellPtr<N> {
         unsafe { self.as_ptr().add(addr).read() }
     }
 
+    #[track_caller]
+    pub fn read_slice(&self, addr: usize, out: &mut [u8]) {
+        assert!(addr <= N && out.len() <= N - addr);
+        unsafe { self.as_ptr().add(addr).copy_to(out.as_mut_ptr(), out.len()) }
+    }
+
     #[inline]
     #[track_caller]
     pub fn write(&self, addr: usize, value: u8) {

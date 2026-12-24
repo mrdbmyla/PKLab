@@ -14,14 +14,22 @@ use std::{
     panic::{self, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
-        Arc,
+        Arc, Mutex,
     },
     thread,
 };
 
+pub struct Scene {
+    pub colors: Box<[u32]>,
+    pub depths: Box<[u32]>,
+    pub lines: usize,
+}
+
 struct SharedData {
     rendering_data: Box<UnsafeCell<RenderingData>>,
     scanline_buffer: Box<UnsafeCell<[Scanline<u32>; SCREEN_HEIGHT]>>,
+    depth_buffer: Box<UnsafeCell<[Scanline<u32>; SCREEN_HEIGHT]>>,
+    scene: Arc<Mutex<Scene>>,
     processing_scanline: AtomicU8,
     stopped: AtomicBool,
 }
@@ -99,6 +107,10 @@ pub struct Rx {
 }
 
 impl Rx {
+    pub fn scene(&self) -> Arc<Mutex<Scene>> {
+        Arc::clone(&self.shared_data.scene)
+    }
+
     fn wait_for_line(&self, line: u8) {
         while {
             let processing_scanline = self.shared_data.processing_scanline.load(Ordering::Acquire);
@@ -118,6 +130,12 @@ impl SoftRendererRx for Rx {
         self.wait_for_line(self.next_scanline);
         let result =
             unsafe { &(&*self.shared_data.scanline_buffer.get())[self.next_scanline as usize] };
+        let y = self.next_scanline as usize;
+        let depths = unsafe { &(&*self.shared_data.depth_buffer.get())[y] };
+        let mut scene = self.shared_data.scene.lock().unwrap_or_else(|e| e.into_inner());
+        scene.colors[y * 256..][..256].copy_from_slice(&result.0);
+        scene.depths[y * 256..][..256].copy_from_slice(&depths.0);
+        scene.lines += 1;
         self.next_scanline += 1;
         result
     }
@@ -132,6 +150,12 @@ pub fn init() -> (Tx, Rx) {
         SharedData {
             rendering_data: Box::new_zeroed().assume_init(),
             scanline_buffer: Box::new_zeroed().assume_init(),
+            depth_buffer: Box::new_zeroed().assume_init(),
+            scene: Arc::new(Mutex::new(Scene {
+                colors: vec![0; 256 * SCREEN_HEIGHT].into(),
+                depths: vec![0; 256 * SCREEN_HEIGHT].into(),
+                lines: 0,
+            })),
             processing_scanline: AtomicU8::new(SCREEN_HEIGHT as u8),
             stopped: AtomicBool::new(false),
         }
@@ -169,6 +193,10 @@ pub fn init() -> (Tx, Rx) {
                                         raw_renderer.render_line(y + 1, rendering_data);
                                     }
                                     raw_renderer.postprocess_line(y, scanline, rendering_data);
+                                    let depths = unsafe { &mut *shared_data.depth_buffer.get() };
+                                    depths[y as usize].0.copy_from_slice(
+                                        &raw_renderer.depth_buffer[y as usize + 1].0[1..257],
+                                    );
                                     let _ = shared_data.processing_scanline.compare_exchange(
                                         y,
                                         y + 1,

@@ -10,6 +10,7 @@ use dust_core::utils::{
     PersistentReadSavestate, PersistentWriteSavestate, ReadSavestate, WriteSavestate,
 };
 use dust_core::{audio, rtc, spi::tsc, SaveContents, SaveReloadContents};
+pub use dust_soft_3d::threaded::Scene;
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -32,6 +33,7 @@ pub struct NintendoDs {
     core: Emu<Interpreter>,
     audio: Arc<Mutex<Vec<i16>>>,
     microphone: Arc<Mutex<Vec<i16>>>,
+    scene: Arc<Mutex<Scene>>,
     touch: Option<(u8, u8)>,
     lid_closed: bool,
     cartridge: u32,
@@ -220,6 +222,7 @@ impl NintendoDs {
         let audio = Arc::new(Mutex::new(Vec::new()));
         let microphone = Arc::new(Mutex::new(Vec::new()));
         let (tx, rx) = dust_soft_3d::threaded::init();
+        let scene = rx.scene();
         let mut builder = Builder::new(
             firmware::generate().ok_or(Error::BadRom)?,
             Some(Box::new(cartridge)),
@@ -240,6 +243,7 @@ impl NintendoDs {
             core,
             audio,
             microphone,
+            scene,
             touch: None,
             lid_closed: false,
             cartridge: id,
@@ -249,6 +253,10 @@ impl NintendoDs {
 
     pub fn has_infrared(&self) -> bool {
         matches!(&self.core.ds_slot.spi, dust_core::ds_slot::spi::Spi::Flash(chip) if chip.has_ir())
+    }
+
+    pub fn scene(&self) -> MutexGuard<'_, Scene> {
+        lock(&self.scene)
     }
 
     pub fn is_stopped(&self) -> bool {
@@ -299,6 +307,7 @@ impl Emulator for NintendoDs {
             None if self.core.spi.tsc.pen_down() => self.core.end_touch(),
             None => {}
         }
+        lock(&self.scene).lines = 0;
         let output = catch_unwind(AssertUnwindSafe(|| self.core.run()));
         self.stopped = !matches!(output, Ok(RunOutput::FrameFinished));
     }
@@ -320,9 +329,17 @@ impl Emulator for NintendoDs {
     }
 
     fn read(&mut self, address: u32, out: &mut [u8]) {
-        for (i, byte) in out.iter_mut().enumerate() {
-            *byte = ram_offset(address.wrapping_add(i as u32))
-                .map_or(0, |offset| self.core.main_mem().read(offset));
+        let mut address = address;
+        let mut rest = out;
+        while !rest.is_empty() {
+            let left = (RAM_SIZE - address % RAM_SIZE) as usize;
+            let (part, next) = rest.split_at_mut(left.min(rest.len()));
+            match ram_offset(address) {
+                Some(offset) => self.core.main_mem().read_slice(offset, part),
+                None => part.fill(0),
+            }
+            address = address.wrapping_add(part.len() as u32);
+            rest = next;
         }
     }
 

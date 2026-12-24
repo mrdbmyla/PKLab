@@ -171,6 +171,34 @@ fn screens_audio_and_memory() {
 }
 
 #[test]
+fn block_reads_match_byte_reads_at_every_edge() {
+    let mut core = start(idle());
+    let mut random = Random(7);
+    for address in [0x0200_0000, 0x023F_FF80] {
+        let data = random.bytes(0x80);
+        core.write(address, &data);
+    }
+    for start in [
+        0x0200_0001,
+        0x023F_FFC3,
+        0x02FF_FFC1,
+        0x01FF_FFC5,
+        0xFFFF_FFF0,
+        0x0300_0000,
+    ] {
+        let block = read(&mut core, start, 0x7F);
+        let bytes: Vec<u8> = (0..0x7F)
+            .flat_map(|i| read(&mut core, start.wrapping_add(i), 1))
+            .collect();
+        assert_eq!(block, bytes, "{start:#x}");
+    }
+    assert!(read(&mut core, 0x023F_FFC3, 0x7F).iter().any(|b| *b != 0));
+    let whole = read(&mut core, 0x0200_0000, 0x80_0000);
+    assert!(whole[..0x40_0000] == whole[0x40_0000..]);
+    assert!(read(&mut core, 0x0200_0000, 0).is_empty());
+}
+
+#[test]
 fn save_is_kept_byte_for_byte_and_bad_sizes_are_refused() {
     let mut core = start(idle());
     assert!(core.save_data().unwrap() == [0xFF; SAVE_SIZE]);
