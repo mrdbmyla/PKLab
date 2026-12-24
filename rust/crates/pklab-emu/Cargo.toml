@@ -1,0 +1,13 @@
+[package]
+name = "pklab-emu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+flate2 = "1"
+rgba-core = { path = "../../vendor/rgba/crates/rgba-core" }
+rgba-gb = { path = "../../vendor/rgba/crates/rgba-gb" }
+rgba-gba = { path = "../../vendor/rgba/crates/rgba-gba" }

@@ -14,9 +14,9 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 
 | Console | Candidat | Résultat | Décision |
 |---|---|---|---|
-| GBA | `portlandhodl/rgba` 7fcca2e (MPL-2.0) + correctif | 5 jeux FR sur 5 : vraie sauvegarde chargée, équipe lue en RAM (sommes justes), images correctes, 755 à 1 893 i/s, quatre instances sans perte | Pressenti, porte de validation non terminée |
-| GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Pressenti, porte de validation non terminée |
-| GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | NON essayé (première compilation arrêtée faute de `dlltool`) | À comparer |
+| GBA | `portlandhodl/rgba` 7fcca2e (MPL-2.0) + correctif | 5 jeux FR sur 5 : vraie sauvegarde chargée, équipe lue en RAM (sommes justes), images correctes, 755 à 1 893 i/s, quatre instances sans perte | Retenu, voir la porte de validation |
+| GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Retenu, voir la porte de validation |
+| GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
 | DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0), `LouisMareau/pipit` 144598e (MIT) | En cours | |
 | 3DS | `fearkov/zakuro` 14e5786 (MIT) | En cours | |
 
@@ -29,8 +29,22 @@ Correction : `timing.set_next_event(self.cpu.next_event)` avant chaque `schedule
 - `fearkov/3dsrecomp` (recompilateur de Zakuro) n'a aucun fichier de licence au 24/12/2026 : ne pas l'intégrer ni le distribuer tel quel. Zakuro dépend de sa caisse `recomp-abi`.
 - azahar-emu/azahar#2667 (tas 3DS non exposé en libretro) est toujours ouvert au 24/12/2026.
 
-### NON testé pour GB/GBA
-ROM de test publiques, marche, combat, sauvegarde dans le jeu puis relecture par mGBA et par l'éditeur, comparaison RAM à mGBA à entrées identiques, son, horloge, ROM randomisées, relecture des états mGBA `.ss1`, vitesse de mGBA mesurée sur le même banc.
+### Porte de validation GBA/GB (24/12/2026), décision : `rgba` corrigé
+Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.md`. Interface commune : caisse `pklab-emu`.
+
+| Contrôle | Résultat |
+|---|---|
+| États mGBA `.ss1` relus | 16 sur 16 (8 jeux FR, carte et combat) |
+| Mêmes touches pendant 1 800 images, comparé à mGBA | Or, Argent, Cristal, Émeraude, Rouge Feu, Vert Feuille : images de contrôle identiques au pixel. Rubis et Saphir : cohérents, mais décalés de quelques images, puis le hasard diverge |
+| Sauvegarde depuis le jeu, `.sav` comparé à celui de mGBA | Émeraude, Rouge Feu, Vert Feuille : identiques à l'octet. Rubis 7 octets, Saphir 12. 2G : écarts dans la zone de brouillon et dans une donnée plus sa somme de contrôle |
+| ROMs de test GBA | mêmes valeurs que mGBA sur les 13 |
+| ROMs de test GB | chaque échec mooneye de `rgba` échoue aussi sous mGBA, sauf `mgb_oam_dma_halt_sprites`, sans verdict des deux côtés ; mGBA choisit seul le modèle, donc les verdicts CGB forcés ne sont pas comparés. blargg `03` et `06` : même texte tronqué que mGBA |
+
+`michelhe/rustboyadvance-ng` 1f159f5 écarté : pas de GB/GBC, fichier BIOS exigé, états mGBA non relus, 239 à 323 i/s contre 755 à 1 893. Ses 5 jeux FR fonctionnent. Ses ROMs de test ne sont pas concluantes (écran resté vide).
+
+Bancs : `_3dstest/rust_proto/publics.py`, `mgba_ref.py`, `rejeu.py` (`--sauver`, et `--curseur` pour Saphir et Vert Feuille), `rba.py`.
+
+NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, sauvegarde Rust rouverte dans mGBA et dans l'éditeur, son comparé à mGBA, heure affichée en jeu, ROMs randomisées, vitesse de mGBA sur le même banc, blargg `oam_bug` et `dmg_sound` comparés à mGBA (captures prises trop tôt).
 
 ## Étape 0 : fenêtre
 Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
@@ -52,6 +66,7 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 |---|---|---|---|
 | `pklab-data::pyrand` (hasard de Python) | vérifié | 16 graines x 400 opérations identiques à Python 3.11.9 (`tests/python_oracle.rs`) | graine entière au-delà de 64 bits ou négative (non utilisée) |
 | `pklab-data::pyjson` (`json.dumps`) | vérifié | plus de 5 000 décimaux et 4 documents identiques | texte `-0` ou entier de plus de 64 bits lu depuis un JSON |
+| `pklab-emu` (interface commune, cœurs GB et GBA) | porté | 11 tests : Flash, horloge des `.sav`, états, tailles fausses, son | voir la porte de validation |
 
 Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Références régénérées par `rust/oracle/`.
 

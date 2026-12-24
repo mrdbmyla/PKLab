@@ -210,3 +210,6 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `random.Random(texte)` : clé = octets du texte + SHA-512, lue en gros-boutiste, puis `init_by_array` ; `choice`, `shuffle`, `sample` passent par `getrandbits` avec rejet. Vérifié contre Python 3.11.9 (`rust/oracle/gen_pyrand.py`).
 - Rouge Feu et Vert Feuille : parmi les trois pointeurs possibles de `sb1PtrAddr`, ne garder que celui dont l'équipe a une somme de contrôle juste.
 - L'interface n'utilise aucun pont pywebview : tout passe par HTTP, donc `pklab.html` peut être servie telle quelle par une autre application.
+- Valider un émulateur : partir du même état `.ss1`, rejouer les mêmes touches dans mGBA et dans le candidat, comparer RAM, images et `.sav` (`_3dstest/rust_proto/rejeu.py`). A trouvé des défauts que les ROMs de test et le simple lancement des jeux ne montraient pas, dont une sauvegarde 3G qui ne finissait jamais.
+- Un verdict de ROM de test ne vaut que si l'écran confirme que le test s'est terminé : un registre à 0 peut signifier « rien exécuté ». Comparer aussi au vrai mGBA, qui échoue sur une partie des tests.
+- L'état brut mGBA est dans le bloc `gbAs` (zlib) du PNG `.ss1`. `.sav` : 48 octets d'horloge après la SRAM en 2G, 16 après la Flash pour Rubis, Saphir et Émeraude ; mGBA y met l'heure locale.

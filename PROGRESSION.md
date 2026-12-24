@@ -3,8 +3,8 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
 ## Portage en Rust (24/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
 - Fait : Rust et WinLibs GCC installés ; workspace `rust/` ; hasard et JSON de Python reproduits à l'identique (`pklab-data`, 50fad4a). Vérifier : `python -B rust/cargo.py check`.
-- GBA/GB : cœur `rgba` + correctif d'ordonnanceur (`_3dstest/rust_proto/rgba_fix`), 8 jeux FR sur 8 lancés, équipe lue en RAM. Porte de validation NON terminée (liste dans PORTAGE.md).
-- En cours, sous-agents en arrière-plan sans commit : cœur DS (`_3dstest/rust_proto/ds`), cœur 3DS (`_3dstest/rust_proto/ctr`), `rust/crates/pklab-save`, `rust/crates/pklab-rom`. Fenêtre wry contre Tauri : `_3dstest/rust_proto/fenetre/essai.py`, résultat attendu.
+- GBA/GB : cœur `rgba` retenu et intégré (`rust/vendor/rgba`, 12 modifications notées), caisse `pklab-emu`. Marche, combat et sauvegarde en jeu comparés à mGBA sur les 8 jeux FR. Reste : son, horloge en jeu, ROMs randomisées (PORTAGE.md).
+- En cours, sous-agents en arrière-plan sans commit : cœur DS (`_3dstest/rust_proto/ds`), cœur 3DS (`_3dstest/rust_proto/ctr`), `rust/crates/pklab-save`, `rust/crates/pklab-rom`. Fenêtre : `wry` retenu.
 - Reprise : lire les comptes rendus ou l'état de ces dossiers, lancer `check`, relire, commiter caisse par caisse, conclure le tableau de l'étape 0 de PORTAGE.md, puis étape 3 (trait `pklab-emu`).
 - Le PKLab Python n'a pas changé ; la 1.0.7 ne dépend pas de ce chantier.
 

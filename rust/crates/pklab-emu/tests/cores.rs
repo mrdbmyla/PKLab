@@ -1,0 +1,186 @@
+use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, Emulator, Error};
+use rgba_core::core::Core;
+
+const FLASH: u32 = 0x0E00_0000;
+
+fn gba_rom(code: &[u8; 4], size: usize) -> Vec<u8> {
+    let mut rom = vec![0; size];
+    rom[..4].copy_from_slice(&0xEA00_002Eu32.to_le_bytes());
+    rom[0xAC..0xB0].copy_from_slice(code);
+    rom[0xB2] = 0x96;
+    rom[0xC0..0xC4].copy_from_slice(&0xEAFF_FFFEu32.to_le_bytes());
+    rom
+}
+
+fn emerald() -> GameBoyAdvance {
+    GameBoyAdvance::new(gba_rom(b"BPEF", 0x20_0000)).unwrap()
+}
+
+fn gbc_rom() -> Vec<u8> {
+    let mut rom = vec![0; 0x20_0000];
+    rom[0x100..0x104].copy_from_slice(&[0x00, 0xC3, 0x50, 0x01]);
+    rom[0x134..0x13B].copy_from_slice(b"PM_TEST");
+    rom[0x143] = 0xC0;
+    rom[0x147] = 0x10;
+    rom[0x148] = 0x06;
+    rom[0x149] = 0x03;
+    rom[0x150..0x152].copy_from_slice(&[0x18, 0xFE]);
+    rom
+}
+
+fn flash_command(core: &mut GameBoyAdvance, command: u8) {
+    let mut cycles = 0;
+    for (offset, value) in [(0x5555, 0xAA), (0x2AAA, 0x55), (0x5555, command)] {
+        core.0.store8(FLASH + offset, i32::from(value), &mut cycles);
+    }
+}
+
+fn flash_read(core: &mut GameBoyAdvance, offset: u32) -> u32 {
+    let mut cycles = 0;
+    core.0.load8(FLASH + offset, &mut cycles) & 0xFF
+}
+
+#[test]
+fn flash_write_finishes() {
+    let mut core = emerald();
+    core.run_frame(0);
+    flash_command(&mut core, 0x80);
+    let mut cycles = 0;
+    for (offset, value) in [(0x5555, 0xAA), (0x2AAA, 0x55), (0x3000, 0x30)] {
+        core.0.store8(FLASH + offset, value, &mut cycles);
+    }
+    assert_ne!(flash_read(&mut core, 0x3000), 0xFF);
+    core.run_frame(0);
+    assert_eq!(flash_read(&mut core, 0x3000), 0xFF);
+    flash_command(&mut core, 0xA0);
+    core.0.store8(FLASH + 0x3000, 0x42, &mut cycles);
+    core.run_frame(0);
+    assert_eq!(flash_read(&mut core, 0x3000), 0x42);
+    assert_eq!(core.save_data().unwrap()[0x3000], 0x42);
+}
+
+#[test]
+fn state_keeps_the_flash_bank() {
+    let mut core = emerald();
+    let mut cycles = 0;
+    flash_command(&mut core, 0xB0);
+    core.0.store8(FLASH, 1, &mut cycles);
+    flash_command(&mut core, 0xA0);
+    core.0.store8(FLASH + 5, 0x17, &mut cycles);
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    core.load_state(&state).unwrap();
+    flash_command(&mut core, 0xA0);
+    core.0.store8(FLASH + 6, 0x18, &mut cycles);
+    let save = core.save_data().unwrap();
+    assert_eq!(save[0x10005..0x10007], [0x17, 0x18]);
+    assert_eq!(save[5..7], [0xFF, 0xFF]);
+}
+
+#[test]
+fn gba_save_keeps_its_clock() {
+    let mut core = emerald();
+    let mut save: Vec<u8> = (0..0x20000u32).map(|i| (i * 7) as u8).collect();
+    save.extend([0x26, 0x11, 0x21, 0x06, 0x01, 0x43, 0x57, 0x40]);
+    save.extend(0x6B2C_65F5u64.to_le_bytes());
+    core.load_save_data(&save).unwrap();
+    assert!(core.save_data().unwrap() == save);
+}
+
+#[test]
+fn gba_save_without_clock_loads() {
+    let mut core = emerald();
+    core.load_save_data(&[0x11; 0x20000]).unwrap();
+    assert_eq!(core.save_data().unwrap()[..0x20000], [0x11; 0x20000]);
+}
+
+#[test]
+fn truncated_save_is_refused_and_changes_nothing() {
+    let mut core = emerald();
+    core.load_save_data(&[0x11; 0x20000]).unwrap();
+    assert_eq!(
+        core.load_save_data(&[0; 70_000]),
+        Err(Error::BadSaveSize {
+            expected: 0x20000,
+            got: 70_000
+        })
+    );
+    assert!(core.load_save_data(&[]).is_err());
+    assert_eq!(core.save_data().unwrap()[..0x20000], [0x11; 0x20000]);
+}
+
+#[test]
+fn odd_sized_rom_reads_zero_past_its_end() {
+    let mut core = GameBoyAdvance::new(gba_rom(b"TEST", 0x30_0004)).unwrap();
+    let mut cycles = 0;
+    assert_eq!(core.0.load8(0x0900_0000, &mut cycles) & 0xFF, 0);
+}
+
+#[test]
+fn gbc_save_keeps_its_clock() {
+    let mut core = GameBoy::new(gbc_rom()).unwrap();
+    let mut save = vec![0x5A; 0x8000];
+    for value in [11u32, 58, 10, 38, 0, 21, 34, 11, 5, 0] {
+        save.extend(value.to_le_bytes());
+    }
+    save.extend(0x6B00_ECF6u64.to_le_bytes());
+    core.load_save_data(&save).unwrap();
+    let back = core.save_data().unwrap();
+    assert_eq!(back.len(), save.len());
+    assert!(back[..0x8000] == save[..0x8000]);
+    assert_eq!(back[0x8014..], save[0x8014..]);
+}
+
+#[test]
+fn gbc_state_uses_the_mgba_model_number() {
+    let mut core = GameBoy::new(gbc_rom()).unwrap();
+    core.run_frame(0);
+    let state = core.save_state().unwrap();
+    assert_eq!(state[8], 0x80);
+    core.load_state(&state).unwrap();
+    core.run_frame(0);
+    assert_eq!((core.frame().width, core.frame().height), (160, 144));
+    let mut bad = state;
+    bad[8] = 0x13;
+    assert!(core.load_state(&bad).is_err());
+}
+
+#[test]
+fn hostile_states_are_refused() {
+    let mut core = emerald();
+    for data in [
+        &b""[..],
+        b"\x89PNG\r\n\x1a\n",
+        b"\x89PNG\r\n\x1a\n\xff\xff\xff\xffgbAs\0\0\0\0",
+    ] {
+        assert!(core.load_state(data).is_err());
+    }
+}
+
+#[test]
+fn memory_access_and_audio() {
+    let mut core = emerald();
+    core.write(0x0200_0010, &[1, 2, 3]);
+    let mut out = [0; 3];
+    core.read(0x0200_0010, &mut out);
+    assert_eq!(out, [1, 2, 3]);
+    let mut audio = vec![];
+    core.0.audio_buffer().clear();
+    for _ in 0..60 {
+        core.run_frame(0);
+        core.take_audio(&mut audio);
+    }
+    let expected = core.audio_rate() as usize * 2;
+    assert!(
+        audio.len().abs_diff(expected) < expected / 50,
+        "{} {expected}",
+        audio.len()
+    );
+}
+
+#[test]
+fn bad_roms_are_refused() {
+    assert!(GameBoyAdvance::new(vec![]).is_err());
+    assert!(GameBoyAdvance::new(vec![0; 0x1000]).is_err());
+    assert!(GameBoy::new(vec![0; 16]).is_err());
+}
