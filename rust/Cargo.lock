@@ -535,6 +535,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "pklab-live"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "pklab-data",
+ "pklab-emu",
+ "pklab-save",
+ "png",
+ "proptest",
+ "regex",
+ "rgba-core",
+ "serde",
+ "serde_json",
+ "sha1",
+ "tempfile",
+]
+
+[[package]]
 name = "pklab-relay"
 version = "0.1.0"
 dependencies = [

@@ -215,3 +215,7 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - L'état brut mGBA est dans le bloc `gbAs` (zlib) du PNG `.ss1`. `.sav` : 48 octets d'horloge après la SRAM en 2G, 16 après la Flash pour Rubis, Saphir et Émeraude ; mGBA y met l'heure locale.
 - Vérifier la licence des dépendances d'un émulateur, pas seulement la sienne : `dust` est GPL-3.0, mais deux de ses caisses du même auteur n'ont aucune licence.
 - Windows ralentit les processus sans fenêtre visible (jusqu'à 3 fois sur l'essai DS) : désactiver ce bridage avant toute mesure de vitesse et dans PKLab.
+- Porter un module Python sûrement : envelopper ses fonctions pendant que la vraie suite Python tourne, noter entrées, résultats, journal et sha256, puis tout rejouer en Rust (`rust/oracle/gen_rom_golden.py`). A trouvé des refus oubliés que 2 023 sorties de vraies ROMs identiques ne montraient pas. Une table remplacée par `patch.dict` dans un test doit être notée comme argument.
+- Fuzz utile d'un lecteur de ROM : abîmer de vraies ROMs (4 à 65 536 octets, coupures) avec `CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true` ; les octets aléatoires seuls sont refusés trop tôt et n'ont rien trouvé (`PKLAB_FUZZ=150`, `tests/fuzz.rs` de `pklab-rom`).
+- `serde_json` sans `float_roundtrip` relit certains décimaux avec un dernier bit faux : comparer les flottants par leurs bits.
+- `i18n.LANG` vaut la langue du PC dès l'import : un oracle qui écrit un rapport doit la fixer lui-même.

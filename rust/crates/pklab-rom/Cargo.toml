@@ -1,0 +1,20 @@
+[package]
+name = "pklab-rom"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+blake2 = "0.10"
+indexmap = "2"
+memchr = "2"
+pklab-data = { path = "../pklab-data" }
+png = "0.17"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

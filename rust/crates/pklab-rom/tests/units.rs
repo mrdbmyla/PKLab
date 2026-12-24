@@ -1,0 +1,173 @@
+mod support;
+
+use pklab_rom::ctr::{image, lz11};
+use pklab_rom::report::available_path;
+use pklab_rom::rom_index::RomIndex;
+use serde_json::{json, Value};
+use std::io::{Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use support::{root, sha};
+
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("pklab-rom-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("dossier");
+        Self(path)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn golden(name: &str) -> Value {
+    let path = root().join("rust/crates/pklab-rom/tests/golden").join(name);
+    serde_json::from_slice(&std::fs::read(path).expect("golden")).expect("json")
+}
+
+fn unhex(text: &str) -> Vec<u8> {
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).expect("hex"))
+        .collect()
+}
+
+#[test]
+fn images_and_archives_match_the_python_readers() {
+    let shown = |i: image::Image| {
+        assert_eq!(i.rgba.len(), 4 * i.width * i.height);
+        json!([i.width, i.height, sha(&i.rgba)])
+    };
+    let files = |pack: image::Pack| {
+        let rows = pack.iter().map(|(name, data)| json!([name, sha(data)]));
+        rows.collect::<Value>()
+    };
+    let golden = golden("images.json");
+    let rows = golden.as_array().expect("cas");
+    assert!(rows.len() > 120);
+    for (i, row) in rows.iter().enumerate() {
+        let data = unhex(row["data"].as_str().expect("données"));
+        let kind = row["kind"].as_str().expect("genre");
+        let made = match kind {
+            "bclim" => shown(image::bclim(&data).expect("bclim")),
+            "bflim" => shown(image::bflim(&data).expect("bflim")),
+            "darc" => files(image::darc(&data).expect("darc")),
+            "sarc" => files(image::sarc(&data).expect("sarc")),
+            "lz11" => {
+                let packed = lz11::pack(&data);
+                assert!(data.is_empty() || lz11::unpack(&packed).expect("lz11") == data);
+                sha(&packed).into()
+            }
+            _ => {
+                let panes = image::layout_panes(&data).expect("layout");
+                let bits = |v: f64| format!("{:016x}", v.to_bits());
+                let rows = panes.iter().map(|(name, p)| {
+                    let sides = [p.x, p.y, p.width, p.height].map(bits);
+                    json!([name, sides])
+                });
+                rows.collect()
+            }
+        };
+        assert_eq!(made, row["ok"], "{kind} {i}");
+    }
+}
+
+#[test]
+fn png_keeps_the_pixels() {
+    let image = image::Image {
+        width: 3,
+        height: 2,
+        rgba: (0..24).collect(),
+    };
+    let data = image::png(&image).expect("png");
+    let mut reader = png::Decoder::new(&data[..]).read_info().expect("png");
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut pixels).expect("png");
+    assert_eq!((info.width, info.height), (3, 2));
+    assert_eq!(pixels, image.rgba);
+}
+
+#[test]
+fn rom_index_finds_the_same_roms() {
+    let golden = golden("index.json");
+    let folder = Folder::new("index");
+    let place = &folder.0;
+    for file in golden["files"].as_array().expect("fichiers") {
+        let path = place.join(file[0].as_str().expect("nom"));
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("dossier");
+        let mut out = std::fs::File::create(path).expect("fichier");
+        out.set_len(file[1].as_u64().expect("taille"))
+            .expect("taille");
+        out.seek(SeekFrom::Start(file[2].as_u64().expect("place")))
+            .expect("place");
+        out.write_all(&unhex(file[3].as_str().expect("octets")))
+            .expect("octets");
+    }
+    let short = |path: &str| {
+        let path = Path::new(path).strip_prefix(place).expect("dossier");
+        path.to_string_lossy().replace('\\', "/")
+    };
+    let state = |index: &RomIndex| {
+        let rows = |engine| {
+            let roms = index.roms(engine);
+            let row = |r: &pklab_rom::rom_index::RomEntry| {
+                json!([short(&r.path), r.engine, r.game, r.modified])
+            };
+            roms.iter().map(row).collect::<Value>()
+        };
+        let dirs: Vec<String> = index.dirs().iter().map(|d| short(d)).collect();
+        json!({"roms": {"None": rows(None), "nds": rows(Some("nds")), "gba": rows(Some("gba"))}, "dirs": dirs})
+    };
+    let cache = place.join("cache.json");
+    let quick = vec![place.join("q1"), place.join("q2")];
+    let index = RomIndex::new(cache.clone(), quick.clone(), vec![place.join("disque")]);
+    assert_eq!(state(&index), golden["quick"]);
+    index.full_scan();
+    assert_eq!(state(&index), golden["full"]);
+    let saved: Value =
+        serde_json::from_slice(&std::fs::read(&cache).expect("cache")).expect("json");
+    assert_eq!(
+        (&saved["exts"], &saved["ctr"]),
+        (&golden["exts"], &golden["ctr"])
+    );
+    let mut roms: Vec<(String, &str, &str)> = saved["roms"]
+        .as_array()
+        .expect("roms")
+        .iter()
+        .map(|r| {
+            let text = |key: &str| r[key].as_str().expect("texte");
+            (short(text("path")), text("engine"), text("game"))
+        })
+        .collect();
+    roms.sort();
+    assert_eq!(json!(roms), golden["saved"]);
+    std::fs::remove_file(place.join("q1/deux.nds")).expect("suppression");
+    assert_eq!(state(&index), golden["after"]);
+    let again = RomIndex::new(cache.clone(), quick, Vec::new());
+    assert_eq!(state(&again), golden["after"]);
+    for broken in ["", "[]", "{\"roms\":[{}]}", "\u{0}"] {
+        std::fs::write(&cache, broken).expect("cache");
+        assert!(RomIndex::new(cache.clone(), Vec::new(), Vec::new())
+            .roms(None)
+            .is_empty());
+    }
+}
+
+#[test]
+fn existing_default_output_gets_the_first_free_suffix() {
+    let folder = Folder::new("sortie");
+    let path = folder.0.join("Game (Random 42).nds");
+    assert_eq!(available_path(&path), path);
+    std::fs::write(&path, b"old").expect("fichier");
+    std::fs::write(folder.0.join("Game (Random 42) (2).nds"), b"older").expect("fichier");
+    assert_eq!(
+        available_path(&path),
+        folder.0.join("Game (Random 42) (3).nds")
+    );
+    assert_eq!(std::fs::read(&path).expect("fichier"), b"old");
+}
