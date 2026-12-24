@@ -1,6 +1,13 @@
 # PKLab — 23/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
+## Portage en Rust (24/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
+- Fait : Rust et WinLibs GCC installés ; workspace `rust/` ; hasard et JSON de Python reproduits à l'identique (`pklab-data`, 50fad4a). Vérifier : `python -B rust/cargo.py check`.
+- GBA/GB : cœur `rgba` + correctif d'ordonnanceur (`_3dstest/rust_proto/rgba_fix`), 8 jeux FR sur 8 lancés, équipe lue en RAM. Porte de validation NON terminée (liste dans PORTAGE.md).
+- En cours, sous-agents en arrière-plan sans commit : cœur DS (`_3dstest/rust_proto/ds`), cœur 3DS (`_3dstest/rust_proto/ctr`), `rust/crates/pklab-save`, `rust/crates/pklab-rom`. Fenêtre wry contre Tauri : `_3dstest/rust_proto/fenetre/essai.py`, résultat attendu.
+- Reprise : lire les comptes rendus ou l'état de ces dossiers, lancer `check`, relire, commiter caisse par caisse, conclure le tableau de l'étape 0 de PORTAGE.md, puis étape 3 (trait `pklab-emu`).
+- Le PKLab Python n'a pas changé ; la 1.0.7 ne dépend pas de ce chantier.
+
 ## Dernière étape
 - Randomizer, mode Hardcore (app/hardcore.py, data/strat_sets.json) de la 2G à la 7G : IV progressifs (trainer_iv : nv 5 = 1, nv 12 = 6, nv 50+ = 31 ; 31 pour le meilleur Pokémon d'un Boss ; jamais sous l'original ; 2G par classe), set complet à tout niveau (attaques CT/CS comprises, objet, nature, talent), IA renforcée ; Champions et Ligue : équipes plus grandes. Sets Coup Critique (équipes + usages de la même génération), sinon Showdown. 2G : pas de nature ni de talent.
 - Natures et talents : app/nature_gb.py, nature_ds.py, nature_ctr.py (patch du jeu, natif en 7G).

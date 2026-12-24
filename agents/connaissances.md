@@ -202,3 +202,11 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Banc 3DS : AzaharReader.write échoue sans r.pid (à donner à la main hors de PKLab). Déclencher une horde : Miel (objet 94) en première case du sac, utilisé dans l'herbe à Pokémon (fleurs de la route 7 dans Y). Appel à l'aide : Orbe Adrénaline (846), PV adverses abaissés en RAM, puis une Potion par tour. Déplacement automatique : ctr23/pilote3.py (X<n, Y<n ou x,y).
 - `data/ui/*` est ignoré par git : ne pas passer ces images à `relais_commit.py` (échec de `git add`, le reste demeure indexé) ; `prep_build.py` les copie quand même dans l'exe.
 - Lancer un jeu depuis la page dans un essai : `launchGame(...)` puis `finishLaunch(...)`, sinon la bibliothèque reste affichée (`_3dstest/dpm_reel/exe_reel2.py`).
+
+## Portage Rust (24/12/2026)
+- Rust sans Visual Studio : hôte `x86_64-pc-windows-gnu` ; dès qu'une caisse utilise `windows-sys` ou `getrandom`, il faut `dlltool` (WinLibs MSVCRT). `rust/cargo.py` règle le PATH et le dossier de compilation. Les scripts `.ps1` sont interdits par la machine : écrire les lanceurs en Python.
+- Cœur `rgba` : `Timing::next_event` doit être recopié depuis `cpu.next_event` avant tout `schedule` ou `with_timing`, sinon le GBC se bloque au démarrage. Ses tests d'origine passaient malgré ce défaut : toujours lancer les vrais jeux.
+- Processus bloqué : `gdb -batch -p PID -ex "thread apply all bt 6"` avec `CARGO_PROFILE_RELEASE_DEBUG=2`, trois relevés. A trouvé en une fois ce que deux hypothèses instrumentées avaient manqué.
+- `random.Random(texte)` : clé = octets du texte + SHA-512, lue en gros-boutiste, puis `init_by_array` ; `choice`, `shuffle`, `sample` passent par `getrandbits` avec rejet. Vérifié contre Python 3.11.9 (`rust/oracle/gen_pyrand.py`).
+- Rouge Feu et Vert Feuille : parmi les trois pointeurs possibles de `sb1PtrAddr`, ne garder que celui dont l'équipe a une somme de contrôle juste.
+- L'interface n'utilise aucun pont pywebview : tout passe par HTTP, donc `pklab.html` peut être servie telle quelle par une autre application.
