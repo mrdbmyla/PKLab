@@ -1,3 +1,4 @@
+use super::quant::{quantize, Color};
 use super::rom::Rom5;
 use crate::bytes::{only, pack16, put, put16};
 use crate::common::starter_map;
@@ -12,7 +13,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 const SIDE: usize = 96;
-type Color = [u8; 3];
 
 fn sites(g: &Rom5) -> Vec<(usize, u16)> {
     let mut out = Vec::new();
@@ -74,8 +74,9 @@ fn light(palette: &[u16]) -> u32 {
     parts.map(u32::from).sum()
 }
 
-fn draw_image(narc: &mut Narc, cell: &[gfx::Oam], i: usize, pixels: &[[u8; 4]]) -> Res<bool> {
-    let shown = |p: &[u8; 4]| (p[3] >= 128).then_some([p[0], p[1], p[2]]);
+fn colors(pixels: &[[u8; 4]]) -> (Vec<Color>, Vec<u8>) {
+    let rgb = |p: &[u8; 4]| [p[0], p[1], p[2]];
+    let shown = |p: &[u8; 4]| (p[3] >= 128).then(|| rgb(p));
     let colors: Vec<Color> = pixels
         .iter()
         .filter_map(shown)
@@ -83,13 +84,21 @@ fn draw_image(narc: &mut Narc, cell: &[gfx::Oam], i: usize, pixels: &[[u8; 4]]) 
         .into_iter()
         .collect();
     if colors.len() > 15 {
-        return Ok(false);
+        let all: Vec<Color> = pixels.iter().map(rgb).collect();
+        let (colors, chosen) = quantize(&all, 15);
+        let index = |(p, at): (&[u8; 4], u8)| if p[3] >= 128 { at + 1 } else { 0 };
+        return (colors, pixels.iter().zip(chosen).map(index).collect());
     }
     let index = |p: &[u8; 4]| match shown(p).and_then(|c| colors.binary_search(&c).ok()) {
         Some(at) => at as u8 + 1,
         None => 0,
     };
-    let image: Vec<u8> = pixels.iter().map(index).collect();
+    let image = pixels.iter().map(index).collect();
+    (colors, image)
+}
+
+fn draw_image(narc: &mut Narc, cell: &[gfx::Oam], i: usize, pixels: &[[u8; 4]]) -> Res<()> {
+    let (colors, image) = colors(pixels);
     let mut bright = [0_u16; 15];
     for (slot, [r, g, b]) in bright.iter_mut().zip(&colors) {
         *slot = u16::from(r >> 3) | u16::from(g >> 3) << 5 | u16::from(b >> 3) << 10;
@@ -121,8 +130,7 @@ fn draw_image(narc: &mut Narc, cell: &[gfx::Oam], i: usize, pixels: &[[u8; 4]]) 
     let mut tiles = gfx::tiles4(&data)?;
     gfx::paint_cell(&mut tiles, cell, &image, SIDE)?;
     gfx::set_tiles4(&mut data, &tiles)?;
-    narc.set(12 + i, data)?;
-    Ok(true)
+    narc.set(12 + i, data)
 }
 
 fn draw_images(g: &mut Rom5, chosen: &[u16], folder: &Path) -> Res<String> {
@@ -135,7 +143,8 @@ fn draw_images(g: &mut Rom5, chosen: &[u16], folder: &Path) -> Res<String> {
     let mut done = 0;
     for (i, s) in chosen.iter().enumerate() {
         let path = folder.join(format!("{s}.png"));
-        if path.is_file() && draw_image(&mut narc, &cell, i, &read_sprite(&path)?)? {
+        if path.is_file() {
+            draw_image(&mut narc, &cell, i, &read_sprite(&path)?)?;
             done += 1;
         }
     }

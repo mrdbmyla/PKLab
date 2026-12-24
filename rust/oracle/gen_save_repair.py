@@ -68,12 +68,16 @@ def delta(base, raw, i):
 
 
 def table_of(spec):
+    if spec == "rom":
+        return O.ROM["table"]
     if spec is None or isinstance(spec, dict):
         return {int(k): v for k, v in spec.items()} if spec else spec
     return SE.base_table(spec) if spec > 0 else O.odd_table(-spec)
 
 
 def pockets_of(spec):
+    if spec == "rom":
+        return O.ROM["pockets"]
     if spec == "odd":
         return O.odd_pockets()
     if isinstance(spec, str):
@@ -263,6 +267,8 @@ def explore(rec, rng, raw, gen, add):
     table = rng.choice([None, gen, gen, -gen]) if gen else None
     items = {"RSE": "E"}.get(family, family)
     pockets = rng.choice([None, "odd", items, items])
+    if O.ROM:
+        key, table, pockets = O.ROM["key"], "rom", "rom"
     if add("diagnose", raw, key, table, pockets) is None:
         return
     rep = R.diagnose_bytes(raw, key, table_of(table), pockets_of(pockets))
@@ -327,6 +333,32 @@ def main():
     O.dump(os.path.join(GOLDEN, "repair.json"), {"raws": store.specs, "fixtures": fixtures, "cases": rec.cases})
 
 
+def real_cases(raw, seed, gen, count):
+    runs, rng = [], random.Random(seed)
+
+    def add(op, data, key=None, table=None, pockets=None, ids=()):
+        data = bytes(data)
+        n = min(len(raw), len(data))
+        patch = [] if data[:n] == raw[:n] else [[k, data[k:k + 1].hex()] for k in range(n) if raw[k] != data[k]]
+        tail = O.sparse(data[n:]) if data[n:] else None
+        case = {"op": op, "len": n, "patch": patch, "tail": tail, "key": key, "table": table, "pockets": pockets}
+        if op == "repair":
+            case["ids"] = list(ids)
+        case["out"] = play(op, data, key, table_of(table), pockets_of(pockets), ids)
+        runs.append(case)
+        return case["out"]
+
+    if O.ROM:
+        add("diagnose", raw, O.ROM["key"], "rom", "rom")
+        add("analyse", raw, O.ROM["key"], "rom", "rom")
+    else:
+        add("diagnose", raw)
+        add("analyse", raw)
+    for _ in range(count if gen else 2):
+        explore(None, rng, raw, gen or 0, add)
+    return runs
+
+
 def corpus(count):
     seen, cases = set(), []
     for path in corpus_files():
@@ -336,25 +368,8 @@ def corpus(count):
         if sha in seen:
             continue
         seen.add(sha)
-        gen, runs = generation(raw), []
-        rng = random.Random(sha)
-
-        def add(op, data, key=None, table=None, pockets=None, ids=()):
-            data = bytes(data)
-            n = min(len(raw), len(data))
-            patch = [] if data[:n] == raw[:n] else [[k, data[k:k + 1].hex()] for k in range(n) if raw[k] != data[k]]
-            tail = O.sparse(data[n:]) if data[n:] else None
-            case = {"op": op, "len": n, "patch": patch, "tail": tail, "key": key, "table": table, "pockets": pockets}
-            if op == "repair":
-                case["ids"] = list(ids)
-            case["out"] = play(op, data, key, table_of(table), pockets_of(pockets), ids)
-            runs.append(case)
-            return case["out"]
-
-        add("diagnose", raw)
-        add("analyse", raw)
-        for _ in range(count if gen else 2):
-            explore(None, rng, raw, gen or 0, add)
+        gen = generation(raw)
+        runs = real_cases(raw, sha, gen, count)
         cases.append({"path": os.path.relpath(path, os.path.join(ROOT, "_3dstest")), "sha": sha, "gen": gen, "cases": runs})
     O.dump(os.path.join(WORK, "corpus_repair.json"), cases)
     print(len(cases), "sauvegardes,", sum(len(c["cases"]) for c in cases), "cas")

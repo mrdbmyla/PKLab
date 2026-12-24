@@ -12,9 +12,9 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - `pklab-save` porté et commité. Vérifier un commit sans être gêné par les caisses en chantier : `python -B _3dstest/rust_proto/miroir.py <chemins>` (copie propre du dépôt + `check`).
 - `pklab-rom` (randomizers) et `pklab-live` (2G/3G) portés et commités ; NON branchés, NON testés en jeu. Suite : lectures de ROM dans `pklab-save`, puis lecture en direct 4G à 7G.
 - `pklab-relay` porté et commité, NON déployé. Rejouer les preuves : `python -B _3dstest/relay_essai/final.py` (environ 20 min).
-- DS : `dust` intégré à `pklab-emu` et commité, Rust stable. Veille et protection d'un `.sav` modifié ailleurs commitées. Reste, quand `pklab-save` sera libre : appliquer `pklab_save_temporaires.patch` puis `pklab_emu_nettoyage.patch` (`_3dstest/rust_proto/ds_stable`).
+- DS : `dust` intégré à `pklab-emu` et commité, Rust stable. Veille et protection d'un `.sav` modifié ailleurs commitées. Nettoyage des fichiers temporaires commité.
 - `rust/crates/pklab-net` (réseau côté joueur) : en chantier, NON commité ; peut casser `check` dans C:/pkmn/rust, utiliser `miroir.py`.
-- Coupure de quota Claude le 24/12 de 10 h 10 à 11 h : agents repris, aucun fichier abîmé. `pklab-live` 4G/5G commité, 6G/7G en cours. En chantier NON commité : `pklab-rom` et `pklab-save` (lectures de ROM), `pklab-app` + `rust/ROUTES.md` (reprise : `_3dstest/rust_proto/app/REPRISE.md`), `pklab-net` et `pklab-wire` (en pause ; bancs dans `_3dstest/net_essai`, « relais sans réponse » sur 6 échanges, cause inconnue).
+- Coupure de quota Claude le 24/12 de 10 h 10 à 11 h : agents repris, aucun fichier abîmé. `pklab-live` 4G/5G commité, 6G/7G en cours. En chantier NON commité : `pklab-rom/src/capture` (taux de capture), `pklab-app` + `rust/ROUTES.md` (reprise : `_3dstest/rust_proto/app/REPRISE.md`), `pklab-net` et `pklab-wire` (en pause ; bancs dans `_3dstest/net_essai`, « relais sans réponse » sur 6 échanges, cause inconnue).
 - 3DS : `zakuro` + JIT retenu (mesures et réserves dans PORTAGE.md), source dans `_3dstest/rust_proto/ctr/zakuro` ; intégration à `pklab-emu` confiée au sous-agent 3DS, après la DS.
 
 ## Dernière étape

@@ -35,6 +35,7 @@ pub mod pk;
 pub mod place;
 pub mod repair;
 pub mod report;
+pub mod rom;
 pub mod save;
 mod tables;
 pub mod text;

@@ -1,7 +1,7 @@
 mod support;
 
 use pklab_rom::ctr::{self, code::exefs_code, disk::Disk, Azahar};
-use pklab_rom::rom_read::{self, RawNames};
+use pklab_rom::rom_read::{self, RawName, SpeciesNames};
 use pklab_rom::{bw2_coop_rom, rom_finder, shiny_patch, trade_rom, RomError};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -74,12 +74,20 @@ fn fiche(name: &str) -> PathBuf {
     root().join(format!("data/fiche/vg_{vg}.json"))
 }
 
-fn names(names: Option<RawNames>) -> Value {
-    match names {
-        None => Value::Null,
-        Some(RawNames::Bytes(rows)) => json!(rows),
-        Some(RawNames::Codes(rows)) => json!(rows),
-    }
+fn names(names: Option<SpeciesNames>) -> Value {
+    let shown = |name: &RawName| match name {
+        RawName::Bytes(name) => json!(name),
+        RawName::Codes(name) => json!(name),
+    };
+    let Some(names) = names else {
+        return Value::Null;
+    };
+    let rows = names.iter().map(|(s, name)| (s.to_string(), shown(name)));
+    Value::Object(rows.collect())
+}
+
+fn pikachu() -> Option<Vec<u16>> {
+    resources("fr").charmap.encode_last("PIKACHU")
 }
 
 fn run(case: &Value, code: &[u8], work: &Path) -> (Made, Option<Value>) {
@@ -96,7 +104,7 @@ fn run(case: &Value, code: &[u8], work: &Path) -> (Made, Option<Value>) {
         "identify" => Ok(json!(game)),
         "species" => rom_read::species_table(&path).map(|t| json!(t)),
         "pockets" => rom_read::item_pockets(&path, &root().join("data")).map(|t| json!(t)),
-        "names" => rom_read::species_names_raw(&path, &resources("fr").charmap).map(names),
+        "names" => rom_read::species_names_raw(&path, pikachu().as_deref()).map(names),
         "trades" => {
             let generation = arg.as_u64().expect("génération") as u8;
             rom_read::trade_evolution_rules(&path, generation).map(|t| json!(t))

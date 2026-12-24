@@ -1,8 +1,10 @@
 mod support;
 
 use pklab_rom::ctr::{image, lz11};
+use pklab_rom::gen5::{quant::quantize, starters::read_sprite};
 use pklab_rom::report::available_path;
 use pklab_rom::rom_index::RomIndex;
+use pklab_rom::system::{drives, free_space, require_room};
 use serde_json::{json, Value};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -170,4 +172,81 @@ fn existing_default_output_gets_the_first_free_suffix() {
         folder.0.join("Game (Random 42) (3).nds")
     );
     assert_eq!(std::fs::read(&path).expect("fichier"), b"old");
+}
+
+fn reduced(pixels: &[[u8; 3]], most: usize) -> Value {
+    let (palette, index) = quantize(pixels, most);
+    let used = usize::from(index.iter().copied().max().unwrap_or(0)) + 1;
+    json!({"palette": palette[..used].concat(), "index": sha(&index)})
+}
+
+#[test]
+fn colors_are_reduced_like_pillow() {
+    let golden = golden("quantize.json");
+    let same = |made: Value, row: &Value, name: &str| {
+        assert_eq!(made["palette"], row["palette"], "{name}");
+        assert_eq!(made["index"], row["index"], "{name}");
+    };
+    for (i, row) in golden["cases"].as_array().expect("cas").iter().enumerate() {
+        let raw = unhex(row["pixels"].as_str().expect("pixels"));
+        let pixels = raw.as_chunks::<3>().0;
+        let most = row["most"].as_u64().expect("nombre") as usize;
+        same(reduced(pixels, most), row, &i.to_string());
+    }
+    let folder = root().join("data/sprites");
+    let sprites = golden["sprites"].as_array().expect("images");
+    if !folder.is_dir() {
+        eprintln!("data/sprites absent : {} images ignorées", sprites.len());
+    }
+    for row in sprites.iter().filter(|_| folder.is_dir()) {
+        let name = row["name"].as_str().expect("nom");
+        let sprite = read_sprite(&folder.join(name)).expect("image");
+        let pixels: Vec<[u8; 3]> = sprite.iter().map(|p| [p[0], p[1], p[2]]).collect();
+        same(reduced(&pixels, 15), row, name);
+    }
+    assert_eq!(quantize(&[], 15).1, Vec::<u8>::new());
+}
+
+#[test]
+fn a_full_disk_is_refused_before_the_copy() {
+    let size = 4 << 30;
+    let need = size + (64 << 20);
+    assert!(require_room(need, size).is_ok());
+    let error = require_room(need - 1, size).expect_err("disque plein");
+    assert_eq!(
+        error.to_string(),
+        "Pas assez d'espace disque (4 Go nécessaires)"
+    );
+    let folder = Folder::new("place");
+    assert!(free_space(&folder.0).expect("place") > 0);
+    assert!(free_space(&folder.0.join("absent")).is_err());
+}
+
+#[test]
+fn drives_are_existing_folders() {
+    let found = drives();
+    assert!(!found.is_empty());
+    let here = root();
+    let home = std::env::home_dir().expect("dossier personnel");
+    assert!(found
+        .iter()
+        .any(|d| here.starts_with(d) || home.starts_with(d)));
+}
+
+#[test]
+fn a_read_only_rom_gives_a_writable_copy() {
+    let folder = Folder::new("copie");
+    let (src, to) = (folder.0.join("a.3ds"), folder.0.join("b.3ds"));
+    std::fs::write(&src, b"rom").expect("fichier");
+    let rights = std::fs::metadata(&src).expect("droits").permissions();
+    let mut locked = rights.clone();
+    locked.set_readonly(true);
+    std::fs::set_permissions(&src, locked).expect("droits");
+    pklab_rom::ctr::save::copy(&src, &to).expect("copie");
+    std::fs::set_permissions(&src, rights).expect("droits");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&to)
+        .expect("copie modifiable");
+    assert_eq!(std::fs::read(&to).expect("copie"), b"rom");
 }

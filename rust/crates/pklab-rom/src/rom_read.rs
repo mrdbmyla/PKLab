@@ -6,13 +6,14 @@ use crate::ctr::Cart;
 use crate::error::{refuse, Res, RomError};
 use crate::game::Game;
 use crate::gen2::data as gen2;
+pub use crate::gen2::data::{game_key as rom_game_key, moves_offset};
 use crate::gen2::rom::Rom2;
 use crate::gen3::rom::{stats_table, Dex, Rom3};
 use crate::gen4::rom::{paths, Rom4};
 use crate::gen5::rom::Rom5;
 use crate::nds::code::arm9_read;
 use crate::nds::narc::{spans, Narc};
-use crate::nds::text::{decompress, Charmap, Messages, TextBank};
+use crate::nds::text::{decompress, Messages, TextBank};
 use crate::rom_finder::identify_file;
 use crate::tables::finder::CTR_EXTS;
 use crate::{gba, nds};
@@ -29,10 +30,12 @@ const GBA_EXTS: &[&str] = &[".gba"];
 const END: u16 = 0xFFFF;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RawNames {
-    Bytes(BTreeMap<u32, Vec<u8>>),
-    Codes(BTreeMap<u32, Vec<u16>>),
+pub enum RawName {
+    Bytes(Vec<u8>),
+    Codes(Vec<u16>),
 }
+
+pub type SpeciesNames = BTreeMap<u32, RawName>;
 
 pub(crate) fn ext(path: &Path, exts: &[&str]) -> bool {
     let name = path.to_string_lossy().to_lowercase();
@@ -43,7 +46,7 @@ fn numbered<T>(rows: impl IntoIterator<Item = T>) -> BTreeMap<u32, T> {
     (1..).zip(rows).collect()
 }
 
-fn ctr_family(path: &Path) -> Res<Family> {
+pub fn rom_family(path: &Path) -> Res<Family> {
     let game = identify_file(path).map(|(_, game)| game);
     match game.map(Family::of) {
         Some(Ok(family)) => Ok(family),
@@ -51,8 +54,8 @@ fn ctr_family(path: &Path) -> Res<Family> {
     }
 }
 
-fn personal_ctr(path: &Path) -> Res<SpeciesTable> {
-    let family = ctr_family(path)?;
+pub fn personal_rom(path: &Path) -> Res<SpeciesTable> {
+    let family = rom_family(path)?;
     let (name, size, last) = if family.is_gen6() {
         let layout = family.layout6()?;
         (layout.personal, layout.personal_size, 721)
@@ -80,13 +83,27 @@ fn stats_row(rom: &[u8], at: usize, places: [usize; 3], abilities: &[usize]) -> 
     Ok(out)
 }
 
+pub fn base_stats_rom(rom: &[u8]) -> Res<SpeciesTable> {
+    Ok(numbered(gen2::base_stats(rom)?))
+}
+
+pub fn item_pockets_rom(rom: &[u8]) -> Res<ItemPockets> {
+    let pockets = gen2::Pockets::read(rom)?;
+    Ok(pockets.known().map(|(i, p)| (u32::from(i), p)).collect())
+}
+
+pub fn species_names_rom(rom: &[u8]) -> Res<SpeciesNames> {
+    let names = gen2::species_names(rom)?;
+    Ok(numbered(names.into_iter().map(RawName::Bytes)))
+}
+
 pub fn species_table(path: &Path) -> Res<SpeciesTable> {
     if ext(path, CTR_EXTS) {
-        return personal_ctr(path);
+        return personal_rom(path);
     }
     let rom = std::fs::read(path)?;
     if ext(path, GBC_EXTS) {
-        return Ok(numbered(gen2::base_stats(&rom)?));
+        return base_stats_rom(&rom);
     }
     let mut out = Vec::new();
     if ext(path, GBA_EXTS) {
@@ -176,7 +193,7 @@ fn pockets4(rom: &[u8], key: &str) -> Res<ItemPockets> {
 
 pub fn item_pockets(path: &Path, data: &Path) -> Res<ItemPockets> {
     if ext(path, CTR_EXTS) {
-        let pockets = default_pockets(data, ctr_family(path)?.key())?;
+        let pockets = default_pockets(data, rom_family(path)?.key())?;
         return Ok(pockets
             .into_iter()
             .map(|(i, p)| (u32::from(i), p))
@@ -184,8 +201,7 @@ pub fn item_pockets(path: &Path, data: &Path) -> Res<ItemPockets> {
     }
     let rom = std::fs::read(path)?;
     if ext(path, GBC_EXTS) {
-        let pockets = gen2::Pockets::read(&rom)?;
-        return Ok(pockets.known().map(|(i, p)| (u32::from(i), p)).collect());
+        return item_pockets_rom(&rom);
     }
     if ext(path, GBA_EXTS) {
         return pockets3(&rom);
@@ -199,7 +215,7 @@ pub fn item_pockets(path: &Path, data: &Path) -> Res<ItemPockets> {
     Ok(numbered(rows.collect::<Res<Vec<u8>>>()?))
 }
 
-fn names3(rom: &[u8]) -> Res<RawNames> {
+fn names3(rom: &[u8]) -> Res<SpeciesNames> {
     let mut wanted = gba::encode("PIKACHU");
     wanted.push(0xFF);
     let starts = find_all(rom, &wanted).into_iter();
@@ -216,38 +232,37 @@ fn names3(rom: &[u8]) -> Res<RawNames> {
     for s in 1..=386 {
         let row = part(rom, at + 11 * usize::from(dex.internal(s)?), 11)?;
         let name = row.iter().take_while(|b| **b != 0xFF).take(10);
-        out.push(name.copied().collect());
+        out.push(RawName::Bytes(name.copied().collect()));
     }
-    Ok(RawNames::Bytes(numbered(out)))
+    Ok(numbered(out))
 }
 
 fn shown(line: &[u16]) -> Vec<u16> {
     line.iter().copied().filter(|c| *c != END).collect()
 }
 
-fn short(lines: &[Vec<u16>], last: usize, read: impl Fn(&[u16]) -> Vec<u16>) -> RawNames {
+fn short(lines: &[Vec<u16>], last: usize, read: impl Fn(&[u16]) -> Vec<u16>) -> SpeciesNames {
     let names = lines.iter().skip(1).take(last).map(|line| {
         let mut name = read(line);
         name.truncate(10);
-        name
+        RawName::Codes(name)
     });
-    RawNames::Codes(numbered(names))
+    numbered(names)
 }
 
-fn names4(rom: &[u8], path: &str, charmap: &Charmap) -> Res<RawNames> {
-    let wanted = charmap.encode_last("PIKACHU");
+fn names4(rom: &[u8], path: &str, pikachu: Option<&[u16]>) -> Res<SpeciesNames> {
     for bank in Narc::open(rom, path)?.members {
         let Ok(bank) = Messages::parse(&bank) else {
             continue;
         };
-        if bank.lines.len() > 493 && Some(shown(&bank.lines[25])) == wanted {
+        if bank.lines.len() > 493 && Some(&shown(&bank.lines[25])[..]) == pikachu {
             return Ok(short(&bank.lines, 493, shown));
         }
     }
     refuse("4G : noms des Pokémon introuvables")
 }
 
-fn names5(rom: &[u8], path: &str) -> Res<RawNames> {
+fn names5(rom: &[u8], path: &str) -> Res<SpeciesNames> {
     let read = |line: &[u16]| shown(&decompress(line));
     let wanted: Vec<u16> = "Pikachu".encode_utf16().collect();
     for bank in Narc::open(rom, path)?.members {
@@ -262,21 +277,20 @@ fn names5(rom: &[u8], path: &str) -> Res<RawNames> {
     refuse("5G : noms des Pokémon introuvables")
 }
 
-pub fn species_names_raw(path: &Path, charmap: &Charmap) -> Res<Option<RawNames>> {
+pub fn species_names_raw(path: &Path, pikachu: Option<&[u16]>) -> Res<Option<SpeciesNames>> {
     if ext(path, CTR_EXTS) {
         return Ok(None);
     }
     let rom = std::fs::read(path)?;
     if ext(path, GBC_EXTS) {
-        let names = gen2::species_names(&rom)?;
-        return Ok(Some(RawNames::Bytes(numbered(names))));
+        return species_names_rom(&rom).map(Some);
     }
     if ext(path, GBA_EXTS) {
         return names3(&rom).map(Some);
     }
     let key = nds::title(&rom);
     if let Some(p) = paths(&key) {
-        return names4(&rom, p.msg, charmap).map(Some);
+        return names4(&rom, p.msg, pikachu).map(Some);
     }
     match crate::gen5::rom::paths(&key) {
         Some(_) => names5(&rom, "a/0/0/2").map(Some),

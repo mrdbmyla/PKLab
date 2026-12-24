@@ -1,3 +1,4 @@
+use pklab_rom::RomError;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,5 +71,17 @@ impl std::error::Error for Error {}
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Self {
         Self::system(error.to_string())
+    }
+}
+
+impl From<RomError> for Error {
+    fn from(error: RomError) -> Self {
+        let kind = match error {
+            RomError::Refused(_) => Kind::Value,
+            RomError::Missing(_) => Kind::Key,
+            RomError::Truncated => Kind::Struct,
+            RomError::Io(_) => Kind::System,
+        };
+        Self::new(kind, error.to_string())
     }
 }

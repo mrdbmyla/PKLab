@@ -49,6 +49,10 @@ pub fn identify(head: &[u8]) -> Option<(&'static str, &'static str)> {
     found.map(|(_, game)| ("azahar", *game))
 }
 
+pub fn is_ctr(path: &Path) -> bool {
+    crate::rom_read::ext(path, CTR_EXTS)
+}
+
 pub fn identify_file(path: &Path) -> Option<(&'static str, &'static str)> {
     let mut head = Vec::new();
     let file = File::open(path).ok()?;

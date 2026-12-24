@@ -8,14 +8,16 @@ use pklab_save::bag::wanted_from_json;
 use pklab_save::check::check_mon;
 use pklab_save::data::{
     base_table, item_pockets_default, trade_evolution_rules_default, ItemPockets, RawName,
-    SpeciesNames, SpeciesTable,
+    SpeciesNames, SpeciesTable, TradeRules,
 };
 use pklab_save::family::dex_max;
 use pklab_save::place::{NewMon, Today};
-use pklab_save::{Body, Changes, Error, Kind, Result, Save, Where};
+use pklab_save::{Body, Changes, Error, Family, Kind, Result, Save, Where};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const TODAY: Today = Today {
@@ -23,6 +25,47 @@ pub const TODAY: Today = Today {
     month: 12,
     day: 24,
 };
+
+pub struct RomTables {
+    pub table: SpeciesTable,
+    pub pockets: ItemPockets,
+    pub names: Option<SpeciesNames>,
+    pub rules: TradeRules,
+}
+
+thread_local! {
+    static ROM: RefCell<Option<Rc<RomTables>>> = const { RefCell::new(None) };
+}
+
+pub fn with_rom<T>(tables: RomTables, play: impl FnOnce() -> T) -> T {
+    ROM.set(Some(Rc::new(tables)));
+    let out = play();
+    ROM.set(None);
+    out
+}
+
+pub fn rom_tables() -> Rc<RomTables> {
+    ROM.with_borrow(|rom| rom.clone()).unwrap()
+}
+
+fn table_for(gen: u8, flag: &Value) -> Option<SpeciesTable> {
+    if flag == "rom" {
+        return Some(rom_tables().table.clone());
+    }
+    on(flag).then(|| odd_table(gen))
+}
+
+fn names_for(gen: u8, flag: &Value) -> Option<SpeciesNames> {
+    if flag == "rom" {
+        return rom_tables().names.clone();
+    }
+    on(flag).then(|| odd_names(gen)).flatten()
+}
+
+fn rules_for(gen: u8, family: Family) -> TradeRules {
+    let rom = ROM.with_borrow(|rom| rom.as_ref().map(|rom| rom.rules.clone()));
+    rom.unwrap_or_else(|| trade_evolution_rules_default(gen, family))
+}
 
 pub fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -178,7 +221,7 @@ fn check_all(
 
 fn apply(save: &mut Save, op: &[Value], old: &[u8]) -> Result<Value> {
     let gen = save.gen();
-    let odd = |at: usize| on(&op[at]).then(|| odd_table(gen));
+    let odd = |at: usize| table_for(gen, &op[at]);
     match op[0].as_str().unwrap() {
         "summary" => return Ok(summary(save)),
         "trainer" => return save.trainer().map(|trainer| trainer.to_json()),
@@ -194,7 +237,10 @@ fn apply(save: &mut Save, op: &[Value], old: &[u8]) -> Result<Value> {
         }
         "dex" => return save.dex().map(|dex| dex.to_json()),
         "check" => {
-            return if on(&op[1]) {
+            return if op[1] == "rom" {
+                let rom = rom_tables();
+                check_all(save, Some(&rom.table), Some(&rom.pockets))
+            } else if on(&op[1]) {
                 check_all(save, Some(&odd_table(gen)), Some(&odd_pockets()))
             } else {
                 let pockets = item_pockets_default(save.item_family());
@@ -241,7 +287,7 @@ fn apply(save: &mut Save, op: &[Value], old: &[u8]) -> Result<Value> {
                 today: TODAY,
             };
             let mut rng = PyRandom::from_int(op[8].as_u64().unwrap());
-            let names = on(&op[9]).then(|| odd_names(gen)).flatten();
+            let names = names_for(gen, &op[9]);
             save.create_mon(
                 Where::from_json(&op[1])?,
                 &wanted,
@@ -251,9 +297,9 @@ fn apply(save: &mut Save, op: &[Value], old: &[u8]) -> Result<Value> {
             )?;
         }
         "trade" => {
-            let rules = trade_evolution_rules_default(gen, save.family());
+            let rules = rules_for(gen, save.family());
             let table = odd(5);
-            let names = on(&op[5]).then(|| odd_names(gen)).flatten();
+            let names = names_for(gen, &op[5]);
             save.trade_evolve(
                 Where::from_json(&op[1])?,
                 (number(&op[2]) as u32, number(&op[3]) as u32),

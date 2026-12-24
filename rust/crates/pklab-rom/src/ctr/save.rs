@@ -5,26 +5,33 @@ use super::{plan, Azahar, Plan};
 use crate::error::{refuse, Res, RomError};
 use crate::report::{self, Summary};
 use crate::run::Resources;
+use crate::system::{free_space, no_room, require_room};
 use serde_json::Value;
-use std::fs::{self, File, OpenOptions};
-use std::io::{BufReader, BufWriter, ErrorKind};
+use std::fs::{self, OpenOptions};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-const BUFFER: usize = 1 << 22;
-
-fn copy(src: &Path, to: &Path) -> Res<()> {
-    let mut from = BufReader::with_capacity(BUFFER, File::open(src)?);
-    let mut out = BufWriter::with_capacity(BUFFER, File::create(to)?);
-    std::io::copy(&mut from, &mut out)?;
-    out.into_inner().map_err(|e| RomError::Io(e.into_error()))?;
+#[cfg(windows)]
+#[allow(clippy::permissions_set_readonly_false)]
+pub fn copy(src: &Path, to: &Path) -> Res<()> {
+    fs::copy(src, to)?;
+    let mut rights = fs::metadata(to)?.permissions();
+    if rights.readonly() {
+        rights.set_readonly(false);
+        fs::set_permissions(to, rights)?;
+    }
     Ok(())
 }
 
+#[cfg(not(windows))]
+pub fn copy(src: &Path, to: &Path) -> Res<()> {
+    std::io::copy(&mut fs::File::open(src)?, &mut fs::File::create(to)?)?;
+    Ok(())
+}
 fn create(disk: &Disk, src: &Path, near: &Path) -> Res<()> {
     copy(src, near)?;
     let mut file = OpenOptions::new().read(true).write(true).open(near)?;
     disk.apply(&mut file)?;
-    file.sync_all()?;
     drop(file);
     let made = Disk::open(near)?;
     RomFs::open(&made)?;
@@ -50,15 +57,14 @@ fn copy_tree(from: &Path, to: &Path) -> Res<()> {
 
 pub fn write_rom(disk: &Disk, src: &Path, path: &Path) -> Res<()> {
     let near = report::with_suffix(path, &format!(".{}.tmp", std::process::id()));
+    let size = fs::metadata(src)?.len();
+    let folder = std::path::absolute(path)?;
+    require_room(free_space(folder.parent().unwrap_or(&folder))?, size)?;
     let made = create(disk, src, &near).and_then(|()| Ok(fs::rename(&near, path)?));
     made.map_err(|error| {
         let _ = fs::remove_file(&near);
         match error {
-            RomError::Io(e) if e.kind() == ErrorKind::StorageFull => {
-                let need = fs::metadata(src).map_or(0, |m| m.len()) + (64 << 20);
-                let need = need >> 30;
-                RomError::Refused(format!("Pas assez d'espace disque ({need} Go nécessaires)"))
-            }
+            RomError::Io(e) if e.kind() == ErrorKind::StorageFull => no_room(size),
             other => other,
         }
     })

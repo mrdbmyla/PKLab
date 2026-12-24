@@ -16,5 +16,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+winsafe = { version = "0.0.29", features = ["kernel"] }
+
+[target.'cfg(not(windows))'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 proptest.workspace = true

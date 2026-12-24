@@ -9,22 +9,13 @@ mod built {
     include!(concat!(env!("OUT_DIR"), "/game_data.rs"));
 }
 
-pub type Stats = [u8; 12];
-pub type SpeciesTable = BTreeMap<u32, Stats>;
-pub type ItemPockets = BTreeMap<u32, u8>;
-pub type TradeRules = BTreeMap<u32, Vec<(u32, u16)>>;
+pub use pklab_rom::rom_read::{
+    ItemPockets, RawName, SpeciesNames, SpeciesTable, Stats, TradeRules,
+};
 
 pub const GROWTH: usize = 6;
 pub const GENDER: usize = 7;
 pub const FRIENDSHIP: usize = 8;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RawName {
-    Bytes(Vec<u8>),
-    Codes(Vec<u16>),
-}
-
-pub type SpeciesNames = BTreeMap<u32, RawName>;
 
 fn by_key<K: Ord + Copy, V>(table: &'static [(K, V)], key: K) -> Option<&'static V> {
     table

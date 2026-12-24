@@ -26,6 +26,7 @@ class FixedDate(datetime.date):
 
 
 SEED = [0]
+ROM = {}
 for sample in (b"", b"\x00", b"123456789", bytes(range(256)) * 5):
     assert SE._crc16_ccitt(sample) == binascii.crc_hqx(sample, 0xFFFF)
 SE._crc16_ccitt = lambda data: binascii.crc_hqx(bytes(data), 0xFFFF)
@@ -89,6 +90,18 @@ def odd_names(gen):
     return out
 
 
+def table_for(sv, flag):
+    return ROM["table"] if flag == "rom" else odd_table(sv.gen) if flag else None
+
+
+def names_for(sv, flag):
+    return ROM["names"] if flag == "rom" else odd_names(sv.gen) if flag else None
+
+
+def rules_for(gen, family):
+    return ROM["rules"] if ROM else SE.trade_evolution_rules(None, None, gen, family)
+
+
 def summary(sv):
     return {"gen": sv.gen, "family": sv.family, "items": SE.save_family(sv), "problems": sv.problems,
             "readOnly": sv.read_only}
@@ -115,8 +128,8 @@ def apply(sv, op, old):
         return SE.dex(sv)
     if name == "check":
         odd = args[0]
-        return check_all(sv, odd_table(sv.gen) if odd else SE.base_table(sv.gen),
-                         odd_pockets() if odd else SE.item_pockets_default(SE.save_family(sv)))
+        return check_all(sv, table_for(sv, odd) or SE.base_table(sv.gen),
+                         ROM["pockets"] if odd == "rom" else odd_pockets() if odd else SE.item_pockets_default(SE.save_family(sv)))
     if name == "check_plain":
         return check_all(sv, None, None)
     if name == "export":
@@ -132,25 +145,24 @@ def apply(sv, op, old):
     elif name == "money":
         SE.set_money(sv, args[0])
     elif name == "edit":
-        SE.edit_mon(sv, tuple(args[0]), args[1], odd_table(sv.gen) if args[2] else None)
+        SE.edit_mon(sv, tuple(args[0]), args[1], table_for(sv, args[2]))
     elif name == "set_bag":
         SE.set_bag(sv, args[0])
     elif name == "set_dex":
-        SE.set_dex(sv, args[0], args[1], odd_table(sv.gen) if args[2] else None)
+        SE.set_dex(sv, args[0], args[1], table_for(sv, args[2]))
     elif name == "remove":
         SE.remove_mon(sv, tuple(args[0]))
     elif name == "import":
-        SE.import_mon(sv, tuple(args[0]), bytes.fromhex(args[1]), odd_table(sv.gen) if args[2] else None)
+        SE.import_mon(sv, tuple(args[0]), bytes.fromhex(args[1]), table_for(sv, args[2]))
     elif name == "create":
         where, species, level, nature, shiny, moves, ivs, seed, odd = args
         SEED[0] = seed
-        SE.create_mon(sv, tuple(where), species, level, nature, shiny, moves, odd_table(sv.gen) if odd else None, ivs,
-                      odd_names(sv.gen) if odd else None)
+        SE.create_mon(sv, tuple(where), species, level, nature, shiny, moves, table_for(sv, odd), ivs, names_for(sv, odd))
     elif name == "trade":
         where, source, target, changes, odd = args
-        rules = SE.trade_evolution_rules(None, None, sv.gen, sv.family)
-        table = odd_table(sv.gen) if odd else SE.base_table(sv.gen)
-        SE.trade_evolve(sv, tuple(where), source, target, changes, rules, table, odd_names(sv.gen) if odd else None)
+        rules = rules_for(sv.gen, sv.family)
+        table = table_for(sv, odd) or SE.base_table(sv.gen)
+        SE.trade_evolve(sv, tuple(where), source, target, changes, rules, table, names_for(sv, odd))
     else:
         raise AssertionError(name)
     return digest(sv.raw)
@@ -207,7 +219,7 @@ def random_ops(rng, sv, key, count):
         return "box", rng.randrange(boxes), rng.randrange(slots)
 
     def odd():
-        return rng.random() < 0.3
+        return "rom" if ROM else rng.random() < 0.3
 
     def number(low, high):
         return rng.randrange(low, high) if rng.random() < 0.96 else rng.choice([-1, 256, 65535, 65536, 70000, -40000])
@@ -277,7 +289,7 @@ def random_ops(rng, sv, key, count):
                 rng.randrange(-2, 28), rng.random() < 0.4, moves, ivs, rng.getrandbits(48), odd()]
 
     def trade():
-        rules = SE.trade_evolution_rules(None, None, gen, sv.family)
+        rules = rules_for(gen, sv.family)
         start = rng.choice(species + sorted(rules))
         target, item = rng.choice(rules.get(start) or [(rng.randrange(1, 200), 0)])
         extra = rng.choice([{}, {"item": item}, {"level": 40}, {"nickname": "Troc"}])
@@ -291,6 +303,8 @@ def random_ops(rng, sv, key, count):
         return [["trade", where(), start, target, extra, odd()]]
 
     ops = [list(op) for op in READS] + [["save", key]]
+    if ROM:
+        ops += [["check", "rom"]] + [op for _ in range(12) for op in trade()]
     if gen == 5:
         ops.append(["badges"])
     makers = [

@@ -1,4 +1,5 @@
 use crate::error::{Error, Result};
+use crate::repair::sha256;
 use crate::save::Save;
 use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use std::collections::hash_map::RandomState;
@@ -29,8 +30,9 @@ fn folder(path: &Path) -> &Path {
         .unwrap_or(Path::new("."))
 }
 
+const LETTERS: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
+
 pub fn temporary_file(folder: &Path, prefix: &str, suffix: &str) -> io::Result<(File, PathBuf)> {
-    const LETTERS: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
     for _ in 0..10_000 {
         let word = random_word();
         let name: String = (0..8)
@@ -53,16 +55,49 @@ pub fn temporary_file(folder: &Path, prefix: &str, suffix: &str) -> io::Result<(
     ))
 }
 
+fn temporary_prefix(target: &Path) -> String {
+    let name = target.file_name().unwrap_or_default();
+    let owner: String = sha256(name.as_encoded_bytes()).chars().take(16).collect();
+    format!(".pklab-{owner}-")
+}
+
+pub fn clean_temporary(target: &Path) -> io::Result<usize> {
+    let prefix = temporary_prefix(target);
+    let mut removed = 0;
+    for entry in fs::read_dir(folder(target))? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let ours = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(&prefix))
+            .is_some_and(|end| {
+                end.len() == 8 && end.bytes().all(|letter| LETTERS.contains(&letter))
+            });
+        if !ours || !entry.file_type()?.is_file() {
+            continue;
+        }
+        let Ok(file) = OpenOptions::new().read(true).write(true).open(entry.path()) else {
+            continue;
+        };
+        if file.try_lock().is_ok() && fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 pub struct Pending {
     path: PathBuf,
+    file: File,
 }
 
 impl Pending {
     pub fn write(target: &Path, raw: &[u8]) -> io::Result<Self> {
-        let (mut file, path) = temporary_file(folder(target), ".pklab-", "")?;
-        let pending = Self { path };
-        file.write_all(raw)?;
-        file.sync_all()?;
+        let (file, path) = temporary_file(folder(target), &temporary_prefix(target), "")?;
+        let mut pending = Self { path, file };
+        let _ = pending.file.lock();
+        pending.file.write_all(raw)?;
+        pending.file.sync_all()?;
         Ok(pending)
     }
 
@@ -148,5 +183,36 @@ pub fn create_dated(prefix: &Path, suffix: &str, raw: &[u8], now: Option<i64>) -
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
             written => return Ok(written.map(|()| path)?),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_abandoned_files_of_this_save_are_removed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (target, other) = (dir.path().join("jeu.sav"), dir.path().join("autre.sav"));
+        let prefix = temporary_prefix(&target);
+        let abandoned = dir.path().join(format!("{prefix}abcdefgh"));
+        let kept = [
+            dir.path()
+                .join(format!("{}abcdefgh", temporary_prefix(&other))),
+            dir.path().join(format!("{prefix}abcdefgh.sav")),
+            dir.path().join(format!("{prefix}IJKLMNOP")),
+            dir.path().join(".pklab-abcdefgh"),
+            target.clone(),
+        ];
+        for path in kept.iter().chain([&abandoned]) {
+            fs::write(path, b"x").unwrap();
+        }
+        let pending = Pending::write(&target, b"nouveau").unwrap();
+        assert_eq!(clean_temporary(&target).unwrap(), 1);
+        assert!(!abandoned.exists() && pending.path.exists());
+        assert!(kept.iter().all(|path| path.exists()));
+        pending.replace(&target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"nouveau");
+        assert_eq!(clean_temporary(&target).unwrap(), 0);
     }
 }

@@ -34,6 +34,7 @@ pub mod run;
 pub mod rx;
 pub mod scripted;
 pub mod shiny_patch;
+pub mod system;
 mod tables;
 pub mod teams;
 pub mod trade_rom;

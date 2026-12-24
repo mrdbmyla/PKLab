@@ -1,5 +1,5 @@
 use crate::Emulator;
-use pklab_save::file::{create_dated, Pending};
+use pklab_save::file::{clean_temporary, create_dated, Pending};
 use std::fmt::Display;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -39,6 +39,7 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, String> {
 
 impl SaveFile {
     pub fn open(path: &Path, core: &mut dyn Emulator) -> Result<Self, String> {
+        let _ = clean_temporary(path);
         let disk = read(path)?;
         if let Some(data) = &disk {
             core.load_save_data(data).map_err(text)?;

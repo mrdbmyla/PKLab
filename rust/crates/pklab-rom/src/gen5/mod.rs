@@ -1,6 +1,7 @@
 pub mod events;
 pub mod items;
 pub mod moves;
+pub mod quant;
 pub mod rom;
 pub mod starters;
 pub mod trainers;

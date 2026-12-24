@@ -1,4 +1,6 @@
-use super::{brief, digest, failure, golden, number, odd_pockets, odd_table, unhex, unsparse};
+use super::{
+    brief, digest, failure, golden, number, odd_pockets, odd_table, rom_tables, unhex, unsparse,
+};
 use pklab_save::convert::analyse;
 use pklab_save::data::{base_table, item_pockets_default, ItemPockets, SpeciesTable};
 use pklab_save::diagnose::diagnose_bytes;
@@ -27,6 +29,7 @@ pub const FAMILIES: [Family; 14] = [
 pub fn family(name: &str) -> Family {
     *FAMILIES
         .iter()
+        .chain(&[Family::Rse])
         .find(|family| family.as_str() == name)
         .unwrap()
 }
@@ -91,6 +94,9 @@ impl Raws {
 }
 
 fn table(spec: &Value) -> Option<SpeciesTable> {
+    if spec == "rom" {
+        return Some(rom_tables().table.clone());
+    }
     if let Some(rows) = spec.as_object() {
         let row = |(species, row): (&String, &Value)| {
             let row = std::array::from_fn(|at| number(&row[at]) as u8);
@@ -108,6 +114,9 @@ fn table(spec: &Value) -> Option<SpeciesTable> {
 }
 
 fn pockets(spec: &Value) -> Option<ItemPockets> {
+    if spec == "rom" {
+        return Some(rom_tables().pockets.clone());
+    }
     if let Some(rows) = spec.as_object() {
         let row = |(item, code): (&String, &Value)| (item.parse().unwrap(), number(code) as u8);
         return Some(rows.iter().map(row).collect());

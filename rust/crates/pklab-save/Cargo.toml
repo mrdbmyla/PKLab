@@ -8,6 +8,7 @@ build = "build.rs"
 
 [dependencies]
 pklab-data = { path = "../pklab-data" }
+pklab-rom = { path = "../pklab-rom" }
 serde_json.workspace = true
 sha2.workspace = true
 sha1 = "0.10"
