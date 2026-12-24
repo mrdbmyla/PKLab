@@ -154,6 +154,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 3G : une espèce inconnue avec une somme de contrôle juste fait planter `check_mon` (TypeError) et bloque le chargement.
 - 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
 - 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
+- 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
 - 2G : `starterText` sur une ROM non française échouerait (lu dans le code, NON essayé).
@@ -175,8 +176,8 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
 | `app.py` | 8317 | pklab-app | à faire | |
-| `azahar_moves.py` | 17 | pklab-live | à faire | |
-| `azahar_reader.py` | 709 | pklab-live | à faire | |
+| `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
+| `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; NON branché au cœur 3DS |
 | `azahar_screens.py` | 142 | pklab-live | à faire | |
 | `azahar_setup.py` | 99 | pklab-live | à faire | |
 | `build_fiche_data.py` | 239 | pklab-data | à faire | |
@@ -216,10 +217,10 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_trade_live.py` | 277 | pklab-net | à faire | |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `crash_report.py` | 106 | pklab-app | à faire | |
-| `ctr_avatar.py` | 290 | pklab-live | à faire | |
-| `ctr_field.py` | 363 | pklab-live | à faire | |
-| `ctr_hero.py` | 992 | pklab-live | à faire | |
-| `ctr_maps.py` | 358 | pklab-live | à faire | |
+| `ctr_avatar.py` | 290 | pklab-live | à faire | sert seulement à la coop |
+| `ctr_field.py` | 363 | pklab-live | à faire | sert seulement à la coop |
+| `ctr_hero.py` | 992 | pklab-live | à faire | sert seulement à la coop |
+| `ctr_maps.py` | 358 | pklab-live | porté | cartes de 8 ROMs, 0 écart rapporté ; `world_of` reste à porter pour la coop |
 | `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `discord_presence.py` | 161 | pklab-app | à faire | |
 | `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
