@@ -107,6 +107,8 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-data::pyjson` (`json.dumps`) | vérifié | plus de 5 000 décimaux et 4 documents identiques | texte `-0` ou entier de plus de 64 bits lu depuis un JSON |
 | `pklab-emu` (interface commune, cœurs GB et GBA) | porté | 11 tests : Flash, horloge des `.sav`, états, tailles fausses, son | voir la porte de validation |
 | `pklab-save` (lecture, édition, réparation, conversion, copies, états melonDS) | porté | 77 tests ; 9 851 éditions et 1 634 réparations ou conversions de vraies sauvegardes identiques à Python | jeu réel ; pannes simulées (`fsync`, copie de secours) ; routes de `app.py` |
+| `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | aucune copie essayée en jeu ; contrôle d'espace disque avant copie ; réduction de couleurs des sprites 666 et 680 ; Hardcore seul sur Soleil 9,2 s contre 3,8 s en Python, cause inconnue |
+| `pklab-live` (lecture en direct 2G/3G, écritures, journal, cartes) | porté en 2G/3G | 36 tests ; rapporté par le sous-agent : vrai mGBA sur 24 passages, 41 398 sorties des ponts et 78 795 sorties d'interface sans écart à mémoire égale | application, vraie partie, téléchargement des cartes, ROMs non françaises ; rejeu de Rubis et Saphir en combat décalé de quelques images |
 
 Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Références régénérées par `rust/oracle/`.
 
@@ -114,6 +116,13 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 3G : une espèce inconnue avec une somme de contrôle juste fait planter `check_mon` (TypeError) et bloque le chargement.
 - 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
 - 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
+- 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
+- 2G : `starterText` sur une ROM non française échouerait (lu dans le code, NON essayé).
+- 4G : sans `map_cache/pokeplatinum/charmap.txt`, les boss ne sont pas reconnus.
+- Images 3DS : une `bflim` pivotée non carrée sort décalée.
+
+## Défaut connu du cœur `rgba`, à corriger
+- `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
 
 ## Modules Python
 Répartition provisoire, à ajuster pendant le portage. 113 modules.
@@ -135,7 +144,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `bw2_coop_nameplate.py` | 785 | pklab-net | à faire | |
 | `bw2_coop_party.py` | 280 | pklab-net | à faire | |
 | `bw2_coop_patch.py` | 195 | pklab-rom | à faire | |
-| `bw2_coop_rom.py` | 242 | pklab-rom | à faire | |
+| `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `bw2_coop_story.py` | 117 | pklab-net | à faire | |
 | `capture.py` | 556 | pklab-app | à faire | |
 | `check_release.py` | 162 | pklab-app | à faire | |
@@ -166,24 +175,24 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `ctr_field.py` | 363 | pklab-live | à faire | |
 | `ctr_hero.py` | 992 | pklab-live | à faire | |
 | `ctr_maps.py` | 358 | pklab-live | à faire | |
-| `ctr_rom.py` | 610 | pklab-rom | à faire | |
+| `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `discord_presence.py` | 161 | pklab-app | à faire | |
 | `ds_water.py` | 125 | pklab-live | à faire | |
-| `engine.py` | 237 | pklab-data | à faire | |
+| `engine.py` | 237 | pklab-data | en partie | 2G/3G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `games.py` | 72 | pklab-data | à faire | |
 | `games_gen3.py` | 34 | pklab-data | à faire | |
-| `gen2_maps.py` | 185 | pklab-live | à faire | |
+| `gen2_maps.py` | 185 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `gen3_engine.py` | 25 | pklab-data | à faire | |
-| `gen3_maps.py` | 586 | pklab-live | à faire | |
+| `gen3_maps.py` | 586 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `gen4_maps.py` | 922 | pklab-live | à faire | |
 | `gen5_maps.py` | 536 | pklab-live | à faire | |
-| `hardcore.py` | 482 | pklab-rom | à faire | |
+| `hardcore.py` | 482 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `i18n.py` | 71 | pklab-data | à faire | |
-| `level_cap_ctr.py` | 296 | pklab-rom | à faire | |
-| `level_cap_ds.py` | 418 | pklab-rom | à faire | |
-| `level_cap_gb.py` | 293 | pklab-rom | à faire | |
+| `level_cap_ctr.py` | 296 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `level_cap_ds.py` | 418 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `level_cap_gb.py` | 293 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `make_update.py` | 57 | pklab-app | à faire | |
-| `map_worker.py` | 47 | pklab-live | à faire | |
+| `map_worker.py` | 47 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `melon_depth.py` | 490 | pklab-live | à faire | |
 | `melon_layout.py` | 91 | pklab-live | à faire | |
 | `melon_screens.py` | 156 | pklab-live | à faire | |
@@ -192,26 +201,26 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `memecrypto.py` | 191 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `mon_stats.py` | 37 | pklab-data | à faire | |
 | `mon_weights.py` | 54 | pklab-data | à faire | |
-| `nature_ctr.py` | 110 | pklab-rom | à faire | |
-| `nature_ds.py` | 176 | pklab-rom | à faire | |
-| `nature_gb.py` | 79 | pklab-rom | à faire | |
+| `nature_ctr.py` | 110 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `nature_ds.py` | 176 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `nature_gb.py` | 79 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nds_gfx.py` | 92 | pklab-data | à faire | |
 | `nds_mem.py` | 102 | pklab-live | à faire | |
 | `nds_reader.py` | 977 | pklab-live | à faire | |
-| `nds_rebuild.py` | 476 | pklab-rom | à faire | |
+| `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nitro3d.py` | 313 | pklab-data | à faire | |
 | `osdep.py` | 642 | pklab-app | à faire | |
 | `paths.py` | 91 | pklab-app | à faire | |
 | `pokedata.py` | 1829 | pklab-data | à faire | |
-| `randomizer.py` | 2026 | pklab-rom | à faire | |
-| `randomizer_ctr.py` | 815 | pklab-rom | à faire | |
-| `randomizer_gen2.py` | 1456 | pklab-rom | à faire | |
-| `randomizer_gen3.py` | 1267 | pklab-rom | à faire | |
-| `randomizer_gen4.py` | 1197 | pklab-rom | à faire | |
-| `randomizer_gen6.py` | 1039 | pklab-rom | à faire | |
-| `randomizer_gen7.py` | 838 | pklab-rom | à faire | |
-| `randomizer_output.py` | 11 | pklab-rom | à faire | |
-| `rom_finder.py` | 254 | pklab-rom | à faire | |
+| `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_ctr.py` | 815 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_gen2.py` | 1456 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_gen3.py` | 1267 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_gen4.py` | 1197 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_gen6.py` | 1039 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_gen7.py` | 838 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `randomizer_output.py` | 11 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
+| `rom_finder.py` | 254 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu ; liste des lecteurs Windows à fournir |
 | `save_convert.py` | 306 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `save_copies.py` | 250 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `save_editor.py` | 1764 | pklab-save | porté | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu ; lectures de ROM à brancher sur pklab-rom |
@@ -221,7 +230,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `save_repair.py` | 924 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `shiny4.py` | 801 | pklab-live | à faire | |
 | `shiny4_azahar.py` | 470 | pklab-live | à faire | |
-| `shiny_patch.py` | 385 | pklab-rom | à faire | |
+| `shiny_patch.py` | 385 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `social_client.py` | 449 | pklab-net | à faire | |
 | `social_coop.py` | 557 | pklab-relay | à faire | |
 | `social_crash.py` | 95 | pklab-relay | à faire | |
@@ -229,7 +238,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `social_progress.py` | 179 | pklab-relay | à faire | |
 | `social_relay.py` | 722 | pklab-relay | à faire | |
 | `soul_link.py` | 210 | pklab-net | à faire | |
-| `tracker.py` | 861 | pklab-live | à faire | |
+| `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `ui_backgrounds.py` | 214 | pklab-app | à faire | |
 | `updater.py` | 494 | pklab-app | à faire | |
 | `win_notify.py` | 67 | pklab-app | à faire | |

@@ -1,0 +1,22 @@
+[package]
+name = "pklab-live"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pklab-data = { path = "../pklab-data" }
+pklab-emu = { path = "../pklab-emu" }
+pklab-save = { path = "../pklab-save" }
+flate2 = "1"
+png = "0.17"
+regex = "1"
+serde = "1"
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha1 = "0.10"
+
+[dev-dependencies]
+proptest.workspace = true
+rgba-core = { path = "../../vendor/rgba/crates/rgba-core" }
+tempfile = "3"

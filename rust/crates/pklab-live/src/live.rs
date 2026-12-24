@@ -1,0 +1,865 @@
+use crate::engine::{serialize_mon, species_data, species_name, Chart, Player, TypeOverrides};
+use crate::json::dumps;
+use crate::maps::SharedBundle;
+use crate::mon::{mon_key, Mon};
+use crate::tracker::{BattleKind, Seen, Tracker};
+use crate::{gen2, gen3};
+use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
+
+const HEARTBEAT: f64 = 0.5;
+const EMPTY_BEFORE_CLEAR: u32 = 4;
+const IN_BATTLE_FOR: f64 = 5.0;
+const PRESSURE: &str = "Pression";
+const LAST_AREA: i64 = 999;
+
+pub struct Settings<'a> {
+    pub rom: Option<&'a str>,
+    pub rom_card: Option<&'a str>,
+    pub chart: Chart,
+    pub shiny_threshold: u32,
+    pub types: &'a TypeOverrides,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place {
+    pub x: i32,
+    pub y: i32,
+    pub group: u8,
+    pub map: u8,
+}
+
+pub type Balls = Vec<(u16, u16)>;
+
+pub struct Throw<'a> {
+    pub gen: u8,
+    pub game: &'a str,
+    pub foe: &'a Mon,
+    pub lead: Option<&'a Mon>,
+    pub status: u32,
+    pub balls: Option<&'a Balls>,
+    pub owned: Option<&'a BTreeSet<u16>>,
+    pub turns: Option<u32>,
+    pub fishing: Option<bool>,
+    pub contest: bool,
+    pub safari: bool,
+    pub underwater: Option<Value>,
+}
+
+pub type Odds = Option<Map<String, Value>>;
+
+pub trait Host {
+    fn gen2_map(
+        &mut self,
+        game: &str,
+        place: Place,
+        time: u8,
+    ) -> Result<Option<SharedBundle>, String>;
+    fn gen3_map(&mut self, game: &str, place: Place) -> Result<Option<SharedBundle>, String>;
+    fn odds(&mut self, throw: &Throw) -> Result<Odds, String>;
+    fn log(&mut self, message: &str);
+}
+
+struct Catch {
+    gen: u8,
+    balls: Option<Balls>,
+    owned: Option<BTreeSet<u16>>,
+    status: u32,
+    fishing: Option<bool>,
+    contest: bool,
+    safari: bool,
+}
+
+struct Scene {
+    game: &'static str,
+    entries: Vec<(String, Mon)>,
+    players: Vec<Player>,
+    battle: Option<BattleKind>,
+    foes: Vec<Mon>,
+    catch: Catch,
+}
+
+#[derive(Default)]
+struct Minimap {
+    game: Option<&'static str>,
+    map: Option<(u8, u8)>,
+    bundle: Option<SharedBundle>,
+    place: Option<Place>,
+    pending: Option<Place>,
+    time: Option<u8>,
+}
+
+type Glance = (u16, u16, u32);
+
+#[derive(PartialEq)]
+struct Signature {
+    foes: Vec<(String, Glance)>,
+    status: u32,
+    balls: Option<Balls>,
+    players: Vec<Glance>,
+    game: &'static str,
+    battle: Option<BattleKind>,
+    turns: Option<(Option<u32>, Option<String>)>,
+    map: Option<Value>,
+    foes_in: Vec<usize>,
+    mine_in: Vec<usize>,
+    unseen: usize,
+    bench: Vec<(u16, u16)>,
+}
+
+pub struct State {
+    pub tracker: Tracker,
+    tick: u64,
+    signature: Option<Signature>,
+    written: f64,
+    output: Option<Vec<u8>>,
+    players: Vec<Player>,
+    empty: u32,
+    battle: Option<(BattleKind, f64)>,
+    minimap: Minimap,
+}
+
+fn glance(mon: &Mon) -> Glance {
+    (mon.species, mon.hp, mon.status)
+}
+
+fn players(mons: Vec<Mon>, settings: &Settings) -> Vec<Player> {
+    let numbered = mons.into_iter().enumerate();
+    numbered
+        .filter_map(|(i, mon)| {
+            let kind = species_data(mon.species, mon.form, settings.chart, settings.types)?;
+            let label = (i + 1).to_string();
+            Some(Player { label, mon, kind })
+        })
+        .collect()
+}
+
+fn entries(mons: &[Mon], battle: Option<BattleKind>) -> Vec<(String, Mon)> {
+    let numbered = mons.iter().cloned().zip(1..);
+    match battle {
+        Some(BattleKind::Trainer) => numbered.map(|(mon, i)| (i.to_string(), mon)).collect(),
+        Some(BattleKind::Wild) => mons
+            .iter()
+            .take(1)
+            .map(|m| ("Wild".into(), m.clone()))
+            .collect(),
+        None => vec![],
+    }
+}
+
+fn owned_species(raw: &[u8], last: u16, players: &[Player]) -> Option<BTreeSet<u16>> {
+    let bit = |number: &u16| {
+        let index = usize::from(number - 1);
+        raw.get(index >> 3)
+            .is_some_and(|byte| byte >> (index & 7) & 1 == 1)
+    };
+    let owned: BTreeSet<u16> = (1..=last).filter(bit).collect();
+    let mine: BTreeSet<u16> = players.iter().map(|player| player.mon.species).collect();
+    let sound = 2 * mine.intersection(&owned).count() >= mine.len();
+    sound.then_some(owned)
+}
+
+fn is_down(mon: &Mon) -> bool {
+    mon.hp_max.is_some_and(|most| most > 0) && mon.hp == 0
+}
+
+fn visible_foes(entries: &[(String, Mon)], battle: Option<BattleKind>) -> Vec<usize> {
+    let mons = || entries.iter().map(|(_, mon)| mon).enumerate();
+    let alive = mons().filter(|(_, mon)| !is_down(mon));
+    if battle == Some(BattleKind::Trainer) {
+        let shown = alive.filter(|(_, mon)| mon.announced || mon.active);
+        return shown.map(|(i, _)| i).collect();
+    }
+    let alive: Vec<usize> = alive.map(|(i, _)| i).collect();
+    if entries.len() > 1 && !alive.is_empty() {
+        alive
+    } else {
+        (0..entries.len()).collect()
+    }
+}
+
+fn standing<'a>(mons: impl Iterator<Item = &'a Mon>) -> Vec<(usize, &'a Mon)> {
+    mons.enumerate().filter(|(_, mon)| mon.hp > 0).collect()
+}
+
+fn active_or(mons: &[(usize, &Mon)], other: impl Fn(&Mon) -> bool) -> Vec<usize> {
+    let pick = |test: &dyn Fn(&Mon) -> bool| -> Vec<usize> {
+        let found = mons.iter().filter(|(_, mon)| test(mon));
+        found.map(|(i, _)| *i).collect()
+    };
+    let active = pick(&|mon| mon.active);
+    if active.is_empty() {
+        pick(&other)
+    } else {
+        active
+    }
+}
+
+fn game_ratio(game: &str) -> f64 {
+    if matches!(game, "GOLD" | "SILVER" | "CRYSTAL") {
+        1.1111
+    } else {
+        1.5
+    }
+}
+
+pub fn soul_zone(bundle: &Map<String, Value>) -> Option<i64> {
+    let area = bundle.get("soulArea")?.as_i64()?;
+    (0..LAST_AREA).contains(&area).then_some(area + 1)
+}
+
+fn species_label(species: u16) -> String {
+    species_name(species).map_or_else(|| format!("#{species}"), Into::into)
+}
+
+pub fn map_species_name(species: u16) -> String {
+    species_label(species)
+}
+
+fn with_bundle<T>(
+    bundle: Option<&SharedBundle>,
+    read: impl FnOnce(&Map<String, Value>) -> Option<T>,
+) -> Option<T> {
+    let bundle = bundle?.lock().unwrap_or_else(|broken| broken.into_inner());
+    read(&bundle)
+}
+
+fn text(bundle: &Map<String, Value>, key: &str) -> Option<String> {
+    let found = bundle.get(key)?.as_str()?;
+    (!found.is_empty()).then(|| found.to_string())
+}
+
+impl State {
+    pub fn new(tracker: Tracker) -> Self {
+        Self {
+            tracker,
+            tick: 0,
+            signature: None,
+            written: 0.0,
+            output: None,
+            players: vec![],
+            empty: 0,
+            battle: None,
+            minimap: Minimap::default(),
+        }
+    }
+
+    pub fn forget(&mut self) {
+        self.signature = None;
+        self.output = None;
+        self.players.clear();
+        let time = self.minimap.time;
+        self.minimap = Minimap {
+            time,
+            ..Minimap::default()
+        };
+    }
+
+    pub fn output(&self) -> Option<&[u8]> {
+        self.output.as_deref()
+    }
+
+    pub fn place(&self) -> Option<Place> {
+        self.minimap.place
+    }
+
+    pub fn map_game(&self) -> Option<&'static str> {
+        self.minimap.game
+    }
+
+    pub fn bundle(&self) -> Option<&SharedBundle> {
+        self.minimap.bundle.as_ref()
+    }
+
+    pub fn in_battle(&self, now: f64) -> bool {
+        self.battle
+            .is_some_and(|(_, seen)| now - seen < IN_BATTLE_FOR)
+    }
+
+    pub fn gen2(
+        &mut self,
+        snapshot: &gen2::Snapshot,
+        settings: &Settings,
+        host: &mut dyn Host,
+        now: f64,
+    ) {
+        let field = snapshot.0.as_ref();
+        let game = field.map_or("CRYSTAL", |field| field.game.key());
+        let mons = |raw: &[gen2::RawMon]| raw.iter().map(gen2::finalize).collect::<Vec<Mon>>();
+        let players = players(field.map_or(vec![], |field| mons(&field.player)), settings);
+        let foes = field.map_or(vec![], |field| mons(&field.enemy));
+        let battle = field.and_then(|field| field.battle);
+        let battle = battle
+            .filter(|_| !foes.is_empty())
+            .map(|battle| match battle {
+                gen2::Battle::Wild => BattleKind::Wild,
+                gen2::Battle::Trainer => BattleKind::Trainer,
+            });
+        let balls = field.and_then(|field| field.balls.as_ref());
+        let widen = |balls: &Vec<(u8, u8)>| {
+            let balls = balls.iter();
+            balls.map(|(a, b)| (u16::from(*a), u16::from(*b))).collect()
+        };
+        let catch = Catch {
+            gen: 2,
+            balls: balls.map(widen),
+            owned: field.and_then(|field| owned_species(&field.owned, 251, &players)),
+            status: foes.first().map_or(0, |foe| foe.status),
+            fishing: field.and_then(gen2::Field::fishing),
+            contest: field.and_then(gen2::Field::contest).unwrap_or(false),
+            safari: false,
+        };
+        let scene = Scene {
+            game,
+            entries: entries(&foes, battle),
+            players,
+            battle,
+            foes: vec![],
+            catch,
+        };
+        self.publish(scene, settings, host, now);
+        let time = field.map_or(1, |field| field.time_of_day);
+        let time = if time > 2 { 1 } else { time };
+        if self.minimap.time != Some(time) {
+            self.minimap.time = Some(time);
+            if self.minimap.game == Some(game) {
+                self.minimap.map = None;
+            }
+        }
+        let place = field.and_then(|field| field.position).map(|at| Place {
+            x: at.x.into(),
+            y: at.y.into(),
+            group: at.group,
+            map: at.map,
+        });
+        self.follow_map(game, place, host, |host, place| {
+            host.gen2_map(game, place, time)
+        });
+    }
+
+    pub fn gen3(
+        &mut self,
+        snapshot: &gen3::Snapshot,
+        settings: &Settings,
+        host: &mut dyn Host,
+        now: f64,
+    ) {
+        let mons = |raw: &[gen3::Shown]| -> Vec<Mon> {
+            raw.iter()
+                .map(|mon| gen3::finalize(mon, settings.shiny_threshold))
+                .collect()
+        };
+        let players = players(mons(&snapshot.player), settings);
+        let foes = mons(&snapshot.enemy);
+        let marked = foes.iter().zip(&snapshot.enemy).map(|(foe, raw)| Mon {
+            active: raw.stages.is_some(),
+            announced: raw.announced,
+            ..foe.clone()
+        });
+        let shown: Vec<Mon> = marked.collect();
+        let trainer = snapshot.fight.is_some_and(|fight| fight.trainer);
+        let battle = (!foes.is_empty()).then_some(if trainer {
+            BattleKind::Trainer
+        } else {
+            BattleKind::Wild
+        });
+        let game = gen3::Game::from_code(&snapshot.code).map_or("EMERALD", gen3::Game::key);
+        let bag = snapshot.bag.as_ref();
+        let catch = Catch {
+            gen: 3,
+            balls: bag.map(|bag| bag.balls.clone()),
+            owned: bag.and_then(|bag| owned_species(&bag.owned, 386, &players)),
+            status: foes.first().map_or(0, |foe| foe.status),
+            fishing: None,
+            contest: false,
+            safari: snapshot.fight.is_some_and(|fight| fight.safari),
+        };
+        let scene = Scene {
+            game,
+            entries: entries(&shown, battle),
+            players,
+            battle,
+            foes,
+            catch,
+        };
+        self.publish(scene, settings, host, now);
+        let place = snapshot.position.map(|at| Place {
+            x: at.x.into(),
+            y: at.y.into(),
+            group: at.group,
+            map: at.map,
+        });
+        self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
+    }
+
+    fn follow_map(
+        &mut self,
+        game: &'static str,
+        place: Option<Place>,
+        host: &mut dyn Host,
+        fetch: impl FnOnce(&mut dyn Host, Place) -> Result<Option<SharedBundle>, String>,
+    ) {
+        let minimap = &mut self.minimap;
+        let Some(place) = place else {
+            minimap.place = None;
+            minimap.pending = None;
+            return;
+        };
+        if minimap.game != Some(game) {
+            minimap.game = Some(game);
+            minimap.map = None;
+            minimap.bundle = None;
+        }
+        if minimap.pending != Some(place) {
+            minimap.pending = Some(place);
+            return;
+        }
+        let same_map = minimap.map == Some((place.group, place.map));
+        let outside = with_bundle(minimap.bundle.as_ref(), |bundle| {
+            let number = |key: &str| bundle.get(key).and_then(Value::as_i64).unwrap_or(0);
+            let (width, height) = (number("width"), number("height"));
+            let x = i64::from(place.x) - number("originX");
+            let y = i64::from(place.y) - number("originY");
+            let inside = (0..width).contains(&x) && (0..height).contains(&y);
+            Some(width != 0 && height != 0 && !inside)
+        });
+        if same_map && outside == Some(true) {
+            return;
+        }
+        minimap.place = Some(place);
+        if same_map {
+            return;
+        }
+        minimap.map = Some((place.group, place.map));
+        minimap.bundle = fetch(host, place).unwrap_or_else(|error| {
+            host.log(&format!("Erreur rendu minimap: {error}"));
+            None
+        });
+    }
+
+    fn publish(&mut self, scene: Scene, settings: &Settings, host: &mut dyn Host, now: f64) {
+        let Scene {
+            game,
+            entries,
+            mut players,
+            battle,
+            foes,
+            catch,
+        } = scene;
+        self.battle = battle.map(|battle| (battle, now));
+        players.retain(|player| player.mon.hp_max.is_some_and(|most| most > 1));
+        let visible = visible_foes(&entries, battle);
+        let visible: Vec<(usize, &str, &Mon)> = entries
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| visible.contains(i))
+            .map(|(i, (label, mon))| (i, label.as_str(), mon))
+            .collect();
+        let bundle = self.minimap.bundle.clone();
+        let area = with_bundle(bundle.as_ref(), |bundle| {
+            text(bundle, "displayName").or_else(|| text(bundle, "name"))
+        });
+        let seen = Seen {
+            entries: entries.iter().map(|(_, mon)| mon).collect(),
+            visible: Some(visible.iter().map(|(_, _, mon)| *mon).collect()),
+            foes: foes.iter().collect(),
+            party: players.iter().map(|player| &player.mon).collect(),
+            battle,
+            area: area.as_deref(),
+            game: Some(game),
+        };
+        if let Err(error) = self.tracker.update(settings.rom, &seen, now) {
+            host.log(&format!("[Journal] {error}"));
+        }
+        drop(seen);
+        let players = self.steady(players);
+
+        let me = battle.and_then(|_| self.tracker.fight(false, false).1);
+        let (mut foes_in, mut mine_in) = (vec![], vec![]);
+        if battle.is_some() {
+            foes_in = active_or(&standing(visible.iter().map(|(_, _, mon)| *mon)), |_| true);
+            let mine = standing(players.iter().map(|player| &player.mon));
+            mine_in = active_or(&mine, |mon| me.is_some_and(|me| mon_key(mon) == me));
+        }
+        let known = if battle == Some(BattleKind::Trainer) {
+            self.tracker.seen_foes()
+        } else {
+            &[]
+        };
+        let shown = |i: usize| visible.iter().any(|(slot, _, _)| *slot == i);
+        let bench: Vec<&(String, Mon)> = entries
+            .iter()
+            .enumerate()
+            .filter(|(i, (_, mon))| known.contains(&mon_key(mon)) && !shown(*i))
+            .map(|(_, entry)| entry)
+            .collect();
+        let unseen = entries.len().min(6);
+        let unseen = unseen.saturating_sub(visible.len() + bench.len());
+
+        let turns = || {
+            let (turns, me) = self.tracker.fight(false, false);
+            (turns, me.map(String::from))
+        };
+        let signature = Signature {
+            foes: visible
+                .iter()
+                .map(|(_, label, mon)| (label.to_string(), glance(mon)))
+                .collect(),
+            status: catch.status,
+            balls: catch.balls.clone(),
+            players: players.iter().map(|player| glance(&player.mon)).collect(),
+            game,
+            battle,
+            turns: (battle == Some(BattleKind::Wild)).then(turns),
+            map: with_bundle(bundle.as_ref(), |bundle| bundle.get("name").cloned()),
+            foes_in,
+            mine_in,
+            unseen,
+            bench: bench.iter().map(|(_, m)| (m.species, m.hp)).collect(),
+        };
+        if self.signature.as_ref() == Some(&signature) && now - self.written < HEARTBEAT {
+            return;
+        }
+        self.written = now;
+        self.tick += 1;
+        let show = |label: &str, mon: &Mon, players: Option<&[Player]>| {
+            serialize_mon(label, mon, settings.chart, settings.types, players)
+        };
+        let mut mons: Vec<_> = visible
+            .iter()
+            .map(|(_, label, mon)| show(label, mon, Some(&players)))
+            .collect();
+        if battle == Some(BattleKind::Wild) {
+            let targets: Vec<usize> = if visible.len() == 1 {
+                vec![0]
+            } else {
+                let alive = standing(visible.iter().map(|(_, _, mon)| *mon));
+                alive.into_iter().map(|(i, _)| i).collect()
+            };
+            let alone = targets.len() == 1;
+            let underwater = with_bundle(bundle.as_ref(), |b| b.get("underwater").cloned());
+            for (i, (_, _, foe)) in visible.iter().enumerate() {
+                let Some(Some(row)) = mons.get_mut(i).filter(|_| targets.contains(&i)) else {
+                    continue;
+                };
+                let presses = |mon: &Mon| mon.ability == Some(PRESSURE);
+                let pressed = players.iter().any(|player| presses(&player.mon));
+                let (turns, active) = self.tracker.fight(presses(foe), pressed);
+                let mut mine = players.iter().map(|player| &player.mon);
+                let lead = mine
+                    .clone()
+                    .find(|mon| active.is_some_and(|key| !key.is_empty() && mon_key(mon) == key))
+                    .or_else(|| mine.find(|mon| mon.hp > 0));
+                let throw = Throw {
+                    gen: catch.gen,
+                    game,
+                    foe,
+                    lead,
+                    status: if alone { catch.status } else { foe.status },
+                    balls: catch.balls.as_ref(),
+                    owned: catch.owned.as_ref(),
+                    turns,
+                    fishing: catch.fishing,
+                    contest: catch.contest,
+                    safari: catch.safari,
+                    underwater: underwater.clone(),
+                };
+                match shown_odds(throw, host) {
+                    Ok(odds) => {
+                        row.insert("catch".into(), json!(odds));
+                    }
+                    Err(error) => host.log(&format!("[Capture] {error}")),
+                }
+            }
+        }
+        let mut mine: Vec<_> = players
+            .iter()
+            .map(|player| show(&player.label, &player.mon, None))
+            .collect();
+        for (rows, inside) in [
+            (&mut mons, &signature.foes_in),
+            (&mut mine, &signature.mine_in),
+        ] {
+            for i in inside {
+                if let Some(Some(row)) = rows.get_mut(*i) {
+                    row.insert("active".into(), true.into());
+                }
+            }
+        }
+        let bench = bench.iter().map(|(label, mon)| show(label, mon, None));
+        let bench: Vec<_> = bench.flatten().collect();
+        let mons: Vec<_> = mons.into_iter().flatten().collect();
+        let mine: Vec<_> = mine.into_iter().flatten().collect();
+        self.output = Some(dumps(&json!({
+            "game": game,
+            "romFiche": settings.rom_card,
+            "updated": now as i64,
+            "tick": self.tick,
+            "battleType": battle.map(BattleKind::key),
+            "mons": mons,
+            "playerMons": mine,
+            "foeBench": bench,
+            "foeUnseen": unseen,
+            "gameRatio": game_ratio(game),
+        })));
+        self.signature = Some(signature);
+    }
+
+    fn steady(&mut self, players: Vec<Player>) -> Vec<Player> {
+        if !players.is_empty() {
+            self.players.clone_from(&players);
+            self.empty = 0;
+            return players;
+        }
+        self.empty = self.empty.saturating_add(1);
+        if self.empty < EMPTY_BEFORE_CLEAR {
+            return self.players.clone();
+        }
+        self.players.clear();
+        players
+    }
+}
+
+fn shown_odds(throw: Throw, host: &mut dyn Host) -> Result<Odds, String> {
+    let odds = host.odds(&throw)?;
+    let has_balls = |odds: &Map<String, Value>| {
+        let balls = odds.get("balls").and_then(Value::as_array);
+        balls.is_some_and(|balls| !balls.is_empty())
+    };
+    let missing = |odds: &Map<String, Value>| !odds.is_empty() && !has_balls(odds);
+    if !odds.as_ref().is_some_and(missing) {
+        return Ok(odds);
+    }
+    let reason = if throw.balls.is_none() {
+        "unread"
+    } else {
+        "none"
+    };
+    let plain = vec![(if throw.gen == 2 { 5 } else { 4 }, 1)];
+    let odds = host.odds(&Throw {
+        balls: Some(&plain),
+        ..throw
+    })?;
+    Ok(odds.map(|mut odds| {
+        if !odds.is_empty() {
+            odds.insert("noBall".into(), reason.into());
+        }
+        odds
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mon::{Genes, Spread};
+
+    struct Fixed(bool);
+
+    impl Host for Fixed {
+        fn gen2_map(&mut self, _: &str, _: Place, _: u8) -> Result<Option<SharedBundle>, String> {
+            Ok(None)
+        }
+
+        fn gen3_map(&mut self, _: &str, _: Place) -> Result<Option<SharedBundle>, String> {
+            Ok(None)
+        }
+
+        fn odds(&mut self, throw: &Throw) -> Result<Odds, String> {
+            let held = throw.balls.into_iter().flatten();
+            let held: Vec<_> = held.filter(|(_, count)| *count > 0).collect();
+            let shown = json!({"gen": throw.gen, "balls": held});
+            Ok(shown.as_object().filter(|_| self.0).cloned())
+        }
+
+        fn log(&mut self, message: &str) {
+            panic!("{message}");
+        }
+    }
+
+    fn mon(species: u16, hp: u16, active: bool) -> Mon {
+        let one = Spread {
+            hp: 1,
+            atk: 1,
+            def: 1,
+            spa: 1,
+            spd: 1,
+            spe: 1,
+        };
+        Mon {
+            species,
+            level: Some(5),
+            hp,
+            hp_max: Some(20),
+            genes: Some(Genes::Ivs(one)),
+            pid: Some(species.into()),
+            moves: Some([33, 0, 0, 0]),
+            pp: Some([35, 0, 0, 0]),
+            active,
+            ..Mon::default()
+        }
+    }
+
+    struct Table {
+        _folder: tempfile::TempDir,
+        state: State,
+        now: f64,
+    }
+
+    impl Table {
+        fn new(party: &[Mon]) -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let state = State::new(Tracker::new(folder.path()));
+            let mut table = Self {
+                _folder: folder,
+                state,
+                now: 1000.0,
+            };
+            table.write(&[], party, None);
+            table
+        }
+
+        fn write(&mut self, foes: &[Mon], party: &[Mon], battle: Option<BattleKind>) -> Value {
+            let types = TypeOverrides::new();
+            let settings = Settings {
+                rom: Some("jeu.gba"),
+                rom_card: None,
+                chart: Chart::Classic,
+                shiny_threshold: 8,
+                types: &types,
+            };
+            let entries = (0..)
+                .map(|i: usize| i.to_string())
+                .zip(foes.iter().cloned());
+            let scene = Scene {
+                game: "EMERALD",
+                entries: entries.collect(),
+                players: players(party.to_vec(), &settings),
+                battle,
+                foes: vec![],
+                catch: Catch {
+                    gen: 3,
+                    balls: None,
+                    owned: None,
+                    status: 0,
+                    fishing: None,
+                    contest: false,
+                    safari: false,
+                },
+            };
+            self.now += 1.0;
+            self.state
+                .publish(scene, &settings, &mut Fixed(false), self.now);
+            serde_json::from_slice(self.state.output().unwrap()).unwrap()
+        }
+    }
+
+    fn ids(rows: &Value, only_active: bool) -> Vec<u64> {
+        let rows = rows.as_array().unwrap().iter();
+        rows.filter(|row| !only_active || row.get("active").is_some())
+            .map(|row| row["id"].as_u64().unwrap())
+            .collect()
+    }
+
+    fn active(shown: &Value) -> [Vec<u64>; 2] {
+        ["mons", "playerMons"].map(|side| ids(&shown[side], true))
+    }
+
+    #[test]
+    fn a_double_battle_flags_both_sides() {
+        let party = [mon(7, 20, false), mon(25, 20, true), mon(6, 20, true)];
+        let foes = [mon(1, 20, true), mon(4, 20, true)];
+        let shown = Table::new(&party).write(&foes, &party, Some(BattleKind::Wild));
+        assert_eq!(active(&shown), [vec![1, 4], vec![25, 6]]);
+    }
+
+    #[test]
+    fn the_tracker_names_the_active_one_when_the_game_does_not() {
+        let mut party = [mon(7, 20, false), mon(25, 20, false)];
+        let foes = [mon(1, 20, false)];
+        let mut table = Table::new(&party);
+        let wild = Some(BattleKind::Wild);
+        assert_eq!(
+            active(&table.write(&foes, &party, wild)),
+            [vec![1], vec![7]]
+        );
+        party[1].pp = Some([34, 0, 0, 0]);
+        table.write(&foes, &party, wild);
+        let shown = table.write(&foes, &party, wild);
+        assert_eq!(active(&shown), [vec![1], vec![25]]);
+    }
+
+    #[test]
+    fn fainted_or_outside_battle_is_never_active() {
+        let down = [mon(7, 0, true)];
+        let shown = Table::new(&down).write(&[mon(1, 20, false)], &down, Some(BattleKind::Wild));
+        assert_eq!(ids(&shown["playerMons"], true), Vec::<u64>::new());
+        let up = [mon(7, 20, true)];
+        let shown = Table::new(&up).write(&[], &up, None);
+        assert_eq!(ids(&shown["playerMons"], true), Vec::<u64>::new());
+    }
+
+    #[test]
+    fn a_trainer_never_reveals_an_unseen_pokemon() {
+        let party = [mon(7, 20, false)];
+        let foes = |first, active| {
+            let hidden = [mon(150, 20, false), mon(151, 20, false)];
+            let [a, b] = hidden;
+            [first, mon(4, 20, active), a, b]
+        };
+        let mut table = Table::new(&party);
+        let trainer = Some(BattleKind::Trainer);
+        table.write(&foes(mon(1, 20, true), false), &party, trainer);
+        let shown = table.write(&foes(mon(1, 0, false), true), &party, trainer);
+        assert_eq!(ids(&shown["mons"], false), vec![4]);
+        assert_eq!(ids(&shown["foeBench"], false), vec![1]);
+        assert_eq!(shown["foeUnseen"], 2);
+    }
+
+    fn shown(gen: u8, balls: Option<&Balls>, known: bool) -> Odds {
+        let foe = mon(1, 20, false);
+        let throw = Throw {
+            gen,
+            game: "JEU",
+            foe: &foe,
+            lead: None,
+            status: 0,
+            balls,
+            owned: None,
+            turns: None,
+            fishing: None,
+            contest: false,
+            safari: false,
+            underwater: None,
+        };
+        shown_odds(throw, &mut Fixed(known)).unwrap()
+    }
+
+    #[test]
+    fn bag_balls_are_used_when_present() {
+        let odds = shown(3, Some(&vec![(2, 3)]), true).unwrap();
+        assert_eq!(odds["balls"], json!([[2, 3]]));
+        assert!(!odds.contains_key("noBall"));
+    }
+
+    #[test]
+    fn the_poke_ball_is_the_reference_without_balls() {
+        for (gen, ball) in [(2, 5), (3, 4), (5, 4), (7, 4)] {
+            for (balls, why) in [
+                (Some(vec![]), "none"),
+                (Some(vec![(2, 0)]), "none"),
+                (None, "unread"),
+            ] {
+                let odds = shown(gen, balls.as_ref(), true).unwrap();
+                assert_eq!(
+                    (&odds["balls"], &odds["noBall"]),
+                    (&json!([[ball, 1]]), &json!(why))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_species_shows_nothing() {
+        assert_eq!(shown(5, Some(&vec![]), false), None);
+    }
+}
