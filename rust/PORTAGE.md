@@ -193,7 +193,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `bw2_coop_actor.py` | 438 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
 | `bw2_coop_live.py` | 226 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
-| `bw2_coop_nameplate.py` | 785 | pklab-net | à faire | |
+| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
 | `bw2_coop_party.py` | 280 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
 | `bw2_coop_patch.py` | 195 | pklab-rom | porté | `pklab-rom` et `pklab-save` ; 107 cas et 11 ROMs identiques, rapporté ; aucune partie coop jouée |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -204,8 +204,8 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-net | à faire | |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
-| `coop_dialogue_any.py` | 84 | pklab-net | à faire | |
-| `coop_dialogue_ds.py` | 222 | pklab-net | à faire | |
+| `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
+| `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
 | `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `coop_ds_walk.py` | 760 | pklab-net | à faire | |
 | `coop_maps.py` | 232 | pklab-net | à faire | |
@@ -216,9 +216,9 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `coop_sprites.py` | 207 | pklab-net | à faire | |
 | `coop_stream.py` | 262 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
-| `coop_talk.py` | 89 | pklab-net | à faire | |
+| `coop_talk.py` | 89 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
 | `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
-| `coop_trade_dialogue.py` | 963 | pklab-net | à faire | |
+| `coop_trade_dialogue.py` | 963 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
 | `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
 | `coop_trade_live.py` | 277 | pklab-coop | en partie | 13 vrais jeux 2G à 5G : échange OK ; reprise après coupure en ÉCHEC sur Diamant, Platine, SoulSilver ; NON branché |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
