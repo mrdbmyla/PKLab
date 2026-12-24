@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::fs::{self, File, FileTimes, Metadata, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const HEADER: usize = 0x170;
@@ -65,14 +65,19 @@ impl Signature {
 
 type Digests = HashMap<(PathBuf, Signature), String>;
 
-fn file_sha(path: &Path) -> Result<String> {
+fn known() -> MutexGuard<'static, Digests> {
     static KNOWN: OnceLock<Mutex<Digests>> = OnceLock::new();
-    let known = || {
-        KNOWN
-            .get_or_init(Mutex::default)
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-    };
+    KNOWN
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn forget(path: &Path) {
+    known().retain(|(known, _), _| known != path);
+}
+
+pub(crate) fn file_sha(path: &Path) -> Result<String> {
     let signature = Signature::new(&fs::metadata(path)?)?;
     let key = (path.to_path_buf(), signature);
     if let Some(found) = known().get(&key) {
@@ -149,7 +154,7 @@ pub fn slot(base: &Path, rom: &Path, create: bool) -> Result<Option<PathBuf>> {
     Ok(Some(folder.join(name)))
 }
 
-fn metadata_path(state: &Path) -> PathBuf {
+pub(crate) fn metadata_path(state: &Path) -> PathBuf {
     state.with_extension("ml1.pklab.json")
 }
 

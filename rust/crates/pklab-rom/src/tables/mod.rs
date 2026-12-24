@@ -1,6 +1,7 @@
 pub mod caps;
 pub mod common;
 pub mod coop;
+pub mod coop_patch;
 pub mod ctr;
 pub mod finder;
 pub mod gen2;

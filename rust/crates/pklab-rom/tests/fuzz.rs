@@ -1,14 +1,15 @@
 mod support;
 
 use pklab_data::pyrand::PyRandom;
+use pklab_rom::capture::{self, Fighter, Species, Throw};
 use pklab_rom::ctr::disk::Disk;
 use pklab_rom::ctr::family::Family;
 use pklab_rom::ctr::garc::{mini_split, Garc};
 use pklab_rom::ctr::{self, code, image, lz11, text, Azahar};
 use pklab_rom::nds::{blz, code as nds_code, gfx, narc::Narc, text as nds_text};
 use pklab_rom::{
-    bw2_coop_rom, level_cap_ctr, level_cap_ds, level_cap_gb, nature_ctr, nature_ds, nature_gb,
-    randomize_bytes, rom_finder, rom_read, shiny_patch,
+    bw2_coop_patch, bw2_coop_rom, level_cap_ctr, level_cap_ds, level_cap_gb, nature_ctr, nature_ds,
+    nature_gb, randomize_bytes, rom_finder, rom_read, shiny_patch,
 };
 use proptest::prelude::*;
 use serde_json::json;
@@ -141,6 +142,53 @@ proptest! {
     #[test]
     fn readers_never_panic(data in hostile(700)) {
         readers(&data);
+    }
+
+    #[test]
+    fn odds_never_panic(
+        (gen, species, level, form) in (0_u8..9, any::<u16>(), any::<Option<u8>>(), any::<u8>()),
+        (hp, hp_max, status, turns) in (any::<u16>(), any::<u16>(), any::<u32>(), any::<Option<u32>>()),
+        balls in prop::collection::vec((any::<u16>(), any::<u16>()), 0..6),
+        (rate, types, speed, sex) in (any::<u8>(), any::<[u8; 2]>(), any::<u8>(), any::<u8>()),
+        (contest, safari, hour, month) in (any::<bool>(), any::<bool>(), any::<u8>(), any::<u8>()),
+        (pid, dvs) in (any::<Option<u32>>(), any::<Option<(u8, u8)>>()),
+    ) {
+        let mut balls = balls;
+        balls.extend((1..=20).chain([492, 493, 494, 495, 496, 497, 498, 499, 500, 851]).map(|id| (id, 1)));
+        let foe = Fighter { species: species % 1000, level, form, pid, attack_speed: dvs, gender: None };
+        let throw = Throw {
+            gen,
+            game: "",
+            rom: None,
+            foe,
+            hp,
+            hp_max,
+            lead: Some(foe),
+            status,
+            balls: Some(&balls),
+            owned: None,
+            turns,
+            fishing: None,
+            contest,
+            safari,
+            underwater: None,
+            encounters: None,
+            cave: None,
+            hour,
+            month,
+        };
+        let known = Species { rate, types, speed, gender: sex };
+        let _ = capture::odds_with(&throw, |_| Ok(Some(known)));
+        let _ = capture::odds(&throw);
+    }
+
+    #[test]
+    fn coop_code_never_panics(data in hostile(3000), size in 0_usize..0x7800, module in 0_usize..0x8000) {
+        let mut code = data;
+        code.resize(size, 0);
+        let _ = bw2_coop_patch::static_arm9(&code, module);
+        let _ = bw2_coop_patch::static_arm9(&code, usize::MAX);
+        let _ = bw2_coop_patch::static_state(&code);
     }
 
     #[test]

@@ -143,7 +143,7 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-emu` (interface commune, cœurs GB et GBA) | porté | 11 tests : Flash, horloge des `.sav`, états, tailles fausses, son | voir la porte de validation |
 | `pklab-emu` (cœur DS, écriture du `.sav`) | porté | 32 tests dans la caisse ; rapporté par le sous-agent : image et sauvegarde identiques au banc sur 5 jeux, 30 allers-retours melonDS sur 30, 60 arrêts brutaux sans perte, 188 à 250 i/s x1 et 131 à 165 x4 | son écouté, micro, longue partie, réveil par touche ou alarme dans un vrai jeu, conflit de `.sav` en vraie partie. Veille faite (`set_lid_closed`, `is_sleeping`) ; `.sav` modifié ailleurs copié en `.secours-DATE.sav` avant remplacement ; `.dsv` : l'application passe par `convert::check_file` puis `convert_file` ; états DS d'avant cette tranche refusés ; fichiers `.pklab-*` abandonnés supprimés à l'ouverture |
 | `pklab-save` (lecture, édition, réparation, conversion, copies, états melonDS) | porté | 77 tests ; 9 851 éditions et 1 634 réparations ou conversions de vraies sauvegardes identiques à Python | jeu réel ; pannes simulées (`fsync`, copie de secours) ; routes de `app.py` |
-| `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | ROMs 4G à 7G créées par Rust pas encore jouées ; Linux non compilé ; disque réellement plein. 16 ROMs 2G/3G créées par Rust jouées dans `pklab-emu` (démarrage, marche, combat, sauvegarde, redémarrage). Soleil Hardcore : 7,6 s contre 10,2 s en Python |
+| `pklab-rom` (randomizers 2G à 7G, Hardcore, plafonds, natures, chance de shiny, recherche de ROMs) | porté | 59 tests ; rapporté par le sous-agent : 2 023 cas sur 17 ROMs, 620 cas d'outils et 8 copies 3DS entières identiques à Python | ROMs 6G/7G créées par Rust : voir la 3DS ; dresseurs 4G/5G lancés par script, plafond essayé à 0 badge seulement. 10 ROMs 4G/5G créées par Rust jouées (combat de dresseur fini, plafond exact) ; Linux non compilé ; disque réellement plein. 16 ROMs 2G/3G créées par Rust jouées dans `pklab-emu` (démarrage, marche, combat, sauvegarde, redémarrage). Soleil Hardcore : 7,6 s contre 10,2 s en Python |
 | `pklab-live` (lecture en direct 2G/3G, écritures, journal, cartes) | porté en 2G/3G | 36 tests ; rapporté par le sous-agent : vrai mGBA sur 24 passages, 41 398 sorties des ponts et 78 795 sorties d'interface sans écart à mémoire égale | application, vraie partie, téléchargement des cartes, ROMs non françaises ; rejeu de Rubis et Saphir en combat décalé de quelques images |
 | `pklab-relay` (serveur relais) | porté | 41 tests ; rejoué par l'orchestrateur : 6 x 3000 requêtes, 1 009 étapes WebSocket, bases échangées dans les deux sens et 40 tests Python, 0 écart (binaire d'essai `horloge-essai`) | Linux, Python 3.10 du service réel, HTTPS ou proxy réel, vrai client, charge prolongée |
 | `pklab-live` (lecture en direct 4G/5G, écritures, journal, cartes) | porté en 4G/5G | 55 tests dans la caisse ; rapporté par le sous-agent : 96 978 lectures, 5 885 écritures, 4 559 zones de cartes sans écart | application, vraie partie ; dresseurs, doubles, triples et statuts seulement sur RAM fabriquée ; Multi Exp modifie du code : à vérifier avec le cœur DS ; `tests/nds_maps.rs` ne compare rien sans les ROMs locales |
@@ -154,6 +154,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 3G : une espèce inconnue avec une somme de contrôle juste fait planter `check_mon` (TypeError) et bloque le chargement.
 - 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
 - 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
+- Taux de capture : une ROM remplacée au même chemin garde les taux de l'ancienne ; aucun taux sur une ROM 3G « tous réglages » (`species_table` : table stats introuvable).
 - 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
@@ -180,16 +181,16 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; NON branché au cœur 3DS |
 | `azahar_screens.py` | 142 | pklab-live | à faire | |
 | `azahar_setup.py` | 99 | pklab-live | à faire | |
-| `build_fiche_data.py` | 239 | pklab-data | à faire | |
-| `build_gen6_data.py` | 68 | pklab-data | à faire | |
-| `build_gen7_data.py` | 64 | pklab-data | à faire | |
-| `build_i18n.py` | 184 | pklab-data | à faire | |
-| `build_strat_sets.py` | 225 | pklab-rom | à faire | |
+| `build_fiche_data.py` | 239 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
+| `build_gen6_data.py` | 68 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
+| `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
+| `build_i18n.py` | 184 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
+| `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `bw2_coop_actor.py` | 438 | pklab-net | à faire | |
 | `bw2_coop_live.py` | 226 | pklab-net | à faire | |
 | `bw2_coop_nameplate.py` | 785 | pklab-net | à faire | |
 | `bw2_coop_party.py` | 280 | pklab-net | à faire | |
-| `bw2_coop_patch.py` | 195 | pklab-rom | à faire | |
+| `bw2_coop_patch.py` | 195 | pklab-rom | porté | `pklab-rom` et `pklab-save` ; 107 cas et 11 ROMs identiques, rapporté ; aucune partie coop jouée |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `bw2_coop_story.py` | 117 | pklab-net | à faire | |
 | `capture.py` | 556 | pklab-app | à faire | |

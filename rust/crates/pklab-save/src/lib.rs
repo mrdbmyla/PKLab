@@ -10,6 +10,7 @@
 )]
 
 pub mod bag;
+pub mod bw2_coop_state;
 mod bytes;
 pub mod changes;
 pub mod check;

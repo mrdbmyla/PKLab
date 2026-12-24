@@ -59,14 +59,14 @@ fn unpacked(data: &[u8], flags: u32) -> Res<Vec<u8>> {
     blz::decompress(data)
 }
 
-struct Arm9 {
-    code: Vec<u8>,
-    module: usize,
+pub(crate) struct Arm9 {
+    pub code: Vec<u8>,
+    pub module: usize,
     entry: usize,
     load: usize,
 }
 
-fn arm9(rom: &[u8]) -> Res<Arm9> {
+pub(crate) fn arm9(rom: &[u8]) -> Res<Arm9> {
     let word = |k: usize| off_at(rom, 0x20 + 4 * k);
     let (entry, load) = (word(1)?, word(2)?);
     let code = region(rom, word(0)?, word(3)?, 4 * MIB)?;
@@ -324,12 +324,12 @@ pub fn verify(rom: &[u8]) -> Res<Bw2Rom> {
     locate(rom, game, code, layout.is_none())
 }
 
-type Version = (u64, Option<SystemTime>, Option<SystemTime>);
+pub(crate) type Version = (u64, Option<SystemTime>, Option<SystemTime>);
 type Known = (PathBuf, Version, Option<Bw2Rom>);
 
 static VERIFIED: Mutex<Vec<Known>> = Mutex::new(Vec::new());
 
-fn version(path: &Path) -> std::io::Result<Version> {
+pub(crate) fn version(path: &Path) -> std::io::Result<Version> {
     let info = std::fs::metadata(path)?;
     Ok((info.len(), info.modified().ok(), info.created().ok()))
 }

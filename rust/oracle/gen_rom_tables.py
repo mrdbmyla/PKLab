@@ -441,8 +441,23 @@ def coop():
     f.save()
 
 
+def coop_patch():
+    import bw2_coop_actor as A
+    import bw2_coop_patch as P
+    f = File("coop_patch")
+    for name in ("FRAME_CALL", "SCRATCH", "SCRATCH_SIZE"):
+        f.num(name, getattr(A, name), "usize")
+    f.data("ORIGINAL_FRAME_CALL", A.ORIGINAL_FRAME_CALL)
+    f.data("PARTNER_FRAME_CALL", A.PARTNER_FRAME_CALL)
+    f.data("STATIC_CODE", A.STATIC_CODE)
+    f.data("LIVE_HOOK", A._hook_code()[:-4])
+    f.data("AUTOLOAD", P.AUTOLOAD)
+    f.pairs("REVISIONS", {game: r.code for game, r in A.BW2_REVISIONS.items()}, "(&str, &[u8])")
+    f.save()
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    wanted = sys.argv[1:] or ["common", "caps", "gen5", "gen4", "gen3", "gen2", "ctr", "finder", "coop"]
+    wanted = sys.argv[1:] or ["common", "caps", "gen5", "gen4", "gen3", "gen2", "ctr", "finder", "coop", "coop_patch"]
     for name in wanted:
         globals()[name]()

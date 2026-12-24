@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
 pub mod base;
+pub mod bw2_coop_patch;
 pub mod bw2_coop_rom;
 pub mod bytes;
+pub mod capture;
 pub mod common;
 pub mod ctr;
 pub mod error;
