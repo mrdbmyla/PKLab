@@ -1,0 +1,190 @@
+@font-face { font-family: Hanken; src: url(/data/fonts/HankenGrotesk-Variable.ttf); font-weight: 100 900; font-display: swap; }
+html:root {
+  --bg: #0b0c11; --card-bg: #14161e; --card-bg-hover: #1b1e29; --card-border: #262a37; --text: #eef0f6; --text-dim: #a3a8ba;
+  --accent: #dcb36a; --accent-rgb: 220, 179, 106; --accent-dim: #4a3d26; --accent-tx: #0c0d12; --acc2: #5b9bff;
+  --plate: #1b1e29; --plate-hover: #252937; --window: #14161e; --bar: #0f1117; --panel-deep: #101218;
+  --ok: #4fd1a1; --bad: #ff6478; --bleu: #5b9bff; --rouge: #ff6478; --case: #6d7388; color-scheme: dark;
+  --bg-grad: none; --lab-grid: transparent; --cond: Hanken, sans-serif; --mono: Hanken, sans-serif; --lab-shadow: none;
+}
+html[data-fond="noir"]:root {
+  --bg: #000000; --card-bg: #0e0e10; --card-bg-hover: #17171a; --card-border: #29292e; --text: #f5f5f5; --text-dim: #a5a5ac;
+  --accent: #dcb36a; --accent-rgb: 220, 179, 106; --accent-dim: #4a3d26; --accent-tx: #0c0d12; --acc2: #5b9bff;
+  --plate: #19191c; --plate-hover: #242428; --window: #0e0e10; --bar: #070708; --panel-deep: #09090a;
+  --ok: #4fd1a1; --bad: #ff6478; --bleu: #5b9bff; --rouge: #ff6478; --case: #74747c; color-scheme: dark;
+}
+html[data-fond="clair"]:root {
+  --bg: #e9ebf0; --card-bg: #ffffff; --card-bg-hover: #f4f5f8; --card-border: #cfd3dd; --text: #14161e; --text-dim: #535a6c;
+  --accent: #865a10; --accent-rgb: 134, 90, 16; --accent-dim: #f0dfbf; --accent-tx: #ffffff; --acc2: #1f5fc4;
+  --plate: #eceef3; --plate-hover: #dfe2ea; --window: #ffffff; --bar: #f6f7fa; --panel-deep: #f2f3f7;
+  --ok: #10704e; --bad: #b92940; --bleu: #1f5fc4; --rouge: #b92940; --case: #777e91; color-scheme: light;
+}
+html, body { font-family: Hanken, sans-serif; background: var(--bg) !important; font-variant-numeric: tabular-nums; }
+button, input, select { font-family: Hanken, sans-serif !important; }
+
+/* illustration de fond */
+html #libraryScreen { isolation: isolate; background: var(--bg) !important; }
+html #libraryScreen::before {
+  content: ""; position: absolute; z-index: -1; top: 0; right: 0; width: 76%; height: 300px; pointer-events: none;
+  background: var(--art, none) right -240px top 47% / 1150px auto no-repeat; opacity: .8;
+  -webkit-mask: linear-gradient(90deg, #0000 46%, #000 76%), linear-gradient(#000 45%, #0000); -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, #0000 46%, #000 76%), linear-gradient(#000 45%, #0000); mask-composite: intersect;
+}
+html #libraryScreen #libraryHeader.has-shot { background: none !important; border-color: transparent; animation: none !important; padding-left: 2px !important; }
+html #libraryScreen #libraryHeader.has-shot :is(h1, p) { text-shadow: 0 0 14px var(--bg), 0 0 4px var(--bg); }
+#libraryHeader h1 { font-weight: 800; letter-spacing: -.02em; }
+html #libraryHeader h1::after { background: var(--accent) !important; }
+#libraryHeader h1 #gameCount { background: color-mix(in srgb, var(--bg) 80%, transparent); border: 0; color: var(--text-dim); text-shadow: none; }
+#libraryHeader p { color: var(--text) !important; }
+html #libraryHeader #pickRomBtn { color: var(--accent); }
+
+/* barre du haut de la bibliotheque */
+html #libraryScreen #libRail .lr-bar { background: color-mix(in srgb, var(--bar) 88%, transparent); border-color: var(--card-border); box-shadow: none; }
+html #libraryScreen #libRail .lr-bar::before { display: none; }
+html #libraryScreen #libRail .lr-bar button { --hc: var(--text-dim) !important; }
+html #libraryScreen #libRail .lr-bar :is(#majBtn, #aboutBtn) .hb-ic { background: none; box-shadow: none; }
+html #libraryScreen #libRail .lr-logo { filter: none; }
+
+/* recherche et filtres */
+html #libBar > * { background: color-mix(in srgb, var(--window) 94%, transparent) !important; border-color: var(--card-border) !important; box-shadow: none !important; }
+html #libBar .lb-views button.on, html #libBar .lb-views button.on * { background: var(--plate-hover); color: var(--accent) !important; }
+html #libBar > :focus-within { border-color: var(--accent) !important; }
+
+/* jeux : la jaquette fait la carte */
+html #libraryGrid:not(.lib-list) .lib-card, html #libraryGrid:not(.lib-list) .lib-card:hover { background: none; border-color: transparent; box-shadow: none; transform: none; }
+html #libraryGrid:not(.lib-list) .lib-card .lib-art { border-radius: 7px; box-shadow: 0 0 0 1px var(--card-border); overflow: hidden; }
+html #libraryGrid .lib-card .lib-art img { transition: transform .25s; }
+html #libraryGrid .lib-card:hover .lib-art { box-shadow: 0 0 0 2px var(--accent); }
+html #libraryGrid .lib-card:hover .lib-art img { transform: scale(1.06); }
+html #libraryGrid .lib-card .lib-title { font-weight: 600; color: var(--text); }
+html #libraryGrid .lib-card:hover .lib-title { color: var(--accent); }
+
+/* colonne de gauche : un bloc, une ligne de titre, des lignes plates */
+html #libraryScreen #libSide > * { background: var(--window) !important; border-color: var(--card-border); box-shadow: none !important; }
+html #libSide .ls-h b { font-weight: 700; letter-spacing: 0; }
+html #libraryScreen #labTools { position: relative; }
+html #libraryScreen #labTools > .ls-h { box-shadow: 0 1px 0 var(--card-border); }
+html #libraryScreen #libSide .tool-toggle, html #libraryScreen #libSide .tool-toggle:hover { background: none; border-color: transparent; box-shadow: none; transform: none; border-radius: 0; }
+html #libraryScreen #libSide .tool-dock + .tool-dock .tool-toggle { border-top-color: var(--card-border); }
+html #libraryScreen #libSide .tool-toggle::after { content: ""; position: absolute; left: -11px; top: 8px; bottom: 8px; width: 3px; background: var(--accent); opacity: 0; transition: opacity .15s; }
+html #libraryScreen #libSide .tool-toggle:hover::after, html #libraryScreen #libSide .tool-dock.expanded .tool-toggle::after { opacity: 1; }
+html #libraryScreen #libSide .tool-toggle:hover .tool-toggle-title { color: var(--accent); }
+html #libraryScreen #libSide .tool-toggle-arrow { color: var(--text-dim) !important; }
+html #libraryScreen #socialLibrary::before { opacity: 0 !important; }
+html #libraryScreen #socialLibrary { font-weight: 700; }
+html #socialLibrary #socialLibraryLabel { text-shadow: none; }
+html #socialLibrary .social-library-arrow { background: var(--plate); border-color: var(--card-border); color: var(--text-dim); }
+html #libraryScreen #sideRoms .ls-h { background: linear-gradient(90deg, var(--window) 34%, color-mix(in srgb, var(--window) 72%, transparent)), var(--roms-bg, none) 50% 30% / cover no-repeat !important; box-shadow: 0 1px 0 var(--card-border); border-radius: 0; padding: 0 2px; }
+html #libraryScreen #sideRoms .ls-h b { text-shadow: none; }
+html #libSide #sideRoms .ls-h button { text-shadow: none; }
+html #sideRomList .sr { --k: var(--bleu); background: color-mix(in srgb, var(--k) 13%, var(--window)) !important; border-color: transparent !important; box-shadow: inset 3px 0 0 var(--k); border-radius: 5px; }
+html #sideRomList .sr.k-shiny { --k: var(--accent); }
+html #sideRomList .sr i { color: var(--k) !important; }
+html #sideRomList .sr button { color: var(--text) !important; background: color-mix(in srgb, var(--text) 7%, transparent) !important; border-color: transparent !important; }
+
+/* ruban */
+html #alphaRibbon, html #alphaRibbon * { background-image: none; box-shadow: none !important; }
+
+/* barre du haut en jeu */
+html #topbar { background: var(--bar) !important; border-bottom: 1px solid var(--card-border); box-shadow: none; }
+html #topbar .bar-btn { background: var(--plate) !important; border-color: var(--card-border) !important; box-shadow: none !important; }
+html #topbar .bar-btn:hover { background: var(--plate-hover) !important; }
+
+/* en jeu : panneaux */
+html #columns { background: var(--bg) !important; }
+html .accordion-section { background: var(--window) !important; box-shadow: none !important; }
+html .accordion-header .cat-icon { background: none !important; box-shadow: none !important; }
+html #cheatButtons .cheat-btn { box-shadow: none !important; background: var(--plate) !important; border-color: transparent !important; }
+html #cheatButtons .cheat-btn:hover { border-color: var(--accent) !important; }
+html #cheatButtons .cheat-btn img { filter: none; }
+html .minimap-wrap { border-color: var(--card-border) !important; border-radius: 6px; }
+
+/* equipes : bleu pour toi, rouge en face */
+#teamMe { --camp: var(--bleu); } #teamFoe { --camp: var(--rouge); }
+html .tb-band .tb-card { background: color-mix(in srgb, var(--camp) 9%, var(--window)); border-color: transparent; border-radius: 5px; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--camp) 55%, var(--window)); }
+html .tb-band .tb-card[data-i]:hover, html .tb-band .tb-card.sel { background: color-mix(in srgb, var(--camp) 17%, var(--window)); }
+html .tb-band .tb-card.act { background: color-mix(in srgb, var(--camp) 25%, var(--window)); border-color: transparent; box-shadow: inset 4px 0 0 var(--camp); }
+html .tb-band .tb-card.ko { background: var(--panel-deep); box-shadow: inset 3px 0 0 var(--case); }
+html .tb-band .tb-card.un { background: var(--panel-deep); border: 1px solid var(--card-border); box-shadow: none; }
+html .tb-band .tb-card:not(.shiny) .tb-im { background: color-mix(in srgb, var(--bg) 60%, transparent); border-radius: 6px; }
+html .tb-band .tb-card.shiny .tb-im { border-radius: 6px; box-shadow: inset 0 0 0 1px var(--accent); }
+html .tb-band .tb-hp { background: var(--bg); border-radius: 2px; }
+html .tb-band .tb-hp i { border-radius: 2px; }
+html .tb-band .tb-more { background: color-mix(in srgb, var(--text) 6%, transparent); border-color: transparent; color: var(--text); }
+html .tb-band .tb-more:hover { background: var(--accent); color: var(--accent-tx); }
+html .tb-band .tb-lv { color: var(--text); font-weight: 600; }
+html .tb-band .type-badge { border: 0 !important; box-shadow: none !important; border-radius: 3px !important; text-shadow: 0 1px 1px #0007; filter: saturate(.82); }
+
+/* fiche : titre, puis cases de notes */
+html .tb-band .tb-sheet { border-color: var(--card-border); box-shadow: inset 0 3px 0 var(--camp); background: var(--window); }
+html .tb-band .tb-two div { background: var(--panel-deep); }
+html .tb-band .tb-st { column-gap: 2px; }
+html .tb-band .tb-st b { letter-spacing: -.03em; background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 3px; }
+html .tb-band .tb-st b.hi { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+html .tb-band .tb-st b.lo { background: color-mix(in srgb, var(--rouge) 18%, transparent); color: var(--rouge); }
+html .tb-band .weak-section { background: color-mix(in srgb, var(--rouge) 6%, transparent) !important; border-color: transparent !important; box-shadow: inset 3px 0 0 var(--rouge); }
+
+/* fenetres d'outils */
+html #toolModal .tm-head { background: var(--bar) !important; border-bottom: 1px solid var(--card-border); }
+html #toolModal .tm-head::before, html #toolModal .tm-head::after { opacity: .0; }
+html #toolModal :is(.lab-panel, fieldset) { box-shadow: none; }
+
+html #toolModal, html #toolModal * { --c: var(--accent); }
+html #toolModal .tm-head :is(h2, h3, b, svg, .tm-title) { color: var(--text) !important; }
+
+/* amis */
+html .social-now-card, html .social-game-card { box-shadow: inset 3px 0 0 var(--bleu); }
+html .social-now-card.social-fighting { box-shadow: inset 3px 0 0 var(--rouge); background: color-mix(in srgb, var(--rouge) 10%, var(--window)); }
+@media (prefers-reduced-motion: reduce) { html #libraryGrid .lib-card .lib-art img { transition: none; } }
+
+/* finitions : une seule couleur d'accent dans les fenetres */
+html .tm-card { border: 1px solid var(--card-border) !important; border-top: 3px solid var(--accent) !important; background: var(--window) !important; }
+html .tm-card :is(select, input:not([type=checkbox], [type=radio], [type=range]), textarea) { background-color: var(--panel-deep) !important; border-color: var(--card-border) !important; }
+html .tm-card :is(select, input, textarea):focus-visible { border-color: var(--accent) !important; }
+html #toolModal .tm-close { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: 6px; background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--text); font-size: 24px; }
+html .tm-close:hover { color: var(--accent) !important; }
+html #toolModal .tm-body, html #toolModal .tm-body > * { background: none !important; border-color: transparent !important; box-shadow: none !important; }
+html #toolModal .rando-mode { background: var(--panel-deep) !important; }
+html #toolModal .rando-levels > * { background-color: var(--panel-deep) !important; border-color: var(--card-border) !important; border-left-width: 1px !important; }
+html #toolModal .rando-levels > :is(.on, .active, .sel, [aria-pressed="true"], [aria-checked="true"]) { background-color: color-mix(in srgb, var(--accent) 14%, var(--window)) !important; border-color: var(--accent) !important; }
+html #libraryScreen #libSide .tool-dock .tool-toggle { background: none !important; border-left-color: transparent !important; border-right-color: transparent !important; border-bottom-color: transparent !important; }
+html #libraryScreen #libSide .tool-dock:first-of-type .tool-toggle { border-top-color: transparent !important; }
+
+html input:is([type=checkbox], [type=radio]) { accent-color: var(--accent) !important; }
+html input[type=checkbox]:not([role=switch]) { appearance: none; width: 16px; height: 16px; flex: none; display: inline-block; vertical-align: -3px; border: 1px solid var(--case) !important; border-radius: 4px; background: var(--panel-deep) !important; cursor: pointer; }
+html input[type=checkbox]:not([role=switch]):checked { border-color: var(--accent) !important; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%230c0d12' stroke-width='2.2'%3E%3Cpath d='m3 7.2 2.8 2.8L11 4.4'/%3E%3C/svg%3E") center / 14px no-repeat !important; }
+html input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+html input[type=checkbox]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ROMs creees : memes couleurs que la colonne de gauche */
+html .lx-rom.k-rando { --c: var(--bleu) !important; }
+html .lx-rom.k-shiny { --c: var(--accent) !important; }
+
+/* fiche technique */
+html .fiche-card .type-badge { border: 0 !important; box-shadow: none !important; border-radius: 3px !important; text-shadow: 0 1px 1px #0007; filter: saturate(.82); }
+html .fiche-sec-title { letter-spacing: 0 !important; color: var(--text) !important; }
+
+/* bandeaux et accueil */
+html .tm-card .tm-head { background-color: var(--bar) !important; border-bottom: 1px solid var(--card-border) !important; }
+html .tm-card .tm-head .tm-title { color: var(--text) !important; }
+html :is(#aboutModal, #majModal, #setModal, #newsModal, #whatsNewModal) .tm-head { background-image: none !important; }
+html .welcome-tool[style], html .welcome-tool { --c: var(--accent) !important; }
+html button.welcome-tool { background: var(--panel-deep) !important; border: 1px solid var(--card-border) !important; border-left: 3px solid var(--accent) !important; }
+html button.welcome-tool:hover { background: var(--plate-hover) !important; }
+html[data-fond="clair"] input[type=checkbox]:not([role=switch]):checked { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='2.2'%3E%3Cpath d='m3 7.2 2.8 2.8L11 4.4'/%3E%3C/svg%3E") !important; }
+
+/* textes et blocs lisibles sur les trois fonds */
+html #socialLibrary #socialLibraryLabel, html #libraryScreen #sideRoms .ls-h b { color: var(--text) !important; }
+html #topbar :is(.sp-l, .s4-txt) { color: var(--text) !important; }
+html #topbar .sp-on { color: var(--ok) !important; }
+html #topbar .sp-on i { background: var(--ok); box-shadow: none; }
+html #topbar #shiny4Btn .s4-x { color: var(--accent); }
+html .fiche-shiny span { color: var(--accent); }
+html #socialDialog .social-now-card.social-fighting { background: color-mix(in srgb, var(--rouge) 10%, var(--window)) !important; border-color: color-mix(in srgb, var(--rouge) 35%, var(--window)) !important; }
+html[data-fond="clair"] .label-x2 { color: #7a4a00 !important; }
+html[data-fond="clair"] .resist-section .section-title { color: #1c6b2e; }
+html #socialDialog:not(.social-battle-live) #socialClose { background: var(--plate); color: var(--text); }
+
+/* le decor de la bibliotheque bouge lentement */
+@keyframes shot-pan { from { background-position: right -240px top 40%; } to { background-position: right -240px top 56%; } }
+html #libraryScreen::before { animation: shot-pan 22s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { html #libraryScreen::before { animation: none; } }
