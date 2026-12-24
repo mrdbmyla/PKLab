@@ -60,7 +60,7 @@ Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Di
 
 - `dust` : cinq jeux FR, sauvegarde chargée, équipe lue identique, son produit, horloge relue, états rejoués à l'identique, sauvegarde en jeu relue par l'éditeur Python et acceptée par DeSmuME. Aucun BIOS ni micrologiciel Nintendo nécessaire.
 - `pipit` écarté : Platine et SoulSilver bloqués, image fausse, deux fois plus lent.
-- Licence réglée : `emu-utils` et `arm-decoder` (sans licence) remplacées par des caisses écrites pour PKLab (GPL-3.0-only), sans ouvrir le code d'origine. Contrôle de l'orchestrateur : 0 écart sur Diamant, Platine, SoulSilver et Blanche ; Noire 2 en cours.
+- Licence réglée : `emu-utils` et `arm-decoder` (sans licence) remplacées par des caisses écrites pour PKLab (GPL-3.0-only), sans ouvrir le code d'origine. Contrôle de l'orchestrateur : 0 écart sur les cinq jeux (45 121 671 octets chacun).
 - `dust` adapté à Rust stable 1.100.1 : plus besoin de nightly.
 - Réglages Wi-Fi à ajouter au micrologiciel généré, sinon « Erreur de communication » en 4G.
 - Windows bride les processus sans fenêtre (240 contre 83 à 100 i/s) : désactiver avec `SetProcessInformation`.
