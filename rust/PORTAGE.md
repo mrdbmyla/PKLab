@@ -87,8 +87,14 @@ Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
 | `pklab-data::pyrand` (hasard de Python) | vérifié | 16 graines x 400 opérations identiques à Python 3.11.9 (`tests/python_oracle.rs`) | graine entière au-delà de 64 bits ou négative (non utilisée) |
 | `pklab-data::pyjson` (`json.dumps`) | vérifié | plus de 5 000 décimaux et 4 documents identiques | texte `-0` ou entier de plus de 64 bits lu depuis un JSON |
 | `pklab-emu` (interface commune, cœurs GB et GBA) | porté | 11 tests : Flash, horloge des `.sav`, états, tailles fausses, son | voir la porte de validation |
+| `pklab-save` (lecture, édition, réparation, conversion, copies, états melonDS) | porté | 77 tests ; 9 851 éditions et 1 634 réparations ou conversions de vraies sauvegardes identiques à Python | jeu réel ; pannes simulées (`fsync`, copie de secours) ; routes de `app.py` |
 
 Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Références régénérées par `rust/oracle/`.
+
+## Bugs Python trouvés pendant le portage (reproduits, NON corrigés)
+- 3G : une espèce inconnue avec une somme de contrôle juste fait planter `check_mon` (TypeError) et bloque le chargement.
+- 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
+- 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
 
 ## Modules Python
 Répartition provisoire, à ajuster pendant le portage. 113 modules.
@@ -163,8 +169,8 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `melon_layout.py` | 91 | pklab-live | à faire | |
 | `melon_screens.py` | 156 | pklab-live | à faire | |
 | `melonds_runtime.py` | 82 | pklab-app | à faire | |
-| `melonds_states.py` | 235 | pklab-save | à faire | |
-| `memecrypto.py` | 191 | pklab-save | à faire | |
+| `melonds_states.py` | 235 | pklab-save | vérifié | 22 reconnaissances et 66 migrations identiques ; numéro interne du fichier absent sous Windows ; NON testé en jeu |
+| `memecrypto.py` | 191 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `mon_stats.py` | 37 | pklab-data | à faire | |
 | `mon_weights.py` | 54 | pklab-data | à faire | |
 | `nature_ctr.py` | 110 | pklab-rom | à faire | |
@@ -187,13 +193,13 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `randomizer_gen7.py` | 838 | pklab-rom | à faire | |
 | `randomizer_output.py` | 11 | pklab-rom | à faire | |
 | `rom_finder.py` | 254 | pklab-rom | à faire | |
-| `save_convert.py` | 306 | pklab-save | à faire | |
-| `save_copies.py` | 250 | pklab-save | à faire | |
-| `save_editor.py` | 1764 | pklab-save | à faire | |
-| `save_gen2.py` | 622 | pklab-save | à faire | |
-| `save_gen6.py` | 524 | pklab-save | à faire | |
-| `save_gen7.py` | 228 | pklab-save | à faire | |
-| `save_repair.py` | 924 | pklab-save | à faire | |
+| `save_convert.py` | 306 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
+| `save_copies.py` | 250 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
+| `save_editor.py` | 1764 | pklab-save | porté | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu ; lectures de ROM à brancher sur pklab-rom |
+| `save_gen2.py` | 622 | pklab-save | porté | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu ; lectures de ROM à porter |
+| `save_gen6.py` | 524 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
+| `save_gen7.py` | 228 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
+| `save_repair.py` | 924 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `shiny4.py` | 801 | pklab-live | à faire | |
 | `shiny4_azahar.py` | 470 | pklab-live | à faire | |
 | `shiny_patch.py` | 385 | pklab-rom | à faire | |
