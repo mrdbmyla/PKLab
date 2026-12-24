@@ -155,6 +155,9 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
 - 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
 - Taux de capture : une ROM remplacée au même chemin garde les taux de l'ancienne ; aucun taux sur une ROM 3G « tous réglages » (`species_table` : table stats introuvable).
+- Éditeur : `write_mon` (`save_editor.py:643`) ne vérifie pas le numéro de boîte ; une boîte inexistante abîme une sauvegarde 4G/5G. Jamais envoyé par la page. `pklab-save` fait pareil : à corriger côté Rust.
+- `app.py:826` : `created_roms_dirs.json` écrit sans fichier temporaire.
+- Échanges coop 3G avec deux emplacements de sauvegarde valides : le Pokémon ne part pas, l'autre joueur le reçoit, l'échange reste en attente. Reproduit en simulation avec le code Python ; vrai jeu en cours (`_3dstest/rust_proto/coop/banc/preuve3g`).
 - 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
@@ -176,7 +179,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
-| `app.py` | 8317 | pklab-app | à faire | |
+| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; parties, réseau et mise à jour NON branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
 | `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
 | `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; NON branché au cœur 3DS |
 | `azahar_screens.py` | 142 | pklab-live | à faire | |
