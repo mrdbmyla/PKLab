@@ -1,0 +1,415 @@
+use crate::cartridge::Model;
+use crate::game::{Edit, Link, Reading};
+use crate::{locked, unix_now};
+use pklab_live::engine::{Chart, TypeOverrides};
+use pklab_live::gen3;
+use pklab_live::json::dumps;
+use pklab_live::live::{Host, Settings, State};
+use pklab_live::nds::{self, MainRam};
+use pklab_live::request::heal_request;
+use pklab_save::file::Pending;
+use serde_json::json;
+use std::collections::BTreeSet;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+pub use pklab_live::nds::Cheat;
+
+const EVERY: Duration = Duration::from_millis(150);
+const LOCATE_EVERY: Duration = Duration::from_millis(500);
+pub(crate) const FRESH: f64 = 2.0;
+const EXP_RETRY: f64 = 3.0;
+const ATTEMPTS: usize = 5;
+const NO_GAME: &str = "Aucun jeu détecté";
+const NO_PLAYER: &str = "Partie du joueur non localisée (es-tu bien en jeu ?)";
+const IN_BATTLE: &str = "Pas pendant un combat";
+const NOT_WRITTEN: &str = "Écriture mémoire impossible";
+
+#[derive(Clone)]
+pub struct Setup {
+    pub rom: Option<String>,
+    pub rom_card: Option<String>,
+    pub chart: Chart,
+    pub shiny_threshold: u32,
+    pub types: TypeOverrides,
+    pub season: Option<u8>,
+    pub ratio: Option<f64>,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            rom: None,
+            rom_card: None,
+            chart: Chart::Classic,
+            shiny_threshold: 8,
+            types: TypeOverrides::new(),
+            season: None,
+            ratio: None,
+        }
+    }
+}
+
+impl Setup {
+    pub fn settings(&self) -> Settings<'_> {
+        Settings {
+            rom: self.rom.as_deref(),
+            rom_card: self.rom_card.as_deref(),
+            chart: self.chart,
+            shiny_threshold: self.shiny_threshold,
+            types: &self.types,
+            season: self.season,
+            ratio: self.ratio,
+        }
+    }
+}
+
+pub(crate) struct Draft {
+    pub ram: Arc<Vec<u8>>,
+    edits: Vec<Edit>,
+}
+
+impl MainRam for Draft {
+    fn bytes(&self) -> &[u8] {
+        &self.ram
+    }
+
+    fn write(&mut self, offset: usize, data: &[u8]) {
+        let Some(cells) = Arc::make_mut(&mut self.ram).get_mut(offset..offset + data.len()) else {
+            return;
+        };
+        self.edits.push(Edit {
+            at: nds::BASE + offset as u32,
+            old: cells.to_vec(),
+            new: data.to_vec(),
+        });
+        cells.copy_from_slice(data);
+    }
+}
+
+impl Draft {
+    pub fn take(link: &Link) -> Result<Self, String> {
+        let ram = link.copy()?;
+        Ok(Self { ram, edits: vec![] })
+    }
+
+    pub fn apply(&mut self, link: &Link) -> Result<bool, String> {
+        let edits = std::mem::take(&mut self.edits);
+        if edits.is_empty() {
+            return Ok(true);
+        }
+        link.call(move |cabin| cabin.swap(&edits))?
+    }
+}
+
+struct ExpGames {
+    path: PathBuf,
+    games: BTreeSet<String>,
+}
+
+impl ExpGames {
+    fn open(path: PathBuf) -> Self {
+        let raw = std::fs::read(&path).unwrap_or_default();
+        let found: Vec<serde_json::Value> = serde_json::from_slice(&raw).unwrap_or_default();
+        let games = found.iter().filter_map(|game| game.as_str());
+        Self {
+            games: games.map(String::from).collect(),
+            path,
+        }
+    }
+
+    fn set(&mut self, game: &str, on: bool) -> Result<(), String> {
+        let mut games = self.games.clone();
+        if on {
+            games.insert(game.into());
+        } else {
+            games.remove(game);
+        }
+        let text = dumps(&json!(games));
+        let pending = Pending::write(&self.path, &text);
+        pending
+            .and_then(|pending| pending.replace(&self.path))
+            .map_err(|error| error.to_string())?;
+        self.games = games;
+        Ok(())
+    }
+}
+
+struct Room {
+    target: Mutex<Link>,
+    state: Mutex<State>,
+    host: Mutex<Box<dyn Host + Send>>,
+    setup: Mutex<Setup>,
+    exp: Mutex<ExpGames>,
+    exp_retry: Mutex<f64>,
+    output: Mutex<Option<Arc<Vec<u8>>>>,
+}
+
+fn game_key(reading: &Reading) -> Option<&'static str> {
+    match reading {
+        Reading::Gen2(snapshot) => snapshot.0.as_ref().map(|field| field.game.key()),
+        Reading::Gen3(snapshot) => gen3::Game::from_code(&snapshot.code).map(gen3::Game::key),
+    }
+}
+
+impl Room {
+    fn target(&self) -> Link {
+        locked(&self.target).clone()
+    }
+
+    fn reading(&self) -> Option<Reading> {
+        let (at, reading) = self.target().reading()?;
+        (unix_now() - at <= FRESH).then_some(reading)
+    }
+
+    fn wants_exp(&self, game: Option<&str>) -> bool {
+        game.is_some_and(|game| locked(&self.exp).games.contains(game))
+    }
+
+    fn with_state<T>(
+        &self,
+        link: &Link,
+        work: impl FnOnce(&mut State, &Settings, &mut dyn Host) -> T,
+    ) -> Option<T> {
+        let setup = locked(&self.setup).clone();
+        let mut state = locked(&self.state);
+        if !locked(&self.target).is(link) {
+            return None;
+        }
+        let mut host = locked(&self.host);
+        let done = work(&mut state, &setup.settings(), &mut **host);
+        let output = state.output();
+        let mut known = locked(&self.output);
+        if known.as_ref().map(|known| known.as_slice()) != output {
+            *known = output.map(|output| Arc::new(output.to_vec()));
+        }
+        Some(done)
+    }
+
+    fn tick(&self) -> Result<Duration, String> {
+        let link = self.target();
+        if link.model() == Model::NintendoDs {
+            return self.tick_ds(&link);
+        }
+        let Some((at, reading)) = link.reading() else {
+            return Ok(EVERY);
+        };
+        let now = unix_now();
+        if now - at > FRESH {
+            return Ok(EVERY);
+        }
+        self.with_state(&link, |state, settings, host| match &reading {
+            Reading::Gen2(snapshot) => state.gen2(snapshot, settings, host, now),
+            Reading::Gen3(snapshot) => state.gen3(snapshot, settings, host, now),
+        });
+        let on = match &reading {
+            Reading::Gen2(snapshot) => snapshot.0.as_ref().map(|field| field.exp_all),
+            Reading::Gen3(snapshot) => Some(snapshot.exp_all),
+        };
+        let wanted = self.wants_exp(game_key(&reading));
+        let mut retry = locked(&self.exp_retry);
+        if on.is_some_and(|on| on != wanted) && now >= *retry {
+            *retry = now + EXP_RETRY;
+            let _ = request(&link, format!("expall:{}", u8::from(wanted)));
+        }
+        Ok(EVERY)
+    }
+
+    fn tick_ds(&self, link: &Link) -> Result<Duration, String> {
+        let mut draft = Draft::take(link)?;
+        let now = unix_now();
+        let located = self.with_state(link, |state, settings, host| {
+            state.nds(&draft.ram, settings, host, now);
+            let Some((reader, party)) = state.watch.player() else {
+                return false;
+            };
+            let on = self.wants_exp(Some(reader.game.key));
+            let _ = reader.exp_all(&mut draft, on, Some(party));
+            true
+        });
+        draft.apply(link)?;
+        Ok(if located == Some(false) {
+            LOCATE_EVERY
+        } else {
+            EVERY
+        })
+    }
+
+    fn act_ds(
+        &self,
+        act: impl Fn(&mut nds::Reader, &mut Draft, u32) -> Result<(), nds::Failure>,
+    ) -> Result<(), String> {
+        let link = self.target();
+        for _ in 0..ATTEMPTS {
+            let mut draft = Draft::take(&link)?;
+            {
+                let mut state = locked(&self.state);
+                let (reader, party) = state.watch.player().ok_or(NO_PLAYER)?;
+                act(reader, &mut draft, party).map_err(|failure| failure.to_string())?;
+            }
+            if draft.apply(&link)? {
+                return Ok(());
+            }
+        }
+        Err(NOT_WRITTEN.into())
+    }
+}
+
+fn request(link: &Link, text: String) -> Result<(), String> {
+    link.call(move |cabin| cabin.request(&text))?.map(drop)
+}
+
+pub struct Live {
+    room: Arc<Room>,
+    stop: Option<Sender<()>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Live {
+    pub fn start(
+        link: &Link,
+        state: State,
+        host: Box<dyn Host + Send>,
+        setup: Setup,
+        exp_games: &Path,
+    ) -> Result<Self, String> {
+        let room = Arc::new(Room {
+            target: Mutex::new(link.clone()),
+            state: Mutex::new(state),
+            host: Mutex::new(host),
+            setup: Mutex::new(setup),
+            exp: Mutex::new(ExpGames::open(exp_games.to_owned())),
+            exp_retry: Mutex::new(0.0),
+            output: Mutex::default(),
+        });
+        let (stop, stopped) = channel();
+        let shared = Arc::clone(&room);
+        let work = move || {
+            let mut delay = Duration::ZERO;
+            while stopped.recv_timeout(delay) == Err(RecvTimeoutError::Timeout) {
+                let done = catch_unwind(AssertUnwindSafe(|| shared.tick()));
+                delay = done.map_or(EVERY, |done| done.unwrap_or(LOCATE_EVERY));
+            }
+        };
+        let thread = std::thread::Builder::new().name("pklab-live".into());
+        let thread = thread.spawn(work).map_err(|error| error.to_string())?;
+        Ok(Self {
+            room,
+            stop: Some(stop),
+            thread: Some(thread),
+        })
+    }
+
+    pub fn follow(&self, link: &Link) {
+        let mut state = locked(&self.room.state);
+        *locked(&self.room.target) = link.clone();
+        *locked(&self.room.exp_retry) = 0.0;
+        state.forget();
+    }
+
+    pub fn output(&self) -> Option<Arc<Vec<u8>>> {
+        locked(&self.room.output).clone()
+    }
+
+    pub fn with_state<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
+        work(&mut locked(&self.room.state))
+    }
+
+    pub fn set_up(&self, change: impl FnOnce(&mut Setup)) {
+        change(&mut locked(&self.room.setup));
+    }
+
+    pub fn heal(&self) -> Result<(), String> {
+        if locked(&self.room.state).in_battle(unix_now()) {
+            return Err(IN_BATTLE.into());
+        }
+        if self.room.target().model() == Model::NintendoDs {
+            return self
+                .room
+                .act_ds(|reader, ram, party| reader.heal_party(ram, party));
+        }
+        let text = match self.room.reading().ok_or(NO_PLAYER)? {
+            Reading::Gen2(snapshot) => {
+                let party = snapshot.0.map(|field| field.player).unwrap_or_default();
+                heal_request(2, party.iter().flat_map(|mon| mon.moves).map(u16::from))
+            }
+            Reading::Gen3(snapshot) => {
+                let party = snapshot.player.iter();
+                heal_request(3, party.flat_map(|shown| shown.mon.moves))
+            }
+        };
+        request(&self.room.target(), text)
+    }
+
+    pub fn give(&self, cheat: Cheat) -> Result<(), String> {
+        if self.room.target().model() == Model::NintendoDs {
+            return self
+                .room
+                .act_ds(|reader, ram, party| reader.cheat(ram, party, cheat));
+        }
+        self.room.reading().ok_or(NO_GAME)?;
+        let text = match cheat {
+            Cheat::MasterBall => "master_ball",
+            Cheat::RareCandy => "rare_candy",
+            Cheat::Money => "money",
+            Cheat::Repel => "repel",
+        };
+        request(&self.room.target(), text.into())
+    }
+
+    fn exp_game(&self) -> Option<&'static str> {
+        if self.room.target().model() == Model::NintendoDs {
+            let mut state = locked(&self.room.state);
+            return state.watch.player().map(|(reader, _)| reader.game.key);
+        }
+        game_key(&self.room.reading()?)
+    }
+
+    pub fn exp_all(&self) -> bool {
+        self.room.wants_exp(self.exp_game())
+    }
+
+    pub fn toggle_exp_all(&self) -> Result<bool, String> {
+        let game = self.exp_game().ok_or(NO_GAME)?;
+        let on = !self.room.wants_exp(Some(game));
+        if self.room.target().model() != Model::NintendoDs {
+            request(&self.room.target(), format!("expall:{}", u8::from(on)))?;
+        }
+        locked(&self.room.exp).set(game, on)?;
+        Ok(on)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        locked(&self.room.state).tracker.save(true, unix_now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exp_all_games_are_remembered_and_the_file_follows() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("multi_exp.json");
+        std::fs::write(&path, "[\"B2\"]").unwrap();
+        let mut games = ExpGames::open(path.clone());
+        assert!(games.games.contains("B2"));
+        games.set("B2", false).unwrap();
+        games.set("B4", true).unwrap();
+        assert_eq!(games.games, ExpGames::open(path.clone()).games);
+        assert_eq!(games.games, BTreeSet::from(["B4".to_owned()]));
+        std::fs::write(&path, "[\"B").unwrap();
+        assert!(ExpGames::open(path).games.is_empty());
+    }
+}
