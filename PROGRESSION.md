@@ -9,6 +9,8 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Agents Codex indisponibles dans OpenCode le 24/12 (`Missing bearer or basic authentication`) : l'utilisateur doit reconnecter son compte ChatGPT ; travail confié à Claude en attendant.
 - Le PKLab Python n'a pas changé ; la 1.0.7 ne dépend pas de ce chantier.
 
+- 3DS : `zakuro` pressenti, mesures dans PORTAGE.md ; JIT cranelift et fin de la porte confiés au sous-agent 3DS.
+
 ## Dernière étape
 - Randomizer, mode Hardcore (app/hardcore.py, data/strat_sets.json) de la 2G à la 7G : IV progressifs (trainer_iv : nv 5 = 1, nv 12 = 6, nv 50+ = 31 ; 31 pour le meilleur Pokémon d'un Boss ; jamais sous l'original ; 2G par classe), set complet à tout niveau (attaques CT/CS comprises, objet, nature, talent), IA renforcée ; Champions et Ligue : équipes plus grandes. Sets Coup Critique (équipes + usages de la même génération), sinon Showdown. 2G : pas de nature ni de talent.
 - Natures et talents : app/nature_gb.py, nature_ds.py, nature_ctr.py (patch du jeu, natif en 7G).

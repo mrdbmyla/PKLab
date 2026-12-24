@@ -18,7 +18,7 @@ Mission : `C:\pkmn\PROMPT_RUST.md`. États possibles : à faire, porté, vérifi
 | GB/GBC | `portlandhodl/rgba` 7fcca2e + correctif | Or, Argent, Cristal FR : équipe lue en RAM, 2 216 à 2 797 i/s, quatre instances | Retenu, voir la porte de validation |
 | GBA | `michelhe/rustboyadvance-ng` 1f159f5 (MIT) | 5 jeux FR sur 5, 239 à 323 i/s | Écarté, voir la porte de validation |
 | DS | `kelpsyberry/dust` 76d79f2 (GPL-3.0), `LouisMareau/pipit` 144598e (MIT) | En cours | |
-| 3DS | `fearkov/zakuro` 14e5786 (MIT) | En cours | |
+| 3DS | `fearkov/zakuro` 14e5786 (MIT) + exécution par lots | 4 jeux sur 4, équipe lue ; Soleil 72 i/s | Pressenti, JIT en cours, porte non terminée |
 
 ### Correctif rgba
 Défaut d'origine : `Gb::schedule`, `Gb::with_timing` et leurs équivalents GBA recopient dans `cpu.next_event` une valeur périmée de `Timing::next_event` (i32::MAX après un passage d'événements). Le GBC se bloque dès le démarrage d'Or, d'Argent et de Cristal. mGBA partage un seul pointeur et n'a pas ce défaut.
@@ -26,7 +26,7 @@ Correction : `timing.set_next_event(self.cpu.next_event)` avant chaque `schedule
 Écarté avant de trouver : file perdue pendant `mem::take`, boucle HDMA. Preuve obtenue avec `gdb -p` : `timer_event` recevait un retard de 2 147 472 905 cycles.
 
 ### Licences
-- `fearkov/3dsrecomp` (recompilateur de Zakuro) n'a aucun fichier de licence au 24/12/2026 : ne pas l'intégrer ni le distribuer tel quel. Zakuro dépend de sa caisse `recomp-abi`.
+- `fearkov/3dsrecomp` (recompilateur de Zakuro) n'a aucun fichier de licence au 24/12/2026 (ses `Cargo.toml` déclarent MIT) : ne pas l'intégrer ni le distribuer tel quel. Zakuro dépend de sa caisse `recomp-abi`.
 - azahar-emu/azahar#2667 (tas 3DS non exposé en libretro) est toujours ouvert au 24/12/2026.
 
 ### Porte de validation GBA/GB (24/12/2026), décision : `rgba` corrigé
@@ -47,6 +47,24 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 Bancs : `_3dstest/rust_proto/publics.py`, `mgba_ref.py`, `rejeu.py` (`--sauver`, et `--curseur` pour Saphir et Vert Feuille), `rba.py`, `porte2.py` puis `rejeu.py --hasard`, `relecture.py`.
 
 NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, son comparé à mGBA, heure affichée en jeu, vitesse de mGBA sur le même banc, blargg `oam_bug` et `dmg_sound` comparés à mGBA (captures prises trop tôt).
+
+### Essai 3DS (24/12/2026), pressenti : `zakuro` + exécution par lots + JIT à écrire
+Rapporté par le sous-agent, sauf la ligne « Contrôle ». Porte de validation NON terminée.
+
+| Mesure (i/s, 60 = pleine vitesse) | Y | RO | S | US |
+|---|---|---|---|---|
+| Interpréteur d'origine, x1 / x4 | 68-84 / 62-66 | 69-76 / 58-66 | 44-56 / 42-49 | 53-62 / 47-54 |
+| Avec exécution par lots, x1 / x4 | 125 / 92-97 (combat) | 98-99 / 85-99 | 65 / 54-71 | 78 / 72-81 |
+| Contrôle de l'orchestrateur, S x1 en marche | | | 48,4 puis 72,4 avec les lots | |
+| Recompilé, x1 / x4 | 494-575 / 480-515 | NON testé | NON testé | NON testé |
+
+- Quatre jeux lancés, vraie sauvegarde chargée, équipe lue aux adresses d'`azahar_reader`. Combat vu sur Y et US.
+- Le processeur ARM11 prend 92 à 96 % du temps. Les lots donnent les mêmes registres et la même mémoire que l'original après 400 images.
+- Recompilation écartée pour les joueurs : 22 min pour Y sur 12 fils, 1,1 Go temporaire, DLL de 242 Mo dérivée du jeu donc non distribuable. Une ROM Hardcore garde 551-573 i/s avec la DLL d'origine.
+- Sauvegarde : copier `00000001.metadata` en `savedata/<ID>.format`, sinon le jeu annonce des données corrompues.
+- `recomp-abi` remplaçable par une caisse maison (essai `sansabi`).
+- Repli : Azahar libretro (C++, NON Rust), équipe retrouvée malgré azahar#2667 ; vitesse et image non validées.
+- Banc : `python _3dstest/rust_proto/ctr/scripts/multi.py S LOT=1`.
 
 ## Étape 0 : fenêtre
 Décision : `wry` 0.58 + `tao` 0.38 + `axum` 0.8. Option écartée : Tauri 2.
