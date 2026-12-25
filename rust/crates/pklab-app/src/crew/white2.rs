@@ -22,6 +22,14 @@ const LEAVE_WITHIN: Duration = Duration::from_secs(1);
 const PACKET: Duration = Duration::from_millis(75);
 const FAST_PACKET: Duration = Duration::from_millis(60);
 const NEWS_EVERY: Duration = Duration::from_millis(500);
+const REST_NEWS_EVERY: Duration = Duration::from_secs(1);
+const REST_PACKET: Duration = Duration::from_millis(80);
+const REST_ENDINGS: [&str; 4] = [
+    "coop_session_inactive",
+    "unknown_coop_session",
+    "coop_session_closed",
+    "identity",
+];
 const TOP: (f64, f64) = (256.0, 192.0);
 const ENDINGS: [&str; 7] = [
     "coop_session_inactive",
@@ -52,11 +60,17 @@ pub struct Meeting {
     people: Mutex<Vec<Person>>,
     me: Mutex<(String, Option<String>)>,
     in_field: AtomicBool,
+    on_map: AtomicBool,
     released: AtomicBool,
+    cleared: AtomicBool,
 }
 
 impl Meeting {
-    pub fn wait_for_the_way_out(&self, link: &Link) {
+    pub fn is_on_map(&self) -> bool {
+        self.on_map.load(Ordering::Relaxed)
+    }
+
+    pub fn wait_for_the_way_out(&self, link: &Link) -> bool {
         let limit = Instant::now() + LEAVE_WITHIN;
         while !self.released.load(Ordering::Relaxed)
             && !link.is_stopped()
@@ -65,6 +79,7 @@ impl Meeting {
         {
             std::thread::sleep(Duration::from_millis(5));
         }
+        self.cleared.load(Ordering::Relaxed)
     }
 }
 
@@ -94,6 +109,19 @@ impl Kit {
             story: Arc::new(story),
             meeting: Arc::default(),
         })
+    }
+
+    pub fn again(&self) -> Self {
+        let (story, orders) = story(STORY_WITHIN);
+        Self {
+            field: self.field.clone(),
+            orders,
+            rom: self.rom.clone(),
+            prepared: None,
+            fixed: self.fixed,
+            story: Arc::new(story),
+            meeting: Arc::default(),
+        }
     }
 
     pub fn prepare(&mut self, base: &Path, log: &dyn Fn(&str)) {
@@ -225,6 +253,7 @@ impl Walker {
         }
         if is_closed {
             self.is_gone = self.avatars.is_gone(&self.copy);
+            self.meeting.cleared.store(self.is_gone, Ordering::Relaxed);
             let is_free = self.is_gone || self.avatars.local().is_none();
             self.meeting.released.store(is_free, Ordering::Relaxed);
         }
@@ -368,10 +397,12 @@ impl Guest for Walker {
             .map(|person| (person.peer.clone(), person.pose.as_ref().map(told_pose)));
         let peers: Vec<_> = peers.collect();
         let local = self.local().map(told_pose);
+        let may_lock = self.avatars.can_talk(&self.copy.ram);
+        self.meeting.on_map.store(may_lock, Ordering::Relaxed);
         let around = Around {
             in_field: local.is_some(),
             in_battle: self.glance.in_battle(),
-            may_lock: self.avatars.can_talk(&self.copy.ram),
+            may_lock,
             local: local.as_ref(),
             peers: &peers,
             presses_a: self.presses_a,
@@ -427,7 +458,12 @@ impl Told<'_> {
 
 type News = (Result<Dict>, Result<()>);
 
-fn herald(social: &Arc<SocialClient>, deck: &Arc<Deck>, game: &'static str) -> Receiver<News> {
+fn herald(
+    social: &Arc<SocialClient>,
+    deck: &Arc<Deck>,
+    game: &'static str,
+    every: Duration,
+) -> Receiver<News> {
     let (tell, news) = channel();
     let (social, deck) = (Arc::clone(social), Arc::downgrade(deck));
     let work = move || loop {
@@ -448,7 +484,7 @@ fn herald(social: &Arc<SocialClient>, deck: &Arc<Deck>, game: &'static str) -> R
         if tell.send((state, pulse)).is_err() {
             return;
         }
-        std::thread::sleep(NEWS_EVERY.saturating_sub(started.elapsed()));
+        std::thread::sleep(every.saturating_sub(started.elapsed()));
     };
     let _ = std::thread::Builder::new()
         .name("pklab-coop-story".into())
@@ -490,6 +526,22 @@ impl Party {
     }
 }
 
+pub fn rest(mut party: Party, deck: &Arc<Deck>, game: &'static str) -> Party {
+    let news = herald(&party.social, deck, game, REST_NEWS_EVERY);
+    while !deck.is_closed() {
+        while let Ok((state, _)) = news.try_recv() {
+            let done = state.and_then(|state| party.configure(&state));
+            let error = done.err().map(|error| error.to_string());
+            if error.is_some_and(|error| REST_ENDINGS.contains(&error.as_str())) {
+                return party;
+            }
+        }
+        party.poses(sequence_now(), None, false, None);
+        std::thread::sleep(REST_PACKET);
+    }
+    party
+}
+
 pub(super) struct Crossing<'a> {
     pub deck: &'a Arc<Deck>,
     pub meeting: &'a Meeting,
@@ -499,25 +551,25 @@ pub(super) struct Crossing<'a> {
 }
 
 impl Crossing<'_> {
-    pub fn sail(&self, mut party: Party, game: &'static str) {
+    pub fn sail(&self, mut party: Party, game: &'static str) -> Party {
         let (deck, meeting) = (self.deck, self.meeting);
         let mut told = Told {
             log: self.log,
             last: HashMap::new(),
         };
-        let news = herald(&party.social, deck, game);
+        let news = herald(&party.social, deck, game, NEWS_EVERY);
         let (mut route, mut was_met) = (None, false);
         (self.log)("[Coop] Synchronisation des positions démarrée.");
         while !deck.is_closed() {
             let started = Instant::now();
             if self.link.is_stopped() {
                 self.link.post(|scene| scene.board(None));
-                return;
+                return party;
             }
             while let Ok((state, pulse)) = news.try_recv() {
                 let done = state.and_then(|state| party.configure(&state));
                 if told.is_over("story", done) {
-                    return;
+                    return party;
                 }
                 told.is_over("soul", pulse);
             }
@@ -555,6 +607,7 @@ impl Crossing<'_> {
             let packet = if is_fast { FAST_PACKET } else { PACKET };
             std::thread::sleep(packet.saturating_sub(started.elapsed()));
         }
+        party
     }
 }
 

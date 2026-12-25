@@ -208,10 +208,10 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `bw2_coop_story.py` | 117 | pklab-coop | porté | branché ; victoires partagées désactivées comme dans PKLab |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
 | `check_release.py` | 162 | pklab-update | testé | remplacé par `pklab-livraison verifier` ; la version Python ne lit pas un exe Rust |
-| `coop_any.py` | 145 | pklab-coop | en partie | position et dialogues branchés, vus en vraie fenêtre ; liaison de deux consoles 2G/3G à faire |
+| `coop_any.py` | 145 | pklab-coop | porté | position, liaisons et dialogues branchés (`crew.rs`), vus en vraie fenêtre ; 3DS en pause comme Python |
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-coop | porté | `ds/touch.rs` ; branché dans l'application ; marche à deux en vraie fenêtre OK |
-| `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
+| `coop_ctr_walk.py` | 240 | pklab-net | écarté | coop 3DS en pause dans Python (`coop_3ds_paused`), même refus en Rust ; code non atteignable par un joueur, donc NON porté |
 | `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
@@ -231,14 +231,14 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_trade_live.py` | 277 | pklab-coop | porté | échanges en vraie fenêtre, avec et sans coupure, OK sur Émeraude, Rouge Feu, Cristal, Platine, SoulSilver, Blanche (autre joueur simulé) ; reprise après coupure corrigée (6297c73) |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `crash_report.py` | 106 | pklab-app | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
-| `ctr_avatar.py` | 290 | pklab-live | à faire | sert seulement à la coop |
-| `ctr_field.py` | 363 | pklab-live | à faire | sert seulement à la coop |
-| `ctr_hero.py` | 992 | pklab-live | à faire | sert seulement à la coop |
+| `ctr_avatar.py` | 290 | pklab-live | écarté | coop 3DS en pause dans Python (`coop_3ds_paused`), même refus en Rust ; code non atteignable par un joueur, donc NON porté |
+| `ctr_field.py` | 363 | pklab-live | écarté | coop 3DS en pause dans Python (`coop_3ds_paused`), même refus en Rust ; code non atteignable par un joueur, donc NON porté |
+| `ctr_hero.py` | 992 | pklab-live | écarté | coop 3DS en pause dans Python (`coop_3ds_paused`), même refus en Rust ; code non atteignable par un joueur, donc NON porté |
 | `ctr_maps.py` | 358 | pklab-live | porté | cartes de 8 ROMs, 0 écart rapporté ; `world_of` reste à porter pour la coop |
 | `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `discord_presence.py` | 161 | pklab-app | porté | `discord.rs` ; relu face à Python, affichage dans un vrai Discord NON vu |
 | `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
-| `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
+| `engine.py` | 237 | pklab-data | porté | 2G à 7G dans `pklab-live` ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
 | `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
 | `games_gen3.py` | 34 | pklab-live, pklab-save | porté | `gen3/party.rs`, `tables.rs`, `data.rs` ; branché par `pklab-play` et l'éditeur |
 | `gen2_maps.py` | 185 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
@@ -253,7 +253,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `level_cap_gb.py` | 293 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `make_update.py` | 57 | pklab-update | testé | remplacé par `pklab-livraison maj` |
 | `map_worker.py` | 47 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
-| `melon_depth.py` | 490 | pklab-live | en partie | `pklab-coop/src/ds/depth.rs` porté ; NON branché : `crew.rs` passe `None`, le partenaire n'est pas caché par les décors ni les menus DS |
+| `melon_depth.py` | 490 | pklab-live | porté | `pklab-coop/src/ds/depth.rs`, branché (`crew.rs`, `with_depth`) ; lecture dans le processus melonDS sans objet |
 | `melon_layout.py` | 91 | pklab-live | sans objet | clique dans les menus de melonDS ; disposition gérée par `pklab-app/src/dual.rs` |
 | `melon_screens.py` | 156 | pklab-live | porté | `pklab-app/src/dual.rs` ; branché, testé contre la version Python |
 | `melonds_runtime.py` | 82 | pklab-app | sans objet | installe melonDS ; le cœur DS est intégré |
@@ -271,7 +271,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `osdep.py` | 642 | pklab-app | porté | `desktop.rs`, `win.rs`, `bin.rs` (corbeille Linux sans `gio`), `pklab-update/guard.rs` ; pilotage d'émulateurs externes sans objet ; partie Linux NON compilée ni testée |
 | `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, branchée |
-| `pokedata.py` | 1829 | pklab-data | à faire | |
+| `pokedata.py` | 1829 | pklab-data | porté | tables de `pklab-live/src/tables.rs`, régénérées par `rust/oracle/live_tables.py` le 25/12 : identiques à l'octet |
 | `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `randomizer_ctr.py` | 815 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `randomizer_gen2.py` | 1456 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |

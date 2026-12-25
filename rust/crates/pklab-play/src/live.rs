@@ -10,7 +10,7 @@ use pklab_live::nds::{self, MainRam};
 use pklab_live::request::heal_request;
 use pklab_save::file::Pending;
 use serde_json::json;
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -205,6 +205,7 @@ impl ExpGames {
 
 struct Room {
     target: Mutex<Link>,
+    pack: Mutex<Vec<Link>>,
     state: Mutex<State>,
     host: Mutex<Box<dyn Host + Send>>,
     setup: Mutex<Setup>,
@@ -373,6 +374,24 @@ fn request(link: &Link, text: String) -> Result<(), String> {
     link.call(move |cabin| cabin.request(&text))?.map(drop)
 }
 
+fn faint_in(link: &Link, identities: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+    for _ in 0..ATTEMPTS {
+        let mut draft = Draft::take(link).ok()?;
+        let game = nds::Game::detect(&draft.ram)?;
+        let mut reader = nds::Reader::locate(&draft.ram, game, 8)?;
+        let seen = reader.snapshot(&draft.ram, &mut Arc::default, unix_now())?;
+        if seen.in_battle {
+            return None;
+        }
+        let done = reader.faint_party(&mut draft, seen.party_at, identities);
+        let done = done.ok()?;
+        if draft.apply(link).ok()? {
+            return Some(done);
+        }
+    }
+    None
+}
+
 #[derive(Clone)]
 pub struct Glance(Arc<Room>);
 
@@ -390,15 +409,20 @@ impl Glance {
     }
 
     pub fn faint(&self, identities: &BTreeSet<String>) -> usize {
+        let pack = locked(&self.0.pack).clone();
+        if !pack.is_empty() {
+            let done = pack.iter().filter_map(|link| faint_in(link, identities));
+            return done.flatten().collect::<BTreeSet<_>>().len();
+        }
         if self.in_battle() {
             return 0;
         }
-        let done = Cell::new(0);
+        let done = RefCell::default();
         let written = self.0.act_ds(|reader, ram, party| {
-            done.set(reader.faint_party(ram, party, identities)?);
+            done.replace(reader.faint_party(ram, party, identities)?);
             Ok(())
         });
-        written.map_or(0, |()| done.get())
+        written.map_or(0, |()| done.into_inner().len())
     }
 
     pub fn party_at(&self) -> Option<u32> {
@@ -423,6 +447,7 @@ impl Live {
     ) -> Result<Self, String> {
         let room = Arc::new(Room {
             target: Mutex::new(link.clone()),
+            pack: Mutex::default(),
             state: Mutex::new(state),
             host: Mutex::new(host),
             setup: Mutex::new(setup),
@@ -454,6 +479,10 @@ impl Live {
         *locked(&self.room.target) = link.clone();
         *locked(&self.room.exp_retry) = 0.0;
         state.forget();
+    }
+
+    pub fn hunt_with(&self, links: &[Link]) {
+        *locked(&self.room.pack) = links.to_vec();
     }
 
     pub fn glance(&self) -> Glance {

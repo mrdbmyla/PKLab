@@ -415,6 +415,10 @@ fn a_partner_watches_talks_and_shares_a_soul_link() {
     }
     let pair = |seat: &Seat| soul(seat, "state")["soul"]["pairs"][0]["status"].clone();
     until("couple formé", || (pair(&bob) == "linked").then_some(()));
+    let hunt = alice.post("shiny4-start", json!({}));
+    let first_stop = "Termine la partie coop avant de lancer le ×4";
+    assert_eq!(hunt, json!({"ok": false, "error": first_stop}));
+    assert_eq!(alice.app.live.deck().unwrap().session, session);
     until("couple perdu", || {
         alice.carries(&first, 5, 25, 0);
         (pair(&bob) == "lost").then_some(())

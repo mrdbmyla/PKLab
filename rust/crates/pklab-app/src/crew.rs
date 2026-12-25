@@ -39,6 +39,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use white2::{is_sequel, Crossing, Kit, Meeting};
 
@@ -60,6 +61,9 @@ const SIDES: [(u32, (f64, f64)); 4] = [
     (1 << 6, (0.0, -1.0)),
     (1 << 7, (0.0, 1.0)),
 ];
+const CUT: &str = "La connexion coop a été interrompue";
+const OFF_MAP: &str = "Reviens sur la carte avant de lancer le ×4 en coop";
+const STILL_THERE: &str = "Impossible de retirer les avatars avant la chasse";
 const OVER: [&str; 3] = [
     "coop_session_inactive",
     "unknown_coop_session",
@@ -559,6 +563,7 @@ fn state(social: &SocialClient, session: &str) -> Result<Dict> {
     dict(&answer, "session").cloned()
 }
 
+#[derive(Clone)]
 pub struct Ground {
     pub app: Weak<App>,
     pub rom: String,
@@ -683,7 +688,7 @@ impl Boarding {
         self.kit.as_mut()?.take_prepared()
     }
 
-    pub fn tale(&self) -> Option<Tale> {
+    fn tale(&self) -> Option<Tale> {
         let kit = self.kit.as_ref()?;
         Some(Tale {
             deck: Arc::clone(&self.deck),
@@ -745,22 +750,8 @@ impl Boarding {
         };
         let spectator = BattleSpectator::new(Arc::clone(social), Arc::new(stage));
         let _ = self.deck.spectator.set(Arc::new(spectator));
-        let diary = Diary {
-            deck: Arc::downgrade(&self.deck),
-            glance: glance.clone(),
-            rom: ground.rom.clone(),
-            faints: is_sequel(self.game).then(|| Arc::clone(log)),
-        };
-        let lang = ground.app.upgrade();
-        let lang = lang.map(|app| app.speech.dictionary(&app.log));
-        let broker = Arc::<SocialClient>::clone(social);
-        let soul = SoulLink::new(
-            broker,
-            Arc::new(diary),
-            &self.deck.session,
-            lang.unwrap_or_default(),
-        );
-        let _ = self.deck.soul.set(Arc::new(soul));
+        let faints = is_sequel(self.game).then(|| Arc::clone(log));
+        bind_souls(social, &self.deck, glance, ground, faints);
     }
 
     pub fn sail(
@@ -771,20 +762,26 @@ impl Boarding {
         ground: &Ground,
     ) -> std::result::Result<Crew, String> {
         let meeting = self.kit.as_ref().map(|kit| Arc::clone(&kit.meeting));
+        let (tale, again) = (self.tale(), self.kit.as_ref().map(Kit::again));
         let guest = self
             .guest(&glance, ground, &log)
             .ok_or("coop_incompatible_rom")?;
         self.crew_up(link, &glance, ground, &log);
         link.post(move |scene| scene.board(Some(guest)));
-        let crew = Crew {
-            deck: Arc::clone(&self.deck),
-            way_out: meeting.clone().zip(Some(link.clone())),
-        };
+        let way_out = meeting.clone().zip(Some(link.clone()));
+        let berth = again.map(|kit| Berth {
+            kit,
+            game: self.game,
+            glance: glance.clone(),
+            log: Arc::clone(&log),
+            ground: ground.clone(),
+        });
+        let crew_deck = Arc::clone(&self.deck);
         let (party, deck, game, link) = (self.party, self.deck, self.game, link.clone());
-        std::thread::Builder::new()
+        let trip = std::thread::Builder::new()
             .name("pklab-coop".into())
             .spawn(move || {
-                match &meeting {
+                let party = match &meeting {
                     Some(meeting) => {
                         let crossing = Crossing {
                             deck: &deck,
@@ -793,15 +790,43 @@ impl Boarding {
                             link: &link,
                             log: &log,
                         };
-                        crossing.sail(party, game);
+                        crossing.sail(party, game)
                     }
                     None => sail(party, &deck, &glance, &log),
-                }
+                };
                 deck.end(&glance);
+                party
             })
             .map_err(|_| "coop_direct_unreachable")?;
-        Ok(crew)
+        Ok(Crew {
+            deck: crew_deck,
+            way_out,
+            tale,
+            trip: Some(trip),
+            berth,
+        })
     }
+}
+
+fn bind_souls(
+    social: &Arc<SocialClient>,
+    deck: &Arc<Deck>,
+    glance: &Glance,
+    ground: &Ground,
+    faints: Option<Log>,
+) {
+    let diary = Diary {
+        deck: Arc::downgrade(deck),
+        glance: glance.clone(),
+        rom: ground.rom.clone(),
+        faints,
+    };
+    let lang = ground.app.upgrade();
+    let lang = lang.map(|app| app.speech.dictionary(&app.log));
+    let broker = Arc::<SocialClient>::clone(social);
+    let lang = lang.unwrap_or_default();
+    let soul = SoulLink::new(broker, Arc::new(diary), &deck.session, lang);
+    let _ = deck.soul.set(Arc::new(soul));
 }
 
 fn turn(
@@ -849,7 +874,7 @@ fn turn(
     Ok(())
 }
 
-fn sail(mut party: Party, deck: &Deck, glance: &Glance, log: &Log) {
+fn sail(mut party: Party, deck: &Deck, glance: &Glance, log: &Log) -> Party {
     let (mut failures, mut asked) = (0, None);
     while !deck.is_closed() {
         let rest = match turn(&mut party, deck, glance, &mut asked) {
@@ -864,21 +889,119 @@ fn sail(mut party: Party, deck: &Deck, glance: &Glance, log: &Log) {
                     log(&format!("[Coop] {error}"));
                 }
                 if OVER.contains(&error.as_str()) {
-                    return;
+                    return party;
                 }
                 LONGEST_REST.min(TURN + Duration::from_millis(500) * failures)
             }
         };
         std::thread::sleep(rest);
     }
+    party
+}
+
+struct Berth {
+    kit: Kit,
+    game: &'static str,
+    glance: Glance,
+    log: Log,
+    ground: Ground,
 }
 
 pub struct Crew {
     deck: Arc<Deck>,
     way_out: Option<(Arc<Meeting>, Link)>,
+    tale: Option<Tale>,
+    trip: Option<JoinHandle<Party>>,
+    berth: Option<Berth>,
 }
 
 impl Crew {
+    pub fn is_open(&self) -> bool {
+        !self.deck.is_closed()
+    }
+
+    pub fn can_rest(&self) -> bool {
+        self.berth.is_some() && self.is_open()
+    }
+
+    pub fn tale(&self) -> Option<Tale> {
+        self.tale.clone()
+    }
+
+    fn close(&self) -> bool {
+        self.deck.closed.store(true, Ordering::Relaxed);
+        if let Some(spectator) = self.deck.spectator.get() {
+            spectator.close();
+        }
+        let way_out = self.way_out.as_ref();
+        way_out.is_none_or(|(meeting, link)| meeting.wait_for_the_way_out(link))
+    }
+
+    fn land(&mut self) -> Option<(Party, Berth)> {
+        let party = self.trip.take()?.join().ok()?;
+        Some((party, self.berth.take()?))
+    }
+
+    pub fn rest(&mut self) -> std::result::Result<(), String> {
+        let Some((meeting, link)) = self.way_out.clone().filter(|_| self.can_rest()) else {
+            return Err(CUT.into());
+        };
+        if !meeting.is_on_map() {
+            return Err(OFF_MAP.into());
+        }
+        let is_cleared = self.close();
+        let (party, berth) = self.land().ok_or(CUT)?;
+        if !is_cleared {
+            self.depart(party, berth, &link)?;
+            return Err(STILL_THERE.into());
+        }
+        let deck = Arc::new(Deck::new(&self.deck.session, self.deck.collides()));
+        let faints = Some(Arc::clone(&berth.log));
+        bind_souls(&party.social, &deck, &berth.glance, &berth.ground, faints);
+        let (resting, glance, game) = (Arc::clone(&deck), berth.glance.clone(), berth.game);
+        let trip = std::thread::Builder::new()
+            .name("pklab-coop-hunt".into())
+            .spawn(move || {
+                let party = white2::rest(party, &resting, game);
+                resting.end(&glance);
+                party
+            });
+        *self = Self {
+            deck,
+            way_out: None,
+            tale: None,
+            trip: Some(trip.map_err(|_| CUT)?),
+            berth: Some(berth),
+        };
+        Ok(())
+    }
+
+    pub fn wake(&mut self, link: &Link) -> std::result::Result<(), String> {
+        if !self.can_rest() {
+            return Err(CUT.into());
+        }
+        self.close();
+        let (party, berth) = self.land().ok_or(CUT)?;
+        self.depart(party, berth, link)
+    }
+
+    fn depart(
+        &mut self,
+        party: Party,
+        berth: Berth,
+        link: &Link,
+    ) -> std::result::Result<(), String> {
+        let boarding = Boarding {
+            party,
+            game: berth.game,
+            rom: vec![],
+            deck: Arc::new(Deck::new(&self.deck.session, self.deck.collides())),
+            kit: Some(berth.kit),
+        };
+        *self = boarding.sail(link, berth.glance, berth.log, &berth.ground)?;
+        Ok(())
+    }
+
     pub fn deck(&self) -> Arc<Deck> {
         Arc::clone(&self.deck)
     }
@@ -886,13 +1009,7 @@ impl Crew {
 
 impl Drop for Crew {
     fn drop(&mut self) {
-        self.deck.closed.store(true, Ordering::Relaxed);
-        if let Some(spectator) = self.deck.spectator.get() {
-            spectator.close();
-        }
-        if let Some((meeting, link)) = &self.way_out {
-            meeting.wait_for_the_way_out(link);
-        }
+        self.close();
     }
 }
 

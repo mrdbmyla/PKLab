@@ -6,6 +6,8 @@ use std::path::Path;
 
 pub const NO_GAME: &str = "Lance d'abord un jeu compatible dans PKLab";
 pub const NO_HUNT: &str = "Mode shiny ×4 inactif";
+pub const COOP_FIRST: &str = "Termine la partie coop avant de lancer le ×4";
+pub const TRADE_FIRST: &str = "Sauvegarde en jeu pour terminer l’échange avant de lancer le ×4";
 pub const NO_STATE: &str = "Quitte le ×4 avant de créer un état rapide.";
 const GB_GAMES: [&str; 8] = [
     "EMERALD",
@@ -71,6 +73,7 @@ pub struct Around {
     pub speed: u32,
     pub available: bool,
     pub quick_state: bool,
+    pub online: bool,
 }
 
 pub fn status(hunt: Option<&Hunt>, around: &Around) -> Value {
@@ -87,7 +90,7 @@ pub fn status(hunt: Option<&Hunt>, around: &Around) -> Value {
         "kept": around.kept,
         "slots": slots.collect::<Vec<_>>(),
         "timing": {"last": 0.0, "max": 0.0, "n": 0},
-        "online": false,
+        "online": around.online,
         "speed": around.speed,
         "available": around.available,
         "quickState": around.quick_state,

@@ -326,18 +326,18 @@ fn only_the_lost_partner_faints_and_never_a_twin() {
         |ram: &mut Vec<u8>, lost: &str| reader.faint_party(ram, party, &[lost.to_string()].into());
     let before = team([1, 2]);
     let mut ram = before.clone();
-    assert_eq!(faint(&mut ram, "p1"), Ok(1));
+    assert_eq!(faint(&mut ram, "p1"), Ok(["p1".to_string()].into()));
     let second = (party + game.slot - BASE) as usize;
     assert!(ram[second..] == before[second..] && ram != before);
     let raw = &ram[(party - BASE) as usize..][..game.slot as usize];
     assert_eq!(decode(raw, 5, 8).unwrap().hp, 0);
     let fainted = ram.clone();
-    assert_eq!(faint(&mut ram, "p1"), Ok(0));
+    assert_eq!(faint(&mut ram, "p1"), Ok([].into()));
     assert!(ram == fainted);
     let mut twins = team([7, 7]);
     let before = twins.clone();
-    assert_eq!(faint(&mut twins, "p7"), Ok(0));
+    assert_eq!(faint(&mut twins, "p7"), Ok([].into()));
     assert!(twins == before);
     put32(&mut twins, party - 4, 7);
-    assert_eq!(faint(&mut twins, "p7"), Ok(0));
+    assert_eq!(faint(&mut twins, "p7"), Ok([].into()));
 }

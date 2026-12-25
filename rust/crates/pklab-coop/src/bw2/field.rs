@@ -65,6 +65,7 @@ impl Active {
     }
 }
 
+#[derive(Clone)]
 pub struct Field {
     pub rom: Bw2Rom,
     pub system: Option<u32>,

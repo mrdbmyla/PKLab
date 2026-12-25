@@ -41,7 +41,6 @@ const OLD_STATE: &str =
 const SETTINGS: &str = "Touches et écrans";
 const NOT_PLAYING: &str = "Aucun jeu en cours";
 const HUNT_FIRST: &str = "Termine la chasse ×4 avant de lancer une autre partie coop";
-const NO_COOP_HUNT: &str = "La chasse ×4 n'est pas disponible pendant une partie coop.";
 const NO_GAME: &str = "Aucun jeu détecté";
 const CHEATS: [(&str, &str); 6] = [
     ("master_ball", "Master Ball"),
@@ -625,6 +624,8 @@ impl Player {
             speakers.play(Some(session.link.track()));
         }
         let hunting = session.seat.hunt().is_some();
+        let pack = if hunting { links.as_slice() } else { &[] };
+        session.reader.hunt_with(pack);
         self.booth.change(|table| {
             table.link = session.link.clone();
             table.hunting = hunting;
@@ -643,8 +644,24 @@ impl Player {
         if let Some((index, game)) = kept.zip(hunt.take_kept()) {
             session.kept = Some(index);
             self.seat(session, Seat::One(game));
+            self.wake(app, session);
             app.desktop.attract();
         }
+    }
+
+    fn berth(&self, session: &Session) {
+        let tale = session.crew.as_ref().and_then(Crew::tale);
+        self.booth.change(|table| table.tale = tale);
+    }
+
+    fn wake(&self, app: &App, session: &mut Session) {
+        if let Some(crew) = &mut session.crew {
+            if let Err(error) = crew.wake(&session.link) {
+                app.log.write(&format!("[Coop] {error}"));
+                session.crew = None;
+            }
+        }
+        self.berth(session);
     }
 
     fn hunt(&self, app: &App) -> Result<(), String> {
@@ -657,8 +674,13 @@ impl Player {
         if !session.huntable || session.link.is_stopped() {
             return Err(hunt::NO_GAME.into());
         }
-        if session.crew.is_some() {
-            return Err(NO_COOP_HUNT.into());
+        let is_open = session.crew.as_ref().is_some_and(Crew::is_open);
+        if is_open && session.playing.engine == "mgba" {
+            return Err(hunt::COOP_FIRST.into());
+        }
+        let goes_on = session.crew.as_ref().is_some_and(Crew::can_rest);
+        if goes_on && trades::waiting(app, &session.save) {
+            return Err(hunt::TRADE_FIRST.into());
         }
         session.awake()?;
         let allowed = Loading {
@@ -671,6 +693,13 @@ impl Player {
             data: &[],
         };
         gate::allowed(app, &self.rule, &allowed)?;
+        if goes_on {
+            let rested = session.crew.as_mut().map_or(Ok(()), Crew::rest);
+            self.berth(session);
+            rested?;
+        } else if !is_open {
+            session.crew = None;
+        }
         let Seat::One(game) = session.seat.take() else {
             return Err(hunt::NO_GAME.into());
         };
@@ -682,10 +711,17 @@ impl Player {
             Ok(hunt) => {
                 session.kept = None;
                 self.seat(session, Seat::Four(hunt));
+                if !goes_on {
+                    session.crew = None;
+                }
+                self.berth(session);
                 Ok(())
             }
             Err((game, error)) => {
                 session.seat = Seat::One(game);
+                if goes_on {
+                    self.wake(app, session);
+                }
                 Err(error)
             }
         }
@@ -710,6 +746,7 @@ impl Player {
         if session.seat.hunt().is_some() {
             let game = session.seat.take().alone().ok_or(NO_GAME)?;
             self.seat(session, Seat::One(game));
+            self.wake(app, session);
         }
         Ok(())
     }
@@ -831,7 +868,6 @@ impl Player {
             speakers.play(Some(game.track()));
         }
         let prepared = boarding.as_mut().and_then(Boarding::take_prepared);
-        let tale = boarding.as_ref().and_then(Boarding::tale);
         let crew = match boarding {
             Some(boarding) => {
                 let log = Arc::clone(&app.log);
@@ -879,7 +915,7 @@ impl Player {
             link: session.link.clone(),
             glance: session.reader.glance(),
             hunting: false,
-            tale,
+            tale: session.crew.as_ref().and_then(Crew::tale),
         }));
         *held(&self.session) = Some(session);
         Ok(launch.rom.into())
@@ -992,6 +1028,7 @@ impl Player {
                     speed: session.speed(),
                     available: session.huntable && session.running(),
                     quick_state: on_ds && hunt.is_none() && session.running(),
+                    online: hunt.is_some() && session.crew.as_ref().is_some_and(Crew::is_open),
                 };
                 Some(hunt::status(hunt, &around))
             }
@@ -1139,8 +1176,8 @@ impl Live for Player {
     fn alone(&self) -> Option<Link> {
         let session = held(&self.session);
         let session = session.as_ref().filter(|session| session.running())?;
-        let in_coop = |crew: &Crew| !crew.deck().is_closed();
-        let is_busy = session.crew.as_ref().is_some_and(in_coop) || session.seat.hunt().is_some();
+        let is_busy =
+            session.crew.as_ref().is_some_and(Crew::is_open) || session.seat.hunt().is_some();
         (!is_busy).then(|| session.link.clone())
     }
 

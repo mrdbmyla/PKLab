@@ -43,11 +43,35 @@ impl Seat {
     }
 
     fn health(&self) -> u16 {
-        let ram = self.game_link().read(BASE, SIZE).unwrap();
-        let game = nds::Game::detect(&ram).unwrap();
-        let mut reader = nds::Reader::locate(&ram, game, 8).unwrap();
-        let seen = reader.snapshot(&ram, &mut Arc::default, 0.0).unwrap();
-        seen.party[0].hp
+        lead(&self.game_link()).0
+    }
+
+    fn hunt(&self, action: &str, more: Value) -> Value {
+        self.post(&format!("shiny4-{action}"), more)
+    }
+
+    fn hunt_status(&self) -> Value {
+        let call = Call::new(Method::Get, "/api/shiny4-status");
+        serde_json::from_slice(&routes::answer(&self.app, &call).body).unwrap()
+    }
+
+    fn hunts(&self) {
+        let reply = self.hunt("start", json!({}));
+        assert_eq!(reply["ok"], true, "{reply}");
+        assert_eq!(self.stage.links().len(), 4);
+        until("quatre jeux prêts", || {
+            let status = self.hunt_status();
+            let slots = status["slots"].as_array()?;
+            let ready = slots.iter().all(|slot| slot["ready"] == true);
+            (ready && status["loading"] == false).then_some(())
+        });
+        assert_eq!(self.hunt_status()["online"], true);
+        assert!(self
+            .stage
+            .links()
+            .iter()
+            .all(|link| partners_in(link) == Some(vec![])));
+        assert_eq!(self.prepared(), 1);
     }
 
     fn in_game(&self) -> Vec<Mon> {
@@ -89,21 +113,34 @@ impl Seat {
     }
 
     fn partners(&self) -> Option<Vec<u16>> {
-        let rom = verified_bw2_rom(&source().join("b2.nds")).unwrap().unwrap();
-        let ram = self.game_link().read(BASE, SIZE).unwrap();
-        let (mem, mut field) = (Mem(&ram), Field::new(rom)?);
-        let active = field.read(&ram, 0.0)?;
-        let manager = mem.past(active.actor, 0x88)?;
-        let (count, first) = (mem.u16(manager + 4)?, mem.past(manager, 0x1C)?);
-        let actors = (0..u32::from(count)).map(|at| first + 0x100 * at);
-        let used = actors.filter(|at| mem.u32(*at).is_some_and(|flags| flags & 1 != 0));
-        let ids = used.filter_map(|at| mem.u16(at + 8));
-        Some(ids.filter(|id| PARTNERS.contains(id)).collect())
+        partners_in(&self.game_link())
     }
 
     fn speed(&self, times: u32) {
         self.post("fast-forward", json!({"speed": times}));
     }
+}
+
+fn lead(link: &Link) -> (u16, bool) {
+    until("équipe lisible", || {
+        let ram = link.read(BASE, SIZE).ok()?;
+        let mut reader = nds::Reader::locate(&ram, nds::Game::detect(&ram)?, 8)?;
+        let seen = reader.snapshot(&ram, &mut Arc::default, 0.0)?;
+        Some((seen.party.first()?.hp, seen.in_battle))
+    })
+}
+
+fn partners_in(link: &Link) -> Option<Vec<u16>> {
+    let rom = verified_bw2_rom(&source().join("b2.nds")).unwrap().unwrap();
+    let ram = link.read(BASE, SIZE).unwrap();
+    let (mem, mut field) = (Mem(&ram), Field::new(rom)?);
+    let active = field.read(&ram, 0.0)?;
+    let manager = mem.past(active.actor, 0x88)?;
+    let (count, first) = (mem.u16(manager + 4)?, mem.past(manager, 0x1C)?);
+    let actors = (0..u32::from(count)).map(|at| first + 0x100 * at);
+    let used = actors.filter(|at| mem.u32(*at).is_some_and(|flags| flags & 1 != 0));
+    let ids = used.filter_map(|at| mem.u16(at + 8));
+    Some(ids.filter(|id| PARTNERS.contains(id)).collect())
 }
 
 fn play(seats: [&Seat; 2], keys: u32, images: u64) {
@@ -124,13 +161,13 @@ fn act(seats: [&Seat; 2], script: &str) {
             play(seats, 0, images);
         } else if let Some((x, y)) = word.split_once(',') {
             let point = Some((x.parse().unwrap(), y.parse().unwrap()));
-            seats
-                .iter()
-                .for_each(|seat| seat.game_link().set_touch(point));
+            let touch = |point| {
+                let links = seats.iter().flat_map(|seat| seat.stage.links());
+                links.for_each(|link| link.set_touch(point));
+            };
+            touch(point);
             play(seats, 0, 8);
-            seats
-                .iter()
-                .for_each(|seat| seat.game_link().set_touch(None));
+            touch(None);
             play(seats, 0, 20);
         } else {
             let key = match word {
@@ -553,4 +590,218 @@ fn a_killed_program_keeps_the_save_of_the_original_rom() {
         assert_eq!(left, 1);
         std::fs::remove_dir_all(folder).unwrap();
     }
+}
+
+#[test]
+#[ignore = "vrai jeu : PKLAB_B2"]
+fn a_hunt_rests_the_coop_game_and_gives_it_back_in_the_real_white_2() {
+    let pair = Pair::new();
+    let seats = pair.seats();
+    let [alice, bob] = seats;
+    let refused = |reply: Value, error: &str| {
+        assert_eq!(
+            (&reply["ok"], &reply["error"]),
+            (&json!(false), &json!(error))
+        );
+    };
+    let met = || {
+        for seat in seats {
+            until("partenaire dans le jeu", || {
+                (seat.partners()?.len() == 1).then_some(())
+            });
+        }
+    };
+    let active = || alice.coop(json!({"action": "list"}))["active"].clone();
+    pair.launch();
+    refused(
+        alice.hunt("start", json!({})),
+        "Reviens sur la carte avant de lancer le ×4 en coop",
+    );
+    pair.meet();
+    let before = seats.map(Seat::battery);
+
+    pair.offers();
+    assert_eq!(pair.accept(0)["ok"], true);
+    refused(
+        alice.hunt("start", json!({})),
+        "Sauvegarde en jeu pour terminer l’échange avant de lancer le ×4",
+    );
+    assert_eq!(alice.partners().map(|found| found.len()), Some(1));
+    let undone = pair.trade(0, "cancel", json!({}));
+    assert_eq!(undone["ok"], true, "{undone}");
+    println!("refus vérifiés");
+
+    for who in [0, 1] {
+        pair.soul(who, "join", json!({}));
+    }
+    let mut starters = vec![];
+    for who in [0, 1] {
+        let starter = until("starter possible", || {
+            let soul = pair.soul(who, "state", json!({}));
+            Some(soul["starters"].as_array()?.first()?["id"].clone())
+        });
+        pair.soul(who, "starter", json!({"starter": starter}));
+        starters.push(starter);
+    }
+    let status = || pair.soul(0, "state", json!({}))["pairs"][0]["status"].clone();
+    until("couple formé", || (status() == "linked").then_some(()));
+
+    let started = Instant::now();
+    alice.hunts();
+    println!("chasse prête en {:.1} s", started.elapsed().as_secs_f64());
+    assert_eq!(active(), pair.session);
+    until("absent chez Bob", || {
+        bob.partners()?.is_empty().then_some(())
+    });
+    let nothing = json!({"ok": true, "session": null, "battles": []});
+    assert_eq!(alice.coop(json!({"action": "spectate_list"})), nothing);
+    refused(
+        pair.trade(0, "begin", json!({})),
+        "Les échanges reprennent après la chasse ×4",
+    );
+    refused(
+        alice.post("quick-state", json!({"action": "save"})),
+        "Quitte le ×4 avant de créer un état rapide.",
+    );
+    let again = json!({"engine": "melonds", "rom": pair.roms[0], "coopSession": pair.session,
+                       "coopReplace": true});
+    refused(
+        alice.post("launch", again),
+        "Termine la chasse ×4 avant de lancer une autre partie coop",
+    );
+    assert_eq!(alice.stage.links().len(), 4);
+
+    let links = alice.stage.links();
+    let mut steps = [RIGHT, RIGHT, UP, RIGHT, LEFT, UP, RIGHT, DOWN, RIGHT, LEFT]
+        .iter()
+        .cycle();
+    let limit = Instant::now() + Duration::from_secs(150);
+    while !lead(&links[1]).1 {
+        assert!(Instant::now() < limit, "aucun combat");
+        links[1].keys().hold(*steps.next().unwrap());
+        std::thread::sleep(Duration::from_millis(300));
+        links[1].keys().release();
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    assert_eq!(status(), "linked");
+    let species = bob.on_disk()[0].0 as u16;
+    let pid = starters[1].as_str().unwrap()[1..].parse().unwrap();
+    until("couple perdu", || {
+        bob.carries(&pair.roms[1], pid, species, 0);
+        (status() == "lost").then_some(())
+    });
+    until("K.O. dans les parties hors combat", || {
+        let all: Vec<_> = links.iter().map(lead).collect();
+        let fallen = [0, 2, 3].iter().all(|at| all[*at].0 == 0);
+        fallen.then_some(())
+    });
+    let (health, in_battle) = lead(&links[1]);
+    assert!(health > 0 && in_battle);
+    assert!(alice.told("[Soul Link] 1 Pokémon d'un groupe perdu mis K.O."));
+    println!("K.O. vérifié sur les quatre parties");
+    assert_eq!(seats.map(Seat::battery), before);
+
+    assert_eq!(alice.hunt("quit", json!({}))["ok"], true);
+    assert_eq!(alice.stage.links().len(), 1);
+    assert_eq!(alice.hunt_status()["online"], false);
+    met();
+    assert_eq!((active(), alice.prepared()), (pair.session.clone(), 1));
+    assert_eq!(seats.map(Seat::battery), before);
+    println!("retour en coop vérifié");
+
+    alice.hunts();
+    let chosen = alice.stage.links()[2].clone();
+    let saving = "X 60 62,136 90 A 150 A 150 A 400 A 300 B 60 B 60 B 60";
+    for _ in 0..2 {
+        act([alice, alice], saving);
+    }
+    assert_eq!(seats.map(Seat::battery), before);
+    assert_eq!(alice.hunt("keep", json!({"i": 2}))["ok"], true);
+    assert!(alice.game_link().is(&chosen));
+    let whole = alice.on_disk().len();
+    met();
+    until("sauvegarde faite en chasse", || {
+        (alice.battery() != before[0]).then_some(())
+    });
+    println!("sauvée en chasse puis gardée");
+    assert_eq!((whole, alice.on_disk().len()), (2, 2));
+    save_in_game(seats);
+    let teams = seats.map(Seat::on_disk);
+    pair.offers();
+    let done = [pair.accept(0), pair.accept(1)];
+    let first = teams.each_ref().map(|team| team[0].0);
+    until("échange après la chasse", || {
+        (seats.map(|seat| seat.in_game()[0].0) == [first[1], first[0]]).then_some(())
+    });
+    println!("échange après la chasse {}", done[1]["trade"]["phase"]);
+    save_in_game(seats);
+    let swapped = seats.map(Seat::on_disk);
+    assert_eq!(
+        swapped.each_ref().map(|team| team[0].0),
+        [first[1], first[0]]
+    );
+
+    until("échange terminé", || {
+        let reply = alice.hunt("start", json!({}));
+        (reply["ok"] == true).then_some(())
+    });
+    let leaving = Instant::now();
+    alice.post("stop", json!({}));
+    println!("arrêt en chasse {:.1} s", leaving.elapsed().as_secs_f64());
+    assert_eq!((alice.prepared(), active()), (0, Value::Null));
+    assert_eq!(seats.map(Seat::on_disk), swapped);
+
+    let body = json!({"engine": "melonds", "rom": pair.roms[0], "coopSession": pair.session});
+    assert_eq!(alice.post("launch", body)["ok"], true);
+    boot([alice, alice]);
+    until("partenaire revenu", || {
+        (alice.partners()?.len() == 1).then_some(())
+    });
+    alice.hunts();
+    let closed = alice.coop(json!({"action": "close", "session": pair.session}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    until("coop finie pendant la chasse", || {
+        (alice.hunt_status()["online"] == false).then_some(())
+    });
+    assert_eq!(alice.hunt_status()["active"], true);
+    assert_eq!(alice.hunt("quit", json!({}))["ok"], true);
+    assert_eq!(alice.partners(), Some(vec![]));
+    assert_eq!(active(), Value::Null);
+    alice.hunt("start", json!({}));
+    assert_eq!(alice.stage.links().len(), 4);
+    assert_eq!(alice.hunt_status()["online"], false);
+    pair.stop();
+    assert_eq!(seats.map(Seat::on_disk), swapped);
+}
+
+#[test]
+#[ignore = "vrai jeu : PKLAB_B2"]
+fn a_hunt_ends_the_coop_game_of_the_other_ds_games() {
+    let (_folder, alice, bob) = friends();
+    let rom = alice.folder.path().join("roms").join("Platine.nds");
+    std::fs::hard_link(source().join("pt.nds"), &rom).unwrap();
+    let rom = py::text(&rom);
+    let known = alice.coop(json!({"action": "validate", "rom": rom}));
+    let made = alice.coop(
+        json!({"action": "create", "game": known["game"], "rom": rom,
+                                 "peer": bob.me}),
+    );
+    let session = made["session"]["id"].clone();
+    assert!(session.is_string(), "{known} {made}");
+    let body = json!({"engine": "melonds", "rom": rom, "coopSession": session});
+    let reply = alice.post("launch", body);
+    assert_eq!(reply["ok"], true, "{reply}");
+    let active = || alice.coop(json!({"action": "list"}))["active"].clone();
+    assert_eq!(active(), session);
+    let reply = alice.hunt("start", json!({}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(alice.stage.links().len(), 4);
+    assert_eq!(
+        (active(), &alice.hunt_status()["online"]),
+        (Value::Null, &json!(false))
+    );
+    assert_eq!(alice.hunt("quit", json!({}))["ok"], true);
+    assert_eq!(alice.stage.links().len(), 1);
+    assert_eq!(active(), Value::Null);
+    alice.post("stop", json!({}));
 }

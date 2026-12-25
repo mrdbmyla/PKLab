@@ -232,10 +232,10 @@ impl Reader {
         ram: &mut dyn MainRam,
         party: u32,
         identities: &BTreeSet<String>,
-    ) -> Result<usize, Failure> {
+    ) -> Result<BTreeSet<String>, Failure> {
         let count = View::new(ram.bytes()).u32(party.wrapping_sub(4))?;
         if !(1..=PARTY_SLOTS).contains(&count) {
-            return Ok(0);
+            return Ok(BTreeSet::new());
         }
         let mut slots = vec![];
         for i in 0..count {
@@ -244,7 +244,7 @@ impl Reader {
             let identity = format!("p{}", u32_at(raw, 0).unwrap_or_default());
             slots.push((at, raw.to_vec(), identity));
         }
-        let mut done = 0;
+        let mut done = BTreeSet::new();
         for (at, raw, identity) in &slots {
             let twins = slots.iter().filter(|slot| slot.2 == *identity).count();
             if twins > 1 || !identities.contains(identity) {
@@ -264,7 +264,7 @@ impl Reader {
             }
             let fainted = pk45_pack(&pk).map_err(|_| Failure::BadParty)?;
             write(ram, *at, &fainted)?;
-            done += 1;
+            done.insert(identity.clone());
         }
         Ok(done)
     }
