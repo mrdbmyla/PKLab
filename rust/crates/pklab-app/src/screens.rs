@@ -7,9 +7,13 @@ use sha1::{Digest, Sha1};
 use std::io::{Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 const MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
 const LARGEST: usize = 1 << 28;
+const LOOK_EVERY: Duration = Duration::from_secs(5);
+const SHOT_EVERY: Duration = Duration::from_secs(20);
 
 pub fn path(app: &App, rom: &str) -> PathBuf {
     let digest = Sha1::digest(py::same_file_key(rom));
@@ -261,6 +265,22 @@ impl Image {
         })
     }
 
+    fn is_dull(&self) -> bool {
+        let values = || {
+            self.pixels
+                .iter()
+                .flat_map(|[red, green, blue, _]| [red, green, blue])
+        };
+        let count = (3 * self.pixels.len()).max(1) as f64;
+        let mean = values().map(|value| f64::from(*value)).sum::<f64>() / count;
+        let spread = values().map(|value| (f64::from(*value) - mean).powi(2));
+        mean < 10.0 || (spread.sum::<f64>() / count).sqrt() < 6.0
+    }
+
+    pub fn shot(&self, engine: &str) -> Option<Self> {
+        Some(self.framed(Some(engine))).filter(|image| !image.is_dull())
+    }
+
     pub fn framed(&self, engine: Option<&str>) -> Self {
         let top = engine
             .filter(|engine| *engine == "azahar")
@@ -284,6 +304,38 @@ pub fn keep(path: &Path, png: &[u8]) -> std::io::Result<()> {
     files::write(path, png)
 }
 
+fn keep_shot(app: &App) -> Option<()> {
+    let playing = app.live.playing()?;
+    let shot = app.live.sight()?.shot(&playing.engine)?;
+    let kept = shot
+        .encode()
+        .and_then(|png| keep(&path(app, &playing.rom), &png));
+    if let Err(error) = kept {
+        app.log.write(&format!("[Capture] {error}"));
+    }
+    Some(())
+}
+
+pub fn watch(app: &Arc<App>) {
+    let app: Weak<App> = Arc::downgrade(app);
+    let work = move || {
+        let mut last: Option<Instant> = None;
+        loop {
+            std::thread::sleep(LOOK_EVERY);
+            let Some(app) = app.upgrade() else {
+                return;
+            };
+            let is_due = last.is_none_or(|last| last.elapsed() >= SHOT_EVERY);
+            if is_due && keep_shot(&app).is_some() {
+                last = Some(Instant::now());
+            }
+        }
+    };
+    let _ = std::thread::Builder::new()
+        .name("pklab-screens".into())
+        .spawn(work);
+}
+
 pub fn recrop(app: &App, path: &Path, engine: Option<&str>) {
     let Some(image) = std::fs::read(path).ok().as_deref().and_then(Image::decode) else {
         return;
@@ -295,5 +347,31 @@ pub fn recrop(app: &App, path: &Path, engine: Option<&str>) {
     let done = framed.encode().and_then(|data| files::write(path, &data));
     if let Err(error) = done {
         app.log.ignored(&error);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dark_or_plain_pictures_are_not_kept() {
+        let picture = |color: fn(usize) -> u32| {
+            let pixels: Vec<u32> = (0..240 * 160).map(color).collect();
+            Image::shown(&pixels, 240).shot("mgba")
+        };
+        assert!(picture(|_| 0xFF00_0000).is_none());
+        assert!(picture(|_| 0xFFFF_FFFF).is_none());
+        let shown = picture(|at| {
+            if at % 3 == 0 {
+                0xFFFF_FFFF
+            } else {
+                0xFF20_6040
+            }
+        });
+        assert_eq!(
+            shown.map(|shot| (shot.width, shot.height)),
+            Some((240, 160))
+        );
     }
 }

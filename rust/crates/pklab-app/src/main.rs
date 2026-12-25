@@ -4,7 +4,7 @@ use pklab_app::play::Player;
 use pklab_app::renew::{self, Keeper, Ready};
 use pklab_app::stage::Stage;
 use pklab_app::window::{self, Shell};
-use pklab_app::{desktop, discord, server, trades, App};
+use pklab_app::{desktop, discord, screens, server, trades, App};
 use pklab_net::client::SocialClient;
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,6 +56,7 @@ fn run() -> Result<(), String> {
     app.live.start(&app);
     app.index.start(false);
     trades::watch(&app);
+    screens::watch(&app);
     let stop = Arc::new(Notify::new());
     let seen = app.paths.test_roms.is_none() && !silent;
     let presence = seen.then(|| runtime.spawn(discord::run(Arc::clone(&stop))));

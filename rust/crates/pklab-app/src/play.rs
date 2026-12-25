@@ -432,6 +432,9 @@ impl Session {
         self.link.save_state_file(&state)?;
         let image = self.link.image();
         let shot = screens::Image::shown(&image.pixels, image.width as usize);
+        let Some(shot) = shot.shot(&self.playing.engine) else {
+            return Ok(());
+        };
         let kept = shot
             .encode()
             .and_then(|png| screens::keep(&screens::state_path(app, &self.playing.rom), &png));
@@ -1115,6 +1118,17 @@ impl Live for Player {
 
     fn booth(&self) -> Arc<Booth> {
         Arc::clone(&self.booth)
+    }
+
+    fn sight(&self) -> Option<screens::Image> {
+        if !self.stage.layout().shown() || self.stage.ear.is_open() {
+            return None;
+        }
+        let session = held(&self.session);
+        let session = session.as_ref().filter(|session| session.running())?;
+        let has_team = session.reader.with_state(|state| state.has_team());
+        let image = has_team.then(|| session.link.image())?;
+        Some(screens::Image::shown(&image.pixels, image.width as usize))
     }
 
     fn output(&self) -> Option<Arc<Vec<u8>>> {

@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::crew::Deck;
 use crate::http::{Call, Reply};
+use crate::screens::Image;
 use crate::trades::Booth;
 use pklab_live::tracker::Tracker;
 use std::sync::Arc;
@@ -33,6 +34,10 @@ pub fn no_emulator(app: &App, launch: &Launch) -> Result<String, String> {
 
 pub trait Live: Send + Sync {
     fn start(&self, _app: &Arc<App>) {}
+
+    fn sight(&self) -> Option<Image> {
+        None
+    }
 
     fn answer(&self, _app: &App, _call: &Call) -> Option<Reply> {
         None
