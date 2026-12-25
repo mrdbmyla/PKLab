@@ -240,3 +240,34 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_place_outside_the_save_is_refused_and_changes_nothing() {
+    for (name, boxes, slots) in [
+        ("gen2_C", 14, 20),
+        ("gen3", 14, 30),
+        ("gen4_PT", 18, 30),
+        ("gen5_BW", 24, 30),
+        ("gen5_B2W2", 24, 30),
+        ("gen6", 31, 30),
+        ("gen7_USUM", 32, 30),
+    ] {
+        let raw = raws().fixture(name);
+        let mut save = Save::open(raw, None).unwrap();
+        let before = save.to_bytes(raw).unwrap();
+        let mon = save.read_mon(Where::Box(0, 0));
+        for place in [
+            Where::Box(boxes, 0),
+            Where::Box(0, slots),
+            Where::Box(u32::MAX, u32::MAX),
+        ] {
+            assert!(save.write_mon(place, &mon).is_err(), "{name} {place:?}");
+            assert!(save.remove_mon(place).is_err(), "{name} {place:?}");
+        }
+        let member = save.read_mon(Where::Party(0));
+        assert!(save.write_mon(Where::Party(6), &member).is_err(), "{name}");
+        assert!(save.to_bytes(raw).unwrap() == before, "{name}");
+        save.write_mon(Where::Box(boxes - 1, slots - 1), &mon)
+            .unwrap();
+    }
+}

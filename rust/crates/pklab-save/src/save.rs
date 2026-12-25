@@ -1,5 +1,6 @@
 use crate::bytes::View;
 use crate::ctr::{gen6_family, gen7_family, Ctr};
+use crate::diagnose::box_count;
 use crate::error::{Error, Kind, Result};
 use crate::family::{gen3_key, gen4_key, gen5_key, Family, GEN3_UNSURE, NDS_UNKNOWN, ROM_MISMATCH};
 use crate::gen2::{self, Gen2};
@@ -284,7 +285,25 @@ impl Save {
         }
     }
 
+    pub(crate) fn within(&self, place: Where) -> Result<()> {
+        let (boxes, slots) = match &self.body {
+            Body::Gen2(_) => (14, 20),
+            Body::Ctr(save) => (save.boxes, 30),
+            _ => (box_count(self.gen()), 30),
+        };
+        let is_inside = match place {
+            Where::Party(slot) => slot < 6,
+            Where::Box(b, slot) => b < boxes && slot < slots,
+        };
+        if is_inside {
+            Ok(())
+        } else {
+            Err(Error::value("Emplacement du Pokémon invalide"))
+        }
+    }
+
     pub fn write_mon(&mut self, place: Where, raw: &[u8]) -> Result<()> {
+        self.within(place)?;
         let gen = self.gen();
         if (3..=5).contains(&gen) && raw.len() != mon_size(gen, place) {
             return Err(Error::value("Pokémon de taille invalide"));

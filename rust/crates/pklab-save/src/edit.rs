@@ -130,6 +130,7 @@ impl Save {
         changes: &Changes,
         table: Option<&SpeciesTable>,
     ) -> Result<()> {
+        self.within(place)?;
         let gen = self.gen();
         let table = chosen_table(gen, table);
         let nickname = changes

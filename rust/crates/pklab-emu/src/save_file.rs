@@ -62,7 +62,9 @@ impl SaveFile {
             return Ok(Saved::Unchanged);
         }
         self.frames = 0;
-        let data = core.save_data().unwrap_or_default();
+        let Some(data) = core.save_data() else {
+            return Ok(Saved::Unchanged);
+        };
         if data == self.written {
             self.waited = 0;
             self.seen = data;
@@ -77,7 +79,9 @@ impl SaveFile {
     }
 
     pub fn flush(&mut self, core: &mut dyn Emulator) -> Result<Saved, String> {
-        let data = core.save_data().unwrap_or_default();
+        let Some(data) = core.save_data() else {
+            return Ok(Saved::Unchanged);
+        };
         let missing = self.disk.is_some() && !self.path.try_exists().map_err(text)?;
         if data == self.written && !missing {
             return Ok(Saved::Unchanged);

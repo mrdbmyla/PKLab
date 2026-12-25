@@ -184,6 +184,7 @@ impl Save {
     ) -> Result<()> {
         let gen = self.gen();
         let Where::Party(slot) = place else {
+            self.within(place)?;
             return match &mut self.body {
                 Body::Ctr(save) => save.store(place, raw, None),
                 _ => self.write_mon(place, raw),
@@ -214,6 +215,9 @@ impl Save {
         mon: Stored,
         table: Option<&SpeciesTable>,
     ) -> Result<()> {
+        if !place.is_party() {
+            self.within(place)?;
+        }
         let Body::Gen2(save) = &mut self.body else {
             return Ok(());
         };
@@ -238,6 +242,9 @@ impl Save {
 
     pub fn remove_mon(&mut self, place: Where) -> Result<()> {
         let gen = self.gen();
+        if !place.is_party() {
+            self.within(place)?;
+        }
         if let Body::Gen2(save) = &mut self.body {
             return remove_gen2(save, place);
         }

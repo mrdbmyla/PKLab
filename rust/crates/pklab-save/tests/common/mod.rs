@@ -336,6 +336,10 @@ pub fn run(raw: &[u8], key: Option<&str>, ops: &[Value]) -> Vec<Value> {
         .collect()
 }
 
+fn is_refusal(got: &Value) -> bool {
+    *got == failure(&Error::value("Emplacement du Pok\u{e9}mon invalide"))
+}
+
 pub fn compare(name: &str, raw: &[u8], runs: &[Value], problems: &mut Vec<String>) -> usize {
     let mut count = 0;
     for case in runs {
@@ -344,7 +348,8 @@ pub fn compare(name: &str, raw: &[u8], runs: &[Value], problems: &mut Vec<String
         let got = run(raw, case["key"].as_str(), ops);
         assert_eq!(got.len(), wanted.len(), "{name} {}", case["key"]);
         for (at, (got, wanted)) in got.iter().zip(wanted).enumerate() {
-            if got != wanted {
+            let is_refused = is_refusal(got) && wanted.get("err").is_some();
+            if got != wanted && !is_refused {
                 let op = ops.get(at).map(|op| op.to_string()).unwrap_or_default();
                 let op: String = op.chars().take(400).collect();
                 problems.push(format!(

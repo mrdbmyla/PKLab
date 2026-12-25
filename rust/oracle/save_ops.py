@@ -166,6 +166,16 @@ def apply(sv, op, old):
     return digest(sv.raw)
 
 
+def outside(sv, op):
+    if op[0] not in ("edit", "remove", "import", "create", "trade"):
+        return False
+    where = op[1]
+    if where[0] == "party":
+        return where[1] >= 6
+    boxes, slots = box_shape(sv.gen)
+    return where[1] >= boxes or where[2] >= slots
+
+
 def run(raw, key, ops):
     raw = bytes(raw)
     try:
@@ -176,7 +186,10 @@ def run(raw, key, ops):
     for op in ops:
         kept = copy.deepcopy(sv)
         try:
-            out.append({"ok": brief(apply(sv, op, raw))})
+            done = {"ok": brief(apply(sv, op, raw))}
+            if outside(kept, op):
+                raise ValueError("Emplacement du Pokémon invalide")
+            out.append(done)
         except Exception as e:
             out.append(failure(e))
             sv = kept
