@@ -267,3 +267,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Banc coop DS : garder les 16 bits bas de `z` comme ceux de `x` (demi-case 0x8000 en N2/B2), sinon le partenaire paraît trop haut (25/12).
 - Nom d'un jeu DS dans un rapport : le lire dans l'en-tête (IREF = Noire 2, IRDF = Blanche 2), jamais dans le nom du banc. `b2.nds` = Noire 2 ; confusion trouvée le 25/12 après plusieurs rapports faux.
 - Fenêtre Rust : `PrintWindow` force un WM_PAINT, donc des cases noires passagères dans la grille x4 ; pour juger l'image, lire la fenêtre du jeu par BitBlt (`grab` sans `whole`).
+- Exe Rust : `target/release/PKLab.exe` est brut, sans page ni données (404 sur `/pklab.html`). L'exe livrable se fait ensuite : `pklab-livraison.exe exe <exe brut> <WebView2Loader.dll> C:\pkmn 1.1.0 <sortie>` (25/12).
