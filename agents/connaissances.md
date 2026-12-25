@@ -246,3 +246,8 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Image native dans une fenêtre wry (24/12/2026) : ajouter `WS_CLIPSIBLINGS` à la fenêtre `WRY_WEBVIEW`, sinon la page recouvre l'enfant même placé au-dessus. À la réactivation, wry redonne le clavier à la page : le reprendre si aucun bouton de souris n'est enfoncé (`pklab-app/src/win.rs`).
 - Playwright `connect_over_cdp` (24/12/2026) : attendre la page en se reconnectant avec une pause ; une boucle sur `nav.contexts` sans pause ne reçoit aucun événement et ne finit jamais.
 - `_3dstest/exe2m/ds_walk/dp.sav` a sa seconde copie abîmée (« Fichier de sauvegarde corrompu ») ; la copie saine est `dp.sav.two`. (24/12/2026)
+- États GB et GBA de `rgba` (25/12/2026) : ils ne contiennent pas la mémoire de sauvegarde. Passer une partie à une autre console demande l'état ET le `.sav`.
+- Bancs d'échange (25/12/2026) : deux Pokémon fabriqués avec la même graine de nature ont le même numéro interne ; le compteur « perdu / reçu » est alors faux. Varier la nature.
+- Garde réseau des bancs (25/12/2026) : autoriser aussi les adresses du PC lui-même, sinon la voie directe échoue et ressemble à un défaut du programme.
+- PowerShell vers Python (25/12/2026) : les accents sont abîmés par le tube ; écrire le script dans un fichier UTF-8 puis l'exécuter.
+- Automations OpenCode (25/12/2026) : le code n'a pas accès au shell ; interroger un petit serveur local avec `fetch`. L'agent `auto` ne peut lancer que les sous-agents de sa liste : passer `model: local/qwen4#high` à `claude-haiku`.
