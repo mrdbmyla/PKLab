@@ -1,4 +1,5 @@
 (() => {
+  window.typeTagList ??= types => types.map(type => typeTag(type)).join('');
   window.alert = text => window.ipc.postMessage(String(text));
   const quiet = document.createElement('style');
   quiet.textContent = 'body {-webkit-user-select: none; user-select: none; cursor: default;}';

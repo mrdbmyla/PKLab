@@ -570,6 +570,22 @@ fn a_stuck_game_never_holds_the_page_nor_the_way_out() {
 }
 
 #[test]
+fn any_game_leaves_the_screen_while_a_friend_is_watched() {
+    let bench = Bench::new();
+    let rom = bench.cartridge("Un", &BUTTONS);
+    bench.launch(&rom, false);
+    bench.post(
+        "social-game-layout",
+        json!({"spectating": true, "drawer": 0.4}),
+    );
+    let layout = bench.stage.layout();
+    assert!(layout.spectating && !layout.shown() && layout.drawer.is_none());
+    bench.post("social-game-layout", json!({"drawer": null}));
+    assert!(!bench.stage.layout().spectating);
+    bench.post("stop", json!({}));
+}
+
+#[test]
 fn an_unwritable_save_is_told_and_kept_elsewhere() {
     let bench = Bench::new();
     let rom = bench.cartridge("Un", &BUTTONS);

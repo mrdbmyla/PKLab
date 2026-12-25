@@ -952,10 +952,7 @@ impl Player {
             },
         };
         let is = |key: &str| data.get(key) == Some(&Value::Bool(true));
-        let on_ds = self
-            .playing()
-            .is_some_and(|playing| playing.engine == "melonds");
-        let spectating = is("spectating") && on_ds;
+        let spectating = is("spectating");
         self.stage.arrange(|layout| {
             layout.spectating = spectating;
             layout.drawer = part.filter(|_| !spectating).map(|part| Drawer {
