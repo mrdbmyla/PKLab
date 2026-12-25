@@ -190,7 +190,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
-| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop (hors Noire 2/Blanche 2, dialogues, spectateur) et mise à jour branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
+| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop (Noire 2/Blanche 2, dialogues et spectateur compris) et mise à jour branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
 | `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
 | `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; branché au cœur 3DS intégré ; pilotage d'Azahar externe sans objet |
 | `azahar_screens.py` | 142 | pklab-live | sans objet | retrouve l'image dans la fenêtre d'Azahar ; le cœur 3DS est intégré et place lui-même ses écrans |
@@ -271,7 +271,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `osdep.py` | 642 | pklab-app | porté | `desktop.rs`, `win.rs`, `bin.rs` (corbeille Linux sans `gio`), `pklab-update/guard.rs` ; pilotage d'émulateurs externes sans objet ; partie Linux NON compilée ni testée |
-| `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, branchée |
+| `paths.py` | 91 | pklab-app (`paths.rs`), pklab-update | porté | dossiers, ports d'essai, ressources ; restes de mise à jour légère effacés (`update_passage.py`), installation Python 1.0.7 reprise (`migration_fen.py`) |
 | `pokedata.py` | 1829 | pklab-data | porté | tables de `pklab-live/src/tables.rs`, régénérées par `rust/oracle/live_tables.py` le 25/12 : identiques à l'octet |
 | `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `randomizer_ctr.py` | 815 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -289,7 +289,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `save_gen6.py` | 524 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `save_gen7.py` | 228 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `save_repair.py` | 924 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
-| `shiny4.py` | 801 | pklab-live | en partie | `pklab-play` ; prouvé sur Émeraude et SoulSilver, seuil shiny forcé ; copie `.avant_shiny4_garde` dans tous les jeux ; 3DS : ligne suivante ; Soul Link sur quatre parties à faire |
+| `shiny4.py` | 801 | pklab-live | porté | `pklab-play` ; prouvé sur Émeraude et SoulSilver, seuil shiny forcé ; copie `.avant_shiny4_garde` dans tous les jeux ; 3DS : ligne suivante ; Soul Link sur quatre parties : test `faint` sur les parties hors combat (3 K.O., combat épargné), NON vu en vraie partie |
 | `shiny4_azahar.py` | 470 | pklab-play (`hunt/ctr.rs`) | porté | quatre consoles intégrées au lieu de copies d'Azahar ; sans fenêtre sur US, S, Y et Rubis Oméga : hasards différents, 60 i/s, arrêt sur un adversaire shiny écrit en mémoire (RO, Y, US), sauvegarde intacte même processus tué ; vraie fenêtre sur Soleil (`ctr_chasse_fen.py`) : grille, tactile par case, reset, quitter, garder, sauvegarde en jeu, copie de secours exacte, relance. NON testé : X, Saphir Alpha, Lune, Ultra-Lune, son, shiny naturel, longue chasse. Chaque chasse laisse environ 2 Mo dans `savedata-secours`, jamais effacés |
 | `shiny_patch.py` | 385 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `social_client.py` | 449 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
