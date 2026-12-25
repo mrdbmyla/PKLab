@@ -1,0 +1,3 @@
+- AVANT d'installer : sauvegarde dans le jeu. Les états rapides DS et 3DS créés avec la version 1.0.7 ou plus ancienne ne se chargent pas dans la 1.1.0. Ils restent sur ton PC.
+- Tes sauvegardes, réglages, amis et journaux sont repris tels quels.
+- PKLab n'a plus besoin de melonDS, mGBA ni Azahar : les jeux tournent directement dans PKLab.
