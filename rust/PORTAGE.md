@@ -221,6 +221,14 @@ Rust est plus lent en accéléré sur GBA et DS. Vitesse maximale 3DS NON compar
 - Page : 55 tests Playwright sur 55, 734 fichiers servis identiques au disque.
 - Migration Python, Rust, Python sur une copie : aucun fichier disparu, équipes identiques sous Rust, réglages et profil gardés. Les états rapides DS ne passent pas d'une version à l'autre, dans les deux sens.
 
+### Livrable suivant : `_3dstest/rust_exe_110d/PKLab.exe` (25/12/2026)
+- 49 357 359 octets, sha256 `857D3AF6…`, code f60c0f0. Remplace 110b et 110c. Les mesures du tableau ci-dessus restent celles de 110b.
+- Écart voulu avec Python, détection instantanée (34b9a23) : `detect-status` répond dès que la ROM est reconnue, l'équipe vient du `.sav` jusqu'à la vraie lecture. En vraie fenêtre (110c, `instant_fen.py`), équipe affichée en 1,0 s (Or), 0,5 s (Émeraude), 0,6 s (Platine), 1,0 s (Y), même équipe ensuite en jeu.
+- « À propos » et « Mises à jour » en grande page (`pklab.html`, partagée avec Python).
+- Page : 56 tests sur 56 sur cet exe, 734 fichiers identiques au disque. Defender : rien trouvé. Migration et lancement isolé NON rejoués sur 110d.
+- NON testé : nouvelle partie sur vraie ROM et coop avec l'aperçu.
+- À corriger avant publication : « À propos » cite encore mGBA, melonDS, Azahar et Python au lieu des composants Rust et de leurs licences ; nouveautés arrêtées à la 1.0.2.
+
 ## Modules Python
 Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
