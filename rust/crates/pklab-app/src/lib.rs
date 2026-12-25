@@ -10,6 +10,8 @@
 )]
 
 pub mod app;
+#[cfg(any(test, not(windows)))]
+mod bin;
 pub mod coop;
 pub mod crew;
 pub mod desktop;

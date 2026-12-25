@@ -173,6 +173,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - Relais, `social_relay.py:633` : JSON trop imbriqué ou nombre trop grand, connexion coupée sans réponse.
 - Relais, `social_coop.py:171` : `kicked_links` non validé, erreur 503 ou coupure. `social_coop.py:351` : `TransportPackets.pairs` purgé trop tard.
 - Relais, `social_relay.py:44` : code refusé si ses tirets dépassent 16 caractères.
+- Coop Noire 2/Blanche 2, `coop_trade_files._live_words` : un don ou une vente de Pokémon d'équipe (sans Pokémon en retour) avec une équipe de 2 ou 3 réécrit toute la zone d'équipe (216 à 324 mots) et dépasse les 1 756 octets du crochet (« White 2 command is too large »). L'autre joueur est servi, l'écriture en jeu échoue à chaque reprise. Vu sur le banc Rust, taille mesurée avec le code Python ; à 6 Pokémon l'écriture tient.
 
 ## Défaut connu du cœur `rgba`, à corriger
 - `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
@@ -211,7 +212,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_ds_walk.py` | 760 | pklab-coop | porté | `ds/` (déplacement, caméra, teinte, profondeur) ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Platine, SoulSilver, Blanche ; Noire 2/Blanche 2 encore refusées |
 | `coop_maps.py` | 232 | pklab-coop | porté | `ds/frame.rs`, `links.rs` ; branché dans l'application |
 | `coop_mgba.py` | 171 | pklab-coop | sans objet | pilotage de mGBA externe inutile, émulateur intégré ; le rendu des noms est dans `plate.rs` |
-| `coop_overlay_any.py` | 264 | pklab-net | à faire | |
+| `coop_overlay_any.py` | 264 | pklab-net | porté | plaques, bulles, zones et personnages dans `pklab-coop` (`plate`, `toast`, `gb`, `ds`) et `crew.rs` ; vu en vraie fenêtre ; réglages mGBA et cadrage melonDS sans objet ; 3DS en pause comme Python |
 | `coop_soul_link.py` | 223 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_spectate_store.py` | 97 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
@@ -262,7 +263,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nds_reader.py` | 977 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
-| `osdep.py` | 642 | pklab-app | à faire | |
+| `osdep.py` | 642 | pklab-app | porté | `desktop.rs`, `win.rs`, `bin.rs` (corbeille Linux sans `gio`), `pklab-update/guard.rs` ; pilotage d'émulateurs externes sans objet ; partie Linux NON compilée ni testée |
 | `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, branchée |
 | `pokedata.py` | 1829 | pklab-data | à faire | |
 | `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -292,6 +293,6 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `social_relay.py` | 722 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `soul_link.py` | 210 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application ; Soul Link manquant |
-| `ui_backgrounds.py` | 214 | pklab-app | à faire | |
+| `ui_backgrounds.py` | 214 | pklab-app | porté | `screens.rs` : image prise dans le jeu toutes les 20 s, images sombres ou unies refusées ; essayé en vraie fenêtre ; capture d'une fenêtre externe sans objet |
 | `updater.py` | 494 | pklab-update | porté | 161 scénarios contre Python : 145 identiques, 16 écarts voulus ; 115 arrêts forcés sans mélange ; passage exe Python vers Rust essayé avec une application Rust simulée, puis avec le vrai exe : 1.1.0 vers 1.1.1, version qui plante remise à 1.1.0, Python 1.0.7 vers Rust (serveur local) ; vrai GitHub, Linux et Windows 10 NON testés |
-| `win_notify.py` | 67 | pklab-app | à faire | |
+| `win_notify.py` | 67 | pklab-app | porté | `win.rs` (zone de notification, 15 s), `routes.rs` (textes coupés à 63 et 255) ; relu face à Python, notification réelle NON vue |

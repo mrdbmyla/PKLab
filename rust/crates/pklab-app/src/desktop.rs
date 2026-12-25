@@ -81,7 +81,7 @@ mod system {
 #[cfg(not(windows))]
 mod system {
     use std::io;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
     fn quiet(program: &str) -> Command {
@@ -121,9 +121,17 @@ mod system {
         Ok(true)
     }
 
+    fn bin_folder() -> Option<PathBuf> {
+        let set = |key: &str| std::env::var_os(key).filter(|value| !value.is_empty());
+        let data = set("XDG_DATA_HOME").map(PathBuf::from);
+        let data = data.or_else(|| Some(Path::new(&set("HOME")?).join(".local/share")))?;
+        Some(data.join("Trash"))
+    }
+
     pub fn trash(paths: &[String]) -> bool {
         let done = quiet("gio").arg("trash").arg("--").args(paths).status();
         done.is_ok_and(|status| status.success())
+            || bin_folder().is_some_and(|bin| crate::bin::put(&bin, paths).is_ok())
     }
 
     pub fn message(text: &str) {
