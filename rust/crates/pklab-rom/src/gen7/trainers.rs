@@ -60,7 +60,7 @@ pub fn randomize_trainers(
         for at in (0..size).map(|k| k * SIZE) {
             let old = u16_at(&blob, at + SPECIES)?;
             let level = trainer_level(&opts, u8_at(&blob, at + LEVEL)?);
-            let follow = line.get(&old).copied();
+            let follow = line.get(&old).cloned();
             let follow = follow.filter(|_| name.starts_with("Dresseur"));
             rival |= follow.is_some();
             let mon = DrawnMon {

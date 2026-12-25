@@ -11,8 +11,8 @@ use crate::run::Run;
 use crate::tables::gen3::BOSS_CLASSES3;
 use crate::teams::{
     cat_of, enlarged_note, extras_wanted, fill_moves, harden, mon_text, new_moves, starter_line,
-    theme_text, trainer_level, trainers_note, trainers_wanted, Cat, Cats, DrawnMon, Extras, Mon,
-    TeamDraw,
+    theme_text, trainer_level, trainers_note, trainers_wanted, Cat, Cats, DrawnMon, Extras, Follow,
+    Mon, TeamDraw,
 };
 use crate::{level_cap_ds, level_cap_gb, nature_gb};
 use indexmap::IndexMap;
@@ -90,7 +90,7 @@ pub fn randomize_trainers(
     starters: Option<&[(u16, u16)]>,
 ) -> Res<Vec<String>> {
     let starters = starters.filter(|_| run.opts.on("rivalStarter"));
-    if !trainers_wanted(&run.opts) && starters.is_none() {
+    if !trainers_wanted(&run.opts, starters) {
         return Ok(Vec::new());
     }
     let classes = class_names(&g.rom);
@@ -134,8 +134,9 @@ pub fn randomize_trainers(
                 put16(&mut g.rom, at + 2, u16::from(level))?;
             }
             let follow = old_lines.get(&old).and_then(|(i, stage)| {
-                let line: &Vec<u16> = new_lines.get(*i)?;
-                line.get(*stage).or(line.last()).copied()
+                let line: Vec<u16> = new_lines.get(*i).cloned()?;
+                let stage = *stage;
+                Some(Follow { line, stage })
             });
             rival |= follow.is_some();
             let mon = DrawnMon {

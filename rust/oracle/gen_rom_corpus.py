@@ -76,6 +76,10 @@ def cases(defaults):
                 out.append((f"{key}={v}", 5, "fr", dict(off, **{key: v}, starterList=[1, 4, 150])))
     out.append(("goodDamaging", 5, "fr", dict(off, goodDamaging=60, learnsets="type", tmMoves="random", tutorMoves="random")))
     out.append(("evolveByLevel_seul", 5, "fr", dict(off, evolveByLevel=True)))
+    rival = dict(off, starters="custom", starterList=[4, 133, 1])
+    out.append(("rival_starters", 5, "fr", rival))
+    out.append(("rival_niveaux", 5, "es", dict(rival, evolveByLevel=True, trainerLevels=50)))
+    out.append(("rival_origine", 5, "en", dict(off, evolveByLevel=True, trainerLevels=50)))
     out.append(("sans_fiche", 11, "fr", dict(on, wild="zone", tms="type", tmMoves="random", hardcore=True)))
     return out
 

@@ -13,8 +13,8 @@ use crate::tables::common::{BERRIES, HELD_ITEMS};
 use crate::tables::gen5::STARTERS;
 use crate::teams::{
     cat_of, enlarged_note, extras_wanted, fill_moves, harden, is_boss_class, mon_text, new_moves,
-    theme_text, trainer_level, trainers_note, trainers_wanted, Cat, Cats, DrawnMon, Extras, Mon,
-    TeamDraw,
+    theme_text, trainer_level, trainers_note, trainers_wanted, Cat, Cats, DrawnMon, Extras, Follow,
+    Mon, TeamDraw,
 };
 use crate::{level_cap_ds, nature_ds};
 use std::collections::HashMap;
@@ -105,7 +105,7 @@ fn evolution_line(g: &Rom5, first: u16) -> Res<Vec<u16>> {
     Ok(line)
 }
 
-fn rival_line(g: &Rom5, run: &Run, starters: Option<&[(u16, u16)]>) -> Res<HashMap<u16, u16>> {
+fn rival_line(g: &Rom5, run: &Run, starters: Option<&[(u16, u16)]>) -> Res<HashMap<u16, Follow>> {
     let mut out = HashMap::new();
     if !run.opts.on("rivalStarter") {
         return Ok(out);
@@ -117,8 +117,8 @@ fn rival_line(g: &Rom5, run: &Run, starters: Option<&[(u16, u16)]>) -> Res<HashM
             None => vec![first, first + 1, first + 2],
         };
         for stage in 0..3 {
-            let new = line.get(stage).or(line.last()).copied().unwrap_or(first);
-            out.insert(first + stage as u16, new);
+            let line = line.clone();
+            out.insert(first + stage as u16, Follow { line, stage });
         }
     }
     Ok(out)
@@ -129,7 +129,7 @@ pub fn randomize_trainers(
     run: &mut Run,
     starters: Option<&[(u16, u16)]>,
 ) -> Res<Vec<String>> {
-    if !trainers_wanted(&run.opts) {
+    if !trainers_wanted(&run.opts, starters) {
         return Ok(Vec::new());
     }
     let classes = class_names(g);
@@ -164,7 +164,7 @@ pub fn randomize_trainers(
             let old = u16_at(&g.rom, at + 4)?;
             let level = trainer_level(&opts, u8_at(&g.rom, at + 2)?);
             put8(&mut g.rom, at + 2, level)?;
-            let follow = line.get(&old).copied();
+            let follow = line.get(&old).cloned();
             rival += usize::from(follow.is_some());
             let mon = DrawnMon {
                 old,

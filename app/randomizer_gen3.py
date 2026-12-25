@@ -514,7 +514,9 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
             if opts["trainerLevels"]:
                 lv = max(1, min(100, round(lv * (1 + opts["trainerLevels"] / 100))))
                 struct.pack_into("<H", g.rom, p + 2, lv)
-            if opts["evolveByLevel"] and new and old not in old_lines:
+            if opts["evolveByLevel"] and old in old_lines:
+                new = R._follow_line(g, chain, stage, lv)
+            elif opts["evolveByLevel"] and new:
                 new = R._evolve_for_level(g, new, lv, rng)
             if opts["fullyEvolvedAt"] and lv >= opts["fullyEvolvedAt"] and new and old not in old_lines:
                 for _ in range(3):
@@ -547,6 +549,7 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
                + (", force similaire" if opts["trainerSimilar"] and opts["trainers"] != "off" else "")
                + (", Champions / Conseil 4 / Maître : un type chacun" if opts["bossTheme"] and opts["trainers"] != "off" else "")
                + (f", niveaux {opts['trainerLevels']:+d} %" if opts["trainerLevels"] else "")
+               + (", Pokémon évolués selon leur niveau" if opts["evolveByLevel"] else "")
                + (f", complètement évolués dès le Nv. {opts['fullyEvolvedAt']}" if opts["fullyEvolvedAt"] else "")
                + (", meilleures attaques (dresseurs à attaques choisies)" if opts["betterMovesets"] else "")
                + (f", lignée des starters suivie ({rivals} équipes)" if old_lines else ""))

@@ -315,6 +315,14 @@ def _evolve_for_level(g, species, level, rng):
     return species
 
 
+def _follow_line(g, line, stage, level, methods=LEVEL_METHODS):
+    stage = min(stage, len(line) - 1)
+    while stage + 1 < len(line) and any(m and t == line[stage + 1] and (0 < p <= level if m in methods else level >= 40)
+                                        for m, p, t in g.evolutions(line[stage])):
+        stage += 1
+    return line[stage]
+
+
 def _trainer_src(src, opts, important, e4set, used_all):
     if opts["e4Unique"] and not important:
         src = [x for x in src if x not in e4set] or src
@@ -1060,7 +1068,7 @@ def _class_names(g):
 
 def _randomize_trainers(g, rng, opts, pool, bst, log, names, starters):
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or opts["evolveByLevel"] or opts["learnsets"] == "metronome")
+             or opts["evolveByLevel"] or opts["learnsets"] == "metronome" or (starters and opts["rivalStarter"]))
     if not touch:
         return []
     classes = _class_names(g)
@@ -1073,7 +1081,7 @@ def _randomize_trainers(g, rng, opts, pool, bst, log, names, starters):
         for i, first in enumerate(STARTERS):
             new_line = _evolution_line(g, starters[first]) if starters else [first, first + 1, first + 2]
             for stage in range(3):
-                starter_line[first + stage] = new_line[min(stage, len(new_line) - 1)]
+                starter_line[first + stage] = new_line, stage
     lines, count, rival = [], 0, 0
     order = list(range(1, min(len(td), len(tp))))
     if opts["e4Unique"]:
@@ -1105,14 +1113,17 @@ def _randomize_trainers(g, rng, opts, pool, bst, log, names, starters):
             old = struct.unpack_from("<H", g.rom, o + 4)[0]
             new = old
             if old in starter_line:
-                new = starter_line[old]
+                line, stage = starter_line[old]
+                new = line[min(stage, len(line) - 1)]
                 rival += 1
             elif opts["trainers"] != "off" and 0 < old <= MAX_SPECIES:
                 new = _pick(rng, src, bst, old, opts["trainerSimilar"], used, opts["sameStage"])
             if opts["trainerLevels"]:
                 lv = max(1, min(100, round(lv * (1 + opts["trainerLevels"] / 100))))
                 g.rom[o + 2] = lv
-            if opts["evolveByLevel"] and 0 < new <= MAX_SPECIES and old not in starter_line:
+            if opts["evolveByLevel"] and old in starter_line:
+                new = _follow_line(g, line, stage, lv)
+            elif opts["evolveByLevel"] and 0 < new <= MAX_SPECIES:
                 new = _evolve_for_level(g, new, lv, rng)
             if opts["fullyEvolvedAt"] and lv >= opts["fullyEvolvedAt"] and 0 < new <= MAX_SPECIES \
                     and old not in starter_line:
@@ -1143,6 +1154,7 @@ def _randomize_trainers(g, rng, opts, pool, bst, log, names, starters):
                + (", force similaire" if opts["trainerSimilar"] and opts["trainers"] != "off" else "")
                + (", Champions / Conseil 4 / Maître : un type chacun" if opts["bossTheme"] and opts["trainers"] != "off" else "")
                + (f", niveaux {opts['trainerLevels']:+d} %" if opts["trainerLevels"] else "")
+               + (", Pokémon évolués selon leur niveau" if opts["evolveByLevel"] else "")
                + (f", complètement évolués dès le Nv. {opts['fullyEvolvedAt']}" if opts["fullyEvolvedAt"] else "")
                + (", meilleures attaques (dresseurs à attaques choisies)" if opts["betterMovesets"] else "")
                + (f", le rival garde la lignée du starter ({rival} Pokémon)" if opts["rivalStarter"] else ""))

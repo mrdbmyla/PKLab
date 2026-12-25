@@ -8,7 +8,7 @@ use crate::game::Game;
 use crate::pick::Set;
 use crate::run::Run;
 use crate::tables::gen2::{BOSS_CLASSES, RIVAL_CLASSES, STARTERS2};
-use crate::teams::{mon_text, theme_text, trainers_note, Cat, DrawnMon, TeamDraw};
+use crate::teams::{mon_text, theme_text, trainers_note, Cat, DrawnMon, Follow, TeamDraw};
 use std::collections::HashMap;
 
 pub fn category(class: usize) -> Cat {
@@ -55,10 +55,10 @@ impl Rival {
         Ok(Self { old, new })
     }
 
-    fn follow(&self, old: u16) -> Option<u16> {
-        let (i, stage) = self.old.get(&old)?;
-        let line = self.new.get(*i)?;
-        line.get(*stage).or(line.last()).copied()
+    fn follow(&self, old: u16) -> Option<Follow> {
+        let (i, stage) = *self.old.get(&old)?;
+        let line = self.new.get(i)?.clone();
+        Some(Follow { line, stage })
     }
 }
 

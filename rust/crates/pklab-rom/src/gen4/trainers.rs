@@ -13,7 +13,7 @@ use crate::tables::common::{BERRIES, HELD_ITEMS};
 use crate::teams::{
     cat_of, enlarged_note, extras_wanted, fill_moves, harden, is_boss_class, mon_text, new_moves,
     starter_line, theme_text, trainer_level, trainers_note, trainers_wanted, Cat, Cats, DrawnMon,
-    Extras, Mon, TeamDraw,
+    Extras, Follow, Mon, TeamDraw,
 };
 use crate::{level_cap_ds, nature_ds};
 
@@ -122,7 +122,7 @@ pub fn randomize_trainers(
     starters: Option<&[(u16, u16)]>,
 ) -> Res<Vec<String>> {
     let starters = starters.filter(|_| run.opts.on("rivalStarter"));
-    if !trainers_wanted(&run.opts) && starters.is_none() {
+    if !trainers_wanted(&run.opts, starters) {
         return Ok(Vec::new());
     }
     let opts = run.opts.clone();
@@ -160,8 +160,9 @@ pub fn randomize_trainers(
                 put16(&mut g.rom, at + 2, u16::from(level))?;
             }
             let follow = old_lines.get(&old).and_then(|(i, stage)| {
-                let line: &Vec<u16> = new_lines.get(*i)?;
-                line.get(*stage).or(line.last()).copied()
+                let line: Vec<u16> = new_lines.get(*i).cloned()?;
+                let stage = *stage;
+                Some(Follow { line, stage })
             });
             let mon = DrawnMon {
                 old,

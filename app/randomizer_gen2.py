@@ -423,7 +423,8 @@ def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
         for at, item_at, moves_at in mons:
             lv, old = rom[at], rom[at + 1]
             new = old
-            if old in old_lines and cls in RIVAL_CLASSES:
+            rival_mon = old in old_lines and cls in RIVAL_CLASSES
+            if rival_mon:
                 i, stage = old_lines[old]
                 chain = new_lines[i]
                 new = chain[min(stage, len(chain) - 1)]
@@ -433,7 +434,9 @@ def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
             if opts["trainerLevels"]:
                 lv = max(2, min(100, round(lv * (1 + opts["trainerLevels"] / 100))))
                 rom[at] = lv
-            if opts["evolveByLevel"] and not is_rival:
+            if opts["evolveByLevel"] and rival_mon:
+                new = R._follow_line(g, chain, stage, lv, (EVO_LEVEL, EVO_STAT))
+            elif opts["evolveByLevel"] and not is_rival:
                 for _ in range(2):
                     nxt = _next_stage(g, new, lv, rng)
                     if not nxt:
@@ -462,6 +465,7 @@ def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
                + (", force similaire" if opts["trainerSimilar"] and opts["trainers"] != "off" else "")
                + (", Champions / Conseil 4 / Maître : un type chacun" if opts["bossTheme"] and opts["trainers"] != "off" else "")
                + (f", niveaux {opts['trainerLevels']:+d} %" if opts["trainerLevels"] else "")
+               + (", Pokémon évolués selon leur niveau" if opts["evolveByLevel"] else "")
                + (f", complètement évolués dès le Nv. {opts['fullyEvolvedAt']}" if opts["fullyEvolvedAt"] else "")
                + (f", lignée des starters suivie par le rival ({rivals} équipes)" if old_lines else ""))
     return lines

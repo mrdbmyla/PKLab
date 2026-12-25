@@ -1,6 +1,6 @@
 use crate::common::{best_moves, moves_at_level, when};
-use crate::error::Res;
-use crate::game::Game;
+use crate::error::{Res, RomError};
+use crate::game::{Evo, Game};
 use crate::hardcore::Hardcore;
 use crate::opts::Opts;
 use crate::pick::Set;
@@ -106,8 +106,9 @@ impl TeamDraw {
         used: &Set,
         mon: DrawnMon,
     ) -> Res<u16> {
-        if let Some(new) = mon.follow {
-            return Ok(new);
+        if let Some(follow) = mon.follow {
+            let level = run.opts.on("evolveByLevel").then_some(mon.level);
+            return follow.species(|s| g.evolutions(s), level);
         }
         let last = g.limits().species;
         let real = |s: u16| (1..=last).contains(&s);
@@ -145,10 +146,48 @@ impl TeamDraw {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Follow {
+    pub line: Vec<u16>,
+    pub stage: usize,
+}
+
+impl Follow {
+    pub fn species(
+        &self,
+        evolutions: impl Fn(u16) -> Res<Vec<Evo>>,
+        level: Option<u8>,
+    ) -> Res<u16> {
+        let (Some(last), Some(level)) = (self.line.len().checked_sub(1), level) else {
+            let fixed = self.line.get(self.stage).or(self.line.last());
+            return fixed.copied().ok_or(RomError::Truncated);
+        };
+        let mut stage = self.stage.min(last);
+        while let Some(next) = self.line.get(stage + 1) {
+            let mut ways = evolutions(self.line[stage])?.into_iter();
+            if !ways.any(|e| e.target == *next && ready(&e, level)) {
+                break;
+            }
+            stage += 1;
+        }
+        Ok(self.line[stage])
+    }
+}
+
+fn ready(evo: &Evo, level: u8) -> bool {
+    if evo.method == 0 {
+        false
+    } else if LEVEL_METHODS.contains(&evo.method) {
+        evo.param > 0 && evo.param <= u16::from(level)
+    } else {
+        level >= 40
+    }
+}
+
 pub struct DrawnMon {
     pub old: u16,
     pub level: u8,
-    pub follow: Option<u16>,
+    pub follow: Option<Follow>,
     pub settled: bool,
 }
 
@@ -161,18 +200,11 @@ fn evolve_for_level(g: &impl Game, run: &mut Run, species: u16, level: u8) -> Re
     let last = g.limits().species;
     let mut current = species;
     for _ in 0..2 {
-        let ready = |method: u16, param: u16| {
-            if LEVEL_METHODS.contains(&method) {
-                param > 0 && param <= u16::from(level)
-            } else {
-                level >= 40
-            }
-        };
         let next: Vec<u16> = g
             .evolutions(current)?
             .into_iter()
-            .filter(|e| e.method != 0 && (1..=last).contains(&e.target) && e.target != current)
-            .filter(|e| ready(e.method, e.param))
+            .filter(|e| (1..=last).contains(&e.target) && e.target != current)
+            .filter(|e| ready(e, level))
             .map(|e| e.target)
             .collect();
         if next.is_empty() {
@@ -205,13 +237,14 @@ pub fn new_moves(g: &impl Game, opts: &Opts, mon: (u16, u16), level: u8) -> Res<
     Ok(None)
 }
 
-pub fn trainers_wanted(opts: &Opts) -> bool {
+pub fn trainers_wanted(opts: &Opts, starters: Option<&[(u16, u16)]>) -> bool {
     opts.active("trainers")
         || opts.on("trainerLevels")
         || opts.on("fullyEvolvedAt")
         || opts.on("betterMovesets")
         || opts.on("evolveByLevel")
         || opts.is("learnsets", "metronome")
+        || starters.is_some() && opts.on("rivalStarter")
 }
 
 pub fn mon_text(run: &Run, old: u16, new: u16, level: u8) -> String {
@@ -240,6 +273,10 @@ pub fn trainers_note(opts: &Opts, count: &str, tail: &str) -> String {
     if opts.on("trainerLevels") {
         text += &format!(", niveaux {:+} %", opts.int("trainerLevels"));
     }
+    text += when(
+        opts.on("evolveByLevel"),
+        ", Pokémon évolués selon leur niveau",
+    );
     if opts.on("fullyEvolvedAt") {
         let level = opts.int("fullyEvolvedAt");
         text += &format!(", complètement évolués dès le Nv. {level}");
@@ -388,3 +425,6 @@ pub fn starter_line(g: &impl Game, first: u16) -> Res<Vec<u16>> {
     }
     Ok(line)
 }
+
+#[cfg(test)]
+mod tests;

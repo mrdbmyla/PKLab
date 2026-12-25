@@ -4,7 +4,7 @@ use crate::opts::Opts;
 use crate::run::Run;
 use crate::tables::common::{BERRIES, HELD_ITEMS};
 use crate::tables::ctr::{BOSS_CLASSES, IMPORTANT_CLASSES};
-use crate::teams::{enlarged_note, Cat, Extras};
+use crate::teams::{enlarged_note, Cat, Extras, Follow};
 use std::collections::{HashMap, HashSet};
 
 pub fn has_any(name: &str, words: &[&str]) -> bool {
@@ -35,7 +35,7 @@ pub fn rival_lines(
     d: &CtrData,
     opts: &Opts,
     starters: Option<&[(u16, u16)]>,
-) -> Res<HashMap<u16, u16>> {
+) -> Res<HashMap<u16, Follow>> {
     let mut out = HashMap::new();
     for (old, new) in starters.unwrap_or(&[]) {
         if !opts.on("rivalStarter") {
@@ -43,8 +43,8 @@ pub fn rival_lines(
         }
         let line = d.chain(*new)?;
         for (stage, s) in d.chain(*old)?.into_iter().enumerate() {
-            let follow = line.get(stage).or(line.last()).copied();
-            out.insert(s, follow.unwrap_or(*new));
+            let line = line.clone();
+            out.insert(s, Follow { line, stage });
         }
     }
     Ok(out)
