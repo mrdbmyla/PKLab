@@ -3306,6 +3306,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                         <input list="randoSpecies" class="rando-starter" placeholder="Starter 2">
                         <input list="randoSpecies" class="rando-starter" placeholder="Starter 3">
                         <datalist id="randoSpecies"></datalist>
+                        <small id="randoStarterStatus" role="status"></small>
                     </div>
                     <small>(phase expérimentale)</small>
                 </fieldset>
@@ -5290,11 +5291,17 @@ async function installUpdate() {
 loadCreatedRoms();
 autoUpdate();
 
-async function loadRandoRoms() {
+let randoRomRequest = 0, randoPickedPath = "";
+randoRom.addEventListener("change", () => { randoPickedPath = ""; });
+async function loadRandoRoms(pickedPath) {
+    const request = ++randoRomRequest;
+    if (pickedPath) randoPickedPath = pickedPath;
     loadCreatedRoms();
     try {
         const data = await (await fetch("/api/rando-roms")).json();
-        const keep = randoRom.value;
+        if (request !== randoRomRequest) return;
+        const keep = randoPickedPath || randoRom.value;
+        randoPickedPath = "";
         randoRom.innerHTML = data.roms.length
             ? genOptions(data.roms, r => `<option value="${escapeAttr(r.path)}" data-game="${escapeAttr(r.game)}">${escapeAttr(r.name)} (${escapeAttr(gameLabel(r.game))})</option>`)
             : `<option value="">Aucune ROM 2G à 7G dans Téléchargements ou Bureau</option>`;
@@ -5303,47 +5310,93 @@ async function loadRandoRoms() {
     } catch (e) {  }
 }
 function randoOptions() {
-    const o = { seed: document.getElementById("randoSeed").value };
-    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => {
-        o[el.dataset.opt] = el.type === "checkbox" ? el.checked : (el.type === "number" ? Number(el.value || 0) : el.value);
-    });
+    const o = effectiveRandoOptions();
+    o.seed = document.getElementById("randoSeed").value;
     if (o.starters === "custom") {
         o.starterList = randoStarterIds();
-        if (o.starterList.some(x => !x)) throw new Error("choisis 3 Pokémon dans la liste pour les starters");
+        if (!o.starterList?.every(Boolean)) throw new Error(tr("choisis 3 Pokémon dans la liste pour les starters"));
     }
     return o;
 }
-const randoSpeciesIds = {};
-let randoStartersToSet = null;
-const randoStarterIds = () => [...document.querySelectorAll(".rando-starter")].map(inp => randoSpeciesIds[inp.value.trim().toLowerCase()] || "");
+const randoStarterFields = [...document.querySelectorAll(".rando-starter")];
+const randoSpecies = document.getElementById("randoSpecies");
+const randoSpeciesIds = new Map(), randoSpeciesNames = new Map();
+let randoStarterGame = "", randoStarterSelection = [], randoCreating = false;
 const randoGame = () => randoRom.selectedOptions[0]?.dataset.game || "";
+const randoCustom = () => document.getElementById("randoStarters").value === "custom";
+const randoStarterId = field => randoSpeciesIds.get(field.value.trim().toLowerCase()) || "";
+const randoStarterIds = () => randoStarterGame && randoStarterGame === randoGame() ? randoStarterFields.map(randoStarterId) : null;
+function rememberRandoStarters() {
+    if (!randoStarterGame) return;
+    randoStarterSelection = randoStarterFields.map((field, i) => {
+        const saved = randoStarterSelection[i];
+        return !field.value && !randoSpeciesNames.has(saved) ? saved || "" : randoStarterId(field);
+    });
+}
+function showRandoStarterSelection() {
+    randoStarterFields.forEach((field, i) => { field.value = randoSpeciesNames.get(randoStarterSelection[i]) || ""; });
+}
+function refreshRandoCreate() {
+    const custom = randoSimple.mode !== "simple" && randoCustom();
+    const ids = custom ? randoStarterIds() : null;
+    const valid = ids?.every(Boolean);
+    randoGo.disabled = randoCreating || !randoRom.value || (custom && !valid);
+    if (ids) {
+        const unavailable = randoStarterSelection.some(id => id && !randoSpeciesNames.has(id));
+        document.getElementById("randoStarterStatus").textContent = valid ? "" : tr(unavailable
+            ? "Certains starters mémorisés ne sont pas disponibles dans ce jeu."
+            : "choisis 3 Pokémon dans la liste pour les starters");
+    }
+}
 const RANDO_STARTERS = [
     [[152, 155, 158], "GOLD", "SILVER", "CRYSTAL", "POKEMON HG", "POKEMON SS"], [[252, 255, 258], "RUBY", "SAPPHIRE", "EMERALD", "POKEMON OR", "POKEMON AS"],
     [[1, 7, 4], "FIRERED", "LEAFGREEN"], [[387, 390, 393], "POKEMON D", "POKEMON P", "POKEMON PL"],
     [[495, 498, 501], "POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2"], [[650, 653, 656], "POKEMON X", "POKEMON Y"],
     [[722, 725, 728], "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM"]];
 async function refreshRandoStarters() {
-    const custom = document.getElementById("randoStarters").value === "custom";
+    const custom = randoCustom(), game = randoGame();
     document.getElementById("randoStarterPick").hidden = !custom;
-    await null;
-    const game = randoGame();
-    if (!custom || !game) return;
+    if (randoStarterGame && randoStarterGame !== game) {
+        rememberRandoStarters();
+        randoStarterGame = "";
+        randoSpeciesIds.clear();
+        randoSpeciesNames.clear();
+        randoSpecies.replaceChildren();
+        showRandoStarterSelection();
+    }
+    refreshRandoCreate();
+    if (!custom || !game || randoStarterGame === game) return;
+    const status = document.getElementById("randoStarterStatus");
+    status.textContent = tr("Chargement de la liste des starters…");
+    randoStarterFields.forEach(field => { field.disabled = true; });
     let species;
-    try { species = (await loadFicheData(GAME_VG[game] || 14)).species; } catch (e) { return; }
-    if (randoGame() !== game) return;
+    try { species = (await loadFicheData(GAME_VG[game] || 14)).species; }
+    catch (e) {
+        if (randoGame() === game) status.textContent = tr("Impossible de charger la liste des starters.");
+        return;
+    }
+    if (randoGame() !== game || randoStarterGame === game) return;
     const max = ["POKEMON S", "POKEMON M"].includes(game) ? 802 : [251, 386, 493, 649, 721, 807][genOf(game) - 2] || 649;
     const list = Object.entries(species).filter(([id]) => Number(id) <= max);
-    Object.keys(randoSpeciesIds).forEach(k => delete randoSpeciesIds[k]);
-    list.forEach(([id, sp]) => { randoSpeciesIds[sp.name.toLowerCase()] = Number(id); });
-    document.getElementById("randoSpecies").innerHTML = list.map(([, sp]) => `<option value="${escapeAttr(sp.name)}">`).join("");
+    list.forEach(([id, sp]) => {
+        randoSpeciesIds.set(sp.name.toLowerCase(), Number(id));
+        randoSpeciesNames.set(Number(id), sp.name);
+    });
+    randoSpecies.innerHTML = list.map(([, sp]) => `<option value="${escapeAttr(sp.name)}">`).join("");
     const old = (RANDO_STARTERS.find(x => x.includes(game)) || [[]])[0];
     const word = { fr: "à la place de", en: "instead of", es: "en lugar de" }[PKLAB_LANG];
-    document.querySelectorAll(".rando-starter").forEach((inp, i) => {
+    randoStarterFields.forEach((inp, i) => {
         inp.placeholder = `Starter ${i + 1}` + (species[old[i]] ? ` (${word} ${species[old[i]].name})` : "");
-        if (randoStartersToSet) inp.value = Number(randoStartersToSet[i]) <= max ? species[randoStartersToSet[i]]?.name || "" : "";
+        inp.disabled = false;
     });
-    randoStartersToSet = null;
+    randoStarterGame = game;
+    showRandoStarterSelection();
+    refreshRandoCreate();
 }
+randoStarterFields.forEach((field, i) => field.addEventListener("input", () => {
+    randoStarterSelection[i] = randoStarterId(field);
+    refreshRandoCreate();
+}));
 const RANDO_TUTORS = ["EMERALD", "FIRERED", "LEAFGREEN", "POKEMON PL", "POKEMON HG", "POKEMON SS", "POKEMON B2", "POKEMON W2", "POKEMON OR", "POKEMON AS", "POKEMON US", "POKEMON UM"];
 const RANDO_GAMES = {};
 [["abilities banWonderGuard twoAbilities banTrapping banNegative banUseless fossils fossilSimilar", (g, n) => n > 2],
@@ -5357,27 +5410,42 @@ const RANDO_NEEDS = {};
  ["itemsConsumable itemsHighestOnly", o => !o.hardcore && (o.itemsBoss || o.itemsImportant || o.itemsRegular)], ["dualTypes", o => o.types !== "off"],
  ["banWonderGuard twoAbilities banTrapping banNegative banUseless", o => o.abilities !== "off"], ["reorderDamaging", o => ["type", "random"].includes(o.learnsets)],
  ["noGameBreaking goodDamaging", o => ["type", "random"].includes(o.learnsets) || o.tmMoves !== "off" || o.tutorMoves !== "off"],
- ["evoSimilar evoSameType", o => o.evolutions !== "off"], ["starter3stage", o => o.starters === "random"], ["starterTypes", o => ["random", "randomAny"].includes(o.starters)],
+ ["evoSimilar evoSameType", o => o.evolutions === "random"], ["starter3stage", o => o.starters === "random"], ["starterTypes", o => ["random", "randomAny"].includes(o.starters)],
  ["starterText", o => o.starters !== "off"], ["keepFieldTMs", o => o.tmMoves !== "off"], ["giftSimilar", o => o.gifts !== "off"],
  ["fossilSimilar", o => o.fossils !== "off"]].forEach(([keys, ok]) => keys.split(" ").forEach(k => { RANDO_NEEDS[k] = ok; }));
-function refreshRando() {
+const randoFits = (k, game, gen) => !gen || !RANDO_GAMES[k] || RANDO_GAMES[k](game, gen);
+const randoNeutral = el => el.type === "checkbox" ? false : el.type === "number" ? 0
+    : el.dataset.opt === "minCatchRate" ? "0" : "off";
+function markRandoOption(el, why) {
+    el.disabled = !!why;
+    const label = el.closest("label");
+    label.classList.toggle("rando-off", !!why);
+    label.title = why ? tr(why) : "";
+}
+function effectiveRandoOptions(mark) {
     const game = randoGame(), gen = genOf(game), o = {};
-    const fits = k => !gen || !RANDO_GAMES[k] || RANDO_GAMES[k](game, gen);
-    const mark = (el, why) => {
-        el.disabled = !!why;
-        const label = el.closest("label");
-        label.classList.toggle("rando-off", !!why);
-        label.title = why ? tr(why) : "";
-    };
     const all = document.querySelectorAll("#randoPanel [data-opt]");
-    all.forEach(el => { o[el.dataset.opt] = el.type === "checkbox" ? el.checked : el.value; });
     all.forEach(el => {
         const k = el.dataset.opt;
-        mark(el, !fits(k) ? "Sans effet dans ce jeu" : RANDO_NEEDS[k] && !RANDO_NEEDS[k](o) ? "Sans effet avec tes autres choix" : "");
+        const available = randoFits(k, game, gen) && (el.tagName !== "SELECT" || el.selectedOptions[0] && !el.selectedOptions[0].disabled);
+        o[k] = !available ? randoNeutral(el) : el.type === "checkbox" ? el.checked
+            : el.type === "number" ? Number(el.value || 0) : el.value;
     });
-    [["simpleHM", "fullHM"], ["simpleRun", "runIndoors"], ["simpleShoes", "startShoes"], ["simpleText", "fastText"]].forEach(([id, k]) =>
-        mark(document.getElementById(id), fits(k) ? "" : "Sans effet dans ce jeu"));
+    all.forEach(el => {
+        const k = el.dataset.opt;
+        const why = !randoFits(k, game, gen) ? "Sans effet dans ce jeu"
+            : RANDO_NEEDS[k] && !RANDO_NEEDS[k](o) ? "Sans effet avec tes autres choix" : "";
+        if (why) o[k] = randoNeutral(el);
+        if (mark) markRandoOption(el, why);
+    });
+    return o;
+}
+function refreshRando() {
+    const game = randoGame(), gen = genOf(game);
     document.querySelector('#randoPanel [data-opt="evolutions"] [value="everyLevel"]').disabled = gen === 2;
+    effectiveRandoOptions(true);
+    [["simpleHM", "fullHM"], ["simpleRun", "runIndoors"], ["simpleShoes", "startShoes"], ["simpleText", "fastText"]].forEach(([id, k]) =>
+        markRandoOption(document.getElementById(id), randoFits(k, game, gen) ? "" : "Sans effet dans ce jeu"));
     refreshRandoStarters();
 }
 document.getElementById("randoPanel").addEventListener("change", refreshRando);
@@ -5386,7 +5454,10 @@ const RANDO_OPTS_KEY = "pklab.randoOptions";
 function randoState() {
     const o = { copySave: document.getElementById("randoCopySave").checked };
     document.querySelectorAll("#randoPanel [data-opt]").forEach(el => { o[el.dataset.opt] = el.type === "checkbox" ? el.checked : el.value; });
-    if (o.starters === "custom") o.starterList = randoStartersToSet || randoStarterIds();
+    if (o.starters === "custom") {
+        rememberRandoStarters();
+        o.starterList = randoStarterSelection;
+    }
     return o;
 }
 function setRandoState(o) {
@@ -5396,7 +5467,10 @@ function setRandoState(o) {
         if (el.type === "checkbox") el.checked = !!v; else el.value = v;
     });
     if (o.copySave !== undefined) document.getElementById("randoCopySave").checked = !!o.copySave;
-    if (o.starterList) randoStartersToSet = o.starterList;
+    if (o.starters === "custom") {
+        randoStarterSelection = Array.isArray(o.starterList) ? o.starterList.slice(0, 3).map(Number) : [];
+        showRandoStarterSelection();
+    }
     refreshRando();
 }
 function saveRandoOptions() {
@@ -5408,8 +5482,6 @@ function restoreRandoOptions() {
     if (saved) setRandoState(saved);
     return !!saved;
 }
-restoreRandoOptions();
-
 const RANDO_SIMPLE_KEY = "pklab.randoSimple";
 const RANDO_LEVELS = {
     normal: {},
@@ -5429,6 +5501,7 @@ const RANDO_LEVELS = {
                 rivalStarter: true, evolveByLevel: true, tmMoves: "random", statics: "swap", fossils: "random", fossilSimilar: true,
                 fieldItems: "shuffle", tutorMoves: "random" },
 };
+const simpleRandoChoices = () => RANDO_LEVELS[randoSimple.level] || RANDO_LEVELS.aventure;
 
 const RANDO_OFF = { wild: "off", trainers: "off", tmMoves: "off", starters: "off", types: "off", abilities: "off",
     stats: "off", learnsets: "off", tms: "off", evolutions: "off", trades: "off", statics: "off", gifts: "off",
@@ -5454,7 +5527,7 @@ function applySimple() {
         } else el.value = el.defaultValue;
     });
     Object.entries(RANDO_OFF).forEach(([k, v]) => setOpt(k, v));
-    Object.entries(RANDO_LEVELS[randoSimple.level] || RANDO_LEVELS.aventure).forEach(([k, v]) => setOpt(k, v));
+    Object.entries(simpleRandoChoices()).forEach(([k, v]) => setOpt(k, v));
     const plain = randoSimple.level === "normal";
     setOpt("noLegendaries", plain || randoSimple.noLegend);
     if (randoSimple.harder) setOpt("trainerLevels", 20);
@@ -5466,7 +5539,7 @@ function applySimple() {
          "fossilSimilar", "starter3stage", "starterTypes"].forEach(k => setOpt(k, false));
         setOpt("starters", "randomAny");
     }
-    if (randoSimple.league && !plain) setOpt("e4Unique", true);
+    if (randoSimple.league && simpleRandoChoices().trainers) setOpt("e4Unique", true);
     if (randoSimple.hardcore) setOpt("hardcore", true);
     if (randoSimple.levelCap) setOpt("levelCap", true);
     if (randoSimple.shops && !plain) setOpt("shops", "random");
@@ -5491,6 +5564,7 @@ function renderRandoMode() {
     document.getElementById("simpleTradeEvo").checked = !!randoSimple.tradeEvo;
     document.getElementById("simpleHM").checked = !!randoSimple.hm;
     document.getElementById("simpleLeague").checked = !!randoSimple.league;
+    markRandoOption(document.getElementById("simpleLeague"), simpleRandoChoices().trainers ? "" : "Sans effet avec tes autres choix");
     document.getElementById("simpleShops").checked = !!randoSimple.shops;
     document.getElementById("simpleRun").checked = !!randoSimple.run;
     document.getElementById("simpleText").checked = !!randoSimple.text;
@@ -5503,6 +5577,7 @@ function renderRandoMode() {
     });
     document.querySelectorAll(".rando-fair").forEach(e => { e.hidden = !!randoSimple.total; });
     randoGo.textContent = isPlainGame() ? "Créer ma partie" : simple ? "Créer ma partie aléatoire" : "Créer la ROM aléatoire";
+    refreshRandoCreate();
 }
 document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener("click", () => {
     if (b.dataset.mode === "detailed" && randoSimple.mode === "simple") {
@@ -5532,11 +5607,17 @@ document.getElementById("simpleHardcore").addEventListener("change", e => {
 document.querySelector('#randoPanel [data-opt="hardcore"]').addEventListener("change", e => {
     if (e.target.checked) setOpt("levelCap", true);
 });
+restoreRandoOptions();
 renderRandoMode();
 
 const RANDO_PRESETS_KEY = "pklab.randoPresets";
 function readPresets() {
-    try { const p = JSON.parse(localStorage.getItem(RANDO_PRESETS_KEY) || "{}"); return p && typeof p === "object" ? p : {}; } catch (e) { return {}; }
+    const presets = Object.create(null);
+    try {
+        const saved = JSON.parse(localStorage.getItem(RANDO_PRESETS_KEY) || "{}");
+        if (saved && typeof saved === "object" && !Array.isArray(saved)) Object.assign(presets, saved);
+    } catch (e) { }
+    return presets;
 }
 function writePresets(p) {
     try { localStorage.setItem(RANDO_PRESETS_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
@@ -5559,8 +5640,9 @@ document.getElementById("randoPresetSave").addEventListener("click", () => {
     const name = input.value.trim() || document.getElementById("randoPresetSel").value;
     if (!name) { presetMsg("Donne un nom.", true); return; }
     const o = randoState();
+    refreshRandoCreate();
     const all = readPresets();
-    const replaced = name in all;
+    const replaced = Object.hasOwn(all, name);
     all[name] = o;
     if (!writePresets(all)) { presetMsg("Impossible d'enregistrer (stockage indisponible).", true); return; }
     input.value = "";
@@ -5577,7 +5659,7 @@ document.getElementById("randoPresetLoad").addEventListener("click", () => {
 document.getElementById("randoPresetDel").addEventListener("click", () => {
     const name = document.getElementById("randoPresetSel").value;
     const all = readPresets();
-    if (!(name in all)) return;
+    if (!Object.hasOwn(all, name)) return;
     delete all[name];
     writePresets(all);
     renderPresets();
@@ -5592,9 +5674,7 @@ document.getElementById("randoPick").addEventListener("click", async () => {
         const d = await (await fetch("/api/rando-pick", { method: "POST" })).json();
         if (d.cancelled) return;
         if (!d.ok) throw new Error(d.error || "erreur");
-        await loadRandoRoms();
-        randoRom.value = d.rom.path;
-        refreshRando();
+        await loadRandoRoms(d.rom.path);
     } catch (e) {
         randoHint.className = "error";
         randoHint.textContent = e.message;
@@ -5644,8 +5724,9 @@ document.getElementById("randoTradeRom").addEventListener("click", e => {
     if (randoRom.value) createTradeRom({ path: randoRom.value }, e.currentTarget, randoHint);
 });
 randoGo.addEventListener("click", async () => {
-    if (!randoRom.value) return;
-    randoGo.disabled = true;
+    if (randoGo.disabled) return;
+    randoCreating = true;
+    refreshRandoCreate();
     randoHint.className = "";
     randoHint.textContent = "Création en cours...";
     try {
@@ -5690,8 +5771,10 @@ randoGo.addEventListener("click", async () => {
     } catch (e) {
         randoHint.className = "error";
         randoHint.textContent = "Échec : " + e.message;
+    } finally {
+        randoCreating = false;
+        refreshRandoCreate();
     }
-    randoGo.disabled = false;
 });
 
 const shinyDock = document.getElementById("shinyDock");

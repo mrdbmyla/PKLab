@@ -140,6 +140,170 @@ class Randomizer(unittest.TestCase):
         page.eval_on_selector('.rando-mode button[data-mode="detailed"]', CLICK)
         self.assertEqual((self.get(page, "stats"), self.get(page, "catchEmAll")), ("off", True))
 
+    def fill_starters(self, page, names):
+        for field, name in zip(page.locator(".rando-starter").all(), names):
+            field.evaluate("(field, name) => { field.value = name; field.dispatchEvent(new Event('input', {bubbles: true})); }", name)
+
+    def load_preset(self, page, options):
+        page.evaluate("""options => {
+            localStorage.setItem('pklab.randoPresets', JSON.stringify({Test: options}));
+            renderPresets();
+            document.getElementById('randoPresetLoad').click();
+        }""", options)
+
+    def test_custom_creation_waits_for_current_species_and_valid_names(self):
+        page = self.page()
+        held = []
+        page.route("**/data/fiche/vg_6.json", held.append)
+        self.choose(page, "POKEMON B2")
+        self.set(page, "starters", "custom")
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 649")
+        self.fill_starters(page, ("Vipélierre", "Gruikui", "Moustillon"))
+        with page.expect_request("**/data/fiche/vg_6.json"):
+            self.choose(page, "EMERALD")
+        self.assertTrue(page.locator("#randoGo").is_disabled())
+        page.eval_on_selector("#randoGo", CLICK)
+        self.assertEqual(self.asked, [])
+        held[0].fallback()
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 386")
+        self.assertTrue(page.locator("#randoGo").is_disabled())
+        self.fill_starters(page, ("Pikachu", "Évoli", "Mew"))
+        self.assertTrue(page.locator("#randoGo").is_enabled())
+        self.go(page)
+        self.assertEqual(self.asked[-1]["starterList"], [25, 133, 151])
+
+    def test_preset_keeps_starter_ids_when_current_game_cannot_use_them(self):
+        page = self.page()
+        self.choose(page, "GOLD")
+        self.load_preset(page, {"starters": "custom", "starterList": [495, 498, 501]})
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 251")
+        self.assertEqual(page.locator(".rando-starter").first.input_value(), "")
+        self.choose(page, "POKEMON B2")
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 649")
+        self.assertEqual(page.locator(".rando-starter").first.input_value(), "Vipélierre")
+        self.go(page)
+        self.assertEqual(self.asked[-1]["starterList"], [495, 498, 501])
+
+    def test_reload_keeps_saved_starters_even_if_first_rom_is_older(self):
+        page = self.page()
+        self.choose(page, "POKEMON B2")
+        self.set(page, "starters", "custom")
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 649")
+        self.fill_starters(page, ("Vipélierre", "Gruikui", "Moustillon"))
+        self.go(page)
+        self.assertEqual(self.asked[-1]["starterList"], [495, 498, 501])
+        self.start(page)
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 251")
+        self.choose(page, "POKEMON B2")
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 649")
+        self.assertEqual(page.locator(".rando-starter").first.input_value(), "Vipélierre")
+
+    def test_legacy_custom_preset_does_not_inherit_visible_starters(self):
+        page = self.page()
+        self.choose(page, "EMERALD")
+        self.set(page, "starters", "custom")
+        page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 386")
+        self.fill_starters(page, ("Pikachu", "Évoli", "Mew"))
+        self.load_preset(page, {"starters": "custom"})
+        self.assertEqual(page.locator(".rando-starter").evaluate_all("fields => fields.map(field => field.value)"),
+                         ["", "", ""])
+        self.assertTrue(page.locator("#randoGo").is_disabled())
+
+    def test_old_rom_list_response_does_not_undo_latest_pick(self):
+        page = self.page()
+        new_rom = {"path": "C:/r/NEW.nds", "name": "NEW", "game": "POKEMON B2"}
+        held = []
+
+        def lists(route):
+            if held:
+                route.fulfill(json={"roms": ROMS + [new_rom]})
+            else:
+                held.append(route)
+
+        page.route("**/api/rando-roms", lists)
+        page.route("**/api/rando-pick", lambda route: route.fulfill(json={"ok": True, "rom": new_rom}))
+        with page.expect_request("**/api/rando-roms"):
+            page.evaluate("() => { window.oldList = loadRandoRoms(); }")
+        page.eval_on_selector("#randoPick", CLICK)
+        page.wait_for_function("() => randoRom.value === 'C:/r/NEW.nds'")
+        held[0].fulfill(json={"roms": ROMS})
+        page.evaluate("() => window.oldList")
+        self.assertEqual(page.input_value("#randoRom"), new_rom["path"])
+
+    def test_manual_rom_choice_takes_precedence_over_pending_pick(self):
+        page = self.page()
+        new_rom = {"path": "C:/r/NEW.nds", "name": "NEW", "game": "POKEMON B2"}
+        held = []
+        page.route("**/api/rando-roms", held.append)
+        page.route("**/api/rando-pick", lambda route: route.fulfill(json={"ok": True, "rom": new_rom}))
+        with page.expect_request("**/api/rando-roms"):
+            page.eval_on_selector("#randoPick", CLICK)
+        self.choose(page, "RUBY")
+        held[0].fulfill(json={"roms": ROMS + [new_rom]})
+        page.wait_for_function("() => [...randoRom.options].some(option => option.value === 'C:/r/NEW.nds')")
+        self.assertEqual(page.input_value("#randoRom"), "C:/r/RUBY.rom")
+
+    def test_unsupported_values_are_neutral_in_post_and_remembered(self):
+        page = self.page()
+        self.choose(page, "POKEMON B2")
+        self.set(page, "evolutions", "everyLevel")
+        self.set(page, "abilities", "random")
+        self.set(page, "fullHM", True)
+        self.choose(page, "GOLD")
+        self.go(page)
+        self.assertEqual((self.asked[-1]["evolutions"], self.asked[-1]["abilities"]), ("off", "off"))
+        self.choose(page, "POKEMON US")
+        self.go(page)
+        self.assertFalse(self.asked[-1]["fullHM"])
+        self.choose(page, "POKEMON B2")
+        self.assertEqual(self.get(page, "evolutions"), "everyLevel")
+        self.assertEqual(self.get(page, "abilities"), "random")
+        self.assertTrue(self.get(page, "fullHM"))
+
+    def test_filters_require_an_effective_randomization_parent(self):
+        page = self.page()
+        self.choose(page, "POKEMON B2")
+        self.set(page, "evolutions", "everyLevel")
+        self.set(page, "learnsets", "off")
+        self.set(page, "tmMoves", "off")
+        self.set(page, "tutorMoves", "random")
+        self.set(page, "goodDamaging", 80)
+        self.choose(page, "POKEMON Y")
+        self.assertLessEqual({"evoSimilar", "evoSameType", "noGameBreaking", "goodDamaging"}, self.off(page))
+        self.go(page)
+        self.assertEqual(self.asked[-1]["goodDamaging"], 0)
+        self.assertFalse(self.asked[-1]["evoSimilar"])
+        self.choose(page, "POKEMON B2")
+        self.assertNotIn("goodDamaging", self.off(page))
+        self.set(page, "evolutions", "random")
+        self.assertFalse({"evoSimilar", "evoSameType"} & self.off(page))
+
+    def test_simple_league_needs_randomized_trainers(self):
+        page = self.page(mode="simple")
+        self.choose(page, "POKEMON B2")
+        page.eval_on_selector("#simpleLeague", CLICK)
+        page.eval_on_selector('.rando-level[data-level="decouverte"]', CLICK)
+        self.assertTrue(page.locator("#simpleLeague").is_disabled())
+        self.go(page)
+        self.assertEqual((self.asked[-1]["trainers"], self.asked[-1]["e4Unique"]), ("off", False))
+        page.eval_on_selector('.rando-level[data-level="aventure"]', CLICK)
+        self.assertTrue(page.locator("#simpleLeague").is_checked())
+        self.go(page)
+        self.assertTrue(self.asked[-1]["e4Unique"])
+
+    def test_proto_is_a_regular_preset_name(self):
+        page = self.page()
+        self.set(page, "stats", "shuffle")
+        page.eval_on_selector("#randoPresetName", "(e) => { e.value = '__proto__'; }")
+        page.eval_on_selector("#randoPresetSave", CLICK)
+        self.start(page)
+        self.assertEqual(page.input_value("#randoPresetSel"), "__proto__")
+        self.set(page, "stats", "off")
+        page.eval_on_selector("#randoPresetLoad", CLICK)
+        self.assertEqual(self.get(page, "stats"), "shuffle")
+        page.eval_on_selector("#randoPresetDel", CLICK)
+        self.assertEqual(page.input_value("#randoPresetSel"), "")
+
     def test_levels_do_not_promise_what_total_cancels(self):
         page = self.page(mode="simple")
         fair = "l => l.map(e => !e.hidden)"
@@ -158,6 +322,20 @@ class Randomizer(unittest.TestCase):
             self.assertEqual(page.eval_on_selector('[data-opt="fullHM"]', "e => e.closest('label').title"), words[0])
             self.assertIn(words[1], page.eval_on_selector('[data-opt="fossilSimilar"]', "e => e.closest('label').textContent"))
             self.assertIn(words[2], page.eval_on_selector(".rando-fair", "e => e.textContent"))
+
+    def test_starter_status_is_translated_when_preset_is_incompatible(self):
+        messages = {
+            "fr": "Certains starters mémorisés ne sont pas disponibles dans ce jeu.",
+            "en": "Some saved starters are unavailable in this game.",
+            "es": "Algunos iniciales guardados no están disponibles en este juego.",
+        }
+        for lang, message in messages.items():
+            with self.subTest(lang=lang):
+                page = self.page(lang)
+                self.choose(page, "GOLD")
+                self.load_preset(page, {"starters": "custom", "starterList": [495, 498, 501]})
+                page.wait_for_function("() => document.querySelectorAll('#randoSpecies option').length === 251")
+                self.assertEqual(page.locator("#randoStarterStatus").text_content(), message)
 
 
 if __name__ == "__main__":
