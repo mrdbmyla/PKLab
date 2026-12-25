@@ -992,6 +992,10 @@ impl Player {
                 self.playing()?;
                 Some(json!({"menu": [{"label": app.say(SETTINGS), "items": []}]}))
             }
+            "/api/rom-fiche" => {
+                let side = side_path(Path::new(py::stem(&self.playing()?.rom)));
+                serde_json::from_slice(&std::fs::read(side).ok()?).ok()
+            }
             "/api/detect-status" => {
                 let session = held(&self.session);
                 let (detected, game) = session.as_ref().map(Session::detected)?;
@@ -1106,6 +1110,11 @@ impl Player {
                 } else {
                     json!({"ok": false})
                 }
+            }
+            "/api/attention" => {
+                self.playing()?;
+                app.desktop.attract();
+                json!({"ok": true})
             }
             "/api/embed-visibility" => {
                 self.stage.arrange(|layout| {

@@ -43,6 +43,7 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 | `.sav` écrits par `rgba`, relus | diagnostic Python de PKLab : `ok` sur 8 ; mGBA relancé à froid avec ces fichiers : 8 parties sur 8 rouvertes (`sortie_relecture/planche.png`) |
 | ROMs de test GBA | mêmes valeurs que mGBA sur les 13 |
 | Son GBA (25/12) | Rubis en combat, une image entière : quatre canaux, files et échantillons numériques identiques à mGBA à chaque instruction relevée. Mélange final NON comparé (absent des états mGBA) ; GB NON comparé ; NON écouté |
+| Routes de la page (25/12) | les 75 adresses `/api/` appelées ont une réponse ; deux répondaient toujours « échec » : `/api/rom-fiche` (la fiche d'un jeu randomisé montrait les données d'origine) et `/api/attention` (clignotement à un shiny). Corrigées, test `a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player`. `/api/embedded-menu-command` reste sans effet : plus de menu d'émulateur |
 | Heure en jeu (25/12) | Or, même `.sav` : « Vendredi 7:19 » dans PKLab Rust comme dans mGBA (`horloge_fen.py`). Soleil : 25/12/2026 11:26, l'heure du PC. NON vu : Cristal, Rubis, Saphir, Émeraude ; DS relue par le banc, sauvegardes d'essai sans Pokémontre |
 | ROMs de test GB | chaque échec mooneye de `rgba` échoue aussi sous mGBA, sauf `mgb_oam_dma_halt_sprites`, sans verdict des deux côtés ; mGBA choisit seul le modèle, donc les verdicts CGB forcés ne sont pas comparés. blargg `03` et `06` : même texte tronqué que mGBA ; `dmg_sound` (n° 10) et `oam_bug` (2, 4, 5, 7, 8) : mêmes échecs et mêmes codes que mGBA après 3 000 images (`mgba_blargg.py`) |
 
@@ -117,10 +118,13 @@ Rapporté par le sous-agent, sauf la ligne « Contrôle ».
 | Sauvegarde vers Azahar et retour | oui | oui | oui | oui |
 
 - Sauvegardes par journal (`host_archive.rs`, relu par l'orchestrateur) : ancienne sauvegarde intacte 8 coupures sur 8, reprise 12 sur 12. Avant ce correctif, une coupure abîmait 4 à 14 blocs.
-- À fermer à l'intégration : `format` efface la sauvegarde sans copie de secours ; sans `.format` marqué `duplicate_data`, l'écriture est directe ; `Cargo.lock` cite encore `3dsrecomp`.
+- Fermé : `format` et `delete` gardent une copie (`savedata-secours`, console 1 seulement, sans limite : elle peut être la seule trace d'une sauvegarde). Reste : sans `.format` marqué `duplicate_data`, l'écriture est directe ; `Cargo.lock` cite encore `3dsrecomp`.
 - Cœurs économes de Windows : RO tombe à 43 i/s avec JIT. PKLab devra choisir les cœurs rapides.
 - Dix minutes de touches au hasard par jeu, état final identique avec JIT et avec lots.
-- NON testé : son écouté, combat de dresseur Hardcore 7G, vraie partie, coupures avec JIT actif, code modifié dans le bloc en cours (vu au bloc suivant).
+- Lot 2 (25/12/2026), détails dans `_3dstest/rust_ctr4/RESULTAT_2.md` : sauvegarde en jeu et reprise sur RO ; six triches identiques à Python sur RO et US, Multi Exp vérifiée en combat (code modifié sous JIT, dans les deux sens) ; 36 coupures avec JIT, fichier du joueur toujours valide ; argent, équipe, sac et position égaux à Azahar (Y : position non comparée) ; combats égaux à Python sur RO, US, Y et sur RO et S randomisés.
+- `extdata` : reprise d'Azahar au lancement sans rien remplacer, conservée dans la console 1, y compris après une chasse ; ne revient pas vers Azahar.
+- Sauvegarde 3DS écrite chez le joueur en moins de 0,5 s (1,3 s avant).
+- NON testé : son écouté, combat de dresseur Hardcore 7G, longue partie, coupure de courant, Saphir Alpha, X, Lune, Ultra-Lune.
 - Licences : zakuro MIT, cranelift 0.135 Apache-2.0 avec exception LLVM.
 
 ## Étape 0 : fenêtre
@@ -293,7 +297,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `save_gen7.py` | 228 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `save_repair.py` | 924 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `shiny4.py` | 801 | pklab-live | porté | `pklab-play` ; prouvé sur Émeraude et SoulSilver, seuil shiny forcé ; copie `.avant_shiny4_garde` dans tous les jeux ; 3DS : ligne suivante ; Soul Link sur quatre parties : test `faint` sur les parties hors combat (3 K.O., combat épargné), NON vu en vraie partie |
-| `shiny4_azahar.py` | 470 | pklab-play (`hunt/ctr.rs`) | porté | quatre consoles intégrées au lieu de copies d'Azahar ; sans fenêtre sur US, S, Y et Rubis Oméga : hasards différents, 60 i/s, arrêt sur un adversaire shiny écrit en mémoire (RO, Y, US), sauvegarde intacte même processus tué ; vraie fenêtre sur Soleil (`ctr_chasse_fen.py`) : grille, tactile par case, reset, quitter, garder, sauvegarde en jeu, copie de secours exacte, relance. NON testé : X, Saphir Alpha, Lune, Ultra-Lune, son, shiny naturel, longue chasse. Chaque chasse laisse environ 2 Mo dans `savedata-secours`, jamais effacés |
+| `shiny4_azahar.py` | 470 | pklab-play (`hunt/ctr.rs`) | porté | quatre consoles intégrées au lieu de copies d'Azahar ; sans fenêtre sur US, S, Y et Rubis Oméga : hasards différents, 60 i/s, arrêt sur un adversaire shiny écrit en mémoire (RO, Y, US), sauvegarde intacte même processus tué ; vraie fenêtre sur Soleil (`ctr_chasse_fen.py`) : grille, tactile par case, reset, quitter, garder, sauvegarde en jeu, copie de secours exacte, relance. NON testé : X, Saphir Alpha, Lune, Ultra-Lune, son, shiny naturel, longue chasse. Plus aucune copie laissée par les consoles 2 à 5 (25/12) |
 | `shiny_patch.py` | 385 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `social_client.py` | 449 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
 | `social_coop.py` | 557 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |

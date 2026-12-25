@@ -27,6 +27,7 @@ const A_KEY: u16 = 0x58;
 struct Seen {
     warned: Mutex<Vec<String>>,
     choice: Mutex<Option<bool>>,
+    attracted: Mutex<u32>,
 }
 
 #[derive(Clone, Default)]
@@ -51,6 +52,10 @@ impl Desktop for Fake {
 
     fn warn(&self, text: &str) {
         self.0.warned.lock().unwrap().push(text.into());
+    }
+
+    fn attract(&self) {
+        *self.0.attracted.lock().unwrap() += 1;
     }
 
     fn choose(&self, _text: &str) -> Option<bool> {
@@ -567,6 +572,27 @@ fn a_stuck_game_never_holds_the_page_nor_the_way_out() {
     assert_eq!(bench.warned().len(), 2);
     bench.post("stop", json!({}));
     *freed.lock().unwrap() = true;
+}
+
+#[test]
+fn a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player() {
+    let bench = Bench::new();
+    let plain = bench.cartridge("Un", &BUTTONS);
+    let mixed = bench.cartridge("Deux", &BUTTONS);
+    let sheet =
+        json!({"species": {"1": {"name": "Bulbizarre", "bs": [1, 2, 3]}}, "engineTypes": {}});
+    fs::write(bench.file("Deux.pklab.json"), sheet.to_string()).unwrap();
+    assert_eq!(bench.get("rom-fiche"), json!({"ok": false}));
+    assert_eq!(bench.post("attention", json!({}))["ok"], false);
+    bench.launch(&plain, false);
+    assert_eq!(bench.get("rom-fiche"), json!({"ok": false}));
+    bench.launch(&mixed, false);
+    assert_eq!(bench.get("rom-fiche"), sheet);
+    assert_eq!(bench.post("attention", json!({}))["ok"], true);
+    assert_eq!(*bench.fake.0.attracted.lock().unwrap(), 1);
+    fs::write(bench.file("Deux.pklab.json"), b"{").unwrap();
+    assert_eq!(bench.get("rom-fiche"), json!({"ok": false}));
+    bench.post("stop", json!({}));
 }
 
 #[test]
