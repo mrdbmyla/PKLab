@@ -250,16 +250,18 @@ impl Guest for Dual {
         let mut label = |partner: &Partner| names.draw(partner);
         let place = found.map(|(_, zone, x, y)| (x, y, zone));
         let visible = !self.glance.in_battle();
-        overlay.frame(
-            now,
-            &self.ram,
-            screen,
-            &self.shown,
-            place,
-            visible,
-            None,
-            &mut label,
-        );
+        core.with_depth(&mut |depth| {
+            overlay.frame(
+                now,
+                &self.ram,
+                screen,
+                &self.shown,
+                place,
+                visible,
+                depth.as_ref(),
+                &mut label,
+            );
+        });
     }
 }
 

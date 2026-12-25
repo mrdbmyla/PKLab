@@ -1,3 +1,4 @@
+use pklab_coop::ds::depth::Depth;
 use pklab_coop::gb::device::Device;
 use pklab_emu::ctr::{use_fast_cores, Nintendo3Ds, Options};
 use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator, Error};
@@ -65,6 +66,10 @@ pub trait Core: Emulator {
         true
     }
 
+    fn with_depth(&self, work: &mut dyn FnMut(Option<Depth>)) {
+        work(None);
+    }
+
     fn save_format(&self) -> Option<[u8; 16]> {
         None
     }
@@ -105,6 +110,14 @@ impl Core for NintendoDs {
 
     fn set_lid_closed(&mut self, closed: bool) {
         NintendoDs::set_lid_closed(self, closed);
+    }
+
+    fn with_depth(&self, work: &mut dyn FnMut(Option<Depth>)) {
+        let scene = self.scene();
+        work(Some(Depth {
+            colors: &scene.colors,
+            values: &scene.depths,
+        }));
     }
 }
 
