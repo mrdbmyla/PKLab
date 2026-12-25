@@ -199,11 +199,11 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_i18n.py` | 184 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
-| `bw2_coop_actor.py` | 438 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; plus de deux joueurs NON testés |
-| `bw2_coop_live.py` | 226 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; échanges complets vus sans fenêtre, dont objets et argent |
-| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python (230 490 actions) ; branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; écarts voulus : aucun envoi depuis un dialogue fermé, petite police |
-| `bw2_coop_party.py` | 280 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; plus de deux joueurs NON testés |
-| `bw2_coop_patch.py` | 195 | pklab-rom | porté | 107 cas et 11 ROMs identiques, rapporté ; copie préparée lancée puis effacée en vraie fenêtre Noire 2 |
+| `bw2_coop_actor.py` | 438 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2 et Blanche 2, autre joueur simulé ; plus de deux joueurs NON testés |
+| `bw2_coop_live.py` | 226 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2 et Blanche 2, autre joueur simulé ; échanges complets vus sans fenêtre, dont objets et argent |
+| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python (230 490 actions) ; branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2 et Blanche 2, autre joueur simulé ; écarts voulus : aucun envoi depuis un dialogue fermé, petite police |
+| `bw2_coop_party.py` | 280 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2 et Blanche 2, autre joueur simulé ; plus de deux joueurs NON testés |
+| `bw2_coop_patch.py` | 195 | pklab-rom | porté | 107 cas et 11 ROMs identiques, rapporté ; copie préparée lancée puis effacée en vraie fenêtre Noire 2 et Blanche 2 |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `bw2_coop_story.py` | 117 | pklab-coop | porté | branché ; victoires partagées désactivées comme dans PKLab |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
