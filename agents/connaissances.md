@@ -287,3 +287,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Image 3DS du cœur : 400 x 480, écran du bas au milieu de ses lignes (colonnes 40 à 360) ; le découper avant de l'afficher seul (`Piece.margin`, `cut` dans `stage.rs`).
 - Windows : `StretchBlt` HALFTONE directement sur la fenêtre peut montrer une bande de 32 pixels pas encore peinte (101 images sur 300 mesurées en 3DS « Haut en grand »). Agrandir dans une image hors écran puis `BitBlt` (0 sur 300).
 - Ne pas lire une capture dans le même lot d'appels que l'essai qui la produit : c'est l'ancienne image qui est lue.
+- Images des Pokémon (25/12) : l'utilisateur veut des sprites 2D pour tous les jeux, lissés, jamais les rendus 3D HOME. `data/sprites` a les 807 et leurs shiny en 2D, 6G et 7G comprises ; `_3dstest/hd_sprites/deux_d.py` en tire `data/hd`.
