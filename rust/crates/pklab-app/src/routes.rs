@@ -253,7 +253,7 @@ fn launch(app: &App, data: &Value) -> Outcome<Value> {
     let started = done.as_ref().ok().unwrap_or(&rom);
     Ok(json!({
         "ok": done.is_ok(),
-        "error": done.as_ref().err(),
+        "error": done.as_ref().err().map(|error| app.say(error)),
         "newGame": done.is_ok() && new_game,
         "rom": started,
     }))

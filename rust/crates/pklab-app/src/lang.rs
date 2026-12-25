@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
-const OWN: [(&str, &str, &str); 15] = [
+const OWN: [(&str, &str, &str); 28] = [
     ("Ouvrir", "Open", "Abrir"),
     (
         "Touches et écrans",
@@ -76,6 +76,71 @@ const OWN: [(&str, &str, &str); 15] = [
         "PKLab est déjà ouvert.",
         "PKLab is already open.",
         "PKLab ya está abierto.",
+    ),
+    (
+        "Termine la chasse ×4 avant de lancer une autre partie coop",
+        "Finish the ×4 hunt before starting another co-op game",
+        "Termina la búsqueda ×4 antes de iniciar otra partida cooperativa",
+    ),
+    (
+        "La console 3DS signale un problème :",
+        "The 3DS console reports a problem:",
+        "La consola 3DS informa de un problema:",
+    ),
+    (
+        "Lance d'abord un jeu compatible dans PKLab",
+        "Start a compatible game in PKLab first",
+        "Primero inicia un juego compatible en PKLab",
+    ),
+    (
+        "Termine la partie coop avant de lancer le ×4",
+        "Finish the co-op game before starting ×4",
+        "Termina la partida cooperativa antes de iniciar el ×4",
+    ),
+    (
+        "Sauvegarde en jeu pour terminer l’échange avant de lancer le ×4",
+        "Save in the game to finish the trade before starting ×4",
+        "Guarda en el juego para terminar el intercambio antes de iniciar el ×4",
+    ),
+    (
+        "dossier des états introuvable",
+        "save state folder not found",
+        "no se encuentra la carpeta de estados",
+    ),
+    (
+        "Type de jeu inconnu",
+        "Unknown game type",
+        "Tipo de juego desconocido",
+    ),
+    (
+        "La partie est fermée",
+        "The game is closed",
+        "El juego está cerrado",
+    ),
+    (
+        "La console s'est arrêtée",
+        "The console stopped",
+        "La consola se detuvo",
+    ),
+    (
+        "La sauvegarde n'a pas pu être reprise",
+        "The save could not be loaded",
+        "No se pudo recuperar la partida",
+    ),
+    (
+        "Le jeu ne répond plus",
+        "The game stopped responding",
+        "El juego ya no responde",
+    ),
+    (
+        "Partie inconnue",
+        "Unknown game",
+        "Partida desconocida",
+    ),
+    (
+        "Cette partie est arrêtée",
+        "This game has stopped",
+        "Esta partida está detenida",
     ),
 ];
 

@@ -146,6 +146,10 @@ fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
     }
 }
 
+fn refusal(app: &App, done: Result<(), String>) -> Option<String> {
+    done.err().map(|error| app.say(&error))
+}
+
 fn download(url: &str) -> Result<Option<Vec<u8>>, String> {
     let mut reply = match fetch::get(url, "*/*", DOWNLOAD_STEP) {
         Ok(reply) => reply,
@@ -1046,7 +1050,7 @@ impl Player {
             Some("load") => self.load_state(app),
             _ => return json!({"ok": false}),
         };
-        json!({"ok": done.is_ok(), "error": done.err()})
+        json!({"ok": done.is_ok(), "error": refusal(app, done)})
     }
 
     fn post(&self, app: &App, call: &Call) -> Option<Reply> {
@@ -1062,17 +1066,17 @@ impl Player {
             "/api/shiny4-start" => {
                 self.playing()?;
                 let done = self.hunt(app);
-                json!({"ok": done.is_ok(), "error": done.err()})
+                json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/shiny4-keep" => {
                 self.playing()?;
                 let index = data.get("i").and_then(whole);
                 let done = self.keep(app, index.and_then(|index| usize::try_from(index).ok()));
-                json!({"ok": done.is_ok(), "error": done.err()})
+                json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/shiny4-quit" => {
                 let done = self.leave_hunt(app);
-                json!({"ok": done.is_ok(), "error": done.err()})
+                json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/shiny4-reset" => {
                 let session = held(&self.session);
@@ -1095,7 +1099,7 @@ impl Player {
                 let cheat = data.get("cheat").map_or_else(String::new, py::shown);
                 let session = held(&self.session);
                 let done = session.as_ref()?.give(cheat.trim());
-                json!({"ok": done.is_ok(), "error": done.err()})
+                json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/redetect" => {
                 let session = held(&self.session);

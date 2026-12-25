@@ -596,6 +596,22 @@ fn a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player() {
 }
 
 #[test]
+fn a_refusal_is_told_in_the_language_of_the_player() {
+    let bench = Bench::new();
+    let rom = bench.cartridge("Un", &BUTTONS);
+    bench.launch(&rom, false);
+    for (lang, wanted) in [
+        ("fr", "Lance d'abord un jeu compatible dans PKLab"),
+        ("en", "Start a compatible game in PKLab first"),
+        ("es", "Primero inicia un juego compatible en PKLab"),
+    ] {
+        bench.app.speech.set(lang);
+        assert_eq!(bench.post("shiny4-start", json!({}))["error"], wanted);
+    }
+    bench.post("stop", json!({}));
+}
+
+#[test]
 fn any_game_leaves_the_screen_while_a_friend_is_watched() {
     let bench = Bench::new();
     let rom = bench.cartridge("Un", &BUTTONS);
