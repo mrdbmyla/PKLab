@@ -8,7 +8,7 @@ use crate::log::Log;
 use crate::pads::{PadDesk, Pads};
 use crate::prefs::Prefs;
 use crate::py;
-use crate::stage::{pieces, Area, Drawer, Stage};
+use crate::stage::{areas_3ds, pieces, ratio_3ds, Area, Drawer, Stage};
 use crate::trades::{self, Booth, Table};
 use crate::{coop, dual, gate, screens, settings, shortage, spectate, states};
 use chrono::{Local, Timelike};
@@ -142,7 +142,7 @@ fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
         ratio: Some(match model {
             Model::GameBoy => 10.0 / 9.0,
             Model::NintendoDs => dual::ratio(&prefs.screens),
-            Model::Nintendo3Ds => 5.0 / 6.0,
+            Model::Nintendo3Ds => ratio_3ds(&prefs.screens_3ds),
             _ => 1.5,
         }),
         season: identify_file(Path::new(rom)).and_then(|(_, game)| settings::season(app, game)),
@@ -559,38 +559,57 @@ impl Player {
 
     fn follow(&self, prefs: &Prefs, session: Option<&Session>) {
         self.desk.bind(prefs.pad_masks());
-        self.stage.set_screens(prefs.screens);
+        let model = session.map(|session| session.link.model());
+        self.stage.set_screens(prefs.screens_of(model));
         let Some(session) = session else {
             return;
         };
         let model = session.link.model();
         self.stage.controls.set_keymap(prefs.keymap(model));
-        if model == Model::NintendoDs {
-            let ratio = dual::ratio(&prefs.screens);
+        let ratio = match model {
+            Model::NintendoDs => Some(dual::ratio(&prefs.screens)),
+            Model::Nintendo3Ds => Some(ratio_3ds(&prefs.screens_3ds)),
+            _ => None,
+        };
+        if let Some(ratio) = ratio {
             session.reader.set_up(|setup| setup.ratio = Some(ratio));
         }
     }
 
     fn shown_settings(&self, app: &App, done: Result<(), String>) -> Value {
         let prefs = self.prefs(app);
-        let model = held(&self.session)
+        let console = held(&self.session)
             .as_ref()
-            .map(|session| match session.link.model() {
-                Model::NintendoDs | Model::Nintendo3Ds => "ds",
-                _ => "gb",
-            });
-        let preview = pieces((256, 384), PREVIEW, &prefs.screens);
-        let preview = preview.iter().map(|piece| {
+            .map(|session| session.link.model());
+        let model = console.map(|model| match model {
+            Model::NintendoDs | Model::Nintendo3Ds => "ds",
+            _ => "gb",
+        });
+        let on_3ds = console == Some(Model::Nintendo3Ds);
+        let preview: Vec<(bool, Area)> = if on_3ds {
+            let [top, bottom] = areas_3ds(PREVIEW, &prefs.screens_3ds);
+            let top = top.map(|shown| (true, shown));
+            top.into_iter()
+                .chain(bottom.map(|shown| (false, shown)))
+                .collect()
+        } else {
+            let shown = pieces((256, 384), PREVIEW, &prefs.screens);
+            let shown = shown
+                .iter()
+                .map(|piece| (piece.first_row == 0, piece.shown));
+            shown.collect()
+        };
+        let preview = preview.into_iter().map(|(top, shown)| {
             let Area {
                 x,
                 y,
                 width,
                 height,
-            } = piece.shown;
-            json!({"top": piece.first_row == 0, "x": x, "y": y, "width": width, "height": height})
+            } = shown;
+            json!({"top": top, "x": x, "y": y, "width": width, "height": height})
         });
         json!({
-            "ok": done.is_ok(), "error": done.err(), "model": model,
+            "ok": done.is_ok(), "error": done.err(), "model": model, "on3ds": on_3ds,
             "settings": prefs.json(), "preview": preview.collect::<Vec<_>>(),
         })
     }

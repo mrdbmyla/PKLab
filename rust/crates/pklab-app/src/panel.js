@@ -45,7 +45,8 @@
     #gamePanel button.gp[aria-pressed="true"] { border-color: var(--accent); }
     #gamePanel :is(button, input):focus-visible { outline: 2px solid var(--text); outline-offset: -4px; }
     #gamePanel .gp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-    #gamePanel .gp-row > span { min-width: 96px; color: var(--text-dim); }
+    #gamePanel .gp-row[role=group] { padding-left: 104px; }
+    #gamePanel .gp-row > span { width: 96px; margin-left: -104px; color: var(--text-dim); }
     #gamePanel .gp-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 28px; }
     #gamePanel .gp-key { display: grid; grid-template-columns: 72px 1fr 1fr; gap: 6px; align-items: center; }
     #gamePanel .gp-key b { font-weight: 700; }
@@ -142,8 +143,9 @@
     ];
   };
   const screensPart = () => {
-    const now = data.settings.screens;
-    const set = (name, value) => change({action: 'set', part: 'screens', screens: {[name]: value}});
+    const part = data.on3ds ? 'screens3ds' : 'screens';
+    const now = data.settings[part];
+    const set = (name, value) => change({action: 'set', part, screens: {[name]: value}});
     const pick = (label, name, choices) => make('div', {className: 'gp-row', role: 'group', ariaLabel: label}, make('span', {textContent: label}),
       ...choices.map(([value, text]) => {
         const el = button(text, () => set(name, value), {ariaPressed: String(now[name] === value)});
@@ -159,15 +161,15 @@
     const view = make('div', {className: 'gp-view', ariaHidden: 'true'}, ...data.preview.map(({top, x, y, width, height}) =>
       make('div', {className: top ? '' : 'low', textContent: width > 40 && height > 16 ? (top ? t.top : t.bottom) : '', style: `left:${x}px;top:${y}px;width:${width}px;height:${height}px`})));
     return [
-      make('h3', {textContent: t.screens}),
+      make('h3', {textContent: data.on3ds ? t.screens.replace('DS', '3DS') : t.screens}),
       make('div', {className: 'gp-screens'}, make('div', {},
         pick(t.layout, 'ScreenLayout', t.layouts.map((text, value) => [value, text])),
         pick(t.size, 'ScreenSizing', t.sizes.map((text, at) => [SIZES[at], text])),
-        pick(t.turn, 'ScreenRotation', [0, 1, 2, 3].map(value => [value, `${value * 90}°`])),
+        data.on3ds ? '' : pick(t.turn, 'ScreenRotation', [0, 1, 2, 3].map(value => [value, `${value * 90}°`])),
         pick(t.gap, 'ScreenGap', [0, 8, 32, 64, 90].map(value => [value, value ? String(value) : t.noGap])),
         check(t.swap, 'ScreenSwap'), check(t.whole, 'IntegerScaling'),
         now.ScreenSizing === 4 ? make('p', {textContent: t.noTouch}) : null,
-        button(t.resetScreens, () => change({action: 'reset', part: 'screens'}))), view),
+        button(t.resetScreens, () => change({action: 'reset', part}))), view),
     ];
   };
   const draw = spot => {

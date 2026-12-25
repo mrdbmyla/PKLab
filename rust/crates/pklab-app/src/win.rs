@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 use crate::app::held;
 use crate::dual::Screens;
-use crate::stage::{grid, pieces, smoothed, turned, Area, Stage, Wanted};
+use crate::stage::{cut, grid, pieces, turned, Area, Stage, Wanted};
 use pklab_play::Image;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -225,14 +225,26 @@ extern "system" fn answer(own: HWND, message: co::WM, first: usize, second: isiz
     unsafe { own.DefWindowProc(winsafe::msg::Wm::new(message, first, second)) }
 }
 
+type Sheet = Option<(
+    winsafe::guard::DeleteObjectGuard<winsafe::HBITMAP>,
+    i32,
+    i32,
+)>;
+
+fn sized(canvas: &mut Sheet, screen: &winsafe::HDC, size: (i32, i32)) -> winsafe::SysResult<()> {
+    let same = |known: &(_, i32, i32)| (known.1, known.2) == size;
+    if !canvas.as_ref().is_some_and(same) {
+        let made = screen.CreateCompatibleBitmap(size.0, size.1)?;
+        *canvas = Some((made, size.0, size.1));
+    }
+    Ok(())
+}
+
 #[derive(Default)]
 struct Brush {
     bytes: Vec<u8>,
-    canvas: Option<(
-        winsafe::guard::DeleteObjectGuard<winsafe::HBITMAP>,
-        i32,
-        i32,
-    )>,
+    canvas: Sheet,
+    back: Sheet,
 }
 
 fn blacken(own: &HWND) -> winsafe::SysResult<()> {
@@ -260,20 +272,40 @@ impl Brush {
         }
         let size = (cell.width, cell.height);
         let screen = own.GetDC()?;
-        screen.SetStretchBltMode(co::STRETCH_MODE::HALFTONE)?;
+        let mode = if screens.integer {
+            co::STRETCH_MODE::COLORONCOLOR
+        } else {
+            co::STRETCH_MODE::HALFTONE
+        };
+        sized(&mut self.back, &screen, size)?;
+        let hidden = screen.CreateCompatibleDC()?;
+        hidden.SetStretchBltMode(mode)?;
         let width = image.width as usize;
         for piece in pieces((image.width, image.height), size, screens) {
-            let first = piece.first_row * width;
-            let pixels = image.pixels.get(first..first + piece.rows * width);
-            let pixels = pixels.unwrap_or_default();
-            let (pixels, width) = smoothed(pixels, width, piece.shown);
+            let (pixels, width) = cut(&image.pixels, width, &piece, screens.integer);
             let (wide, tall) = turned(&pixels, width, piece.rotation, &mut self.bytes);
-            let shown = Area {
-                x: cell.x + piece.shown.x,
-                y: cell.y + piece.shown.y,
-                ..piece.shown
+            let shown = piece.shown;
+            self.stretch(&screen, &hidden, (wide as i32, tall as i32), shown)?;
+            let Some((back, ..)) = &self.back else {
+                return Ok(());
             };
-            self.stretch(&screen, (wide as i32, tall as i32), shown)?;
+            let _held = hidden.SelectObject(&**back)?;
+            screen.BitBlt(
+                POINT {
+                    x: cell.x + shown.x,
+                    y: cell.y + shown.y,
+                },
+                SIZE {
+                    cx: shown.width,
+                    cy: shown.height,
+                },
+                &hidden,
+                POINT {
+                    x: shown.x,
+                    y: shown.y,
+                },
+                co::ROP::SRCCOPY,
+            )?;
         }
         Ok(())
     }
@@ -281,15 +313,12 @@ impl Brush {
     fn stretch(
         &mut self,
         screen: &winsafe::HDC,
+        hidden: &winsafe::HDC,
         from: (i32, i32),
         shown: Area,
     ) -> winsafe::SysResult<()> {
-        let same = |known: &(_, i32, i32)| (known.1, known.2) == from;
-        if !self.canvas.as_ref().is_some_and(same) {
-            let made = screen.CreateCompatibleBitmap(from.0, from.1)?;
-            self.canvas = Some((made, from.0, from.1));
-        }
-        let Some((canvas, ..)) = &self.canvas else {
+        sized(&mut self.canvas, screen, from)?;
+        let (Some((canvas, ..)), Some((back, ..))) = (&self.canvas, &self.back) else {
             return Ok(());
         };
         let mut info = winsafe::BITMAPINFO::default();
@@ -302,7 +331,8 @@ impl Brush {
         screen.SetDIBits(canvas, 0, rows, &self.bytes, &info, co::DIB::RGB_COLORS)?;
         let source = screen.CreateCompatibleDC()?;
         let _held = source.SelectObject(&**canvas)?;
-        screen.StretchBlt(
+        let _back = hidden.SelectObject(&**back)?;
+        hidden.StretchBlt(
             POINT {
                 x: shown.x,
                 y: shown.y,

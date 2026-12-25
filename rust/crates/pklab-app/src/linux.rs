@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::stage::{grid, pieces, smoothed, turned, Area, Stage, Wanted};
+use crate::stage::{cut, grid, pieces, turned, Area, Stage, Wanted};
 use gtk::gdk::{self, EventMask, ModifierType};
 use gtk::glib::{ControlFlow, Propagation};
 use gtk::prelude::*;
@@ -199,9 +199,7 @@ fn draw(
         (cell.width, cell.height),
         screens,
     ) {
-        let first = piece.first_row * width;
-        let pixels = image.pixels.get(first..first + piece.rows * width);
-        let (pixels, width) = smoothed(pixels.unwrap_or_default(), width, piece.shown);
+        let (pixels, width) = cut(&image.pixels, width, &piece, screens.integer);
         let mut bytes = vec![];
         let (wide, tall) = turned(&pixels, width, piece.rotation, &mut bytes);
         if bytes.is_empty() {
@@ -219,7 +217,11 @@ fn draw(
             f64::from(shown.height) / f64::from(rows),
         );
         to.set_source_surface(&picture, 0.0, 0.0)?;
-        to.source().set_filter(gtk::cairo::Filter::Good);
+        to.source().set_filter(if screens.integer {
+            gtk::cairo::Filter::Nearest
+        } else {
+            gtk::cairo::Filter::Good
+        });
         to.rectangle(0.0, 0.0, f64::from(columns), f64::from(rows));
         to.fill()?;
         to.restore()?;

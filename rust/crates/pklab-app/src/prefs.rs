@@ -46,8 +46,11 @@ pub struct Prefs {
     pub gb: Keymap,
     pub pad: Vec<String>,
     pub screens: Screens,
+    pub screens_3ds: Screens,
     own: Map<String, Value>,
 }
+
+pub const ON_3DS: &str = "screens3ds";
 
 fn mgba_folder() -> PathBuf {
     let folder = if cfg!(windows) {
@@ -167,11 +170,16 @@ impl Prefs {
         for (name, value) in saved("screens").as_object().into_iter().flatten() {
             set_screen(&mut screens, name, &value.to_string());
         }
+        let mut screens_3ds = Screens::default();
+        for (name, value) in saved(ON_3DS).as_object().into_iter().flatten() {
+            set_screen(&mut screens_3ds, name, &value.to_string());
+        }
         Self {
             ds,
             gb,
             pad,
             screens,
+            screens_3ds,
             own,
         }
     }
@@ -181,6 +189,13 @@ impl Prefs {
             Model::NintendoDs => self.ds.clone(),
             Model::Nintendo3Ds => self.ds.clone().with_stick(),
             _ => self.gb.clone(),
+        }
+    }
+
+    pub fn screens_of(&self, model: Option<Model>) -> Screens {
+        match model {
+            Some(Model::Nintendo3Ds) => self.screens_3ds,
+            _ => self.screens,
         }
     }
 
@@ -198,6 +213,7 @@ impl Prefs {
         json!({
             "ds": keys_json(&self.ds, true), "gb": keys_json(&self.gb, false),
             "pad": self.pad_json(), "screens": screens_json(&self.screens),
+            ON_3DS: screens_json(&self.screens_3ds),
         })
     }
 
@@ -207,7 +223,7 @@ impl Prefs {
         let part = text("part");
         let mut next = self.clone();
         match (text("action"), part) {
-            ("reset", "ds" | "gb" | "pad" | "screens") => {
+            ("reset", "ds" | "gb" | "pad" | "screens" | ON_3DS) => {
                 let mut own = self.own.clone();
                 own.remove(part);
                 next = Self::build(app, own);
@@ -250,15 +266,20 @@ impl Prefs {
                 let shown = next.pad_json();
                 next.own.insert(part.into(), shown);
             }
-            ("set", "screens") => {
+            ("set", "screens" | ON_3DS) => {
+                let screens = if part == ON_3DS {
+                    &mut next.screens_3ds
+                } else {
+                    &mut next.screens
+                };
                 let given = py::field(data, "screens");
                 let given = given.as_object().ok_or_else(refused)?;
                 for (name, value) in given {
-                    if !set_screen(&mut next.screens, name, &value.to_string()) {
+                    if !set_screen(screens, name, &value.to_string()) {
                         return Err(refused());
                     }
                 }
-                let shown = screens_json(&next.screens);
+                let shown = screens_json(screens);
                 next.own.insert(part.into(), shown);
             }
             _ => return Err(refused()),

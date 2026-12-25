@@ -11,6 +11,7 @@ pub struct Screens {
     pub swapped: bool,
     pub top_aspect: u8,
     pub bottom_aspect: u8,
+    pub part: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -147,7 +148,7 @@ fn aspect(kind: u8, width: f64, height: f64) -> f64 {
     }
 }
 
-fn whole(scale: f64, integer: bool) -> f64 {
+pub fn whole(scale: f64, integer: bool) -> f64 {
     if integer && scale >= 1.0 {
         scale.floor()
     } else {
@@ -283,6 +284,7 @@ mod tests {
                 swapped: set(5) == 1,
                 top_aspect: set(6) as u8,
                 bottom_aspect: set(7) as u8,
+                part: 0,
             };
             let size = |at: usize| case[at].as_f64().unwrap();
             let (top, bottom) = place(size(0), size(1), &screens).unwrap();

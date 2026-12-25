@@ -434,6 +434,11 @@ fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     let single = set(json!({"action": "set", "part": "screens", "screens": screens}));
     assert_eq!(single["preview"].as_array().unwrap().len(), 1);
     assert_eq!(bench.stage.screens().sizing, 4);
+    let beside = json!({"ScreenLayout": 1, "ScreenGap": 32});
+    let other = set(json!({"action": "set", "part": "screens3ds", "screens": beside}));
+    assert_eq!(other["settings"]["screens3ds"]["ScreenGap"], 32);
+    assert_eq!(other["settings"]["screens"]["ScreenGap"], 0);
+    assert_eq!(other["settings"]["screens"]["ScreenSizing"], 4);
     let kept = fs::read(bench.folder.path().join("reglages_jeu.json")).unwrap();
     let again = Bench::new();
     fs::write(again.folder.path().join("reglages_jeu.json"), kept).unwrap();
@@ -443,6 +448,7 @@ fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
         (&json!(0x5A), &json!("South"))
     );
     assert_eq!(settings["screens"]["ScreenSwap"], true);
+    assert_eq!(settings["screens3ds"]["ScreenLayout"], 1);
     let back = set(json!({"action": "reset", "part": "ds"}));
     assert_eq!(back["settings"]["ds"]["A"], 74);
     assert_eq!(back["settings"]["pad"]["A"], "South");
