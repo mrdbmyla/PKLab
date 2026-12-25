@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 use crate::app::held;
 use crate::dual::Screens;
-use crate::stage::{grid, pieces, turned, Area, Stage, Wanted};
+use crate::stage::{grid, pieces, smoothed, turned, Area, Stage, Wanted};
 use pklab_play::Image;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -260,13 +260,14 @@ impl Brush {
         }
         let size = (cell.width, cell.height);
         let screen = own.GetDC()?;
-        screen.SetStretchBltMode(co::STRETCH_MODE::COLORONCOLOR)?;
+        screen.SetStretchBltMode(co::STRETCH_MODE::HALFTONE)?;
         let width = image.width as usize;
         for piece in pieces((image.width, image.height), size, screens) {
             let first = piece.first_row * width;
             let pixels = image.pixels.get(first..first + piece.rows * width);
             let pixels = pixels.unwrap_or_default();
-            let (wide, tall) = turned(pixels, width, piece.rotation, &mut self.bytes);
+            let (pixels, width) = smoothed(pixels, width, piece.shown);
+            let (wide, tall) = turned(&pixels, width, piece.rotation, &mut self.bytes);
             let shown = Area {
                 x: cell.x + piece.shown.x,
                 y: cell.y + piece.shown.y,

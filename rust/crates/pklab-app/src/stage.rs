@@ -196,6 +196,43 @@ pub fn pieces(image: (u32, u32), size: (i32, i32), screens: &Screens) -> Vec<Pie
     top.into_iter().chain(bottom).collect()
 }
 
+fn doubled(pixels: &[u32], width: usize) -> Vec<u32> {
+    let mut out = Vec::with_capacity(pixels.len() * 4);
+    let rows: Vec<&[u32]> = pixels.chunks_exact(width.max(1)).collect();
+    for (y, row) in rows.iter().enumerate() {
+        let above = y.checked_sub(1).and_then(|y| rows.get(y)).unwrap_or(row);
+        let below = rows.get(y + 1).unwrap_or(row);
+        let mut under = Vec::with_capacity(width * 2);
+        let mut left = row.first().copied().unwrap_or_default();
+        let columns = row.iter().zip(above.iter()).zip(below.iter());
+        for (x, ((&own, &up), &down)) in columns.enumerate() {
+            let right = row.get(x + 1).copied().unwrap_or(own);
+            let pick = |met: bool, near: u32| if met { near } else { own };
+            let open = up != down && left != right;
+            out.push(pick(open && left == up, up));
+            out.push(pick(open && up == right, right));
+            under.push(pick(open && down == left, left));
+            under.push(pick(open && right == down, down));
+            left = own;
+        }
+        out.append(&mut under);
+    }
+    out
+}
+
+pub fn smoothed(pixels: &[u32], width: usize, shown: Area) -> (Vec<u32>, usize) {
+    let (mut pixels, mut width) = (pixels.to_vec(), width);
+    let wanted = shown.width.max(shown.height).unsigned_abs() as usize;
+    for _ in 0..2 {
+        if width.max(pixels.len() / width.max(1)) * 2 >= wanted {
+            break;
+        }
+        pixels = doubled(&pixels, width);
+        width *= 2;
+    }
+    (pixels, width)
+}
+
 pub fn turned(pixels: &[u32], width: usize, rotation: u8, bytes: &mut Vec<u8>) -> (usize, usize) {
     let height = pixels.len() / width.max(1);
     let (wide, tall) = if rotation % 2 == 1 {
@@ -670,6 +707,21 @@ mod tests {
         assert_eq!(pieces((256, 384), (50, 50), &tiny).len(), 2);
         let single = pieces((240, 160), (1216, 842), &beside);
         assert_eq!(single[0].shown, area(0, 15, 1216, 811));
+    }
+    #[test]
+    fn a_small_picture_grows_with_round_corners_and_the_same_colours() {
+        let stairs = [1, 2, 2, 1, 1, 2, 1, 1, 1];
+        let (grown, width) = smoothed(&stairs, 3, area(0, 0, 8, 8));
+        let expected = [
+            1, 1, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1,
+        ];
+        assert_eq!((grown.as_slice(), width), (&expected[..], 6));
+        let same = smoothed(&stairs, 3, area(0, 0, 3, 3));
+        assert_eq!(same, (stairs.to_vec(), 3));
+        let (large, width) = smoothed(&[7; 240 * 160], 240, area(0, 15, 1216, 811));
+        assert_eq!((large.len(), width), (960 * 640, 960));
+        assert!(large.iter().all(|pixel| *pixel == 7));
     }
     #[test]
     fn a_turned_picture_has_its_corner_where_the_touch_expects_it() {
