@@ -203,16 +203,16 @@ class Cards(unittest.TestCase):
             for side, sid in (("teamFoe", 248), ("teamMe", 3)):
                 for part in (".tb-card.shiny", ".tb-sheet.shiny"):
                     image = page.locator(f"#{side} {part} .tb-spr").first
-                    self.assertTrue(image.get_attribute("src").endswith(f"/data/sprites/shiny/{sid}.png"))
+                    self.assertTrue(image.get_attribute("src").endswith(f"/data/hd/shiny/{sid}.png"))
                     self.assertTrue(image.evaluate("e => e.naturalWidth > 0"))
             self.assertEqual(page.locator("#teamMe .tb-card.shiny").count(), 1)
-            self.assertTrue(page.locator("#teamMe .tb-card:not(.shiny) .tb-spr").first.get_attribute("src").endswith("/sprites/643.png"))
+            self.assertTrue(page.locator("#teamMe .tb-card:not(.shiny) .tb-spr").first.get_attribute("src").endswith("/hd/643.png"))
             golden = "e => getComputedStyle(e).backgroundImage"
             self.assertIn("radial-gradient", page.locator("#teamFoe .tb-card.shiny .tb-im").evaluate(golden))
             plate = "e => { const look = () => [getComputedStyle(e).background, getComputedStyle(e).border].join(), had = look(); e.classList.remove('shiny'); const plain = look(); e.classList.add('shiny'); return had === plain; }"
             for part in ("#teamMe .tb-card.shiny", "#teamFoe .tb-card.shiny", "#teamMe .tb-sheet.shiny", "#teamFoe .tb-sheet.shiny"):
                 self.assertTrue(page.locator(part).first.evaluate(plate), part)
-            self.assertIn("/data/sprites/shiny/", page.locator("#shinyAlert img").get_attribute("src"))
+            self.assertIn("/data/hd/shiny/", page.locator("#shinyAlert img").get_attribute("src"))
             self.assertEqual(page.evaluate(CHECK), [])
             page.close()
 

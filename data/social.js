@@ -38,7 +38,7 @@
     let lastGameLayout = null;
     const compactGameLayout = matchMedia("(max-width: 980px)");
     const pikachuEmoji = ":pikachu:";
-    const pikachuImage = '<img class="social-pokemon-emoji" src="/data/sprites/25.png" alt="Pikachu">';
+    const pikachuImage = '<img class="social-pokemon-emoji" src="/data/hd/25.png" alt="Pikachu">';
     const messageHtml = body => String(body ?? "").split(pikachuEmoji).map(safe).join(pikachuImage);
     const coopInviteTag = "[PKLab coop] ";
     const soulTag = "[PKLab soul] ";
@@ -142,7 +142,7 @@
     let hostMode = "coop";
     const friendCode = data => /^[0-9]{6}$/.test(data.short || "") ? data.short.slice(0, 3) + " " + data.short.slice(3) : data.me;
     const uiIcon = (path, cls = "social-i") => '<img class="' + cls + '" src="/data/ui/' + path + '.png" alt="" draggable="false">';
-    const empty = (text, species) => '<div class="social-empty"><img src="/data/sprites/' + species + '.png" alt="" draggable="false"><p class="social-muted">' +
+    const empty = (text, species) => '<div class="social-empty"><img src="/data/hd/' + species + '.png" alt="" draggable="false"><p class="social-muted">' +
         renderText(text) + '</p></div>';
     const snapHtml = (game, cls = "social-snap") => game ? '<img class="' + cls + '" src="/data/snaps/' + String(game).replace(/[^A-Z0-9]+/gi, "_") +
         '.png" alt="" draggable="false" onerror="this.remove()">' : "";
@@ -171,7 +171,7 @@
         const list = friends.filter(friend => friend.online);
         const online = list.length;
         $("socialLibraryLabel").textContent = tr("Amis") + (online ? " (" + online + ")" : "");
-        const faces = list.slice(0, 3).map(friend => '<span><img src="/data/sprites/' + (Number(friend.avatar) || 25) + '.png" alt="" draggable="false"></span>');
+        const faces = list.slice(0, 3).map(friend => '<span><img src="/data/hd/' + (Number(friend.avatar) || 25) + '.png" alt="" draggable="false"></span>');
         const html = '<span class="sp-av">' + (faces.join("") || '<span class="sp-ball"><img src="/data/ui/balls/friend_ball.png" alt="" draggable="false"></span>') +
             '</span><span class="sp-l">' + safe(tr("Amis")) + '</span>' + (online ? '<span class="sp-on"><i></i>' + online + " " + safe(tr("en ligne")) + '</span>' : "");
         if ($("socialPlay").dataset.rendered !== html) {
@@ -472,7 +472,7 @@
                 mon.hpCur + ' / ' + mon.hpMax + ' ' + renderText("PV") + '</span></div>' : "";
             const status = mon.hpCur === 0 ? '<span class="social-muted">' + renderText("K.O.") + "</span>" :
                 statusBadge(mon.status);
-            return '<button type="button" class="spectator-mon" data-party-slot="' + slot + '"><img src="/data/sprites/' + Number(mon.id) + '.png" alt="">' +
+            return '<button type="button" class="spectator-mon" data-party-slot="' + slot + '"><img src="/data/hd/' + Number(mon.id) + '.png" alt="">' +
                 '<div class="spectator-mon-info"><strong title="' + safe(name) + '">' + safe(name) +
                 (mon.shiny ? ' <span class="spectator-mon-shiny">✦</span>' : "") + '</strong>' +
                 '<div class="spectator-mon-meta"><span>' + renderText("Nv.") + ' ' + safe(mon.level) +
@@ -537,7 +537,7 @@
         $("socialSpectatorFicheTitle").textContent = name ? (I18N?.names[name] || tr(name)) : "#" + mon.id;
         const sprite = $("socialSpectatorFicheSprite");
         const spriteFile = Number(mon.id) + ".png";
-        const normalSprite = "/data/sprites/" + spriteFile;
+        const normalSprite = "/data/hd/" + spriteFile;
         const shiny = mon.shiny === true;
         const spritePath = shiny ? SHINY_SPRITE_URL + spriteFile : normalSprite;
         if (sprite.dataset.source !== spritePath) {
@@ -772,7 +772,7 @@
         if (!live) {
             const waiting = others.filter(id => !session.members?.[id]?.joined);
             pill(waiting.length && waiting.length === others.length ? "Invitation envoyée" : "Partie pas lancée");
-            content = '<div class="social-soul-empty"><img src="/data/sprites/' + (waiting.length ? 175 : 25) + '.png" alt="" draggable="false"><p class="social-muted">' +
+            content = '<div class="social-soul-empty"><img src="/data/hd/' + (waiting.length ? 175 : 25) + '.png" alt="" draggable="false"><p class="social-muted">' +
                 (waiting.length ? safe(waiting.map(nameOf).join(", ")) + " " + renderText(waiting.length > 1 ? "n’ont pas encore accepté l’invitation." : "n’a pas encore accepté l’invitation.") + " " : "") +
                 renderText("Lancez la partie : le Soul Link démarre dès que 2 joueurs l’ont activé, les autres rejoignent en cours de route.") + '</p>' +
                 button(coop.gameOpen ? "Relancer en coop" : "Lancer la partie", "coop_launch", session.id, true) + '</div>';
@@ -819,7 +819,7 @@
                 const mons = (view?.party || []).filter(mon => !mon.used).map(mon => {
                     const name = safe(I18N?.names[mon.name] || tr(mon.name));
                     return '<button type="button" class="soul-fix-mon" data-kind="mon" data-identity="' + safe(mon.id) + '" title="' + name + '">' +
-                        '<img src="/data/sprites/' + Number(mon.species) + '.png" alt="" draggable="false"><small>' + name + '</small></button>';
+                        '<img src="/data/hd/' + Number(mon.species) + '.png" alt="" draggable="false"><small>' + name + '</small></button>';
                 });
                 if (!acts.length && !mons.length) return "";
                 return '<details class="soul-fix-menu" data-area="' + safe(pair.area) + '" data-label="' + safe(pair.label) + '"' +
@@ -835,7 +835,7 @@
                     '<div class="soul-duo-mons">' + roster.map(id => {
                         const mon = pair.players[id];
                         const name = mon ? (I18N?.names[mon.name] || tr(mon.name)) : "—";
-                        return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/sprites/' + Number(mon.species) +
+                        return '<span class="soul-mon" title="' + safe(nameOf(id) + " · " + name) + '">' + (mon ? '<img src="/data/hd/' + Number(mon.species) +
                             '.png" alt="" draggable="false">' : '<i class="soul-mon-none">?</i>') + '<small>' + safe(nameOf(id)) + '</small></span>';
                     }).join(chain) + '</div>' + (pair.status === "lost" ? '<p class="soul-cause">' + soulCause(pair, nameOf) + '</p>' : "") +
                     (pair.status === "lost" ? '<div class="social-line soul-grave-actions">' +
@@ -1100,7 +1100,7 @@
     }
 
     function monHtml(mon, label = false) {
-        const sprite = "/data/sprites/" + Number(mon.id) + ".png";
+        const sprite = "/data/hd/" + Number(mon.id) + ".png";
         return '<span class="social-mon" title="' + safe(monLabel(mon)) + '">' +
             '<img src="' + sprite + '" alt="' + safe(label ? "" : monLabel(mon)) + '">' +
             (label ? '✦ ' + safe(monLabel(mon)) : "") + '</span>';
@@ -1189,7 +1189,7 @@
 
     function avatarHtml(species, nickname = "") {
         return '<span class="social-avatar" aria-hidden="true">' +
-            (species ? '<img src="/data/sprites/' + Number(species) + '.png" alt="">' :
+            (species ? '<img src="/data/hd/' + Number(species) + '.png" alt="">' :
                 safe(Array.from(nickname)[0]?.toLocaleUpperCase() || "•")) + '</span>';
     }
 
@@ -1291,7 +1291,7 @@
     }
 
     function monTile(mon) {
-        return '<span class="social-mon-tile" title="' + safe(monLabel(mon)) + '"><img src="/data/sprites/' + Number(mon.id) +
+        return '<span class="social-mon-tile" title="' + safe(monLabel(mon)) + '"><img src="/data/hd/' + Number(mon.id) +
             '.png" alt=""></span>';
     }
 
@@ -1363,7 +1363,7 @@
                     cell(Number(stats.captures) || 0, "Captures") + cell(Number(stats.shinies) || 0, "Shinies") +
                     cell(Number(stats.trainers) || 0, "Dresseurs battus") + '</div>' : '') + '</article>');
         } else {
-            update("socialHomeGame", '<div class="social-game-empty"><img src="/data/sprites/25.png" alt=""><span>' +
+            update("socialHomeGame", '<div class="social-game-empty"><img src="/data/hd/25.png" alt=""><span>' +
                 renderText("Lance un jeu depuis la bibliothèque : ton équipe, tes badges et tes captures apparaîtront ici.") + '</span></div>');
         }
         const shinies = data.shinies || [];

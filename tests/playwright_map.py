@@ -41,20 +41,24 @@ class Map(unittest.TestCase):
                     self.assertLessEqual(page.evaluate("columns.scrollHeight - columns.clientHeight"), 1)
                     page.close()
 
-    def test_big_map_is_a_full_page(self):
+    def test_big_map_is_a_window_over_the_game(self):
         for size in SIZES:
             with self.subTest(size=size):
                 page = self.show(area(40, 140, 18, 62), size)
                 page.locator("#minimapWrap").click()
-                box = page.locator("#mapModal").bounding_box()
-                self.assertEqual([round(box[k]) for k in ("x", "y", "width", "height")], [0, 0, *size])
+                box = page.locator(".mp-win").bounding_box()
+                self.assertLessEqual(box["width"], 980)
+                self.assertLessEqual(box["height"], 640)
+                self.assertAlmostEqual(box["x"] + box["width"] / 2, size[0] / 2, delta=1)
+                self.assertAlmostEqual(box["y"] + box["height"] / 2, size[1] / 2, delta=1)
+                self.assertGreater(box["x"], 20)
                 left, top = page.evaluate(DOT, "mapModalWrap")
                 self.assertAlmostEqual(left, .5, delta=.15)
                 self.assertAlmostEqual(top, .5, delta=.05)
                 expect(page.get_by_text("Tropius")).to_be_in_viewport()
                 self.assertEqual(page.evaluate("[...mapModal.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth && e.id !== 'mapModalWrap').map(e => e.className)"), [])
                 self.assertEqual(page.locator("#mapModalEncounters .enc-owned").count(), 1)
-                page.locator("#mapModalClose").click()
+                page.mouse.click(8, 8)
                 expect(page.locator("#mapModal")).to_be_hidden()
                 self.assertEqual(self.errors, [])
                 page.close()
@@ -90,7 +94,7 @@ class Map(unittest.TestCase):
         for lang, text, sheet in (("fr", "Retour au jeu", "Fiche"), ("en", "Back to game", "Info"), ("es", "Volver al juego", "Ficha")):
             page = self.show(area(20, 20, 5, 5), lang=lang)
             page.locator("#minimapWrap").press("Enter")
-            expect(page.locator("#mapModalClose")).to_contain_text(text)
+            expect(page.locator("#mapModalClose")).to_have_attribute("aria-label", text)
             expect(page.locator(".enc-stats-btn").first).to_have_text(sheet)
             page.keyboard.press("Escape")
             expect(page.locator("#mapModal")).to_be_hidden()
