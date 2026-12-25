@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::py::{self, Outcome};
-use crate::{crew, gate, settings, social, trades};
+use crate::{crew, gate, settings, social, spectate, trades};
 use pklab_net::client::{expected_rom, CoopRequest};
 use pklab_net::trade_any::gen_of;
 use pklab_wire::error::{refuse, Error, Result};
@@ -108,6 +108,21 @@ fn collision(app: &App, data: &Value) -> Result<Dict> {
     Ok(Dict::new().with("collision", settings::collision(app)))
 }
 
+fn soul(app: &App, action: &str, data: &Value) -> Result<Dict> {
+    let kind = action.strip_prefix("soul_").unwrap_or_default();
+    let known = matches!(
+        kind,
+        "state" | "join" | "leave" | "starter" | "team" | "fix"
+    );
+    let deck = app.live.deck();
+    let deck = deck.filter(|deck| known && text(data, "session") == Some(&deck.session));
+    let Some(soul) = deck.and_then(|deck| deck.soul.get().cloned()) else {
+        return refuse("coop_soul_duo");
+    };
+    let data = social::wire(data).map_err(|_| Error::Invalid)?;
+    soul.menu(kind, data.get("starter"), &data.clone().into())
+}
+
 fn menu(app: &App, data: &Value) -> Outcome<Result<Dict>> {
     let Some(action) = text(data, "action") else {
         return Ok(refuse("invalid"));
@@ -119,17 +134,15 @@ fn menu(app: &App, data: &Value) -> Outcome<Result<Dict>> {
             .with("available", false)
             .with("sessions", none())),
         "talk" => {
-            let peer = app.live.deck().and_then(|deck| deck.take_talk());
-            Ok(peer.map_or_else(Dict::new, |peer| Dict::new().with("peer", peer)))
+            let deck = app.live.deck();
+            Ok(deck.map_or_else(Dict::new, |deck| deck.take_call()))
         }
         "partners" => {
             let shown = app.live.deck().map(|deck| deck.partners());
             Ok(Dict::new().with("partners", crew::listed(&shown.unwrap_or_default())))
         }
-        "spectate_list" => Ok(Dict::new()
-            .with("session", Wire::Null)
-            .with("battles", none())),
-        "spectate_chat" => refuse("spectate_unavailable"),
+        "spectate_list" => Ok(spectate::list(app)),
+        "spectate_chat" => spectate::chat(app, data),
         "validate" => validate(data),
         "list" => list(app),
         "create" => enter(app, "coop_create", data),
@@ -137,7 +150,7 @@ fn menu(app: &App, data: &Value) -> Outcome<Result<Dict>> {
         "invite" => sent(app, "coop_invite", data),
         "kick" => sent(app, "coop_kick", data),
         "close" => sent(app, "coop_close", data),
-        _ if action.starts_with("soul_") => refuse("coop_soul_duo"),
+        _ if action.starts_with("soul_") => soul(app, action, data),
         _ if action.starts_with("trade_") => trades::menu(app, &social::wire(data)?),
         _ => refuse("invalid"),
     })

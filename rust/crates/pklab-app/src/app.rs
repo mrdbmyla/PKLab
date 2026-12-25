@@ -5,6 +5,7 @@ use crate::log::Log;
 use crate::paths::{Paths, VERSION};
 use crate::py;
 use crate::settings::Edits;
+use crate::spectate::Friend;
 use crate::trades;
 use pklab_live::tracker::Tracker;
 use pklab_net::client::SocialClient;
@@ -89,6 +90,7 @@ pub struct App {
     pub trading: Mutex<()>,
     pub edits: Arc<Edits>,
     pub trades: Trades,
+    pub friend: Friend,
     pub updates: Arc<OnceLock<Arc<Updater>>>,
     picked: Mutex<Picked>,
     launching: Mutex<()>,
@@ -135,6 +137,7 @@ impl App {
             trading: Mutex::default(),
             edits,
             trades,
+            friend: Friend::default(),
             updates,
             picked: Mutex::default(),
             launching: Mutex::default(),

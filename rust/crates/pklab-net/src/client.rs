@@ -102,6 +102,13 @@ pub fn coop_game_digest(game: &str) -> String {
     sha256(&format!("pklab-coop-game:{game}"))
 }
 
+pub fn watch_link(first: &str, second: &str) -> String {
+    let (first, second) = (first.min(second), first.max(second));
+    let mut link = sha256(&format!("pklab-watch:{first}:{second}"));
+    link.truncate(32);
+    link
+}
+
 fn valid_cap(value: &Value) -> Option<i64> {
     value.int_in(0, CAP_COLORS - 1)
 }

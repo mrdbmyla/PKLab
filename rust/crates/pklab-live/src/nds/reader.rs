@@ -5,6 +5,8 @@ use super::ram::{in_ram, Read, View};
 use super::{decode, Battle, Game, PARTY_SLOTS};
 use crate::bytes::u32_at;
 use crate::mon::Mon;
+use pklab_save::mon::Decoded;
+use pklab_save::pk::decode_pk45;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -18,6 +20,8 @@ const LAST_ITEM: u16 = 700;
 const MOST_ITEMS: u16 = 999;
 const MAP_LIMIT: u16 = 0x2000;
 const GENDER5: u32 = 0x619;
+const BOX_MON: usize = 136;
+const BOX_MONS: usize = 30;
 const SETUP: &[u8] = b"btl_setup.c\0";
 const SETUP_AT: u32 = 0x0220_0000;
 const SETUP_SIZE: usize = 0x10_0000;
@@ -220,6 +224,36 @@ impl Reader {
         };
         let gender = View::new(ram).u8(at).ok()?;
         (gender <= 1).then_some(gender)
+    }
+
+    pub fn boxed_matches(
+        &self,
+        ram: &[u8],
+        party: u32,
+        targets: &HashMap<u32, u16>,
+    ) -> Option<BTreeSet<u32>> {
+        let view = View::new(ram);
+        let (at, stride, count) = self.game.boxes();
+        let start = moved(party, at);
+        let boxes = view.bytes(start, (stride * count) as usize).ok()?;
+        if !self.is_player(view, party, false) {
+            return None;
+        }
+        let mut found = BTreeSet::new();
+        for page in boxes.chunks(stride as usize) {
+            for raw in page.as_chunks::<BOX_MON>().0.iter().take(BOX_MONS) {
+                let Some((pid, species)) = targets.get_key_value(&u32_at(raw, 0)?) else {
+                    continue;
+                };
+                let Some(Decoded::Good(mon)) = decode_pk45(raw, self.game.gen) else {
+                    return None;
+                };
+                if mon.species == Some(u32::from(*species)) && !mon.egg {
+                    found.insert(*pid);
+                }
+            }
+        }
+        Some(found)
     }
 
     pub fn balls(&self, ram: &[u8], party: u32) -> Option<Vec<(u16, u16)>> {

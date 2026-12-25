@@ -380,6 +380,14 @@ impl Glance {
         self.0.fighting.load(Ordering::Relaxed)
     }
 
+    pub fn output(&self) -> Option<Arc<Vec<u8>>> {
+        locked(&self.0.output).clone()
+    }
+
+    pub fn with_state<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
+        work(&mut locked(&self.0.state))
+    }
+
     pub fn party_at(&self) -> Option<u32> {
         let mut state = locked(&self.0.state);
         state.watch.player().map(|(_, party)| party)

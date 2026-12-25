@@ -10,7 +10,7 @@ use crate::prefs::Prefs;
 use crate::py;
 use crate::stage::{pieces, Area, Drawer, Stage};
 use crate::trades::{self, Booth, Table};
-use crate::{coop, dual, gate, screens, settings, states};
+use crate::{coop, dual, gate, screens, settings, spectate, states};
 use chrono::{Local, Timelike};
 use pklab_live::live::State;
 use pklab_live::minimap;
@@ -719,9 +719,11 @@ impl Player {
             save,
             speakers,
             reader,
+            crew,
             seat,
             ..
         } = session;
+        drop(crew);
         drop(speakers);
         drop(reader);
         let game = seat.alone();
@@ -1090,6 +1092,9 @@ impl Live for Player {
             Ok(pads) => *held(&self.pads) = Some(pads),
             Err(error) => app.log.ignored(&error),
         }
+        if let Err(error) = spectate::share_with_friends(Arc::downgrade(app)) {
+            app.log.ignored(&error);
+        }
     }
 
     fn answer(&self, app: &App, call: &Call) -> Option<Reply> {
@@ -1114,6 +1119,14 @@ impl Live for Player {
         let session = held(&self.session);
         let deck = session.as_ref()?.crew.as_ref()?.deck();
         Some(deck).filter(|deck| !deck.is_closed())
+    }
+
+    fn alone(&self) -> Option<Link> {
+        let session = held(&self.session);
+        let session = session.as_ref().filter(|session| session.running())?;
+        let in_coop = |crew: &Crew| !crew.deck().is_closed();
+        let is_busy = session.crew.as_ref().is_some_and(in_coop) || session.seat.hunt().is_some();
+        (!is_busy).then(|| session.link.clone())
     }
 
     fn booth(&self) -> Arc<Booth> {

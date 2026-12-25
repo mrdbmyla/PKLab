@@ -4,6 +4,7 @@ use crate::http::{Call, Reply};
 use crate::screens::Image;
 use crate::trades::Booth;
 use pklab_live::tracker::Tracker;
+use pklab_play::Link;
 use std::sync::Arc;
 
 pub const AZAHAR: &str = if cfg!(windows) {
@@ -64,6 +65,10 @@ pub trait Live: Send + Sync {
     }
 
     fn deck(&self) -> Option<Arc<Deck>> {
+        None
+    }
+
+    fn alone(&self) -> Option<Link> {
         None
     }
 

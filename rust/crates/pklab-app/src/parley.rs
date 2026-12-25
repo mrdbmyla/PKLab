@@ -1,4 +1,5 @@
 use crate::app::held;
+use crate::crew::{message, Deck};
 use crate::stage::Stage;
 use pklab_coop::canvas::overlay;
 use pklab_coop::dialogue::{Answer, Request};
@@ -7,10 +8,10 @@ use pklab_coop::partner::{Partner, Screen};
 use pklab_coop::plate::trade_icon_frame;
 use pklab_coop::runtime::{self, Input, Keys, Press, Runtime, Zone};
 use pklab_coop::text::Font;
-use pklab_coop::toast::{notice, Bubbles};
+use pklab_coop::toast::{notice, Bubbles, Toasts};
 use pklab_net::client::SocialClient;
 use pklab_wire::clock::monotonic;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -19,6 +20,8 @@ use std::sync::{Arc, Mutex};
 const LETTERS: usize = 256;
 const UPPER: usize = 192;
 const NOTICE_AT: f64 = 0.14;
+const CHAT_LASTS: f64 = 4.0;
+const SOUL_LASTS: f64 = 9.0;
 const KEYBOARD: [(u16, Keys); 12] = [
     (0x41, runtime::A),
     (0x58, runtime::A),
@@ -105,6 +108,8 @@ impl Ear {
 struct Tools {
     view: DialogueView<Font>,
     label: Font,
+    chats: Toasts<Font>,
+    souls: Toasts<Font>,
 }
 
 fn tools() -> Option<Tools> {
@@ -121,6 +126,8 @@ fn tools() -> Option<Tools> {
     Some(Tools {
         view: DialogueView::new(Fonts::new(&regular, &[&bold])?),
         label: Font::new(&regular, 11)?,
+        chats: Toasts::new(Font::new(&regular, 11)?, CHAT_LASTS),
+        souls: Toasts::new(Font::new(&regular, 11)?, SOUL_LASTS),
     })
 }
 
@@ -133,18 +140,20 @@ pub struct Parley {
     runtime: Runtime,
     stage: Arc<Stage>,
     social: Arc<SocialClient>,
+    deck: Arc<Deck>,
     tools: Option<Tools>,
     ready: Receiver<Tools>,
     errands: Sender<Request>,
     answers: Receiver<(u64, Answer)>,
     waiting: Option<(String, Bubbles)>,
     waiting_zone: Option<Zone>,
+    bubbles: Vec<Zone>,
     was_open: bool,
     before: u32,
 }
 
 impl Parley {
-    pub fn new(stage: &Arc<Stage>, social: &Arc<SocialClient>, ask: Ask) -> Self {
+    pub fn new(stage: &Arc<Stage>, social: &Arc<SocialClient>, deck: &Arc<Deck>, ask: Ask) -> Self {
         let (give_tools, ready) = channel();
         let (errands, asked) = channel::<Request>();
         let (give_answer, answers) = channel();
@@ -166,12 +175,14 @@ impl Parley {
             runtime: Runtime::new(true),
             stage: Arc::clone(stage),
             social: Arc::clone(social),
+            deck: Arc::clone(deck),
             tools: None,
             ready,
             errands,
             answers,
             waiting: None,
             waiting_zone: None,
+            bubbles: vec![],
             was_open: false,
             before: 0,
         }
@@ -208,6 +219,7 @@ impl Parley {
     }
 
     pub fn close(&mut self) {
+        self.bubbles.clear();
         if self.was_open {
             self.runtime.menu.close();
             self.was_open = false;
@@ -230,13 +242,26 @@ impl Parley {
         }
         let heard = self.stage.ear.take();
         let layout = self.stage.layout();
-        if let Some((x, y)) = heard.click.filter(|_| !self.was_open) {
+        let bubble = heard.click.and_then(|(x, y)| {
+            let bubble = self.bubbles.iter().find(|zone| zone.holds(x, y))?;
+            Some(bubble.press.clone())
+        });
+        let click = heard.click.filter(|_| bubble.is_none());
+        if let Some(press) = bubble {
+            self.runtime.press(press);
+        }
+        if let Some((x, y)) = click.filter(|_| !self.was_open) {
             let zone = self.waiting_zone.as_ref();
             match zone.filter(|zone| zone.holds(x, y)) {
                 Some(zone) => self.runtime.press(zone.press.clone()),
                 None => {
                     if let Some(peer) = peer_at(x, y) {
-                        self.talk(&peer);
+                        let mut fighters = partners.iter().filter(|partner| partner.battle);
+                        if fighters.any(|partner| partner.peer == peer) {
+                            self.deck.watch(&peer);
+                        } else {
+                            self.talk(&peer);
+                        }
                     }
                 }
             }
@@ -260,7 +285,7 @@ impl Parley {
             may_chat: true,
             keyboard: pressed(&KEYBOARD, |code| heard.codes.contains(&code)),
             pad: pressed(&PAD, |button| pad & button != 0),
-            click: heard.click.filter(|_| self.was_open),
+            click: click.filter(|_| self.was_open),
             typed: &heard.typed,
             friends: &friends,
             inbox_at,
@@ -278,8 +303,33 @@ impl Parley {
         self.was_open = is_open;
         self.set_open(is_open, writing);
         self.announce(screen, waiting);
+        self.bubble(screen, layout.shown(), in_battle);
         while let Some(request) = self.runtime.take_request() {
             let _ = self.errands.send(request);
+        }
+    }
+
+    fn bubble(&mut self, screen: &mut Screen, is_shown: bool, in_battle: bool) {
+        self.bubbles.clear();
+        let Some(tools) = &mut self.tools else {
+            return;
+        };
+        let now = monotonic();
+        let spectator = self.deck.spectator.get();
+        let spectator = spectator.filter(|_| is_shown && in_battle);
+        let mut chats = spectator.map(|spectator| {
+            let notices = spectator.take_notices();
+            notices.iter().map(message).collect::<VecDeque<_>>()
+        });
+        tools.chats.feed(now, chats.as_mut());
+        let has_group = spectator.is_some_and(|spectator| spectator.room_chat_available());
+        if has_group || tools.chats.latest().next().is_some() {
+            self.bubbles = tools.chats.show(screen, true, has_group).to_vec();
+        }
+        let mut souls = (is_shown && !in_battle).then(|| self.deck.take_notes());
+        tools.souls.feed(now, souls.as_mut());
+        if tools.souls.latest().next().is_some() {
+            tools.souls.show(screen, false, false);
         }
     }
 
@@ -314,6 +364,97 @@ impl Drop for Parley {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pklab_net::client::Transport;
+    use pklab_wire::value::Dict;
+
+    struct Offline;
+
+    impl Transport for Offline {
+        fn post(&self, _: &str, _: &str, _: &str) -> std::io::Result<Vec<u8>> {
+            Err(std::io::ErrorKind::NotConnected.into())
+        }
+    }
+
+    struct Scene {
+        stage: Arc<Stage>,
+        deck: Arc<Deck>,
+        parley: Parley,
+        partners: Vec<Partner>,
+    }
+
+    impl Scene {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let profile = folder.path().join("profil.json");
+            let social = SocialClient::with(folder.path(), profile, Box::new(Offline));
+            let (stage, deck) = (Arc::default(), Arc::new(Deck::new("s", false)));
+            let ask = Box::new(|_: &Request| Err("unavailable".to_string()));
+            let parley = Parley::new(&stage, &Arc::new(social), &deck, ask);
+            let partner = Partner {
+                peer: "p".into(),
+                nickname: "Bob".into(),
+                here: true,
+                battle: true,
+                ..Partner::default()
+            };
+            let mut scene = Self {
+                stage,
+                deck,
+                parley,
+                partners: vec![partner],
+            };
+            while scene.parley.tools.is_none() {
+                scene.is_drawn(false);
+            }
+            scene
+        }
+
+        fn is_drawn(&mut self, in_battle: bool) -> bool {
+            let mut pixels = vec![0; 240 * 160];
+            let mut screen = Screen {
+                width: 240,
+                height: 160,
+                pixels: &mut pixels,
+            };
+            let state = (true, in_battle);
+            let peer_at = |x, _| (x < 50).then(|| "p".to_string());
+            self.parley
+                .paint(&mut screen, &self.partners, state, peer_at);
+            pixels.iter().any(|pixel| *pixel != 0)
+        }
+    }
+
+    #[test]
+    fn a_soul_link_notice_waits_for_the_end_of_the_battle() {
+        let mut scene = Scene::new();
+        assert!(!scene.is_drawn(false));
+        let note = Dict::new()
+            .with("peer", "soul:z3")
+            .with("nickname", "Soul Link")
+            .with("body", "Bob a perdu Pikachu");
+        scene.deck.note(&vec![note; 20]);
+        assert!(!scene.is_drawn(true));
+        assert!(scene.is_drawn(false));
+        assert!(scene.is_drawn(false));
+        assert!(!scene.is_drawn(true));
+        assert!(!scene.is_drawn(false));
+    }
+
+    #[test]
+    fn a_click_on_a_fighter_asks_to_watch_and_on_a_walker_to_talk() {
+        let mut scene = Scene::new();
+        scene.stage.ear.click((10, 10));
+        scene.is_drawn(false);
+        let call = scene.deck.take_call();
+        assert!(call.get("peer").equals_str("p") && call.get("watch").equals_str("s"));
+        assert!(!scene.stage.ear.is_open() && scene.deck.take_call().is_empty());
+        for partner in &mut scene.partners {
+            partner.battle = false;
+        }
+        scene.stage.ear.click((10, 10));
+        scene.is_drawn(false);
+        assert!(scene.stage.ear.is_open() && scene.deck.take_call().is_empty());
+    }
 
     #[test]
     fn the_key_which_opens_the_message_is_not_written_in_it() {

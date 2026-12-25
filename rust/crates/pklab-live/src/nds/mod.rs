@@ -83,6 +83,15 @@ impl Game {
         DS_GAMES.iter().find(|game| game.key.as_bytes() == title)
     }
 
+    pub fn boxes(&self) -> (i32, u32, u32) {
+        match self.key {
+            _ if self.gen == 5 => (-0x18A08, 0x1000, 24),
+            "POKEMON PL" => (0xCE90, 0xFF0, 18),
+            "POKEMON HG" | "POKEMON SS" => (0xF668, 0x1000, 18),
+            _ => (0xC06C, 0xFF0, 18),
+        }
+    }
+
     pub fn is_sequel(&self) -> bool {
         matches!(self.key, "POKEMON B2" | "POKEMON W2")
     }

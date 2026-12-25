@@ -4,10 +4,10 @@ use crate::json::dumps;
 use crate::maps::SharedBundle;
 use crate::mon::{mon_key, Mon};
 use crate::nds::{Cheat, Game as DsGame, Texts, Watch};
-use crate::tracker::{BattleKind, Seen, Tracker, Trainer};
+use crate::tracker::{BattleKind, Boxes, Seen, SoulPlace, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 const HEARTBEAT: f64 = 0.5;
@@ -121,6 +121,12 @@ struct Catch {
     safari: bool,
 }
 
+#[derive(Default)]
+struct Console<'a> {
+    zone: Option<u16>,
+    boxes: Option<(&'a [u8], u32)>,
+}
+
 struct Scene {
     game: &'static str,
     entries: Vec<(String, Mon)>,
@@ -164,6 +170,7 @@ struct Signature {
 
 pub struct State {
     pub tracker: Tracker,
+    pub in_field: bool,
     tick: u64,
     signature: Option<Signature>,
     written: f64,
@@ -328,6 +335,7 @@ impl State {
     pub fn new(tracker: Tracker) -> Self {
         Self {
             tracker,
+            in_field: false,
             tick: 0,
             signature: None,
             written: 0.0,
@@ -577,7 +585,11 @@ impl State {
             trainer: self.trainer.clone(),
             catch,
         };
-        self.publish(scene, settings, host, now);
+        let console = Console {
+            zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
+            boxes: Some((ram, at)),
+        };
+        self.publish_from(console, scene, settings, host, now);
         self.clock = clock;
         let month = clock.map(|(month, _)| month).filter(|_| game.gen == 5);
         let season = settings.season.filter(|_| game.gen == 5);
@@ -744,6 +756,17 @@ impl State {
     }
 
     fn publish(&mut self, scene: Scene, settings: &Settings, host: &mut dyn Host, now: f64) {
+        self.publish_from(Console::default(), scene, settings, host, now);
+    }
+
+    fn publish_from(
+        &mut self,
+        console: Console,
+        scene: Scene,
+        settings: &Settings,
+        host: &mut dyn Host,
+        now: f64,
+    ) {
         let Scene {
             game,
             entries,
@@ -767,6 +790,26 @@ impl State {
         let area = with_bundle(bundle.as_ref(), |bundle| {
             text(bundle, "displayName").or_else(|| text(bundle, "name"))
         });
+        let zone = console.zone.map(i64::from);
+        let label = with_bundle(bundle.as_ref(), |bundle| {
+            let here = zone.map(|zone| format!("G5_ZONE_{zone}"));
+            let same = here.is_none() || text(bundle, "name") == here;
+            text(bundle, "displayName").filter(|_| same)
+        });
+        let (source, reader) = (console.boxes, self.watch.reader.as_ref());
+        let matches = |targets: &HashMap<u32, u16>| {
+            let ((ram, party), reader) = source.zip(reader)?;
+            reader.boxed_matches(ram, party, targets)
+        };
+        let soul = SoulPlace {
+            zone: zone.or_else(|| with_bundle(bundle.as_ref(), soul_zone)),
+            label: label.as_deref(),
+            in_field: self.in_field,
+            boxes: source.map(|(_, party)| Boxes {
+                party,
+                matches: &matches,
+            }),
+        };
         let seen = Seen {
             entries: entries.iter().map(|(_, mon)| mon).collect(),
             visible: Some(visible.iter().map(|(_, _, mon)| *mon).collect()),
@@ -776,6 +819,7 @@ impl State {
             area: area.as_deref(),
             game: Some(game),
             trainer: trainer.as_ref(),
+            soul,
         };
         if let Err(error) = self.tracker.update(settings.rom, &seen, now) {
             host.log(&format!("[Journal] {error}"));

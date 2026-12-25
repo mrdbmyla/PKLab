@@ -240,6 +240,27 @@ fn a_stale_party_blocks_every_write() {
     assert!(ram == before);
 }
 
+#[test]
+fn a_damaged_box_says_nothing_about_captures() {
+    let game = Game::of("POKEMON PL").unwrap();
+    let party = 0x0227_0000 + game.party;
+    let mut ram = vec![0; SIZE];
+    put32(&mut ram, game.root, 0x0227_0000);
+    put32(&mut ram, party - 4, 1);
+    put(&mut ram, party, &stored(7, 25, 40, |_| {}));
+    put32(&mut ram, party.wrapping_add_signed(game.money), 3000);
+    let reader = Reader::locate(&ram, game, 8).unwrap();
+    let place = party + 0xCE90 + 2 * 0xFF0 + 29 * 136;
+    let boxed = stored(9, 13, 20, |_| {});
+    put(&mut ram, place, &boxed[..136]);
+    let targets = [(9, 13), (10, 14)].into();
+    let found = |ram: &[u8]| reader.boxed_matches(ram, party, &targets);
+    assert_eq!(found(&ram), Some([9].into()));
+    assert_eq!(reader.boxed_matches(&ram, party + 4, &targets), None);
+    put(&mut ram, place + 6, &[boxed[6] ^ 1]);
+    assert_eq!(found(&ram), None);
+}
+
 pub(super) fn say(ram: &mut [u8], at: u32, text: &str) {
     let units: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let sizes = 0x300 | (units.len() as u32 / 2) << 16;

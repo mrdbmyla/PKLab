@@ -382,6 +382,10 @@ impl BattleSpectator {
             .next()
     }
 
+    pub fn viewer(&self) -> Option<Arc<BattleViewer>> {
+        lock(&self.watching).viewer.clone()
+    }
+
     pub fn close(&self) {
         lock(&self.common.shared).closed = true;
         self.common.notify();

@@ -1,8 +1,10 @@
 use crate::app::{held, App};
+use crate::lens::{Darkroom, Lens};
 use crate::parley::{Ask, Parley};
+use crate::soul::Diary;
 use crate::stage::Stage;
-use crate::{gate, social, trades};
-use pklab_coop::dialogue::Request;
+use crate::{gate, social, spectate, trades};
+use pklab_coop::dialogue::{Request, BATTLE_GROUP};
 use pklab_coop::ds::frame::Zones;
 use pklab_coop::ds::local::Local;
 use pklab_coop::ds::sheet::Sheet;
@@ -10,23 +12,29 @@ use pklab_coop::ds::touch;
 use pklab_coop::links::{map_links, offsets, Links};
 use pklab_coop::partner::{Partner, Screen, Sprite};
 use pklab_coop::place::{partners, Place, Player};
-use pklab_coop::plate::{small_color, small_name, trade_sprite};
+use pklab_coop::plate::{
+    battle_icon_frame, render_plate, small_color, small_name, trade_sprite, Look, Shape,
+};
 use pklab_coop::talk::Edge;
 use pklab_coop::text::Font;
+use pklab_coop::toast::Message;
 use pklab_coop::{ds, gb};
 use pklab_live::nds::{self, BASE, SIZE};
 use pklab_net::client::{CoopRequest, SocialClient};
 use pklab_net::direct::{sequence_now, AutomaticMovement, Options, Relay};
 use pklab_net::pose::Pose;
+use pklab_net::soul_link::SoulLink;
+use pklab_net::spectator::{BattleSpectator, Link as Share};
 use pklab_net::trade_any::gen_of;
 use pklab_play::live::Glance;
 use pklab_play::{Core, Guest, Link, Sight};
+use pklab_wire::clock::monotonic;
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::value::{Dict, Value as Wire};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 const TURN: Duration = Duration::from_millis(64);
@@ -37,6 +45,9 @@ const ALONE_EVERY: u32 = 4;
 const REACH: f64 = 1.6;
 const CLOSE: f64 = 1.05;
 const TALKS: usize = 8;
+const NOTES: usize = 12;
+const BATTLE_ICON: i32 = 13;
+const BATTLE_ICON_GAP: i32 = 2;
 const KEY_A: u32 = 1;
 const SIDES: [(u32, (f64, f64)); 4] = [
     (1 << 4, (1.0, 0.0)),
@@ -59,13 +70,29 @@ pub struct Deck {
     shown: Mutex<Vec<Partner>>,
     party_at: Mutex<Option<u32>>,
     talks: Mutex<VecDeque<String>>,
-    links: Mutex<HashMap<String, String>>,
+    links: Mutex<Vec<Share>>,
+    members: Mutex<Dict>,
+    battles: Mutex<Vec<(String, String)>>,
+    watch: Mutex<Option<String>>,
+    notes: Mutex<VecDeque<Message>>,
+    pub lens: Lens,
+    pub spectator: OnceLock<Arc<BattleSpectator>>,
+    pub soul: OnceLock<Arc<SoulLink>>,
     collide: AtomicBool,
     closed: AtomicBool,
 }
 
+pub fn message(note: &Dict) -> Message {
+    let text = |key: &str| note.get(key).as_str().unwrap_or_default().to_string();
+    Message {
+        peer: text("peer"),
+        nickname: text("nickname"),
+        body: text("body"),
+    }
+}
+
 impl Deck {
-    fn new(session: &str, collide: bool) -> Self {
+    pub(crate) fn new(session: &str, collide: bool) -> Self {
         Self {
             session: session.into(),
             players: Mutex::default(),
@@ -74,6 +101,13 @@ impl Deck {
             party_at: Mutex::default(),
             talks: Mutex::default(),
             links: Mutex::default(),
+            members: Mutex::default(),
+            battles: Mutex::default(),
+            watch: Mutex::default(),
+            notes: Mutex::default(),
+            lens: Lens::default(),
+            spectator: OnceLock::new(),
+            soul: OnceLock::new(),
             collide: AtomicBool::new(collide),
             closed: AtomicBool::new(false),
         }
@@ -87,8 +121,61 @@ impl Deck {
         held(&self.shown).clone()
     }
 
-    pub fn take_talk(&self) -> Option<String> {
-        held(&self.talks).pop_front()
+    pub fn take_call(&self) -> Dict {
+        if let Some(peer) = held(&self.watch).take() {
+            let members = held(&self.members);
+            let member = members.get(&peer).as_dict();
+            let nickname = member.and_then(|member| member.get("nickname").as_str());
+            return Dict::new()
+                .with("peer", peer.as_str())
+                .with("watch", self.session.as_str())
+                .with("nickname", nickname);
+        }
+        let peer = held(&self.talks).pop_front();
+        peer.map_or_else(Dict::new, |peer| Dict::new().with("peer", peer))
+    }
+
+    pub fn watch(&self, peer: &str) {
+        *held(&self.watch) = Some(peer.into());
+    }
+
+    pub fn shares(&self) -> Vec<Share> {
+        held(&self.links).clone()
+    }
+
+    pub fn on_air(&self) -> (Wire, Wire) {
+        let row =
+            |peer: &str, nickname: &str| Dict::new().with("peer", peer).with("nickname", nickname);
+        let battles = held(&self.battles);
+        let battles = battles.iter().map(|(peer, name)| row(peer, name).into());
+        let players = held(&self.players);
+        let players = players.iter();
+        let players =
+            players.map(|it| row(&it.peer, &it.nickname).with("battle", it.battle).into());
+        (Wire::List(battles.collect()), Wire::List(players.collect()))
+    }
+
+    pub fn take_notes(&self) -> VecDeque<Message> {
+        std::mem::take(&mut held(&self.notes))
+    }
+
+    pub(crate) fn note(&self, found: &[Dict]) {
+        let mut notes = held(&self.notes);
+        notes.extend(found.iter().map(message));
+        let extra = notes.len().saturating_sub(NOTES);
+        notes.drain(..extra);
+    }
+
+    fn end(&self, glance: &Glance) {
+        self.closed.store(true, Ordering::Relaxed);
+        if let Some(soul) = self.soul.get() {
+            let _ = soul.close();
+        }
+        if let Some(spectator) = self.spectator.get() {
+            spectator.close();
+        }
+        glance.with_state(|state| state.in_field = false);
+        held(&self.shown).clear();
     }
 
     pub fn set_collide(&self, collide: bool) {
@@ -133,8 +220,29 @@ impl Names {
         };
         let name = Some(partner.nickname.as_str()).filter(|name| !name.is_empty());
         let color = small_color(partner.color.as_deref());
-        small_name(name.unwrap_or("?"), color, font)
+        let name = small_name(name.unwrap_or("?"), color, font);
+        if partner.battle {
+            fighter(&name)
+        } else {
+            name
+        }
     }
+}
+
+fn fighter(name: &Sprite) -> Sprite {
+    let badge = BATTLE_ICON + BATTLE_ICON_GAP + name.height as i32;
+    let look = Look {
+        battle: Some(battle_icon_frame(monotonic())),
+        ..Look::default()
+    };
+    let shape = Shape {
+        width: BATTLE_ICON.max(name.width as i32),
+        height: badge,
+        unit: 1,
+        badge,
+        gap: 0,
+    };
+    render_plate(&look, shape, Some(name))
 }
 
 struct Handheld {
@@ -179,6 +287,7 @@ impl Guest for Handheld {
         let visible = !sight.fighting;
         self.overlay
             .frame(device, screen, &shown, sight.map, visible, &mut label);
+        self.deck.lens.film(screen);
         let overlay = &self.overlay;
         let peer_at = |x, y| overlay.peer_at(x, y).map(str::to_string);
         self.parley
@@ -241,6 +350,7 @@ impl Guest for Dual {
         if self.deck.is_closed() {
             return self.parley.close();
         }
+        self.deck.lens.film(screen);
         self.walk(core, screen);
         let overlay = &self.overlay;
         let peer_at = |x, y| overlay.as_ref()?.peer_at(x, y).map(str::to_string);
@@ -365,10 +475,41 @@ impl Party {
             || self.links.iter().any(|(_, _, link)| link.connected())
     }
 
-    fn exchange(&mut self, sequence: u64, pose: Option<&Pose>, battle: bool) -> Vec<Player> {
+    fn named(&self, peer: &str) -> Option<(&Dict, &str)> {
+        let member = self.members.get(peer).as_dict()?;
+        let nickname = member.get("nickname").as_str()?;
+        let is_here = member.get("joined").truthy() && !nickname.is_empty();
+        is_here.then_some((member, nickname))
+    }
+
+    fn battles(&self) -> Vec<(String, String)> {
+        let is_linked = self.is_linked();
+        let links = self.links.iter().filter(|_| is_linked);
+        let fighting = links.filter(|(_, _, link)| link.is_battling());
+        let named =
+            fighting.filter_map(|(peer, ..)| Some((peer.clone(), self.named(peer)?.1.into())));
+        named.collect()
+    }
+
+    fn shares(&self) -> Vec<Share> {
+        let links = self.links.iter().map(|(peer, id, link)| Share {
+            peer: peer.clone(),
+            id: id.clone(),
+            watched: link.is_watched(),
+        });
+        links.collect()
+    }
+
+    fn exchange(
+        &mut self,
+        sequence: u64,
+        pose: Option<&Pose>,
+        battle: bool,
+        watched: Option<&str>,
+    ) -> Vec<Player> {
         let mut poses = vec![];
-        for (_, _, link) in &mut self.links {
-            let met = link.exchange(sequence, pose, battle, false);
+        for (peer, _, link) in &mut self.links {
+            let met = link.exchange(sequence, pose, battle, watched == Some(peer));
             poses.push(met.unwrap_or_else(|_| link.last_pose(pose)));
         }
         if !self.is_linked() {
@@ -376,11 +517,7 @@ impl Party {
         }
         let met = self.links.iter().zip(poses);
         let met = met.filter_map(|((peer, _, link), pose)| {
-            let member = self.members.get(peer).as_dict()?;
-            let nickname = member.get("nickname").as_str()?;
-            if !member.get("joined").truthy() || nickname.is_empty() || !link.connected() {
-                return None;
-            }
+            let (member, nickname) = self.named(peer).filter(|_| link.connected())?;
             Some(Player {
                 peer: peer.clone(),
                 nickname: nickname.into(),
@@ -431,7 +568,16 @@ impl Ground {
 
 fn chat(app: &App, deck: &Deck, request: &Request) -> std::result::Result<Result<Dict>, String> {
     let peer = request.peer.as_deref();
-    let link = peer.and_then(|peer| held(&deck.links).get(peer).cloned());
+    if peer == Some(BATTLE_GROUP) {
+        let is_sent = request.kind == "chat_send";
+        let body = is_sent.then(|| request.data.get("body"));
+        let spectator = deck.spectator.get().ok_or("battle_group_unavailable")?;
+        return Ok(spectator.room_chat(body));
+    }
+    let link = deck
+        .shares()
+        .into_iter()
+        .find(|share| Some(share.peer.as_str()) == peer);
     let Some(link) = link else {
         let data = Dict::new().with("action", "sync").with("peer", peer);
         return social::ask(app, &data).map_err(|error| error.0);
@@ -442,7 +588,7 @@ fn chat(app: &App, deck: &Deck, request: &Request) -> std::result::Result<Result
     } else {
         Dict::new()
     };
-    Ok(app.social.coop_battle_chat(&link, message))
+    Ok(app.social.coop_battle_chat(&link.id, message))
 }
 
 pub struct Boarding {
@@ -488,7 +634,12 @@ impl Boarding {
 
     fn guest(&self, glance: &Glance, ground: &Ground) -> Option<Box<dyn Guest>> {
         let deck = Arc::clone(&self.deck);
-        let parley = Parley::new(&ground.stage, &self.party.social, ground.errand(&deck));
+        let parley = Parley::new(
+            &ground.stage,
+            &self.party.social,
+            &deck,
+            ground.errand(&deck),
+        );
         let generation = gen_of(self.game)?;
         if generation <= 3 {
             return Some(Box::new(Handheld {
@@ -520,6 +671,33 @@ impl Boarding {
         }))
     }
 
+    fn crew_up(&self, link: &Link, glance: &Glance, ground: &Ground) {
+        let social = &self.party.social;
+        let stage = spectate::Party {
+            deck: Arc::downgrade(&self.deck),
+            glance: glance.clone(),
+            link: link.clone(),
+            darkroom: Darkroom::default(),
+        };
+        let spectator = BattleSpectator::new(Arc::clone(social), Arc::new(stage));
+        let _ = self.deck.spectator.set(Arc::new(spectator));
+        let diary = Diary {
+            deck: Arc::downgrade(&self.deck),
+            glance: glance.clone(),
+            rom: ground.rom.clone(),
+        };
+        let lang = ground.app.upgrade();
+        let lang = lang.map(|app| app.speech.dictionary(&app.log));
+        let broker = Arc::<SocialClient>::clone(social);
+        let soul = SoulLink::new(
+            broker,
+            Arc::new(diary),
+            &self.deck.session,
+            lang.unwrap_or_default(),
+        );
+        let _ = self.deck.soul.set(Arc::new(soul));
+    }
+
     pub fn sail(
         self,
         link: &Link,
@@ -528,6 +706,7 @@ impl Boarding {
         ground: &Ground,
     ) -> std::result::Result<Crew, String> {
         let guest = self.guest(&glance, ground).ok_or("coop_incompatible_rom")?;
+        self.crew_up(link, &glance, ground);
         link.post(move |scene| scene.board(Some(guest)));
         let crew = Crew(Arc::clone(&self.deck));
         let (party, deck) = (self.party, self.deck);
@@ -535,8 +714,7 @@ impl Boarding {
             .name("pklab-coop".into())
             .spawn(move || {
                 sail(party, &deck, &glance, &log);
-                deck.closed.store(true, Ordering::Relaxed);
-                held(&deck.shown).clear();
+                deck.end(&glance);
             })
             .map_err(|_| "coop_direct_unreachable")?;
         Ok(crew)
@@ -559,15 +737,32 @@ fn turn(
         if state.has("links") {
             party.configure(&state)?;
         }
+        held(&deck.members).clone_from(&party.members);
+        if let Some(soul) = deck.soul.get() {
+            soul.pulse(&state)?;
+            deck.note(&soul.take_notices());
+        }
     }
-    let links = party.links.iter();
-    *held(&deck.links) = links
-        .map(|(peer, id, _)| (peer.clone(), id.clone()))
-        .collect();
     *held(&deck.party_at) = glance.party_at();
-    let pose = held(&deck.here).as_ref().and_then(Place::pose);
-    let players = party.exchange(sequence_now(), pose.as_ref(), glance.in_battle());
+    let here = *held(&deck.here);
+    let is_fighting = glance.in_battle();
+    let in_field = here.is_some() && !is_fighting;
+    glance.with_state(|state| state.in_field = in_field);
+    let pose = here.as_ref().and_then(Place::pose);
+    let spectator = deck.spectator.get();
+    let watched = spectator.and_then(|spectator| spectator.watched_peer());
+    let players = party.exchange(
+        sequence_now(),
+        pose.as_ref(),
+        is_fighting,
+        watched.as_deref(),
+    );
     *held(&deck.players) = players;
+    *held(&deck.links) = party.shares();
+    if let Some(spectator) = spectator {
+        spectator.sync()?;
+    }
+    *held(&deck.battles) = party.battles();
     Ok(())
 }
 
@@ -606,6 +801,9 @@ impl Crew {
 impl Drop for Crew {
     fn drop(&mut self) {
         self.0.closed.store(true, Ordering::Relaxed);
+        if let Some(spectator) = self.0.spectator.get() {
+            spectator.close();
+        }
     }
 }
 

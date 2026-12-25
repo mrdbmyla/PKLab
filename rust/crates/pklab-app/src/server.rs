@@ -1,11 +1,13 @@
 use crate::app::App;
 use crate::http::{Call, Method, Reply, BODY_MAX};
 use crate::routes;
-use axum::body::Body;
+use crate::spectate::Feed;
+use axum::body::{Body, Bytes};
 use axum::extract::{Request, State};
 use axum::http::request::Parts;
 use axum::http::{header, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
+use http_body_util::channel::Channel;
 use http_body_util::{BodyExt, Limited};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -13,6 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const REFUSED_MAX: usize = 1 << 16;
+const SLOW_READER: Duration = Duration::from_secs(1);
 
 pub fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port))
@@ -91,10 +94,17 @@ async fn body(call: &Call, body: Body) -> Vec<u8> {
 }
 
 fn sent(reply: Reply) -> Response {
-    let mut out = Response::new(Body::from(reply.body));
-    *out.status_mut() = StatusCode::from_u16(reply.status).unwrap_or_default();
+    dressed(
+        Response::new(Body::from(reply.body)),
+        reply.status,
+        reply.headers,
+    )
+}
+
+fn dressed(mut out: Response, status: u16, known: Vec<(&'static str, String)>) -> Response {
+    *out.status_mut() = StatusCode::from_u16(status).unwrap_or_default();
     let headers = out.headers_mut();
-    for (name, value) in reply.headers {
+    for (name, value) in known {
         if let Ok(value) = HeaderValue::from_bytes(value.as_bytes()) {
             headers.insert(HeaderName::from_static(name), value);
         }
@@ -107,6 +117,31 @@ fn sent(reply: Reply) -> Response {
         headers.insert(name, HeaderValue::from_static(value));
     }
     out
+}
+
+async fn video(app: Arc<App>, call: Call) -> Response {
+    let opened = tokio::task::spawn_blocking(move || Feed::open(&app, &call.data())).await;
+    let Ok(Ok(feed)) = opened else {
+        return sent(Reply::error(404));
+    };
+    let (mut sender, body) = Channel::<Bytes>::new(1);
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        feed.run(|chunk| {
+            let sending = async {
+                let sending = sender.send_data(chunk.into());
+                tokio::time::timeout(SLOW_READER, sending).await
+            };
+            matches!(runtime.block_on(sending), Ok(Ok(())))
+        });
+    });
+    let headers = [
+        ("content-type", "application/octet-stream"),
+        ("cache-control", "no-store"),
+        ("connection", "close"),
+    ];
+    let headers = headers.map(|(name, value)| (name, value.to_string()));
+    dressed(Response::new(Body::new(body)), 200, headers.into())
 }
 
 async fn handle(State(app): State<Arc<App>>, request: Request) -> Response {
@@ -124,6 +159,9 @@ async fn handle(State(app): State<Arc<App>>, request: Request) -> Response {
     }
     if method == Method::Post {
         call.body = body(&call, content).await;
+        if call.target == routes::BATTLE_VIDEO && call.small_json(routes::COOP_MAX) {
+            return video(app, call).await;
+        }
     }
     let done = tokio::task::spawn_blocking(move || routes::answer(&app, &call)).await;
     sent(done.unwrap_or_else(|_| Reply::broken()))

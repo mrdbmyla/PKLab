@@ -12,15 +12,18 @@ path = "src/main.rs"
 
 [dev-dependencies]
 pklab-emu = { path = "../pklab-emu" }
+pklab-relay = { path = "../pklab-relay" }
 
 [dependencies]
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 flate2 = "1"
 getrandom = "0.4"
 gilrs = { version = "0.11.2", default-features = false, features = ["xinput"] }
-http-body-util = "0.1"
+http-body-util = { version = "0.1.5", features = ["channel"] }
 httpdate = "1"
+image-webp = "0.2.5"
 indexmap = "2"
+jpeg-encoder = "0.7.1"
 percent-encoding = "2"
 pklab-coop = { path = "../pklab-coop" }
 pklab-data = { path = "../pklab-data" }

@@ -11,7 +11,8 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 const SPEEDS: [u8; 6] = [1, 2, 5, 10, 20, 100];
-const COOP_MAX: i64 = 8192;
+pub const COOP_MAX: i64 = 8192;
+pub const BATTLE_VIDEO: &str = "/api/coop/battle-video";
 const LINKS: [(&str, &str); 9] = [
     ("author", "https://github.com/mrdbmyla"),
     ("issues", "https://github.com/mrdbmyla/PKLab/issues"),
@@ -384,11 +385,7 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
     if matches!(target, "/api/crash" | "/api/crash-setting") {
         return Ok(crash(app, call));
     }
-    if matches!(
-        target,
-        "/api/coop" | "/api/coop/battle-video" | "/api/social"
-    ) && !call.small_json(COOP_MAX)
-    {
+    if matches!(target, "/api/coop" | BATTLE_VIDEO | "/api/social") && !call.small_json(COOP_MAX) {
         return Ok(Reply::error(400));
     }
     let data = call.data();
@@ -400,7 +397,7 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         | "/api/nds-quick-state" => json!({"ok": false}),
         "/api/redetect" | "/api/stop" | "/api/sidebar" | "/api/shiny4-reset"
         | "/api/shiny4-quit" => json!({"ok": true}),
-        "/api/coop/battle-video" => return Ok(Reply::error(404)),
+        BATTLE_VIDEO => return Ok(Reply::error(404)),
         "/api/coop" => coop::answer(app, &data)?,
         "/api/social" => social::answer(app, &data)?,
         "/api/lang" => {

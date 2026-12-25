@@ -1,4 +1,5 @@
 mod record;
+mod soul;
 mod store;
 
 use crate::engine::species_name;
@@ -8,6 +9,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+pub use soul::{Boxes, SoulAsk, SoulEdit, SoulError, SoulPlace, Team};
+use soul::{Caught, Soul, SoulBattle};
 pub use store::Error;
 use store::{Journal, Result};
 
@@ -43,6 +46,7 @@ pub struct Seen<'a> {
     pub area: Option<&'a str>,
     pub game: Option<&'a str>,
     pub trainer: Option<&'a Trainer>,
+    pub soul: SoulPlace<'a>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -63,6 +67,7 @@ struct Battle {
     route_checked: bool,
     new_route: Option<String>,
     stale: Vec<String>,
+    soul: SoulBattle,
 }
 
 fn filled(text: Option<&str>) -> Option<&str> {
@@ -94,6 +99,7 @@ pub struct Tracker {
     session: Session,
     late_levels: HashMap<String, u8>,
     game: Option<String>,
+    soul: Soul,
 }
 
 impl Tracker {
@@ -108,6 +114,7 @@ impl Tracker {
             session: Session::default(),
             late_levels: HashMap::new(),
             game: None,
+            soul: Soul::default(),
         }
     }
 
@@ -140,6 +147,7 @@ impl Tracker {
         };
         self.rom = rom.map(Into::into);
         self.session = Session::default();
+        self.soul = Soul::default();
         Ok(())
     }
 
@@ -171,6 +179,7 @@ impl Tracker {
         if let Some(game) = filled(seen.game) {
             self.game = Some(game.into());
         }
+        self.soul_stands(seen, now);
         if self.data.is_none() {
             return Ok(());
         }
@@ -179,6 +188,7 @@ impl Tracker {
         }
         self.session.last_tick = Some(now);
         self.visit(filled(seen.area), now)?;
+        self.soul_sees(&seen.party);
         if !seen.party.is_empty() {
             if self.session.seeded {
                 self.follow(seen, now)?;
@@ -233,7 +243,9 @@ impl Tracker {
             self.add_late_levels(&seen.party, now)?;
         }
         self.follow_party(&seen.party, now)?;
-        self.expire_routes(now)
+        self.soul_boxes(seen, now)?;
+        self.expire_routes(now)?;
+        self.soul_expires(now)
     }
 
     fn battles(&mut self, seen: &Seen, now: f64) -> Result<()> {
@@ -276,6 +288,7 @@ impl Tracker {
                     route_checked: false,
                     new_route: None,
                     stale: vec![],
+                    soul: SoulBattle::default(),
                 };
                 let record = Record::new(kind, seen.area, self.game.as_deref(), now);
                 self.session.battle = Some((battle, record));
@@ -299,7 +312,8 @@ impl Tracker {
         if kind == BattleKind::Wild {
             self.meet(seen, &keys, now)?;
         }
-        self.claim_route(now)
+        self.claim_route(now)?;
+        self.soul_meets(seen.entries.first().copied(), now)
     }
 
     fn meet(&mut self, seen: &Seen, keys: &[String], now: f64) -> Result<()> {
@@ -312,6 +326,7 @@ impl Tracker {
             }
             battle.known.push(key.clone());
             battle.species_met.push(mon.species);
+            battle.soul.meets(mon);
             if mon.shiny {
                 self.journal()?.count("shiny", 1)?;
                 let name = shown_name(mon.species);
@@ -361,6 +376,8 @@ impl Tracker {
             battle.area = area.map(Into::into);
         }
         battle.stale = record.becomes_trainer(keys);
+        let soul = battle.soul.clone();
+        self.soul_was_trainer(&soul)?;
         let data = self.journal()?;
         data.count("encounters", -1)?;
         if let Some(area) = new_route {
@@ -381,6 +398,7 @@ impl Tracker {
         let Some((mut battle, record)) = self.session.battle.take() else {
             return Ok(());
         };
+        self.soul_battle_ends(&battle.soul, now)?;
         let closed = record.close(battle.seen);
         battle.end = Some(now);
         self.session.last_battle = Some(battle);
@@ -430,8 +448,9 @@ impl Tracker {
                 self.journal()?.list("seen")?.push(id.clone().into());
                 self.new_mon(mon, &id, now)?;
             }
-            let before = self.session.hp.get(&id).copied().unwrap_or_default();
-            if before == 0 || mon.hp > 0 {
+            let before = self.session.hp.get(&id).copied();
+            self.soul_follows(&id, before, mon.hp)?;
+            if before.unwrap_or_default() == 0 || mon.hp > 0 {
                 self.session.fainting.remove(&id);
                 self.session.hp.insert(id, mon.hp);
                 continue;
@@ -442,6 +461,7 @@ impl Tracker {
                 self.session.fainting.remove(&id);
                 self.session.hp.insert(id.clone(), 0);
                 self.faints(mon, &id, now)?;
+                self.soul_loses(&id)?;
             }
         }
         Ok(())
@@ -482,20 +502,34 @@ impl Tracker {
                 battle.kind == BattleKind::Wild && met && since < CAPTURE_WINDOW
             });
         let name = shown_name(mon.species);
-        let Some(area) = wild.map(|battle| battle.area.clone()) else {
-            return self.event(now, "gift", json!({"sp": mon.species, "name": name}));
+        let Some((area, soul)) = wild.map(|battle| (battle.area.clone(), battle.soul.clone()))
+        else {
+            self.event(now, "gift", json!({"sp": mon.species, "name": name}))?;
+            return self.soul_catches(mon, id, None);
         };
-        self.mark_capture(mon.species)?;
+        let caught = Caught {
+            species: mon.species,
+            shiny: mon.shiny,
+            level: mon.level,
+            area: area.as_deref(),
+        };
+        self.record_capture(&caught, id, now)?;
+        self.soul_catches(mon, id, Some(&soul))
+    }
+
+    fn record_capture(&mut self, caught: &Caught, id: &str, now: f64) -> Result<()> {
+        let Caught { species, area, .. } = *caught;
+        self.mark_capture(species)?;
         self.journal()?.count("captures", 1)?;
-        let fields = json!({"sp": mon.species, "name": name, "area": area,
-                            "shiny": mon.shiny, "level": mon.level});
+        let fields = json!({"sp": species, "name": shown_name(species), "area": area,
+                            "shiny": caught.shiny, "level": caught.level});
         self.event(now, "capture", fields)?;
         let data = self.journal()?;
         if data.nuzlocke() {
             let routes = data.map("routes")?;
-            let route = filled(area.as_deref()).and_then(|area| routes.get_mut(area));
+            let route = filled(area).and_then(|area| routes.get_mut(area));
             if let Some(route) = route {
-                if route["st"] == "pending" && route["sp"] == mon.species {
+                if route["st"] == "pending" && route["sp"] == species {
                     store::set(route, "st", "alive".into());
                     store::set(route, "id", id.into());
                 }

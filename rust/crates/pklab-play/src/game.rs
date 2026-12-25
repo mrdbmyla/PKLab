@@ -740,7 +740,7 @@ impl Link {
         locked(&self.shared.reading).clone()
     }
 
-    pub(crate) fn is(&self, other: &Link) -> bool {
+    pub fn is(&self, other: &Link) -> bool {
         Arc::ptr_eq(&self.shared, &other.shared)
     }
 
