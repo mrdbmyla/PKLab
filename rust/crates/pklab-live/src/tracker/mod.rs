@@ -151,6 +151,19 @@ impl Tracker {
         Ok(())
     }
 
+    pub fn renew(&mut self, rom: &str) -> std::io::Result<()> {
+        if self.rom.as_deref() == Some(rom) {
+            self.rom = None;
+            self.data = None;
+            self.dirty = false;
+        }
+        let path = self.path(rom)?;
+        if path.is_file() {
+            store::set_aside(&path, "ancien")?;
+        }
+        Ok(())
+    }
+
     fn journal(&mut self) -> Result<&mut Journal> {
         self.dirty = true;
         self.data.as_mut().ok_or(Error::Damaged("journal"))

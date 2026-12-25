@@ -52,6 +52,9 @@ pub fn created_folders(app: &App) -> Vec<String> {
 }
 
 pub fn remember_created(app: &App, rom: &str) {
+    if let Err(error) = held(&app.tracker).renew(rom) {
+        app.log.ignored(&error);
+    }
     let full = py::absolute(rom);
     let folder = py::folder(&full).to_string();
     let mut known = created_folders(app);

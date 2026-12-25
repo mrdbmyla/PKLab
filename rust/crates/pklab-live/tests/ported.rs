@@ -409,6 +409,26 @@ fn truncated_journal_survives_next_save() {
 }
 
 #[test]
+fn new_rom_under_an_old_name_starts_a_blank_journal() {
+    let mut journal = Journal::new();
+    for captures in [7, 120] {
+        journal.open(OTHER).unwrap();
+        let old = format!(r#"{{"captures":{captures},"routes":{{"Route 101":{{"sp":261}}}}}}"#);
+        std::fs::write(&journal.path, old).unwrap();
+        journal.open(ROM).unwrap();
+        journal.tracker.renew(ROM).unwrap();
+        journal.open(ROM).unwrap();
+        assert_eq!(journal.captures(), 0);
+        let fresh = journal.tracker.get(ROM).unwrap().unwrap();
+        assert_eq!(fresh["routes"], serde_json::json!({}));
+    }
+    for (kept, captures) in [("ancien", "7"), ("1.ancien", "120")] {
+        let kept = std::fs::read_to_string(journal.path.with_extension(kept)).unwrap();
+        assert!(kept.contains(captures));
+    }
+}
+
+#[test]
 fn every_corrupt_journal_gets_its_own_backup() {
     let journal = Journal::new();
     let mut contents = [&b"{trunc"[..], b"[]", b"null", b"{again"];

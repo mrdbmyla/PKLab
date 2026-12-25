@@ -97,13 +97,13 @@ pub fn path(folder: &Path, rom: &str) -> io::Result<PathBuf> {
     Ok(folder.join(key + ".json"))
 }
 
-fn quarantine(path: &Path) -> io::Result<()> {
+pub fn set_aside(path: &Path, kind: &str) -> io::Result<()> {
     let mut number = 0;
     loop {
         let ending = if number == 0 {
-            "corrompu".to_string()
+            kind.to_string()
         } else {
-            format!("{number}.corrompu")
+            format!("{number}.{kind}")
         };
         let target = path.with_extension(ending);
         if !target.exists() {
@@ -122,7 +122,7 @@ pub fn load(folder: &Path, rom: &str) -> Result<Journal> {
     let mut journal = Journal::blank(rom);
     match serde_json::from_slice(&raw) {
         Ok(Value::Object(found)) => journal.0.extend(found),
-        _ => quarantine(&path)?,
+        _ => set_aside(&path, "corrompu")?,
     }
     Ok(journal)
 }
