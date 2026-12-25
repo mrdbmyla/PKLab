@@ -199,11 +199,11 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_i18n.py` | 184 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
-| `bw2_coop_actor.py` | 438 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; Noire 2 et plus de deux joueurs NON testés |
-| `bw2_coop_live.py` | 226 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; échanges complets vus sans fenêtre, dont objets et argent ; Noire 2 NON testé |
-| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python (230 490 actions) ; branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; écarts voulus : aucun envoi depuis un dialogue fermé, petite police |
-| `bw2_coop_party.py` | 280 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; Noire 2 et plus de deux joueurs NON testés |
-| `bw2_coop_patch.py` | 195 | pklab-rom | porté | 107 cas et 11 ROMs identiques, rapporté ; copie préparée lancée puis effacée en vraie fenêtre Blanche 2 |
+| `bw2_coop_actor.py` | 438 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; plus de deux joueurs NON testés |
+| `bw2_coop_live.py` | 226 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; échanges complets vus sans fenêtre, dont objets et argent |
+| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python (230 490 actions) ; branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; écarts voulus : aucun envoi depuis un dialogue fermé, petite police |
+| `bw2_coop_party.py` | 280 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Noire 2, autre joueur simulé ; plus de deux joueurs NON testés |
+| `bw2_coop_patch.py` | 195 | pklab-rom | porté | 107 cas et 11 ROMs identiques, rapporté ; copie préparée lancée puis effacée en vraie fenêtre Noire 2 |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `bw2_coop_story.py` | 117 | pklab-coop | porté | branché ; victoires partagées désactivées comme dans PKLab |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
@@ -215,7 +215,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
-| `coop_ds_walk.py` | 760 | pklab-coop | porté | `ds/` (déplacement, caméra, teinte, profondeur) ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Platine, SoulSilver, Blanche ; Noire 2/Blanche 2 encore refusées |
+| `coop_ds_walk.py` | 760 | pklab-coop | porté | `ds/` (déplacement, caméra, teinte, profondeur) ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Platine, SoulSilver, Blanche ; Noire 2/Blanche 2 : voir `bw2_coop_actor.py` |
 | `coop_maps.py` | 232 | pklab-coop | porté | `ds/frame.rs`, `links.rs` ; branché dans l'application |
 | `coop_mgba.py` | 171 | pklab-coop | sans objet | pilotage de mGBA externe inutile, émulateur intégré ; le rendu des noms est dans `plate.rs` |
 | `coop_overlay_any.py` | 264 | pklab-net | porté | plaques, bulles, zones et personnages dans `pklab-coop` (`plate`, `toast`, `gb`, `ds`) et `crew.rs` ; vu en vraie fenêtre ; réglages mGBA et cadrage melonDS sans objet ; 3DS en pause comme Python |

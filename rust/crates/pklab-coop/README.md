@@ -131,15 +131,15 @@ runtime.zones = zones;                                    // pour la souris
 
 | Quoi | Preuve |
 |---|---|
-| Échanges de Pokémon, coupure des deux joueurs, reprise | vrai jeu : Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Blanche, Blanche 2 |
+| Échanges de Pokémon, coupure des deux joueurs, reprise | vrai jeu : Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Blanche, Noire 2 |
 | Même essai en Diamant, Platine, SoulSilver | vrai jeu, avec le correctif de `pklab-net` (`replay`) seulement ; sans lui la reprise échoue |
 | Un seul joueur coupé, l'autre a sauvegardé | vrai jeu : Cristal, Émeraude |
 | Objets et argent | vrai jeu : Cristal, Rubis, Saphir, Émeraude, Rouge Feu ; objet contre argent n'est pas refait après une coupure |
 | Marcheur DS | vrai jeu, deux consoles sans réseau : Diamant, Platine, SoulSilver, Blanche ; dessin comparé à Python, 0 pixel d'écart |
-| Marche à deux | vrai jeu, Blanche 2 seulement |
+| Marche à deux | vrai jeu, Noire 2 |
 | Marcheur GB et GBA | 40 100 images de vrai jeu (8 jeux, partenaires simulés) comparées aux ponts Lua, 0 écart rapporté |
 | Dialogue et déroulement | 230 490 actions comparées à Python, 0 écart hors 6 452 choix sur dialogue fermé, corrigés exprès |
-| Échanges Blanche 2 par le crochet, lecture de la carte, projection | comparés à Python sur données enregistrées |
+| Échanges Noire 2 par le crochet, lecture de la carte, projection | comparés à Python sur données enregistrées |
 
 **NON testé** : dialogue, étiquettes et bulles en vrai jeu, avec un vrai réseau, une manette ou une souris ; Noir 2 et Noir en vrai jeu, objets et argent en DS, en Or, Argent et Vert Feuille, deux consoles reliées avec le marcheur GB et GBA, surf, vélo et intérieurs avec le marcheur DS, plus de deux joueurs, passage de porte à deux, combat pendant la marche, vrai réseau entre deux PC (le banc utilise le vrai courtier, dans la même machine), `place` et `partner` en vrai jeu, victoires partagées en vrai jeu. Banc : `_3dstest/rust_proto/coop/banc`.
 

@@ -265,3 +265,5 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `es.py test` n'affiche la sortie des tests qu'en cas d'échec : un comptage « 0 passé, 0 échec » n'est pas une preuve, seul le code 0 ou `lot.py` compte (25/12).
 - Cargo 1.100 range ses fichiers dans `debug/build` (plus de `deps` ni `.fingerprint`) ; `rust_target/essai/debug` atteint 15 Go et se supprime sans risque, garder `release` et `net/debug` (25/12).
 - Banc coop DS : garder les 16 bits bas de `z` comme ceux de `x` (demi-case 0x8000 en N2/B2), sinon le partenaire paraît trop haut (25/12).
+- Nom d'un jeu DS dans un rapport : le lire dans l'en-tête (IREF = Noire 2, IRDF = Blanche 2), jamais dans le nom du banc. `b2.nds` = Noire 2 ; confusion trouvée le 25/12 après plusieurs rapports faux.
+- Fenêtre Rust : `PrintWindow` force un WM_PAINT, donc des cases noires passagères dans la grille x4 ; pour juger l'image, lire la fenêtre du jeu par BitBlt (`grab` sans `whole`).
