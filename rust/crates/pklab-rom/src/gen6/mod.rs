@@ -71,8 +71,7 @@ pub fn randomize(g: &mut Rom6, cart: &mut Cart, run: &mut Run, made: &mut Made) 
         hc.brain.forms = g.d.forms();
         hardcore = Some(hc);
     }
-    let room = cart.fs.entry(g.p.tr_poke)?.size as usize;
-    let data = trainers::randomize_extras(g, run, &mut teams, room, hardcore.as_mut())?;
+    let data = trainers::randomize_extras(g, run, &mut teams, hardcore.as_mut())?;
     if let Some(hc) = &hardcore {
         made.trainers.extend(hc.report(&mut run.log, &[]));
     }
@@ -108,7 +107,7 @@ pub fn randomize(g: &mut Rom6, cart: &mut Cart, run: &mut Run, made: &mut Made) 
     for (name, garc, mut changes) in archives {
         changes.retain(|i, new| garc.get(*i) != new.as_slice());
         if !changes.is_empty() {
-            let may_grow = hardcore.is_some() && name == g.p.tr_poke;
+            let may_grow = name == g.p.tr_poke;
             cart.place(name, garc.build(&changes)?, may_grow)?;
         }
     }

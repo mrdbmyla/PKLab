@@ -1060,7 +1060,7 @@ def _class_names(g):
 
 def _randomize_trainers(g, rng, opts, pool, bst, log, names, starters):
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or opts["learnsets"] == "metronome")
+             or opts["evolveByLevel"] or opts["learnsets"] == "metronome")
     if not touch:
         return []
     classes = _class_names(g)

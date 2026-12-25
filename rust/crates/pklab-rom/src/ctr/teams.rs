@@ -68,6 +68,7 @@ pub fn touched(opts: &Opts, starters: Option<&[(u16, u16)]>) -> bool {
         || opts.on("trainerLevels")
         || opts.on("fullyEvolvedAt")
         || opts.on("betterMovesets")
+        || opts.on("evolveByLevel")
         || starters.is_some() && opts.on("rivalStarter")
 }
 
@@ -79,16 +80,11 @@ pub fn extras() -> Extras {
     }
 }
 
-pub fn extras_note(run: &mut Run, extras: &Extras, doubles: usize, skipped: usize) {
+pub fn extras_note(run: &mut Run, extras: &Extras, doubles: usize) {
     let mut parts = extras.parts(&run.opts);
     if doubles > 0 {
         parts.push(format!(
             "{doubles} dresseurs en combat double (phase expérimentale)"
-        ));
-    }
-    if skipped > 0 {
-        parts.push(format!(
-            "{skipped} dresseurs laissés tels quels faute de place dans la ROM"
         ));
     }
     run.note(enlarged_note(parts, ""));

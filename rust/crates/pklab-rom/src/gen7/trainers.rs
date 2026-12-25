@@ -244,7 +244,7 @@ pub fn randomize_extras(
         }
     }
     if wanted {
-        extras_note(run, &extras, 0, 0);
+        extras_note(run, &extras, 0);
     }
     Ok(counts)
 }

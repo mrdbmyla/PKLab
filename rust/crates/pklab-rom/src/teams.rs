@@ -210,6 +210,7 @@ pub fn trainers_wanted(opts: &Opts) -> bool {
         || opts.on("trainerLevels")
         || opts.on("fullyEvolvedAt")
         || opts.on("betterMovesets")
+        || opts.on("evolveByLevel")
         || opts.is("learnsets", "metronome")
 }
 

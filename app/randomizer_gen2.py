@@ -397,7 +397,7 @@ def _line_chain(g, s):
 
 def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or (starter_map and opts["rivalStarter"]))
+             or opts["evolveByLevel"] or (starter_map and opts["rivalStarter"]))
     if not touch:
         return []
     rom = g.rom

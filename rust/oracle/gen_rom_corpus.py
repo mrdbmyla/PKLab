@@ -75,6 +75,7 @@ def cases(defaults):
             for v in VALUES[key]:
                 out.append((f"{key}={v}", 5, "fr", dict(off, **{key: v}, starterList=[1, 4, 150])))
     out.append(("goodDamaging", 5, "fr", dict(off, goodDamaging=60, learnsets="type", tmMoves="random", tutorMoves="random")))
+    out.append(("evolveByLevel_seul", 5, "fr", dict(off, evolveByLevel=True)))
     out.append(("sans_fiche", 11, "fr", dict(on, wild="zone", tms="type", tmMoves="random", hardcore=True)))
     return out
 

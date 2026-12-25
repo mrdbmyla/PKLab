@@ -730,7 +730,7 @@ def give_items(mons, rng, opts, R):
     return n
 
 
-def extras_log(log, opts, added, items, doubles, skipped):
+def extras_log(log, opts, added, items, doubles):
     parts = []
     if added:
         parts.append(f"{added} Pokémon en plus (boss {opts['extraBoss']}, importants {opts['extraImportant']}, "
@@ -740,8 +740,6 @@ def extras_log(log, opts, added, items, doubles, skipped):
                      + (" (plus haut niveau seulement)" if opts["itemsHighestOnly"] else ""))
     if doubles:
         parts.append(f"{doubles} dresseurs en combat double (phase expérimentale)")
-    if skipped:
-        parts.append(f"{skipped} dresseurs laissés tels quels faute de place dans la ROM")
     log.append("Dresseurs, équipes agrandies : " + (", ".join(parts) or "rien à changer"))
 
 

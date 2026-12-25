@@ -460,7 +460,7 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
                        old_starters=None, starter_map=None, pre=None):
     import randomizer as R
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or opts["learnsets"] == "metronome" or (starter_map and opts["rivalStarter"]))
+             or opts["evolveByLevel"] or opts["learnsets"] == "metronome" or (starter_map and opts["rivalStarter"]))
     if not touch:
         return []
     classes = g.class_names()

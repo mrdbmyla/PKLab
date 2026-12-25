@@ -276,7 +276,7 @@ def randomize_trainers(g, rng, opts, pool, bst, log, names, pick, type_list, bes
     import randomizer as R
     import randomizer_gen3 as R3
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or opts["learnsets"] == "metronome" or (starter_map and opts["rivalStarter"]))
+             or opts["evolveByLevel"] or opts["learnsets"] == "metronome" or (starter_map and opts["rivalStarter"]))
     if not touch:
         return []
     old_lines, new_lines = {}, {}

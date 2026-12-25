@@ -616,7 +616,7 @@ def _field_items(g, src_path, rng, opts, log, base):
 
 def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or (starter_map and opts["rivalStarter"]))
+             or opts["evolveByLevel"] or (starter_map and opts["rivalStarter"]))
     if not touch:
         return list(g.tr_poke), []
     t = TRAINERS[g.family]
@@ -752,7 +752,6 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
         if i in leaders:
             cat = "Boss"
         mons, tail = _mons6(poke[i], fmt, n)
-        base = [dict(m) for m in mons]
         extra = int(opts["extra" + cat] or 0)
         double = bool(opts["doubleBattles"]) and d[bt] == 0
         if double and n + extra < 2:
@@ -789,44 +788,11 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
             at = t["count"] + 9
             if len(d) >= at + 4:
                 struct.pack_into("<I", d, at, struct.unpack_from("<I", d, at)[0] | 7)
-        plans.append({"i": i, "cat": cat, "fmt": fmt, "new_fmt": new_fmt, "mons": mons, "base": base, "tail": tail,
+        plans.append({"i": i, "new_fmt": new_fmt, "mons": mons, "tail": tail,
                       "added": added, "items": items, "double": double and len(mons) >= 2})
 
-    def default(mons):
-        return all(m["moves"] == g.moves_at_level(m["sp"], m["lv"]) for m in mons)
-
-    def blob(pl):
-        return _pack6(pl["mons"], pl["new_fmt"], pl["tail"])
-
-    def align(x):
-        return (len(x) + 3) & ~3
-
     for pl in plans:
-        poke[pl["i"]] = blob(pl)
-    slot = 1 << 30 if hc else g.at[t["poke"]][1]
-    size = len(ctr_rom.garc_build(g.tr_poke_garc, poke))
-    for pl in sorted(plans, key=lambda pl: -len(pl["mons"])):
-        if size <= slot:
-            break
-        if pl["new_fmt"] & 1 and default(pl["mons"]):
-            old = align(poke[pl["i"]])
-            pl["new_fmt"] &= ~1
-            poke[pl["i"]] = blob(pl)
-            size += align(poke[pl["i"]]) - old
-    skipped = 0
-    order = {"Regular": 0, "Important": 1, "Boss": 2}
-    for pl in sorted(plans, key=lambda pl: (order[pl["cat"]], rng.random())):
-        if size <= slot:
-            break
-        if not (pl["added"] or pl["items"]):
-            continue
-        old = align(poke[pl["i"]])
-        pl["mons"], pl["added"], pl["items"] = pl["base"], 0, 0
-        pl["new_fmt"] = pl["fmt"] & ~1 if pl["fmt"] & 1 and default(pl["base"]) else pl["fmt"]
-        pl["double"] = pl["double"] and len(pl["base"]) >= 2
-        poke[pl["i"]] = blob(pl)
-        size += align(poke[pl["i"]]) - old
-        skipped += 1
+        poke[pl["i"]] = _pack6(pl["mons"], pl["new_fmt"], pl["tail"])
     added = items = doubles = 0
     for pl in plans:
         d = tr[pl["i"]]
@@ -838,7 +804,7 @@ def _trainer_extras(g, new_poke, rng, opts, pool, bst, log, R, hc=None):
         added += pl["added"]
         items += pl["items"]
     if wanted:
-        RC.extras_log(log, opts, added, items, doubles, skipped)
+        RC.extras_log(log, opts, added, items, doubles)
     return poke, [bytes(d) for d in tr]
 
 
@@ -974,7 +940,7 @@ def randomize(src_path, options, out_path, fiche_base, azahar_dir, used_tids=())
     if os.path.abspath(out_path) == os.path.abspath(src_path):
         raise ValueError("refus d'écraser la ROM d'origine")
     for name, data in files.items():
-        if len(data) > g.at[name][1] and not (hc and name == TRAINERS[g.family]["poke"]):
+        if len(data) > g.at[name][1] and name != TRAINERS[g.family]["poke"]:
             raise ValueError(f"Données trop grandes pour la ROM ({name})")
     tid = pick_tid(g.base_tid, azahar_dir, set(used_tids))
     copy_with_tid(src_path, out_path, tid)

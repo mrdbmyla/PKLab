@@ -564,13 +564,13 @@ def _trainer_extras(g, out, rng, opts, pool, bst, log, R, hc=None):
         if (len(blob) - len(tail)) // TRPOKE != n:
             counts[i] = (len(blob) - len(tail)) // TRPOKE
     if wanted:
-        RC.extras_log(log, opts, added, items, 0, 0)
+        RC.extras_log(log, opts, added, items, 0)
     return counts
 
 
 def _trainers(g, rng, opts, pool, bst, log, names, pick, starter_map, R):
     touch = (opts["trainers"] != "off" or opts["trainerLevels"] or opts["fullyEvolvedAt"] or opts["betterMovesets"]
-             or (starter_map and opts["rivalStarter"]))
+             or opts["evolveByLevel"] or (starter_map and opts["rivalStarter"]))
     if not touch:
         return {}, []
     types_of = {s: set(R._type_list(*g.types(s))) for s in pool}

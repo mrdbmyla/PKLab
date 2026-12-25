@@ -15,8 +15,6 @@ use crate::tables::ctr::BOSS_WORDS6;
 use crate::teams::{extras_wanted, mon_text, trainers_note, Cat, DrawnMon, Mon, TeamDraw};
 use crate::{level_cap_ctr, nature_ctr};
 
-const NO_LIMIT: usize = 1 << 30;
-
 fn mon_size(format: u8) -> usize {
     8 + item_size(format) + if format & 1 != 0 { 8 } else { 0 }
 }
@@ -146,7 +144,6 @@ struct Plan {
     first: u8,
     format: u8,
     mons: Vec<Mon>,
-    base: Vec<Mon>,
     tail: Vec<u8>,
     added: usize,
     items: usize,
@@ -168,15 +165,6 @@ impl Plan {
         }
         out.extend(&self.tail);
         out
-    }
-
-    fn usual_moves(&self, g: &Rom6, mons: &[Mon]) -> Res<bool> {
-        for mon in mons {
-            if mon.moves != Some(g.d.moves_at(mon.s, mon.level)?) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
     }
 }
 
@@ -226,68 +214,10 @@ fn enlarge(g: &Rom6, run: &mut Run, plan: &mut Plan, extra: i64) -> Res<()> {
     Ok(())
 }
 
-fn aligned(blob: &[u8]) -> usize {
-    blob.len().next_multiple_of(4)
-}
-
-fn shrink(
-    g: &Rom6,
-    run: &mut Run,
-    plans: &mut [Plan],
-    teams: &mut Changes,
-    room: usize,
-) -> Res<usize> {
-    let mut size = g.tr_poke.build(teams)?.len();
-    let mut replace = |plan: &Plan, size: &mut usize| {
-        let new = plan.blob();
-        let old = teams.get(&plan.id).map_or(0, |x| aligned(x));
-        *size = *size + aligned(&new) - old;
-        teams.insert(plan.id, new);
-    };
-    let mut order: Vec<usize> = (0..plans.len()).collect();
-    order.sort_by_key(|i| std::cmp::Reverse(plans[*i].mons.len()));
-    for i in order {
-        if size <= room {
-            break;
-        }
-        let plan = &mut plans[i];
-        if plan.format & 1 != 0 && plan.usual_moves(g, &plan.mons)? {
-            plan.format &= !1;
-            replace(plan, &mut size);
-        }
-    }
-    let mut order: Vec<(usize, f64, usize)> = Vec::new();
-    for (i, plan) in plans.iter().enumerate() {
-        order.push((plan.cat as usize, run.picker.rng.random(), i));
-    }
-    order.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-    let mut skipped = 0;
-    for (_, _, i) in order {
-        if size <= room {
-            break;
-        }
-        let plan = &mut plans[i];
-        if plan.added == 0 && plan.items == 0 {
-            continue;
-        }
-        plan.mons = plan.base.clone();
-        (plan.added, plan.items) = (0, 0);
-        plan.format = plan.first;
-        if plan.first & 1 != 0 && plan.usual_moves(g, &plan.base)? {
-            plan.format &= !1;
-        }
-        plan.double &= plan.base.len() >= 2;
-        replace(plan, &mut size);
-        skipped += 1;
-    }
-    Ok(skipped)
-}
-
 pub fn randomize_extras(
     g: &Rom6,
     run: &mut Run,
     teams: &mut Changes,
-    room: usize,
     mut hc: Option<&mut Hardcore>,
 ) -> Res<Changes> {
     let opts = run.opts.clone();
@@ -323,7 +253,6 @@ pub fn randomize_extras(
             cat,
             first: format,
             format,
-            base: mons.clone(),
             mons,
             tail,
             added: 0,
@@ -356,8 +285,6 @@ pub fn randomize_extras(
     for plan in &plans {
         teams.insert(plan.id, plan.blob());
     }
-    let room = if hc.is_some() { NO_LIMIT } else { room };
-    let skipped = shrink(g, run, &mut plans, teams, room)?;
     let mut pairs = 0;
     (extras.added, extras.items) = (0, 0);
     for plan in &plans {
@@ -372,7 +299,7 @@ pub fn randomize_extras(
         extras.items += plan.items;
     }
     if wanted {
-        extras_note(run, &extras, pairs, skipped);
+        extras_note(run, &extras, pairs);
     }
     Ok(trainers)
 }

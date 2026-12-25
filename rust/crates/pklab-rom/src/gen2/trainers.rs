@@ -75,7 +75,12 @@ pub fn randomize_trainers(
 ) -> Res<Vec<String>> {
     let opts = run.opts.clone();
     let starters = starters.filter(|_| opts.on("rivalStarter"));
-    let keys = ["trainerLevels", "fullyEvolvedAt", "betterMovesets"];
+    let keys = [
+        "trainerLevels",
+        "fullyEvolvedAt",
+        "betterMovesets",
+        "evolveByLevel",
+    ];
     if !opts.active("trainers") && !keys.iter().any(|k| opts.on(k)) && starters.is_none() {
         return Ok(Vec::new());
     }
