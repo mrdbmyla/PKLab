@@ -5,6 +5,7 @@ use pklab_app::play::Player;
 use pklab_app::stage::Stage;
 use pklab_app::{gate, py, routes, App};
 use pklab_emu::{Emulator, Error, Frame};
+use pklab_net::client::{SocialClient, Transport};
 use pklab_play::{Cartridge, Core, Keymap, Model};
 use serde_json::{json, Value};
 use std::fs;
@@ -61,6 +62,14 @@ impl Desktop for Fake {
     }
 }
 
+struct Offline;
+
+impl Transport for Offline {
+    fn post(&self, _relay: &str, _token: &str, _body: &str) -> std::io::Result<Vec<u8>> {
+        Err(std::io::ErrorKind::NotConnected.into())
+    }
+}
+
 struct Bench {
     folder: TempDir,
     fake: Fake,
@@ -96,7 +105,10 @@ impl Bench {
         let paths = Paths::new(folder.path(), resources, 9, true).unwrap();
         let (fake, stage) = (Fake::default(), Arc::new(Stage::default()));
         let player = change(Player::new(Arc::clone(&stage), true));
-        let app = App::new(paths, Box::new(player), Box::new(fake.clone()));
+        let profile = folder.path().join("profil.json");
+        let social = SocialClient::with(&paths.res, profile, Box::new(Offline));
+        let desktop = Box::new(fake.clone());
+        let app = App::new(paths, Box::new(player), desktop, social);
         app.speech.set("fr");
         Self {
             folder,

@@ -5,6 +5,7 @@ use pklab_app::play::Player;
 use pklab_app::stage::Stage;
 use pklab_app::window::{self, Shell};
 use pklab_app::{desktop, discord, server, App};
+use pklab_net::client::SocialClient;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -28,7 +29,13 @@ fn run() -> Result<(), String> {
     let stage = Arc::new(Stage::default());
     let silent = std::env::var_os("PKLAB_SILENT").is_some_and(|value| !value.is_empty());
     let player = Player::new(Arc::clone(&stage), silent);
-    let app = App::new(paths, Box::new(player), Box::new(Arc::clone(&shell)));
+    let social = SocialClient::new(&paths.res);
+    let app = App::new(
+        paths,
+        Box::new(player),
+        Box::new(Arc::clone(&shell)),
+        social,
+    );
     let app = Arc::new(app);
     let Ok(listener) = server::bind(app.paths.port) else {
         return Err(app.say("PKLab est déjà ouvert."));

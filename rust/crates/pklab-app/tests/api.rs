@@ -1,9 +1,9 @@
-use pklab_app::crash::Sender;
 use pklab_app::desktop::{Ask, Desktop};
 use pklab_app::http::{Call, Method, Reply};
 use pklab_app::live::{Live, Playing};
 use pklab_app::paths::Paths;
 use pklab_app::{py, routes, server, App};
+use pklab_net::client::{SocialClient, Transport};
 use pklab_save::melonds_states;
 use pklab_save::repair::sha256;
 use serde_json::{json, Value};
@@ -26,7 +26,7 @@ struct Shared {
     running: Mutex<VecDeque<bool>>,
     looked: Mutex<usize>,
     playing: Mutex<Option<Playing>>,
-    reports: Mutex<Vec<(String, String, String)>>,
+    posts: Posts,
 }
 
 #[derive(Clone, Default)]
@@ -67,10 +67,18 @@ impl Live for Fake {
     }
 }
 
-impl Sender for Fake {
-    fn submit(&self, kind: &str, message: &str, stack: &str) {
-        let row = (kind.into(), message.into(), stack.into());
-        self.0.reports.lock().unwrap().push(row);
+type Posts = Arc<Mutex<Vec<Value>>>;
+
+struct Relay {
+    posts: Posts,
+    answer: Value,
+}
+
+impl Transport for Relay {
+    fn post(&self, _relay: &str, _token: &str, body: &str) -> std::io::Result<Vec<u8>> {
+        let body = serde_json::from_str(body).unwrap();
+        self.posts.lock().unwrap().push(body);
+        Ok(self.answer.to_string().into_bytes())
     }
 }
 
@@ -110,7 +118,19 @@ impl Bench {
         let folder = tempfile::tempdir().unwrap();
         let paths = Paths::new(folder.path(), &repository(), port, true).unwrap();
         let fake = Fake::default();
-        let app = App::new(paths, Box::new(fake.clone()), Box::new(fake.clone()));
+        let relay = Relay {
+            posts: Arc::clone(&fake.0.posts),
+            answer: json!({
+                "ok": true, "me": "moi", "avatarChoices": [25],
+                "friends": [{"id": "a", "nickname": "Ami", "state": "friend",
+                             "team": [{"id": 6, "level": 40}]}],
+                "messages": [{"shiny": {"id": 9999}}, {"body": "salut"}],
+            }),
+        };
+        let profile = folder.path().join("profil.json");
+        let social = SocialClient::with(&paths.res, profile, Box::new(relay));
+        let (live, desktop) = (Box::new(fake.clone()), Box::new(fake.clone()));
+        let app = App::new(paths, live, desktop, social);
         let save = folder.path().join("roms").join(name);
         fs::write(&save, raw).unwrap();
         let bench = Self {
@@ -150,6 +170,16 @@ impl Bench {
         let reply = self.call(Method::Get, &format!("/api/{route}"), b"");
         assert_eq!(reply.status, 200, "{route}");
         serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    fn register(&self) {
+        let profile = json!({"relay": "http://127.0.0.1:9", "nickname": "Moi", "token": "a".repeat(43),
+                             "share": false, "registered": true});
+        fs::write(self.folder.path().join("profil.json"), profile.to_string()).unwrap();
+    }
+
+    fn posts(&self) -> Vec<Value> {
+        self.fake.0.posts.lock().unwrap().clone()
     }
 
     fn roms(&self) -> PathBuf {
@@ -521,13 +551,14 @@ fn every_save_kind_is_offered() {
 #[test]
 fn crash_consent_and_routes() {
     let bench = damaged();
-    assert!(bench.app.crashes.connect(Box::new(bench.fake.clone())));
+    bench.register();
     let state = |ok: bool, enabled: bool| json!({"ok": ok, "enabled": enabled});
-    let sent = || bench.fake.0.reports.lock().unwrap().clone();
+    let pause = || std::thread::sleep(Duration::from_millis(300));
     let good = json!({"kind": "js", "message": "broken", "stack": "frames"});
     assert_eq!(bench.get("crash-setting"), state(true, false));
     bench.post("crash", good.clone());
-    assert!(sent().is_empty());
+    pause();
+    assert!(bench.posts().is_empty());
     for bad in [json!("false"), json!(1), Value::Null] {
         let reply = bench.post("crash-setting", json!({"enabled": bad}));
         assert_eq!(reply, state(false, false));
@@ -536,17 +567,57 @@ fn crash_consent_and_routes() {
     assert_eq!(bench.get("crash-setting"), state(true, true));
     let fake = br#"{"kind": "python", "message": "fake", "stack": ""}"#;
     assert_eq!(bench.call(Method::Post, "/api/crash", fake).status, 400);
-    assert!(sent().is_empty());
+    assert!(bench.posts().is_empty());
     bench.post("crash", good.clone());
-    assert_eq!(sent(), [("js".into(), "broken".into(), "frames".into())]);
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while bench.posts().is_empty() && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let sent = bench.posts();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["action"], "crash_report");
+    assert_eq!(
+        (&sent[0]["kind"], &sent[0]["message"], &sent[0]["stack"]),
+        (&json!("js"), &json!("broken"), &json!("frames"))
+    );
     let path = bench.folder.path().join("crash-setting.json");
-    assert!(pklab_app::crash::Crashes::new(path.clone()).enabled());
+    let again = || {
+        let client = Arc::clone(&bench.app.social);
+        pklab_net::crash::Reporter::new(bench.folder.path(), client, String::new).enabled()
+    };
+    assert!(again());
     bench.post("crash-setting", json!({"enabled": false}));
     bench.post("crash", good);
-    assert_eq!(sent().len(), 1);
-    assert!(!pklab_app::crash::Crashes::new(path.clone()).enabled());
+    pause();
+    assert_eq!(bench.posts().len(), 1);
+    assert!(!again());
     fs::write(&path, br#"{"enabled": "true"}"#).unwrap();
-    assert!(!pklab_app::crash::Crashes::new(path).enabled());
+    assert!(!again());
+}
+
+#[test]
+fn friends_are_answered_by_the_relay_with_names() {
+    let bench = damaged();
+    let ready = bench.post("social", json!({"action": "sync"}));
+    assert_eq!(ready, json!({"ok": true, "ready": false}));
+    assert!(bench.posts().is_empty());
+    bench.register();
+    let state = bench.post("social", json!({"action": "sync"}));
+    assert_eq!(
+        (&state["ok"], &state["ready"]),
+        (&json!(true), &json!(true))
+    );
+    assert_eq!(state["nickname"], "Moi");
+    let names = json!({"6": "Dracaufeu", "25": "Pikachu", "9999": "#9999"});
+    assert_eq!(state["names"], names);
+    let refused = bench.post("social", json!({"action": "nothing"}));
+    assert_eq!(refused, json!({"ok": false, "error": "invalid"}));
+    let sent = bench.posts();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        (&sent[0]["action"], &sent[0]["team"]),
+        (&json!("sync"), &Value::Null)
+    );
 }
 
 #[test]

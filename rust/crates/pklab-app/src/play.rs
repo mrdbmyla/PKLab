@@ -1008,8 +1008,7 @@ impl Live for Player {
         self.news(app);
         match call.method {
             Method::Get if call.path() == "/pokemon_battle_data.json" => {
-                let output = held(&self.session).as_ref()?.reader.output()?;
-                Some(Reply::typed("application/json", output.to_vec()))
+                Some(Reply::typed("application/json", self.output()?.to_vec()))
             }
             Method::Get => self.get(app, call).map(|value| Reply::json(&value)),
             Method::Post => self.post(app, call),
@@ -1021,6 +1020,10 @@ impl Live for Player {
         held(&self.session)
             .as_ref()
             .map(|session| session.playing.clone())
+    }
+
+    fn output(&self) -> Option<Arc<Vec<u8>>> {
+        held(&self.session).as_ref()?.reader.output()
     }
 
     fn run(&self) -> Option<String> {

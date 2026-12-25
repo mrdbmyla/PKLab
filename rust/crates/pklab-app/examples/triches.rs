@@ -4,6 +4,7 @@ use pklab_app::paths::Paths;
 use pklab_app::play::Player;
 use pklab_app::stage::Stage;
 use pklab_app::{py, routes, App};
+use pklab_net::client::{SocialClient, Transport};
 use pklab_play::{Edit, Model};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -50,6 +51,14 @@ fn pause(ms: u64) {
     std::thread::sleep(Duration::from_millis(ms));
 }
 
+struct Offline;
+
+impl Transport for Offline {
+    fn post(&self, _relay: &str, _token: &str, _body: &str) -> std::io::Result<Vec<u8>> {
+        Err(std::io::ErrorKind::NotConnected.into())
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1).map(PathBuf::from);
     let mut next = || args.next().ok_or("dossier, jeu, sortie");
@@ -57,7 +66,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let stage = Arc::new(Stage::default());
     let player = Player::new(Arc::clone(&stage), true);
     let paths = Paths::new(&base, Path::new("C:/pkmn"), 9, true)?;
-    let app = App::new(paths, Box::new(player), Box::new(Quiet));
+    let profile = paths.file("profil.json");
+    let social = SocialClient::with(&paths.res, profile, Box::new(Offline));
+    let app = App::new(paths, Box::new(player), Box::new(Quiet), social);
     let on_ds = Model::of(&rom)? == Model::NintendoDs;
     let engine = if on_ds { "melonds" } else { "mgba" };
     let body = json!({"engine": engine, "rom": py::text(&rom), "loadState": true});

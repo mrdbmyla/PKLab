@@ -2,6 +2,7 @@ use pklab_app::desktop::{Ask, Desktop};
 use pklab_app::live::NoGame;
 use pklab_app::paths::Paths;
 use pklab_app::{server, App};
+use pklab_net::client::{SocialClient, Transport};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -84,6 +85,14 @@ impl Desktop for Mute {
     }
 }
 
+struct Offline;
+
+impl Transport for Offline {
+    fn post(&self, _relay: &str, _token: &str, _body: &str) -> io::Result<Vec<u8>> {
+        Err(io::ErrorKind::NotConnected.into())
+    }
+}
+
 #[tokio::main]
 async fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -96,7 +105,9 @@ async fn main() -> io::Result<()> {
     }
     let paths = Paths::new(Path::new(base), Path::new(res), port, true)?;
     let desktop = Mute(PathBuf::from(base).join("..").join("bureau"));
-    let app = Arc::new(App::new(paths, Box::new(NoGame), Box::new(desktop)));
+    let profile = paths.file("profil.json");
+    let social = SocialClient::with(&paths.res, profile, Box::new(Offline));
+    let app = Arc::new(App::new(paths, Box::new(NoGame), Box::new(desktop), social));
     let listener = server::bind(port)?;
     app.index.start(false);
     println!("pret {port}");

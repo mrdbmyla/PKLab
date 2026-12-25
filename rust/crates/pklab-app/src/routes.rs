@@ -3,7 +3,7 @@ use crate::http::{Call, Method, Reply};
 use crate::live::Launch;
 use crate::paths::VERSION;
 use crate::py::{self, Broken, Outcome};
-use crate::{library, saves, screens, settings, states, statics, tools};
+use crate::{library, saves, screens, settings, social, states, statics, tools};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -200,7 +200,10 @@ fn crash(app: &App, call: &Call) -> Reply {
     }
     let data = call.data();
     if setting {
-        let done = app.crashes.set(py::field(&data, "enabled")).is_ok();
+        let wanted = py::field(&data, "enabled");
+        let done = wanted
+            .as_bool()
+            .is_some_and(|on| app.crashes.set_enabled(&on.into()).is_ok());
         return Reply::json(&json!({"ok": done, "enabled": app.crashes.enabled()}));
     }
     let text = |key: &str| py::field(&data, key).as_str();
@@ -482,7 +485,7 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         | "/api/shiny4-quit" => json!({"ok": true}),
         "/api/coop/battle-video" => return Ok(Reply::error(404)),
         "/api/coop" => coop(app, &data),
-        "/api/social" => json!({"ok": true, "ready": false}),
+        "/api/social" => social::answer(app, &data)?,
         "/api/lang" => {
             let lang = data.get("lang").map_or_else(String::new, py::shown);
             json!({"ok": true, "lang": app.speech.set(&lang)})

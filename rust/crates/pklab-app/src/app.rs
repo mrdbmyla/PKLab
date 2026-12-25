@@ -1,11 +1,12 @@
-use crate::crash::Crashes;
 use crate::desktop::Desktop;
 use crate::lang::Speech;
 use crate::live::Live;
 use crate::log::Log;
-use crate::paths::Paths;
+use crate::paths::{Paths, VERSION};
 use crate::py;
 use pklab_live::tracker::Tracker;
+use pklab_net::client::SocialClient;
+use pklab_net::crash::Reporter;
 use pklab_rom::rom_index::RomIndex;
 use pklab_rom::run::Resources;
 use pklab_save::data::{ItemPockets, SpeciesNames, SpeciesTable};
@@ -73,7 +74,8 @@ pub struct App {
     pub speech: Speech,
     pub index: Arc<RomIndex>,
     pub tracker: Mutex<Tracker>,
-    pub crashes: Arc<Crashes>,
+    pub social: Arc<SocialClient>,
+    pub crashes: Arc<Reporter>,
     pub live: Box<dyn Live>,
     pub desktop: Box<dyn Desktop>,
     pub launched: AtomicBool,
@@ -88,7 +90,14 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(paths: Paths, live: Box<dyn Live>, desktop: Box<dyn Desktop>) -> Self {
+    pub fn new(
+        paths: Paths,
+        live: Box<dyn Live>,
+        desktop: Box<dyn Desktop>,
+        social: SocialClient,
+    ) -> Self {
+        let social = Arc::new(social);
+        let crashes = Reporter::new(&paths.base, Arc::clone(&social), || VERSION.into());
         let drives = if paths.test_roms.is_some() {
             Vec::new()
         } else {
@@ -99,7 +108,8 @@ impl App {
             log: Log::new(paths.file("detection.log")),
             speech: Speech::new(paths.resource("data")),
             tracker: Mutex::new(Tracker::new(&paths.base)),
-            crashes: Arc::new(Crashes::new(paths.file("crash-setting.json"))),
+            crashes: Arc::new(crashes),
+            social,
             index,
             live,
             desktop,

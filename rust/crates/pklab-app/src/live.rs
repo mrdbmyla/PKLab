@@ -1,6 +1,7 @@
 use crate::app::App;
 use crate::http::{Call, Reply};
 use pklab_live::tracker::Tracker;
+use std::sync::Arc;
 
 pub const AZAHAR: &str = if cfg!(windows) {
     "azahar.exe"
@@ -40,6 +41,10 @@ pub trait Live: Send + Sync {
     }
 
     fn run(&self) -> Option<String> {
+        None
+    }
+
+    fn output(&self) -> Option<Arc<Vec<u8>>> {
         None
     }
 

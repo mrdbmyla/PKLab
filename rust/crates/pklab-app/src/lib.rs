@@ -10,7 +10,6 @@
 )]
 
 pub mod app;
-pub mod crash;
 pub mod desktop;
 pub mod discord;
 pub mod dual;
@@ -32,6 +31,7 @@ pub mod saves;
 pub mod screens;
 pub mod server;
 pub mod settings;
+pub mod social;
 pub mod stage;
 pub mod states;
 pub mod statics;
