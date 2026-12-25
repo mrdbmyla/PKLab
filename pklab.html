@@ -1643,22 +1643,6 @@ if (I18N) {
         background: color-mix(in srgb, #3fbf6a 12%, transparent); }
     #srResult.error { border-color: #e8455a; background: color-mix(in srgb, #e8455a 12%, transparent); }
     #aboutModal .tm-card { --c: var(--accent); }
-    .ab-body { padding: 18px 24px 22px; overflow: auto; min-height: 0; color: var(--text); font-size: 13.5px; line-height: 1.55; }
-    .ab-top { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline; margin-bottom: 4px; }
-    .ab-top .ab-app { font-family: var(--cond); font-size: 40px; font-weight: 800; font-style: italic; line-height: 1; }
-    .ab-top .ab-ver { color: var(--text-dim); font-size: 13px; }
-    .ab-by { font-size: 15px; margin: 6px 0 2px; }
-    .ab-by b { font-size: 17px; }
-    .ab-copy { background: color-mix(in srgb, var(--accent) 12%, var(--plate)); clip-path: var(--cut); padding: 10px 14px; margin: 12px 0 4px; }
-    .ab-copy b { display: block; font-size: 14.5px; margin-bottom: 2px; }
-    .ab-h { font-family: var(--cond); font-size: 19px; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .02em;
-        color: var(--accent); margin: 18px 0 6px; }
-    .ab-body ul { margin: 0; padding-left: 20px; }
-    .ab-body li { margin: 3px 0; }
-    .ab-body li b { color: var(--text); }
-    .ab-dim { color: var(--text-dim); }
-    .ab-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
-    @media (max-width: 760px) { .ab-cols { grid-template-columns: 1fr; } }
     .ab-link { background: none; border: 0; padding: 0; font: inherit; color: #6aa8ff; cursor: pointer; text-decoration: underline; }
     html[data-fond="clair"] .ab-link { color: #1f56c9; }
     #speedWrap { --sp-w: 140px; display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 8px; border: 1px solid var(--card-border); background: var(--card-bg); color: var(--text-dim); user-select: none; }
@@ -1747,15 +1731,55 @@ if (I18N) {
     .pk-back { background: var(--plate); color: var(--text); border: 1px solid var(--card-border); border-radius: 6px; padding: 9px 16px; font: 600 14px Hanken, sans-serif; cursor: pointer; }
     .pk-back:hover { border-color: var(--c, var(--accent)); }
     .pk-page :focus-visible { outline: 2px solid var(--c, var(--accent)); outline-offset: 2px; }
-    #aboutModal .ab-body { flex: 1; padding: 32px max(32px, calc((100% - 1360px) / 2)) 48px; font-size: 15px; line-height: 1.6; }
-    #aboutModal .ab-app { font-size: 56px; }
-    #aboutModal .ab-ver { font-size: 16px; }
-    #aboutModal .ab-by { font-size: 17px; }
-    #aboutModal .ab-by b { font-size: 20px; }
-    #aboutModal .ab-copy { padding: 16px 20px; margin: 20px 0 8px; }
-    #aboutModal .ab-cols { gap: 0 56px; }
-    #aboutModal .ab-h { font-size: 22px; margin: 28px 0 8px; }
-    #aboutModal .ab-body li { margin: 6px 0; }
+    #aboutModal .ab-body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; gap: clamp(12px, 2.4vh, 32px);
+        padding: clamp(14px, 2.4vh, 32px) max(32px, calc((100% - 1560px) / 2)); font-size: clamp(12.5px, min(1.05vw, 1.62vh), 16px); line-height: 1.45; color: var(--text); }
+    .ab-top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; }
+    .ab-app { font-family: var(--cond); font-size: 3.4em; font-weight: 800; line-height: 1; }
+    .ab-ver { display: block; margin-top: 6px; color: var(--text-dim); }
+    .ab-ver b { color: var(--text); }
+    .ab-acts { display: flex; gap: 10px; margin-left: auto; }
+    .ab-acts .ab-link { padding: 9px 16px; background: var(--plate); border: 1px solid var(--card-border); border-radius: 6px; color: var(--text); font-weight: 600; text-decoration: none; }
+    .ab-acts .ab-link:hover { border-color: var(--accent); }
+    .ab-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px clamp(28px, 3.4vw, 64px); align-items: start; }
+    .ab-h { font-family: var(--cond); font-size: 1.35em; font-weight: 800; color: var(--accent); margin: 0 0 .5em; }
+    .ab-cols dl { margin: 0; }
+    .ab-cols dt { font-weight: 700; }
+    .ab-cols dd { margin: 0 0 .55em; color: var(--text-dim); }
+    .ab-cols dl + .ab-h { margin-top: 1.2em; }
+    .ab-foot { margin: 0; padding-top: clamp(10px, 1.8vh, 20px); border-top: 1px solid var(--card-border); color: var(--text-dim); font-size: .92em; }
+    @media (max-width: 1000px) { .ab-cols { grid-template-columns: 1fr; } #aboutModal .ab-body { justify-content: flex-start; font-size: 14px; } .ab-acts { margin-left: 0; } }
+    #setModal .tm-card { --c: var(--accent); }
+    #setModal .st-body { flex: 1; min-height: 0; overflow: auto; padding: 16px max(32px, calc((100% - 1040px) / 2)) 48px; color: var(--text); }
+    .st-row { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 20px 56px; align-items: center; padding: 32px 0; }
+    .st-row + .st-row { border-top: 1px solid var(--card-border); }
+    .st-row h2 { margin: 0 0 6px; font-family: var(--cond); font-size: 22px; font-weight: 700; line-height: 1.2; }
+    .st-row p { margin: 0; color: var(--text-dim); font-size: 14px; line-height: 1.5; }
+    .st-langs, #setModal .fond-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    #setModal .fond-pick { border: 0; padding: 0; background: none; }
+    #setModal .fond-pick-label { display: none; }
+    #setModal .st-langs button, #setModal .fond-pick button { position: relative; width: auto; height: auto; margin: 0; padding: 14px 16px; display: flex; align-items: center; gap: 12px; transform: none; clip-path: none; cursor: pointer;
+        background: var(--plate); color: var(--text); border: 1px solid var(--card-border); border-radius: 7px; box-shadow: none; font: 600 15px Hanken, sans-serif; text-align: left; }
+    #setModal .st-langs button .flag { width: 30px; height: 20px; flex: none; display: block; }
+    #setModal .fond-pick button { flex-direction: column; align-items: stretch; padding: 8px 8px 12px; }
+    #setModal .fond-pick button > span { padding: 0 6px; }
+    #setModal .st-body button:hover { border-color: var(--text-dim); }
+    #setModal .st-body button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    #setModal .st-body button[aria-pressed="true"]::after { content: "\2713"; position: absolute; right: 14px; bottom: 11px; color: var(--accent); font-weight: 800; }
+    .st-mini { --m: #14161e; --n: #262a37; --o: #e0b050; height: 92px; display: grid; grid-template: 12px 1fr / 26% 1fr 1fr 1fr; gap: 7px; padding: 9px; border-radius: 4px; background: var(--m); }
+    .st-mini i { border-radius: 3px; background: var(--n); }
+    .st-mini i:first-child { grid-column: 1 / -1; }
+    .st-mini i:nth-child(3) { background: var(--o); }
+    .st-mini.noir { --m: #0a0a0c; --n: #202024; }
+    .st-mini.clair { --m: #f4f5f7; --n: #cfd3da; --o: #a87400; }
+    .st-auto { display: inline-flex; align-items: center; gap: 14px; cursor: pointer; font-size: 15px; font-weight: 600; }
+    .st-auto input { appearance: none; position: relative; flex: none; width: 48px; height: 28px; margin: 0; border: 1px solid var(--text-dim); border-radius: 14px; background: var(--plate); cursor: pointer; transition: background .15s; }
+    .st-auto input::before { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-dim); transition: transform .15s; }
+    .st-auto input:checked { background: #3fbf6a; border-color: #3fbf6a; }
+    .st-auto input:checked::before { transform: translateX(20px); background: #08210f; }
+    .st-auto:has(input:disabled) { opacity: .55; cursor: default; }
+    #crashStatus:not(:empty) { margin-top: 10px; color: var(--text); font-size: 14px; }
+    @media (max-width: 860px) { .st-row { grid-template-columns: 1fr; padding: 24px 0; } }
+    @media (prefers-reduced-motion: reduce) { .st-auto input, .st-auto input::before { transition: none; } }
     #majModal #majPanel { flex: 1; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 56px; align-items: start; padding: 32px max(32px, calc((100% - 1360px) / 2)) 48px; }
     #majModal .maj-left { position: sticky; top: 0; gap: 16px; }
     #majModal #majPanel .maj-vers { gap: 12px; }
@@ -1777,24 +1801,6 @@ if (I18N) {
     #setBtn { padding: 4px 9px; display: inline-flex; align-items: center; }
     #setBtn svg { width: 19px; height: 19px; display: block; transition: transform .3s; }
     #setBtn:hover svg { transform: rotate(60deg); }
-    #setModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex; align-items: center;
-        justify-content: center; padding: 24px; }
-    #setModal[hidden] { display: none; }
-    #setModal .tm-card { --c: var(--accent); width: min(460px, 100%); }
-    #setModal .tm-head .tm-ic svg { width: 24px; height: 24px; display: block; color: var(--accent); }
-    #setModal .st-body { padding: 6px 22px 20px; overflow: auto; min-height: 0; }
-    #setModal .st-h { font-family: var(--cond); font-size: 16px; font-weight: 800; font-style: italic; text-transform: uppercase;
-        letter-spacing: .03em; color: var(--text-dim); margin: 14px 0 7px; }
-    #setModal .st-langs { display: flex; gap: 8px; flex-wrap: wrap; }
-    #setModal .st-langs button { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; cursor: pointer; border: 2px solid transparent;
-        background: var(--plate); color: var(--text); font: inherit; font-size: 13.5px; clip-path: var(--cut); }
-    #setModal .st-langs button .flag { width: 22px; height: 15px; display: block; }
-    #setModal .st-langs button:hover { border-color: var(--accent-dim, #7a2a24); }
-    #setModal .st-langs button[aria-pressed="true"] { border-color: var(--accent); }
-    #setModal .fond-pick { border: 0; padding: 0; background: none; gap: 10px; }
-    #setModal .fond-pick-label { display: none; }
-    #setModal .fond-pick button { width: 34px; height: 34px; }
-    #setModal .st-auto { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text); cursor: pointer; }
 
     #libraryScreen #majBtn { --hc: #3fbf6a; } #libraryScreen #aboutBtn { --hc: #3d8bff; }
     #libraryScreen #helpBtn { --hc: #f2b22e; } #libraryScreen #setBtn { --hc: #9b6bff; }
@@ -8197,122 +8203,95 @@ function fullPage(modal, opener) {
 (() => {
     const L = (k) => `<button type="button" class="ab-link" data-link="${k}">`;
     const T = {
-      fr: { btn: "À propos", title: "À propos", ver: "Version", by: "Créé par",
-        copyT: "© 2026 Mourad. Licence GPL v3.",
-        copy: "PKLab est un logiciel libre sous licence GNU GPL v3 : tu peux l'utiliser, le modifier et le partager, à condition que toute version distribuée reste sous GPL v3 avec son code source (github.com/mrdbmyla/PKLab). Les images et noms des jeux et des Pokémon appartiennent à Nintendo / The Pokémon Company.",
+      fr: { title: "À propos", ver: "Version", by: "créé par", bug: "Signaler un bug", src: "Code source",
         whatH: "Ce que fait PKLab", what: [
-          "<b>Aide au combat</b> : équipe et adversaire détectés en direct dans l'émulateur, faiblesses, résistances et fiche de chaque Pokémon.",
-          "<b>Carte et rencontres</b> : lieu actuel et Pokémon qu'on peut y trouver, lus dans la ROM jouée (aussi pour une ROM aléatoire).",
-          "<b>Triches</b> et <b>sauvegarde rapide</b> de l'émulateur.",
-          "<b>Randomizer &amp; Hardcore</b> : version aléatoire d'un jeu (Pokémon, dresseurs, objets, magasins, CT...) ou jeu d'origine en plus difficile, code propre à PKLab.",
-          "<b>Chance de shiny</b> : copie d'un jeu avec des Pokémon chromatiques plus fréquents, jusqu'à 100 %.",
-          "<b>Éditeur de sauvegarde</b> : argent, sac, Pokédex, équipe, PC, création et import/export de Pokémon.",
-          "<b>Mes ROMs</b> (jeux créés) et interface en français, anglais et espagnol."],
-        gamesH: "Jeux et émulateurs", games: [
-          "<b>Game Boy Color</b> (mGBA) : Or, Argent, Cristal.",
-          "<b>Game Boy Advance</b> (mGBA) : Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille.",
-          "<b>Nintendo DS</b> (melonDS) : Diamant, Perle, Platine, Or HeartGold, Argent SoulSilver, Noire, Blanche, Noire 2, Blanche 2.",
-          "Testé d'abord sur les versions françaises ; les autres langues sont gérées en partie."],
-        warnH: "Important", warn: [
-          "PKLab est un projet de fan <b>non officiel</b>. Il n'est ni affilié, ni approuvé, ni sponsorisé par Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company.",
-          "Pokémon et les noms associés sont des marques de Nintendo, Creatures Inc. et GAME FREAK inc. Les noms, images (jaquettes, sprites) et données des jeux appartiennent à leurs détenteurs.",
-          "<b>Aucun jeu n'est fourni.</b> Utilise uniquement des copies de jeux que tu possèdes légalement.",
-          "Tes fichiers : la ROM d'origine n'est jamais modifiée (le randomizer et la chance de shiny créent une copie) ; l'éditeur garde une copie <b>.bak</b> de ta sauvegarde. Les fonctions marquées « phase expérimentale » peuvent encore contenir des erreurs : garde une copie de tes parties.",
-          "Logiciel fourni « tel quel », sans garantie. L'auteur ne peut être tenu responsable d'une perte de données ou d'un problème lié à son utilisation.",
-          "Vie privée : tout se passe sur ton ordinateur, aucune donnée personnelle n'est envoyée. Seules connexions : la police d'écriture (Google Fonts), les images de Pokémon manquantes (PokeAPI sur GitHub) et, quand elle est activée, la recherche de mises à jour (GitHub), et une seule fois le téléchargement d'Azahar (GitHub) au premier jeu 3DS."],
-        credH: "Composants et sources", cred: [
-          `<b>mGBA</b> (Jeffrey Pfau et contributeurs), licence MPL 2.0 : ${L("mgba")}mgba.io</button>`,
-          `<b>melonDS</b> (Arisotura et contributeurs), licence GPL v3 : ${L("melonds")}melonds.kuribo64.net</button>, code source : ${L("melonds-src")}GitHub</button>`,
-          `<b>Azahar</b> (projet Azahar, successeur de Citra), licence GPL v2, téléchargé depuis son site officiel au premier jeu 3DS : ${L("azahar")}azahar-emu.org</button>, code source : ${L("azahar-src")}GitHub</button>`,
-          `<b>PokeAPI</b>, données du Pokédex et traductions (licence BSD) : ${L("pokeapi")}pokeapi.co</button>`,
-          `Police <b>Hanken Grotesk</b> (The Hanken Grotesk Project Authors), licence SIL Open Font : ${L("font")}Google Fonts</button>`,
-          "Python, pywebview, pymem, NumPy, pycaw, pythonnet (licences libres PSF / BSD / MIT).",
-          "Randomizer, chance de shiny et éditeur de sauvegarde : code original de PKLab (aucun code de PKHeX ni d'Universal Pokémon Randomizer). Adresses des données vérifiées avec la documentation de la communauté (projets de décompilation pret, fichiers de configuration publics d'Universal Pokémon Randomizer ZX)."],
-        contactH: "Contact", contact: `Remarques, bugs ou demandes d'autorisation : ${L("author")}github.com/mrdbmyla</button>` },
-      en: { btn: "About", title: "About", ver: "Version", by: "Made by",
-        copyT: "© 2026 Mourad. GPL v3 license.",
-        copy: "PKLab is free software under the GNU GPL v3: you may use, modify and share it, as long as any version you distribute stays under GPL v3 with its source code (github.com/mrdbmyla/PKLab). Game and Pokémon images and names belong to Nintendo / The Pokémon Company.",
+          ["Aide au combat", "Ton équipe et l'adversaire en direct, faiblesses, résistances et fiche de chaque Pokémon."],
+          ["Carte et rencontres", "Le lieu où tu es et les Pokémon qu'on y trouve, même dans une ROM aléatoire."],
+          ["Randomizer et Hardcore", "Un jeu aléatoire ou plus difficile, dans une copie de ta ROM."],
+          ["Chance de shiny", "Une copie du jeu avec plus de chromatiques, jusqu'à 100 %, et une chasse sur quatre parties."],
+          ["Sauvegardes", "Éditeur (argent, sac, Pokédex, équipe, PC) et réparateur."],
+          ["Amis", "Tchat, combats en direct, échanges et coop."]],
+        gamesH: "Jeux", games: [
+          ["Game Boy Color", "Or, Argent, Cristal"],
+          ["Game Boy Advance", "Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille"],
+          ["Nintendo DS", "Diamant, Perle, Platine, HeartGold, SoulSilver, Noire, Blanche, Noire 2, Blanche 2"],
+          ["Nintendo 3DS", "X, Y, Rubis Oméga, Saphir Alpha, Soleil, Lune, Ultra-Soleil, Ultra-Lune"]],
+        note: "Testé d'abord sur les versions françaises.",
+        credH: "Composants", mod: "modifié pour PKLab", lic: "licence", from: "d'après mGBA",
+        data: "Données et images : ", font: "Police : ", other: "Autres briques", otherT: "wry, tao, axum, rustls, SQLite et d'autres bibliothèques libres ; WebView2 de Microsoft sous Windows.",
+        warnH: "À savoir", warn: [
+          ["Projet de fan non officiel", "Sans lien avec Nintendo, Creatures Inc., GAME FREAK inc. ou The Pokémon Company, à qui appartiennent les marques, les noms et les images."],
+          ["Aucun jeu fourni", "Utilise seulement des copies de jeux que tu possèdes légalement."],
+          ["Tes fichiers", "Ta ROM d'origine n'est jamais modifiée et l'éditeur garde une copie .bak de ta sauvegarde. Garde quand même une copie de tes parties."],
+          ["Vie privée", "Tes ROMs et tes fichiers de sauvegarde restent sur ton ordinateur. PKLab se connecte à GitHub (mises à jour, images et cartes manquantes) et, si tu crées un profil, à social.pklab.fr pour les amis. Les rapports d'erreur sont désactivés par défaut."]],
+        foot: "© 2026 Mourad. Logiciel libre sous licence GNU GPL v3 : tu peux l'utiliser, le modifier et le partager, à condition que toute version distribuée reste sous GPL v3 avec son code source. Fourni « tel quel », sans garantie." },
+      en: { title: "About", ver: "Version", by: "made by", bug: "Report a bug", src: "Source code",
         whatH: "What PKLab does", what: [
-          "<b>Battle helper</b>: your team and the opponent read live from the emulator, weaknesses, resistances and a sheet for every Pokémon.",
-          "<b>Map and encounters</b>: where you are and which Pokémon live there, read from the ROM you play (randomized ROMs too).",
-          "<b>Cheats</b> and emulator <b>quick save</b>.",
-          "<b>Randomizer &amp; Hardcore</b>: a randomized version of a game (Pokémon, trainers, items, shops, TMs...) or the original game made harder, PKLab's own code.",
-          "<b>Shiny odds</b>: a copy of a game where shiny Pokémon are more frequent, up to 100%.",
-          "<b>Save editor</b>: money, bag, Pokédex, party, PC, creating and importing/exporting Pokémon.",
-          "<b>My ROMs</b> (games you created) and an interface in English, French and Spanish."],
-        gamesH: "Games and emulators", games: [
-          "<b>Game Boy Color</b> (mGBA): Gold, Silver, Crystal.",
-          "<b>Game Boy Advance</b> (mGBA): Ruby, Sapphire, Emerald, FireRed, LeafGreen.",
-          "<b>Nintendo DS</b> (melonDS): Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2.",
-          "Tested on the French versions first; other languages are partly supported."],
-        warnH: "Important", warn: [
-          "PKLab is an <b>unofficial</b> fan project. It is not affiliated with, endorsed or sponsored by Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company.",
-          "Pokémon and related names are trademarks of Nintendo, Creatures Inc. and GAME FREAK inc. Game names, images (box art, sprites) and data belong to their owners.",
-          "<b>No game is provided.</b> Only use copies of games you legally own.",
-          "Your files: the original ROM is never changed (the randomizer and shiny odds make a copy); the save editor keeps a <b>.bak</b> copy of your save. Features marked \"experimental\" may still have bugs: keep a copy of your saves.",
-          "Software provided \"as is\", without warranty. The author can't be held responsible for lost data or any problem caused by its use.",
-          "Privacy: everything runs on your computer, no personal data is sent. The only connections are the font (Google Fonts), missing Pokémon pictures (PokeAPI on GitHub) and, when enabled, the update check (GitHub), and once, the Azahar download (GitHub) for the first 3DS game."],
-        credH: "Components and sources", cred: [
-          `<b>mGBA</b> (Jeffrey Pfau and contributors), MPL 2.0 license: ${L("mgba")}mgba.io</button>`,
-          `<b>melonDS</b> (Arisotura and contributors), GPL v3 license: ${L("melonds")}melonds.kuribo64.net</button>, source code: ${L("melonds-src")}GitHub</button>`,
-          `<b>Azahar</b> (Azahar project, successor of Citra), GPL v2 license, downloaded from its official site for the first 3DS game: ${L("azahar")}azahar-emu.org</button>, source code: ${L("azahar-src")}GitHub</button>`,
-          `<b>PokeAPI</b>, Pokédex data and translations (BSD license): ${L("pokeapi")}pokeapi.co</button>`,
-          `<b>Hanken Grotesk</b> font (The Hanken Grotesk Project Authors), SIL Open Font License: ${L("font")}Google Fonts</button>`,
-          "Python, pywebview, pymem, NumPy, pycaw, pythonnet (free PSF / BSD / MIT licenses).",
-          "Randomizer, shiny odds and save editor: PKLab's original code (no code from PKHeX or Universal Pokémon Randomizer). Data addresses checked against community documentation (pret decompilation projects, Universal Pokémon Randomizer ZX public config files)."],
-        contactH: "Contact", contact: `Feedback, bugs or permission requests: ${L("author")}github.com/mrdbmyla</button>` },
-      es: { btn: "Acerca de", title: "Acerca de", ver: "Versión", by: "Creado por",
-        copyT: "© 2026 Mourad. Licencia GPL v3.",
-        copy: "PKLab es software libre bajo la GNU GPL v3: puedes usarlo, modificarlo y compartirlo, siempre que cualquier versión que distribuyas siga bajo GPL v3 con su código fuente (github.com/mrdbmyla/PKLab). Las imágenes y nombres de los juegos y de los Pokémon pertenecen a Nintendo / The Pokémon Company.",
+          ["Battle helper", "Your team and the opponent live, weaknesses, resistances and a sheet for every Pokémon."],
+          ["Map and encounters", "Where you are and which Pokémon live there, even in a randomized ROM."],
+          ["Randomizer and Hardcore", "A randomized or harder game, in a copy of your ROM."],
+          ["Shiny odds", "A copy of the game with more shiny Pokémon, up to 100%, and a hunt across four games."],
+          ["Saves", "Editor (money, bag, Pokédex, party, PC) and repair tool."],
+          ["Friends", "Chat, live battles, trades and co-op."]],
+        gamesH: "Games", games: [
+          ["Game Boy Color", "Gold, Silver, Crystal"],
+          ["Game Boy Advance", "Ruby, Sapphire, Emerald, FireRed, LeafGreen"],
+          ["Nintendo DS", "Diamond, Pearl, Platinum, HeartGold, SoulSilver, Black, White, Black 2, White 2"],
+          ["Nintendo 3DS", "X, Y, Omega Ruby, Alpha Sapphire, Sun, Moon, Ultra Sun, Ultra Moon"]],
+        note: "Tested on the French versions first.",
+        credH: "Components", mod: "modified for PKLab", lic: "license", from: "based on mGBA",
+        data: "Data and pictures: ", font: "Font: ", other: "Other parts", otherT: "wry, tao, axum, rustls, SQLite and other free libraries; Microsoft WebView2 on Windows.",
+        warnH: "Good to know", warn: [
+          ["Unofficial fan project", "Not affiliated with Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company, who own the trademarks, names and images."],
+          ["No game provided", "Only use copies of games you legally own."],
+          ["Your files", "Your original ROM is never changed and the editor keeps a .bak copy of your save. Keep a copy of your saves anyway."],
+          ["Privacy", "Your ROMs and save files stay on your computer. PKLab connects to GitHub (updates, missing pictures and maps) and, if you create a profile, to social.pklab.fr for friends. Error reports are off by default."]],
+        foot: "© 2026 Mourad. Free software under the GNU GPL v3: you may use, modify and share it, as long as any version you distribute stays under GPL v3 with its source code. Provided \"as is\", without warranty." },
+      es: { title: "Acerca de", ver: "Versión", by: "creado por", bug: "Informar de un error", src: "Código fuente",
         whatH: "Qué hace PKLab", what: [
-          "<b>Ayuda en combate</b>: tu equipo y el rival leídos en directo en el emulador, debilidades, resistencias y ficha de cada Pokémon.",
-          "<b>Mapa y encuentros</b>: dónde estás y qué Pokémon hay, leídos en la ROM que juegas (también aleatorias).",
-          "<b>Trucos</b> y <b>guardado rápido</b> del emulador.",
-          "<b>Randomizer &amp; Hardcore</b>: versión aleatoria de un juego (Pokémon, entrenadores, objetos, tiendas, MT...) o juego original más difícil, código propio de PKLab.",
-          "<b>Probabilidad de shiny</b>: copia de un juego con Pokémon variocolor más frecuentes, hasta el 100 %.",
-          "<b>Editor de partidas</b>: dinero, mochila, Pokédex, equipo, PC, creación e importación/exportación de Pokémon.",
-          "<b>Mis ROMs</b> (juegos creados) e interfaz en español, inglés y francés."],
-        gamesH: "Juegos y emuladores", games: [
-          "<b>Game Boy Color</b> (mGBA): Oro, Plata, Cristal.",
-          "<b>Game Boy Advance</b> (mGBA): Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja.",
-          "<b>Nintendo DS</b> (melonDS): Diamante, Perla, Platino, Oro HeartGold, Plata SoulSilver, Negro, Blanco, Negro 2, Blanco 2.",
-          "Probado primero con las versiones francesas; los demás idiomas están soportados en parte."],
-        warnH: "Importante", warn: [
-          "PKLab es un proyecto de fans <b>no oficial</b>. No está afiliado, aprobado ni patrocinado por Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company.",
-          "Pokémon y los nombres relacionados son marcas de Nintendo, Creatures Inc. y GAME FREAK inc. Los nombres, imágenes (portadas, sprites) y datos de los juegos pertenecen a sus propietarios.",
-          "<b>No se incluye ningún juego.</b> Usa solo copias de juegos que poseas legalmente.",
-          "Tus archivos: la ROM original nunca se modifica (el randomizer y la probabilidad de shiny crean una copia); el editor guarda una copia <b>.bak</b> de tu partida. Las funciones marcadas «fase experimental» pueden tener errores: guarda una copia de tus partidas.",
-          "Software proporcionado «tal cual», sin garantía. El autor no se hace responsable de pérdidas de datos ni de problemas derivados de su uso.",
-          "Privacidad: todo funciona en tu ordenador, no se envía ningún dato personal. Las únicas conexiones son la fuente (Google Fonts), las imágenes de Pokémon que falten (PokeAPI en GitHub) y, si está activada, la búsqueda de actualizaciones (GitHub), y una sola vez la descarga de Azahar (GitHub) con el primer juego de 3DS."],
-        credH: "Componentes y fuentes", cred: [
-          `<b>mGBA</b> (Jeffrey Pfau y colaboradores), licencia MPL 2.0: ${L("mgba")}mgba.io</button>`,
-          `<b>melonDS</b> (Arisotura y colaboradores), licencia GPL v3: ${L("melonds")}melonds.kuribo64.net</button>, código fuente: ${L("melonds-src")}GitHub</button>`,
-          `<b>Azahar</b> (proyecto Azahar, sucesor de Citra), licencia GPL v2, descargado desde su sitio oficial con el primer juego de 3DS: ${L("azahar")}azahar-emu.org</button>, código fuente: ${L("azahar-src")}GitHub</button>`,
-          `<b>PokeAPI</b>, datos de la Pokédex y traducciones (licencia BSD): ${L("pokeapi")}pokeapi.co</button>`,
-          `Fuente <b>Hanken Grotesk</b> (The Hanken Grotesk Project Authors), licencia SIL Open Font: ${L("font")}Google Fonts</button>`,
-          "Python, pywebview, pymem, NumPy, pycaw, pythonnet (licencias libres PSF / BSD / MIT).",
-          "Randomizer, probabilidad de shiny y editor de partidas: código original de PKLab (sin código de PKHeX ni de Universal Pokémon Randomizer). Direcciones de datos comprobadas con la documentación de la comunidad (proyectos de descompilación pret, archivos de configuración públicos de Universal Pokémon Randomizer ZX)."],
-        contactH: "Contacto", contact: `Comentarios, errores o solicitudes de permiso: ${L("author")}github.com/mrdbmyla</button>` },
+          ["Ayuda en combate", "Tu equipo y el rival en directo, debilidades, resistencias y ficha de cada Pokémon."],
+          ["Mapa y encuentros", "Dónde estás y qué Pokémon hay, incluso en una ROM aleatoria."],
+          ["Randomizer y Hardcore", "Un juego aleatorio o más difícil, en una copia de tu ROM."],
+          ["Probabilidad de shiny", "Una copia del juego con más variocolor, hasta el 100 %, y una caza en cuatro partidas."],
+          ["Partidas guardadas", "Editor (dinero, mochila, Pokédex, equipo, PC) y reparador."],
+          ["Amigos", "Chat, combates en directo, intercambios y cooperativo."]],
+        gamesH: "Juegos", games: [
+          ["Game Boy Color", "Oro, Plata, Cristal"],
+          ["Game Boy Advance", "Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja"],
+          ["Nintendo DS", "Diamante, Perla, Platino, HeartGold, SoulSilver, Negro, Blanco, Negro 2, Blanco 2"],
+          ["Nintendo 3DS", "X, Y, Rubí Omega, Zafiro Alfa, Sol, Luna, Ultrasol, Ultraluna"]],
+        note: "Probado primero con las versiones francesas.",
+        credH: "Componentes", mod: "modificado para PKLab", lic: "licencia", from: "basado en mGBA",
+        data: "Datos e imágenes: ", font: "Fuente: ", other: "Otras piezas", otherT: "wry, tao, axum, rustls, SQLite y otras bibliotecas libres; WebView2 de Microsoft en Windows.",
+        warnH: "Conviene saber", warn: [
+          ["Proyecto de fans no oficial", "Sin relación con Nintendo, Creatures Inc., GAME FREAK inc. ni The Pokémon Company, dueños de las marcas, los nombres y las imágenes."],
+          ["Ningún juego incluido", "Usa solo copias de juegos que poseas legalmente."],
+          ["Tus archivos", "Tu ROM original nunca se modifica y el editor guarda una copia .bak de tu partida. Guarda también una copia de tus partidas."],
+          ["Privacidad", "Tus ROMs y tus archivos de guardado se quedan en tu ordenador. PKLab se conecta a GitHub (actualizaciones, imágenes y mapas que falten) y, si creas un perfil, a social.pklab.fr para los amigos. Los informes de errores están desactivados por defecto."]],
+        foot: "© 2026 Mourad. Software libre bajo la GNU GPL v3: puedes usarlo, modificarlo y compartirlo, siempre que cualquier versión que distribuyas siga bajo GPL v3 con su código fuente. Se ofrece «tal cual», sin garantía." },
     };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("aboutBtn");
-    btn.innerHTML = "<span class=\"ab-txt\"></span>"; btn.firstChild.textContent = t.btn; btn.setAttribute("aria-label", t.btn);
+    btn.innerHTML = "<span class=\"ab-txt\"></span>"; btn.firstChild.textContent = t.title; btn.setAttribute("aria-label", t.title);
     const modal = document.createElement("div");
     modal.id = "aboutModal";
     modal.className = "pk-page";
     modal.hidden = true;
     modal.setAttribute("translate", "no");
-    const ul = (a) => `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`;
+    const dl = (a) => `<dl>${a.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+    const core = (key, console, author, license, more) => [`${L(key)}${key}</button> · ${console}`, `${author}, ${t.lic} ${license}, ${more ? more + ", " : ""}${t.mod}.`];
     modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle"><div class="tm-head">
         <button type="button" class="pk-back">‹ ${pageBack}</button><h1 class="tm-title" id="aboutTitle">${t.title}</h1></div>
       <div class="ab-body">
-        <div class="ab-top"><span class="ab-app">PKLab</span><span class="ab-ver">${t.ver} <b id="aboutVer">-</b></span></div>
-        <div class="ab-by">${t.by} <b>Mourad</b> · ${L("author")}github.com/mrdbmyla</button></div>
-        <div class="ab-copy"><b>${t.copyT}</b>${t.copy}</div>
-        <div class="ab-cols"><div><h2 class="ab-h">${t.whatH}</h2>${ul(t.what)}</div>
-          <div><h2 class="ab-h">${t.gamesH}</h2>${ul(t.games)}<h2 class="ab-h">${t.contactH}</h2><div>${t.contact}</div></div></div>
-        <div class="ab-cols"><div><h2 class="ab-h">${t.warnH}</h2>${ul(t.warn)}</div>
-          <div><h2 class="ab-h">${t.credH}</h2><div class="ab-dim">${ul(t.cred)}</div></div></div>
+        <div class="ab-top"><span class="ab-app">PKLab</span><span><b>${t.by} Mourad</b><span class="ab-ver">${t.ver} <b id="aboutVer">-</b></span></span>
+          <span class="ab-acts">${L("issues")}${t.bug}</button>${L("source")}${t.src}</button></span></div>
+        <div class="ab-cols">
+          <section><h2 class="ab-h">${t.whatH}</h2>${dl(t.what)}</section>
+          <section><h2 class="ab-h">${t.gamesH}</h2>${dl(t.games)}<h2 class="ab-h">${t.credH}</h2>${dl([
+            core("rgba", "GB, GBA", "portlandhodl", "MPL 2.0", t.from), core("dust", "DS", "kelpsyberry", "GPL v3"), core("zakuro", "3DS", "fearkov", "MIT")])}</section>
+          <section><h2 class="ab-h">${t.warnH}</h2>${dl([...t.warn, [t.other, `${t.data}${L("pokeapi")}PokeAPI</button>. ${t.font}${L("font")}Hanken Grotesk</button>. ${t.otherT}`]])}</section>
+        </div>
+        <p class="ab-foot">${t.foot} ${t.note}</p>
       </div></div>`;
     document.body.appendChild(modal);
     const page = fullPage(modal, btn);
@@ -8445,27 +8424,37 @@ function fullPage(modal, opener) {
 })();
 
 (() => {
-    const T = { fr: ["Langue", "Fond", "Réglages"],
-                en: ["Language", "Background", "Settings"],
-                es: ["Idioma", "Fondo", "Ajustes"] };
+    const T = {
+        fr: { title: "Paramètres", lang: "Langue", langP: "La page se recharge quand tu en changes.", fond: "Couleur du fond", fondP: "Appliquée tout de suite, partout dans PKLab.",
+              names: { bleu: "Bleu nuit", noir: "Noir", clair: "Clair" }, crash: "Rapports d'erreur", crashP: "Ils aident à corriger les bugs. Il faut un profil social.", send: "Envoyer les rapports d'erreur",
+              crashX: "PKLab envoie l'erreur, la pile d'appels, sa version et ton système. Le rapport reste relié à ton profil pendant 30 jours." },
+        en: { title: "Settings", lang: "Language", langP: "The page reloads when you change it.", fond: "Background color", fondP: "Applied right away, everywhere in PKLab.",
+              names: { bleu: "Night blue", noir: "Black", clair: "Light" }, crash: "Error reports", crashP: "They help fix bugs. A social profile is needed.", send: "Send error reports",
+              crashX: "PKLab sends the error, the call stack, its version and your system. The report stays linked to your profile for 30 days." },
+        es: { title: "Ajustes", lang: "Idioma", langP: "La página se recarga al cambiarlo.", fond: "Color de fondo", fondP: "Se aplica al momento, en todo PKLab.",
+              names: { bleu: "Azul noche", noir: "Negro", clair: "Claro" }, crash: "Informes de errores", crashP: "Ayudan a corregir errores. Hace falta un perfil social.", send: "Enviar los informes de errores",
+              crashX: "PKLab envía el error, la pila de llamadas, su versión y tu sistema. El informe queda vinculado a tu perfil durante 30 días." },
+    };
     const t = T[PKLAB_LANG] || T.en;
     const btn = document.getElementById("setBtn");
-    btn.title = t[2];
-    btn.setAttribute("aria-label", t[2]);
+    btn.title = t.title;
+    btn.setAttribute("aria-label", t.title);
     const modal = document.createElement("div");
     modal.id = "setModal";
+    modal.className = "pk-page";
     modal.hidden = true;
     modal.setAttribute("translate", "no");
-    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-label="${t[2]}"><div class="tm-head">
-        <span class="tm-ic">${btn.innerHTML}</span><span style="flex:1"></span><button type="button" class="tm-close" aria-label="×">×</button></div>
-      <div class="st-body"><div class="st-h">${t[0]}</div><div class="st-langs">${Object.keys(LANGS).map(l =>
-          `<button type="button" data-lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div>
-        <div class="st-h">${t[1]}</div><div class="st-fond"></div>
-        <div class="st-h">${tr("Rapports d'erreur")}</div>
-        <label class="st-auto"><input type="checkbox" id="crashEnabled" aria-describedby="crashHelp" disabled>
-          ${tr("Envoyer les rapports d'erreur anonymes")}</label>
-        <p id="crashHelp">${tr("Avec un profil social, le relais reçoit l’erreur, la pile d’appels, la version et le système. Il relie le rapport au profil pendant 30 jours pour compter les joueurs concernés.")}</p>
-        <div role="status" id="crashStatus"></div></div></div>`;
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="setTitle"><div class="tm-head">
+        <button type="button" class="pk-back">‹ ${pageBack}</button><h1 class="tm-title" id="setTitle">${t.title}</h1></div>
+      <div class="st-body">
+        <section class="st-row"><div><h2>${t.lang}</h2><p>${t.langP}</p></div><div class="st-langs" role="group" aria-label="${t.lang}">${Object.keys(LANGS).map(l =>
+          `<button type="button" data-lang="${l}" lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div></section>
+        <section class="st-row"><div><h2>${t.fond}</h2><p>${t.fondP}</p></div><div class="st-fond"></div></section>
+        <section class="st-row"><div><h2>${t.crash}</h2><p>${t.crashP}</p></div><div>
+          <label class="st-auto"><input type="checkbox" role="switch" id="crashEnabled" aria-describedby="crashHelp" disabled>${t.send}</label>
+          <p id="crashHelp" style="margin-top:12px">${t.crashX}</p>
+          <div role="status" id="crashStatus"></div></div></section>
+      </div></div>`;
     document.body.appendChild(modal);
     const checkbox = modal.querySelector("#crashEnabled");
     const crashStatus = modal.querySelector("#crashStatus");
@@ -8493,21 +8482,26 @@ function fullPage(modal, opener) {
     });
 
     const pick = document.querySelector("#libraryHeader .fond-pick, .lib-right .fond-pick");
-    if (pick) modal.querySelector(".st-fond").appendChild(pick);
+    if (pick) {
+        modal.querySelector(".st-fond").appendChild(pick);
+        pick.setAttribute("aria-label", t.fond);
+        pick.querySelectorAll("button").forEach(b => {
+            const k = b.dataset.fond;
+            b.removeAttribute("style"); b.removeAttribute("title"); b.removeAttribute("aria-label");
+            b.innerHTML = `<div class="st-mini ${k}" aria-hidden="true">${"<i></i>".repeat(5)}</div><span>${t.names[k]}</span>`;
+        });
+    }
     modal.querySelector(".st-langs").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-lang]");
         if (!b || b.dataset.lang === PKLAB_LANG) return;
         try { sessionStorage.setItem("pklab.setOpen", "1"); } catch (e) {  }
         setLang(b.dataset.lang);
     });
-    const close = () => { modal.hidden = true; };
-    btn.addEventListener("click", () => { modal.hidden = false; });
+    const page = fullPage(modal, btn);
+    btn.addEventListener("click", page.open);
     try {
         if (sessionStorage.getItem("pklab.setOpen") === "1") { sessionStorage.removeItem("pklab.setOpen"); btn.click(); }
     } catch (e) {  }
-    modal.querySelector(".tm-close").addEventListener("click", close);
-    modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
 })();
 
 (() => {

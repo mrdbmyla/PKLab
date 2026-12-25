@@ -65,8 +65,8 @@ class Library(unittest.TestCase):
         self.page.keyboard.press("Tab")
         expect(tools).to_be_focused()
 
-    def test_about_and_updates_are_full_pages(self):
-        for button, page in (("#aboutBtn", "#aboutModal"), ("#majBtn", "#majModal")):
+    def test_about_updates_and_settings_are_full_pages(self):
+        for button, page in (("#aboutBtn", "#aboutModal"), ("#majBtn", "#majModal"), ("#setBtn", "#setModal")):
             for leave in ("Escape", "back"):
                 self.page.evaluate("setLibView('lib')")
                 self.page.locator(button).click()
@@ -80,6 +80,18 @@ class Library(unittest.TestCase):
                     self.page.keyboard.press(leave)
                 expect(self.page.locator(page)).to_be_hidden()
                 expect(self.page.locator(button)).to_be_focused()
+
+    def test_about_fits_without_scrolling_and_its_links_are_known(self):
+        self.addCleanup(self.page.set_viewport_size, {"width": 1920, "height": 1009})
+        known = (ROOT / "rust/crates/pklab-app/src/routes.rs").read_text("utf-8")
+        for width, height in ((1920, 1009), (1180, 820), (1280, 720)):
+            self.page.set_viewport_size({"width": width, "height": height})
+            self.page.locator("#aboutBtn").click()
+            body = self.page.locator("#aboutModal .ab-body")
+            self.assertLessEqual(body.evaluate("e => e.scrollHeight - e.clientHeight"), 0, (width, height))
+            for key in body.locator("[data-link]").evaluate_all("a => a.map(e => e.dataset.link)"):
+                self.assertIn(f'("{key}", "https://', known)
+            self.page.keyboard.press("Escape")
 
 
 if __name__ == "__main__":
