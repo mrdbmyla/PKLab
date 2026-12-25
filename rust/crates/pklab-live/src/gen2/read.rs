@@ -1,6 +1,7 @@
 use super::{Battle, Field, Game, Layout, Position, RawMon, Reader, Snapshot, BALL_CAP, MON_SIZE};
 use crate::console::Console;
 use crate::mon::Stages;
+use crate::preview::Stored;
 
 pub(super) struct Ram<'a>(pub &'a mut dyn Console);
 
@@ -121,6 +122,12 @@ fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
     out
 }
 
+pub(crate) fn stored_party(game: Game, data: &[u8]) -> Vec<RawMon> {
+    let layout = game.layout();
+    let at = layout.party;
+    read_party(&mut Ram(&mut Stored { at, data }), layout)
+}
+
 fn read_enemy(ram: &mut Ram, layout: &Layout) -> (Vec<RawMon>, Option<Battle>) {
     let kind = match ram.u8(layout.battle_mode) {
         1 => Battle::Wild,
@@ -186,6 +193,7 @@ impl Reader {
             enemy,
             balls: read_balls(ram, layout),
             owned: ram.bytes(layout.caught),
+            alone: group != 0 && ram.bytes(layout.party) == [0, 0xFF],
         }))
     }
 }

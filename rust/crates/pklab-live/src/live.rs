@@ -16,6 +16,7 @@ const IN_BATTLE_FOR: f64 = 5.0;
 const PRESSURE: &str = "Pression";
 const OWNED_FOR: f64 = 5.0;
 const LAST_AREA: i64 = 999;
+const ALONE_FOR: f64 = 3.0;
 const CATCH_EVERY: f64 = 1.0;
 const TRAINER_EVERY: f64 = 2.0;
 const DS_RATIO: f64 = 0.6667;
@@ -188,13 +189,14 @@ pub struct State {
     pub ctr: ctr::Reader,
     shifts: BTreeMap<&'static str, u8>,
     owned: Option<(BTreeSet<u16>, f64)>,
+    alone: Option<f64>,
 }
 
 fn glance(mon: &Mon) -> Glance {
     (mon.species, mon.hp, mon.status)
 }
 
-fn players(mons: Vec<Mon>, settings: &Settings) -> Vec<Player> {
+pub(crate) fn players(mons: Vec<Mon>, settings: &Settings) -> Vec<Player> {
     let numbered = mons.into_iter().enumerate();
     numbered
         .filter_map(|(i, mon)| {
@@ -291,7 +293,7 @@ fn active_or(mons: &[(usize, &Mon)], other: impl Fn(&Mon) -> bool) -> Vec<usize>
     }
 }
 
-fn game_ratio(game: &str, chosen: Option<f64>) -> f64 {
+pub(crate) fn game_ratio(game: &str, chosen: Option<f64>) -> f64 {
     if let Some(ratio) = chosen {
         ratio
     } else if DsGame::of(game).is_some() {
@@ -353,6 +355,7 @@ impl State {
             ctr: ctr::Reader::default(),
             shifts: BTreeMap::new(),
             owned: None,
+            alone: None,
         }
     }
 
@@ -370,6 +373,7 @@ impl State {
         self.held = (None, None);
         self.held_at = 0.0;
         self.owned = None;
+        self.alone = None;
     }
 
     pub fn redraw(&mut self) {
@@ -403,6 +407,14 @@ impl State {
 
     pub fn has_team(&self) -> bool {
         !self.players.is_empty()
+    }
+
+    pub fn is_new_run(&self, now: f64) -> bool {
+        self.alone.is_some_and(|since| now - since > ALONE_FOR)
+    }
+
+    fn follow_run(&mut self, alone: bool, now: f64) {
+        self.alone = alone.then(|| self.alone.unwrap_or(now));
     }
 
     pub fn in_battle(&self, now: f64) -> bool {
@@ -461,6 +473,7 @@ impl State {
                 self.minimap.map = None;
             }
         }
+        self.follow_run(field.is_some_and(|field| field.alone), now);
         let place = field.and_then(|field| field.position).map(|at| Place {
             x: at.x.into(),
             y: at.y.into(),
@@ -519,6 +532,9 @@ impl State {
             catch,
         };
         self.publish(scene, settings, host, now);
+        let begun = |at: gen3::Position| (at.group, at.map, at.x, at.y) != (0, 0, 0, 0);
+        let alone = snapshot.player.is_empty() && snapshot.position.is_some_and(begun);
+        self.follow_run(alone, now);
         let place = snapshot.position.map(|at| Place {
             x: at.x.into(),
             y: at.y.into(),
@@ -537,6 +553,7 @@ impl State {
             return;
         };
         let (game, at, foes) = (reader.game, snapshot.party_at, snapshot.foes);
+        let nobody = snapshot.party.is_empty();
         let players = players(snapshot.party, settings);
         let fighting = snapshot.in_battle && !foes.is_empty();
         let alone = matches!(foes.as_slice(), [foe] if foe.active && foe.announced.is_none());
@@ -576,6 +593,7 @@ impl State {
         let entries = numbered(&foes, battle);
         let place = reader.location(ram, at);
         let clock = reader.clock(ram, now);
+        self.follow_run(nobody && place.is_some(), now);
         let scene = Scene {
             game: game.key,
             entries,
@@ -631,6 +649,8 @@ impl State {
         let Some(snapshot) = self.ctr.snapshot(memory, now) else {
             return;
         };
+        let begun = snapshot.zone.is_some_and(|zone| zone != 0);
+        self.follow_run(begun && snapshot.party.is_empty(), now);
         let players = players(snapshot.party, settings);
         let foes = snapshot.foes;
         let alone = matches!(foes.as_slice(), [foe] if foe.active);
@@ -778,7 +798,7 @@ impl State {
         } = scene;
         self.battle = battle.map(|battle| (battle, now));
         self.owned = catch.owned.clone().map(|owned| (owned, now));
-        players.retain(|player| player.mon.hp_max.is_some_and(|most| most > 1));
+        players.retain(Player::is_known);
         let visible = visible_foes(&entries, battle);
         let visible: Vec<(usize, &str, &Mon)> = entries
             .iter()

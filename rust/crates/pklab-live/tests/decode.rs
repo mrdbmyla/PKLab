@@ -176,6 +176,7 @@ fn snapshot2(raw: &Value) -> gen2::Snapshot {
         enemy: list(raw, "enemy").map(mon2).collect(),
         balls: balls(raw),
         owned: bytes(&raw["owned"]),
+        alone: false,
     }))
 }
 

@@ -11,6 +11,7 @@ use look::Look;
 use serde_json::{json, Map, Value};
 
 pub use decode::finalize;
+pub(crate) use read::stored_party;
 
 pub(crate) const MON_SIZE: u32 = 48;
 const SNAPSHOT_EVERY: u32 = 15;
@@ -30,6 +31,11 @@ impl Game {
             Game::Gold => "GOLD",
             Game::Silver => "SILVER",
         }
+    }
+
+    pub fn of(key: &str) -> Option<Self> {
+        let known = [Game::Crystal, Game::Gold, Game::Silver];
+        known.into_iter().find(|game| game.key() == key)
     }
 
     pub fn detect(console: &mut dyn Console) -> Option<Self> {
@@ -183,6 +189,7 @@ pub struct Field {
     pub enemy: Vec<RawMon>,
     pub balls: Option<Vec<(u8, u8)>>,
     pub owned: [u8; 32],
+    pub alone: bool,
 }
 
 const FISHING: u8 = 4;

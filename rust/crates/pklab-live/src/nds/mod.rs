@@ -76,7 +76,11 @@ impl Game {
     }
 
     pub fn detect(ram: &[u8]) -> Option<&'static Game> {
-        let raw = View::new(ram).bytes(TITLE, TITLE_SIZE).ok()?;
+        Self::of_title(View::new(ram).bytes(TITLE, TITLE_SIZE).ok()?)
+    }
+
+    pub fn of_title(head: &[u8]) -> Option<&'static Game> {
+        let raw = head.get(..TITLE_SIZE)?;
         let title = raw.split(|byte| *byte == 0).next()?;
         let end = title.iter().rposition(|byte| *byte != b' ')? + 1;
         let title = title.get(..end)?;

@@ -16,6 +16,7 @@ use pklab_live::live::State;
 use pklab_live::minimap;
 use pklab_live::nds::{maps4, maps5};
 use pklab_live::paths::normal_case;
+use pklab_live::preview::{game_of, Preview};
 use pklab_live::tracker::Tracker;
 use pklab_play::live::{Cheat, Live as Reader};
 use pklab_play::{Cartridge, Event, Game, Hunt, Link, Model, Setup, Speakers, Speed, Station};
@@ -57,6 +58,8 @@ const PREVIEW: (i32, i32) = (240, 160);
 const COUNTED: Duration = Duration::from_millis(700);
 const CONSOLES: &str = "console3ds";
 const TROUBLE: &str = "La console 3DS signale un problème :";
+const HEAD: u64 = 0x160;
+const SAVE_MAX: u64 = 1 << 20;
 const PNG: &[u8] = b"\x89PNG";
 
 type Opener = Box<dyn Fn(&Path, &Path) -> Result<Cartridge, String> + Send + Sync>;
@@ -80,6 +83,7 @@ struct Session {
     crew: Option<Crew>,
     prepared: Option<Prepared>,
     huntable: bool,
+    game: Option<&'static str>,
     kept: Option<usize>,
     pace: Mutex<Pace>,
     pulse: Mutex<Pulse>,
@@ -144,6 +148,13 @@ fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
         season: identify_file(Path::new(rom)).and_then(|(_, game)| settings::season(app, game)),
         ..Setup::default()
     }
+}
+
+fn known_rom(rom: &Path) -> Option<&'static str> {
+    let mut head = Vec::new();
+    let file = std::fs::File::open(rom).ok()?;
+    file.take(HEAD).read_to_end(&mut head).ok()?;
+    game_of(&head)
 }
 
 fn refusal(app: &App, done: Result<(), String>) -> Option<String> {
@@ -337,6 +348,13 @@ impl Session {
         let game = field("game").unwrap_or_default();
         let team = field("playerMons").is_some_and(|mons| py::truthy(&mons));
         (!game.is_null() && team, game)
+    }
+
+    fn shown_game(&self) -> (bool, Value) {
+        match self.game {
+            Some(game) => (true, game.into()),
+            None => self.detected(),
+        }
     }
 
     fn known_game(&self) -> Value {
@@ -622,6 +640,7 @@ impl Player {
             session.link = link.clone();
         }
         session.apply(*held(&self.sound));
+        session.reader.drop_preview();
         session.reader.follow(&session.link);
         *held(&session.pace) = Pace::new(session.link.stats().frames);
         if let Some(speakers) = &session.speakers {
@@ -840,6 +859,14 @@ impl Player {
             melonds_states::adopt_relocated_save(Some(&save), &mut log, Some(&busy))
                 .map_err(|error| error.to_string())?;
         }
+        let known = known_rom(rom);
+        let fresh = state.is_none() && boarding.is_none();
+        let stored = known.filter(|_| fresh).and_then(|game| {
+            let mut raw = Vec::new();
+            let file = std::fs::File::open(&save).ok()?;
+            file.take(SAVE_MAX).read_to_end(&mut raw).ok()?;
+            Some((game, raw))
+        });
         let game = Game::start(&cartridge, Some(&save))?;
         if let Some((state, data)) = &state {
             let loading = Loading {
@@ -856,11 +883,13 @@ impl Player {
         let prefs = self.prefs(app);
         let station = station(app, launch.rom);
         let maps4 = station.gen4_maps();
+        let mut setup = setup(app, launch.rom, cartridge.model, &prefs);
+        setup.preview = stored.and_then(|(game, raw)| Preview::read(&raw, game, &setup.settings()));
         let reader = Reader::start(
             game.link(),
             State::new(Tracker::new(&app.paths.base)),
             Box::new(station),
-            setup(app, launch.rom, cartridge.model, &prefs),
+            setup,
             &app.paths.file("multi_exp.json"),
         )?;
         let speakers = if self.silent {
@@ -902,6 +931,7 @@ impl Player {
             reader,
             maps4,
             huntable: hunt::supported(launch.engine, launch.rom),
+            game: known,
             kept: None,
             cartridge,
             link: game.link().clone(),
@@ -1002,7 +1032,7 @@ impl Player {
             }
             "/api/detect-status" => {
                 let session = held(&self.session);
-                let (detected, game) = session.as_ref().map(Session::detected)?;
+                let (detected, game) = session.as_ref().map(Session::shown_game)?;
                 Some(json!({"detected": detected, "game": game}))
             }
             "/api/volume" => {
@@ -1149,6 +1179,12 @@ impl Player {
     }
 }
 
+impl Player {
+    fn page(&self) -> Option<Arc<Vec<u8>>> {
+        held(&self.session).as_ref()?.reader.output_or_preview()
+    }
+}
+
 impl Live for Player {
     fn start(&self, app: &Arc<App>) {
         let _ = self.app.set(Arc::downgrade(app));
@@ -1166,7 +1202,7 @@ impl Live for Player {
         self.news(app);
         match call.method {
             Method::Get if call.path() == "/pokemon_battle_data.json" => {
-                Some(Reply::typed("application/json", self.output()?.to_vec()))
+                Some(Reply::typed("application/json", self.page()?.to_vec()))
             }
             Method::Get => self.get(app, call).map(|value| Reply::json(&value)),
             Method::Post => self.post(app, call),
@@ -1279,7 +1315,9 @@ impl Live for Player {
             state: &state,
             data: &data,
         };
-        gate::load(app, &self.rule, &session.link, &loading)
+        gate::load(app, &self.rule, &session.link, &loading)?;
+        session.reader.drop_preview();
+        Ok(())
     }
 
     fn stop(&self, app: &App) -> Option<String> {

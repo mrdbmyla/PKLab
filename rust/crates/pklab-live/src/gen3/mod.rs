@@ -14,6 +14,7 @@ use crate::budget::Budget;
 use crate::bytes::hex;
 use crate::console::Console;
 use crate::mon::Stages;
+use crate::preview::Stored;
 use battle::MainProbe;
 use blocks::{BagCache, BagMiss, Blocks};
 use config::Config;
@@ -111,6 +112,17 @@ impl Snapshot {
         }
         Value::Object(out)
     }
+}
+
+pub(crate) fn stored_party(data: &[u8]) -> Vec<Shown> {
+    let at = blocks::EMERALD_PARTY;
+    let party = party::read_party(&mut Stored { at, data }, at);
+    let shown = party.into_iter().map(|mon| Shown {
+        mon,
+        stages: None,
+        announced: false,
+    });
+    shown.collect()
 }
 
 fn game_code(console: &mut dyn Console) -> [u8; 4] {

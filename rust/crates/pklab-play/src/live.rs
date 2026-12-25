@@ -7,6 +7,7 @@ use pklab_live::gen3;
 use pklab_live::json::dumps;
 use pklab_live::live::{CtrAct, Host, Settings, State};
 use pklab_live::nds::{self, MainRam};
+use pklab_live::preview::Preview;
 use pklab_live::request::heal_request;
 use pklab_save::file::Pending;
 use serde_json::json;
@@ -41,6 +42,7 @@ pub struct Setup {
     pub types: TypeOverrides,
     pub season: Option<u8>,
     pub ratio: Option<f64>,
+    pub preview: Option<Preview>,
 }
 
 impl Default for Setup {
@@ -53,6 +55,7 @@ impl Default for Setup {
             types: TypeOverrides::new(),
             season: None,
             ratio: None,
+            preview: None,
         }
     }
 }
@@ -212,6 +215,7 @@ struct Room {
     exp: Mutex<ExpGames>,
     exp_retry: Mutex<f64>,
     output: Mutex<Option<Arc<Vec<u8>>>>,
+    preview: Mutex<Option<Preview>>,
     fighting: AtomicBool,
 }
 
@@ -254,6 +258,10 @@ impl Room {
         let mut known = locked(&self.output);
         if known.as_ref().map(|known| known.as_slice()) != output {
             *known = output.map(|output| Arc::new(output.to_vec()));
+        }
+        drop(known);
+        if state.has_team() || state.is_new_run(unix_now()) {
+            *locked(&self.preview) = None;
         }
         Some(done)
     }
@@ -442,7 +450,7 @@ impl Live {
         link: &Link,
         state: State,
         host: Box<dyn Host + Send>,
-        setup: Setup,
+        mut setup: Setup,
         exp_games: &Path,
     ) -> Result<Self, String> {
         let room = Arc::new(Room {
@@ -450,6 +458,7 @@ impl Live {
             pack: Mutex::default(),
             state: Mutex::new(state),
             host: Mutex::new(host),
+            preview: Mutex::new(setup.preview.take()),
             setup: Mutex::new(setup),
             exp: Mutex::new(ExpGames::open(exp_games.to_owned())),
             exp_retry: Mutex::new(0.0),
@@ -491,6 +500,21 @@ impl Live {
 
     pub fn output(&self) -> Option<Arc<Vec<u8>>> {
         locked(&self.room.output).clone()
+    }
+
+    pub fn output_or_preview(&self) -> Option<Arc<Vec<u8>>> {
+        let ratio = locked(&self.room.setup).ratio;
+        let preview = locked(&self.room.preview);
+        let shown = preview.as_ref().map(|found| found.shown(ratio, unix_now()));
+        drop(preview);
+        match shown {
+            Some(shown) => Some(Arc::new(dumps(&shown))),
+            None => self.output(),
+        }
+    }
+
+    pub fn drop_preview(&self) {
+        *locked(&self.room.preview) = None;
     }
 
     pub fn with_state<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {

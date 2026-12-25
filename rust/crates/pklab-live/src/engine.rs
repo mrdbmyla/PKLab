@@ -122,6 +122,12 @@ pub struct Player {
     pub kind: Kind,
 }
 
+impl Player {
+    pub(crate) fn is_known(&self) -> bool {
+        self.mon.hp_max.is_some_and(|most| most > 1)
+    }
+}
+
 fn threats(foe: &Kind, players: &[Player], chart: Chart) -> (Vec<String>, Vec<String>) {
     let (mut four, mut two) = (vec![], vec![]);
     for player in players {

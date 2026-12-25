@@ -152,6 +152,18 @@ impl Bench {
         serde_json::from_slice(&reply.body).unwrap()
     }
 
+    fn page(&self) -> Value {
+        let call = Call::new(Method::Get, "/pokemon_battle_data.json");
+        let reply = routes::answer(&self.app, &call);
+        serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    fn team(&self) -> Vec<i64> {
+        let page = self.page();
+        let mons = page["playerMons"].as_array().into_iter().flatten();
+        mons.map(|mon| mon["level"].as_i64().unwrap()).collect()
+    }
+
     fn post(&self, route: &str, body: Value) -> Value {
         self.call(Method::Post, route, &body)
     }
@@ -822,4 +834,180 @@ fn a_trade_waiting_for_the_save_keeps_states_hunt_and_launch_safe() {
     assert_eq!(fs::read(&journal).unwrap(), before);
     fs::remove_file(&journal).unwrap();
     assert_eq!(bench.launch(&rom, true)["ok"], true);
+}
+
+const TAKE: [u8; 21] = [
+    0x21, 0x8A, 0xA8, 0x11, 0x22, 0xDA, 0x01, 0x28, 0x01, 0x2A, 0x12, 0x13, 0x0B, 0x78, 0xB1, 0x20,
+    0xF8, 0x3E, 0x07, 0xEA, 0x49,
+];
+const NEW_RUN: [u8; 10] = [0x3E, 0x18, 0xEA, 0x00, 0xDA, 0x3E, 0xFF, 0xEA, 0x23, 0xDA];
+const STAY: [u8; 2] = [0x18, 0xFE];
+const PARTY: usize = 0x288A;
+const LEVEL: i64 = 42;
+
+fn waiting_gold(bench: &Bench, name: &str, after_a: &[u8]) -> String {
+    let mut program = vec![
+        0x3E, 0x0A, 0xEA, 0x00, 0x00, 0x3E, 0x01, 0xEA, 0x00, 0x60, 0x3E, 0x01, 0xEA, 0x00, 0x40,
+        0x3E, 0x10, 0xE0, 0x00, 0xF0, 0x00, 0xE6, 0x01, 0x20, 0xFA,
+    ];
+    program.extend(after_a);
+    program.extend(STAY);
+    let rom = bench.cartridge(name, &program);
+    let mut raw = fs::read(&rom).unwrap();
+    raw[0x104..0x108].copy_from_slice(&[0xCE, 0xED, 0x66, 0x66]);
+    raw[0x134..0x13F].copy_from_slice(b"POKEMON_GLD");
+    raw[0x149] = 0x03;
+    let sum = raw[0x134..0x14D]
+        .iter()
+        .fold(0_u8, |sum, byte| sum.wrapping_sub(*byte).wrapping_sub(1));
+    raw[0x14D] = sum;
+    fs::write(&rom, raw).unwrap();
+    rom
+}
+
+fn gold_save(team: u8) -> Vec<u8> {
+    let mut raw = vec![0; 0x8000];
+    raw[PARTY] = team;
+    raw[PARTY + 1 + usize::from(team)] = 0xFF;
+    for slot in 0..usize::from(team) {
+        raw[PARTY + 1 + slot] = 152;
+        let mon = PARTY + 8 + 48 * slot;
+        raw[mon] = 152;
+        raw[mon + 2] = 33;
+        raw[mon + 21..mon + 23].copy_from_slice(&[0xAA, 0xAA]);
+        raw[mon + 23] = 35;
+        raw[mon + 31] = LEVEL as u8;
+        raw[mon + 35] = 30;
+        raw[mon + 37] = 60;
+    }
+    let sum = raw[0x2009..0x2D69]
+        .iter()
+        .fold(0_u16, |sum, byte| sum.wrapping_add((*byte).into()));
+    raw[0x2D69..0x2D6B].copy_from_slice(&sum.to_le_bytes());
+    raw
+}
+
+fn take() -> Vec<u8> {
+    [&TAKE[..], &[0xDA]].concat()
+}
+
+fn live_team(bench: &Bench) -> usize {
+    let output = bench.app.live.output();
+    let output = output.map(|raw| serde_json::from_slice::<Value>(&raw).unwrap());
+    output.map_or(0, |data| data["playerMons"].as_array().unwrap().len())
+}
+
+fn press_a(bench: &Bench) {
+    bench.stage.controls.set_keymap(Keymap::default());
+    bench.stage.controls.key(A_KEY, true);
+}
+
+#[test]
+fn a_known_game_is_shown_at_once_with_the_team_of_its_save() {
+    let bench = Bench::new();
+    let rom = waiting_gold(&bench, "Or", &take());
+    let save = gold_save(1);
+    fs::write(bench.file("Or.sav"), &save).unwrap();
+    assert_eq!(bench.launch(&rom, false)["ok"], true);
+    let found = json!({"detected": true, "game": "GOLD"});
+    assert_eq!(bench.get("detect-status"), found);
+    let first = bench.page();
+    assert_eq!(first["game"], "GOLD");
+    assert_eq!(
+        (&first["mons"], &first["battleType"]),
+        (&json!([]), &json!(null))
+    );
+    let mon = &first["playerMons"][0];
+    assert_eq!(
+        (&mon["id"], &mon["hpCur"], &mon["hpMax"], &mon["shiny"]),
+        (&json!(152), &json!(30), &json!(60), &json!(true))
+    );
+    until("l'aperçu reste vivant", || {
+        bench.page()["tick"] != first["tick"]
+    });
+    assert_eq!((bench.team(), live_team(&bench)), (vec![LEVEL], 0));
+    assert_eq!(bench.post("redetect", json!({}))["ok"], true);
+    assert_eq!(bench.team(), [LEVEL]);
+    assert!(bench.app.live.sight().is_none());
+    assert_eq!(fs::read(bench.file("Or.sav")).unwrap(), save);
+    press_a(&bench);
+    until("vraie équipe", || bench.team() == [7]);
+    let real = bench.page();
+    assert!(real["tick"].as_i64() > Some(0));
+    for key in ["game", "romFiche", "gameRatio"] {
+        assert_eq!(first[key], real[key], "{key}");
+    }
+    bench.post("redetect", json!({}));
+    assert_ne!(bench.team(), [LEVEL]);
+    let other = bench.cartridge("Un", &ONCE);
+    bench.launch(&other, false);
+    assert_eq!(bench.team(), [0_i64; 0]);
+    assert_eq!(bench.get("detect-status")["detected"], false);
+    bench.post("stop", json!({}));
+    assert_eq!(bench.get("detect-status")["detected"], false);
+}
+
+#[test]
+fn a_new_run_forgets_the_team_of_the_old_save() {
+    let bench = Bench::new();
+    let rom = waiting_gold(&bench, "Or", &NEW_RUN);
+    fs::write(bench.file("Or.sav"), gold_save(2)).unwrap();
+    bench.launch(&rom, false);
+    std::thread::sleep(Duration::from_secs(4));
+    assert_eq!(bench.team(), [LEVEL; 2]);
+    press_a(&bench);
+    let asked = Instant::now();
+    until("aperçu retiré", || bench.team().is_empty());
+    assert!(asked.elapsed() > Duration::from_secs(2), "trop tôt");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(bench.team().is_empty());
+    assert_eq!(bench.get("detect-status")["detected"], true);
+}
+
+#[test]
+fn a_save_without_a_sound_team_gives_no_preview() {
+    let bench = Bench::new();
+    let rom = waiting_gold(&bench, "Or", &take());
+    let mut wrong = gold_save(1);
+    wrong[PARTY + 20] ^= 1;
+    let cut = gold_save(1)[..0x7000].to_vec();
+    for save in [
+        None,
+        Some(vec![]),
+        Some(wrong),
+        Some(cut),
+        Some(gold_save(0)),
+    ] {
+        let path = bench.file("Or.sav");
+        let _ = fs::remove_file(&path);
+        if let Some(save) = save {
+            fs::write(&path, save).unwrap();
+        }
+        let launched = bench.launch(&rom, false)["ok"].clone();
+        assert_eq!(bench.get("detect-status")["detected"], launched);
+        assert!(bench.team().is_empty());
+        bench.post("stop", json!({}));
+    }
+}
+
+#[test]
+fn a_quick_state_waits_for_the_real_team() {
+    let bench = Bench::new();
+    let rom = waiting_gold(&bench, "Or", &take());
+    fs::write(bench.file("Or.sav"), gold_save(1)).unwrap();
+    bench.launch(&rom, false);
+    let live = &bench.app.live;
+    live.save_state(&bench.app).unwrap();
+    assert_eq!(bench.team(), [LEVEL]);
+    live.load_state(&bench.app).unwrap();
+    assert!(bench.team().is_empty());
+    bench.post("stop", json!({}));
+    assert_eq!(bench.launch(&rom, true)["ok"], true);
+    assert!(bench.team().is_empty());
+    assert_eq!(bench.get("detect-status")["detected"], true);
+    bench.post("stop", json!({}));
+    bench.launch(&rom, false);
+    assert_eq!(bench.team(), [LEVEL]);
+    assert_eq!(bench.post("shiny4-start", json!({}))["ok"], true);
+    assert!(bench.team().is_empty());
 }

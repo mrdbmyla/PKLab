@@ -23,6 +23,7 @@ pub mod minimap;
 pub mod mon;
 pub mod nds;
 pub mod paths;
+pub mod preview;
 pub mod request;
 mod tables;
 pub mod tracker;
