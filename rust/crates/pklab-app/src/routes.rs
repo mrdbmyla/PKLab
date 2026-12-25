@@ -94,7 +94,7 @@ fn get(app: &App, call: &Call) -> Outcome<Reply> {
     }
     let reply = match target {
         "/api/crash-setting" => json!({"ok": true, "enabled": app.crashes.enabled()}),
-        "/api/emulators" => json!({"embed": cfg!(windows), "engines": library::engines()}),
+        "/api/emulators" => json!({"embed": true, "engines": library::engines()}),
         "/api/rom-fiche" => json!({"ok": false}),
         "/api/saves" => json!({"saves": saves::list(app)}),
         "/api/rando-roms" => json!({"roms": library::rando_list(app)}),
@@ -480,11 +480,7 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         }
         "/api/shiny4-start" => json!({
             "ok": false,
-            "error": if cfg!(windows) {
-                "Lance d'abord un jeu compatible dans PKLab"
-            } else {
-                "Mode shiny ×4 : Windows seulement pour l'instant"
-            },
+            "error": "Lance d'abord un jeu compatible dans PKLab",
         }),
         "/api/shiny4-keep" => json!({"ok": false, "error": "Mode shiny ×4 inactif"}),
         _ => return Ok(Reply::empty(404)),

@@ -7,7 +7,7 @@ use proptest::prelude::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
-use std::fs::{self, File, FileTimes, OpenOptions};
+use std::fs::{self, FileTimes, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
@@ -36,7 +36,7 @@ fn set_read_only(path: &Path, on: bool) {
 }
 
 #[cfg(windows)]
-fn hold(path: &Path) -> File {
+fn hold(path: &Path) -> fs::File {
     use std::os::windows::fs::OpenOptionsExt;
     let mut options = OpenOptions::new();
     options.read(true).share_mode(3).open(path).unwrap()

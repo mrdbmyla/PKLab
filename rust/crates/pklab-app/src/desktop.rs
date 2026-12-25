@@ -43,6 +43,7 @@ pub trait Desktop: Send + Sync {
     }
 }
 
+#[cfg(any(test, windows))]
 fn is_emulator(name: &str) -> bool {
     const KNOWN: [&str; 5] = [
         "melonds.exe",
@@ -80,12 +81,33 @@ mod system {
 
 #[cfg(not(windows))]
 mod system {
+    pub use crate::linux::message;
     use std::io;
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
 
+    const APPIMAGE: [&str; 6] = [
+        "GDK_PIXBUF_MODULE_FILE",
+        "GIO_MODULE_DIR",
+        "GSETTINGS_SCHEMA_DIR",
+        "GST_PLUGIN_SCANNER",
+        "GST_PLUGIN_SYSTEM_PATH_1_0",
+        "WEBKIT_DISABLE_DMABUF_RENDERER",
+    ];
+
     fn quiet(program: &str) -> Command {
         let mut command = Command::new(program);
+        if let Some(own) = std::env::var_os("APPDIR") {
+            for name in APPIMAGE {
+                command.env_remove(name);
+            }
+            let folders = std::env::var_os("XDG_DATA_DIRS").unwrap_or_default();
+            let kept = std::env::split_paths(&folders).filter(|folder| !folder.starts_with(&own));
+            if let Ok(folders) = std::env::join_paths(kept) {
+                command.env("XDG_DATA_DIRS", folders);
+            }
+            command.current_dir("/");
+        }
         command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -132,14 +154,6 @@ mod system {
         let done = quiet("gio").arg("trash").arg("--").args(paths).status();
         done.is_ok_and(|status| status.success())
             || bin_folder().is_some_and(|bin| crate::bin::put(&bin, paths).is_ok())
-    }
-
-    pub fn message(text: &str) {
-        eprintln!("{text}");
-        rfd::MessageDialog::new()
-            .set_title("PKLab")
-            .set_description(text)
-            .show();
     }
 
     pub fn emulators_running() -> bool {

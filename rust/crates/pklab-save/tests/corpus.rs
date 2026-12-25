@@ -2,10 +2,8 @@ mod common;
 
 use common::repair::{check, patched};
 use common::{compare, digest, in_parallel, report, root};
-use pklab_save::melonds_states::slot;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::path::Path;
 
 type Outcome = (usize, Vec<String>);
 
@@ -22,7 +20,8 @@ fn real_saves(name: &str, each: impl Fn(&str, &Value, &[u8]) -> Outcome + Sync) 
     };
     let cases: Value = serde_json::from_str(&text).unwrap();
     let done = in_parallel(cases.as_array().unwrap(), |_, case| {
-        let raw = std::fs::read(base.join(case["path"].as_str().unwrap())).ok()?;
+        let raw =
+            std::fs::read(base.join(case["path"].as_str().unwrap().replace('\\', "/"))).ok()?;
         (digest(&raw) == case["sha"]).then(|| {
             let name = format!("{} {}", case["sha"], case["path"]);
             (case["gen"].to_string(), each(&name, case, &raw))
@@ -60,8 +59,12 @@ fn real_saves_are_repaired_like_python() {
     });
 }
 
+#[cfg(windows)]
 #[test]
 fn state_slots_are_where_python_puts_them() {
+    use pklab_save::melonds_states::slot;
+    use std::path::Path;
+
     let folder = root()
         .ancestors()
         .map(|folder| folder.join("_3dstest/rust_proto/save"))

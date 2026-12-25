@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 const USAGE: &str = "Usage :
   pklab-livraison exe <exe nu> <WebView2Loader.dll> <dossier pkmn> <version> <sortie>
+  pklab-livraison ressources <dossier pkmn> <dossier de sortie>
   pklab-livraison maj <dossier pkmn> <version de l'exe> <version> <sortie>
   pklab-livraison verifier <dossier> <version> [notes.txt] [--online]";
 
@@ -31,6 +32,18 @@ fn run(args: &[&str]) -> Result<bool, String> {
             }
             let packed = pack(&read(stub)?, version, &items).map_err(|error| error.to_string())?;
             write(out, &packed)?;
+            Ok(true)
+        }
+        ["ressources", root, out] => {
+            let names = resource_files(Path::new(root)).map_err(|error| error.to_string())?;
+            for name in &names {
+                let to = Path::new(out).join(name);
+                let folder = to.parent().unwrap_or(Path::new(out));
+                std::fs::create_dir_all(folder)
+                    .and_then(|()| std::fs::copy(Path::new(root).join(name), &to))
+                    .map_err(|error| format!("{} : {error}", to.display()))?;
+            }
+            println!("{out} : {} fichiers", names.len());
             Ok(true)
         }
         ["maj", root, app, version, out] => {

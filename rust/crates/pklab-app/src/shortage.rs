@@ -39,13 +39,24 @@ fn free_ram() -> u64 {
 }
 
 #[cfg(not(windows))]
-fn free_disk(_: &Path) -> u64 {
-    u64::MAX
+fn free_disk(base: &Path) -> u64 {
+    let asked = rustix::fs::statvfs(base);
+    asked.map_or(u64::MAX, |disk| disk.f_bavail.saturating_mul(disk.f_frsize))
+}
+
+#[cfg(any(test, not(windows)))]
+fn available(meminfo: &str) -> Option<u64> {
+    let line = meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix("MemAvailable:"))?;
+    let kilobytes: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    kilobytes.checked_mul(1024)
 }
 
 #[cfg(not(windows))]
 fn free_ram() -> u64 {
-    u64::MAX
+    let read = std::fs::read_to_string("/proc/meminfo").ok();
+    read.and_then(|text| available(&text)).unwrap_or(u64::MAX)
 }
 
 pub fn check(base: &Path) -> Result<(), String> {
@@ -66,6 +77,15 @@ mod tests {
         assert!(error.starts_with("Pas assez de mémoire pour le ×4 : "));
         assert!(error.ends_with(" Go nécessaires, 1.0 Go libres"));
         assert_eq!(shortage(plenty, GAMES as u64 * CONSOLE_RAM), Ok(()));
+    }
+
+    #[test]
+    fn linux_tells_the_memory_left_in_kilobytes() {
+        let text = "MemTotal:       16000 kB\nMemFree:  10 kB\nMemAvailable:    2048 kB\n";
+        assert_eq!(available(text), Some(2 << 20));
+        for broken in ["", "MemAvailable:", "MemAvailable: x kB", "MemFree: 1 kB"] {
+            assert_eq!(available(broken), None, "{broken}");
+        }
     }
 
     #[test]

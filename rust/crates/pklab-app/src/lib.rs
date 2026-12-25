@@ -24,6 +24,8 @@ pub mod hunt;
 pub mod lang;
 pub mod lens;
 pub mod library;
+#[cfg(not(windows))]
+mod linux;
 pub mod live;
 pub mod log;
 pub mod pads;

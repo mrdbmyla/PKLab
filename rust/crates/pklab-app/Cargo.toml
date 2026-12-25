@@ -35,7 +35,6 @@ pklab-save = { path = "../pklab-save" }
 pklab-update = { path = "../pklab-update" }
 pklab-wire = { path = "../pklab-wire" }
 regex = "1"
-rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 serde_json.workspace = true
 sha1 = "0.10"
 tao = "0.38"
@@ -46,7 +45,12 @@ wry = "0.58"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
 [target.'cfg(windows)'.dependencies]
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 winsafe = { version = "0.0.29", features = ["gdi", "shell"] }
+
+[target.'cfg(not(windows))'.dependencies]
+gtk = "0.19"
+rustix = { version = "1", features = ["fs"] }
 
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }

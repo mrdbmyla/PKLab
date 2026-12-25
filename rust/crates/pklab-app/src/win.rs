@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 use crate::app::held;
 use crate::dual::Screens;
-use crate::stage::{grid, pieces, Area, Stage, Wanted};
+use crate::stage::{grid, pieces, turned, Area, Stage, Wanted};
 use pklab_play::Image;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -233,32 +233,6 @@ struct Brush {
         i32,
         i32,
     )>,
-}
-
-fn turned(pixels: &[u32], width: usize, rotation: u8, bytes: &mut Vec<u8>) -> (usize, usize) {
-    let height = pixels.len() / width.max(1);
-    let (wide, tall) = if rotation % 2 == 1 {
-        (height, width)
-    } else {
-        (width, height)
-    };
-    let source = |x: usize, y: usize| match rotation {
-        1 => (y, height - 1 - x),
-        2 => (width - 1 - x, height - 1 - y),
-        3 => (width - 1 - y, x),
-        _ => (x, y),
-    };
-    bytes.clear();
-    bytes.reserve(pixels.len() * 4);
-    for y in 0..tall {
-        for x in 0..wide {
-            let (from, row) = source(x, y);
-            let pixel = pixels.get(row * width + from).copied().unwrap_or_default();
-            let [red, green, blue, _] = pixel.to_le_bytes();
-            bytes.extend([blue, green, red, 0]);
-        }
-    }
-    (wide, tall)
 }
 
 fn blacken(own: &HWND) -> winsafe::SysResult<()> {
@@ -497,25 +471,5 @@ impl Canvas {
         {
             self.own.SetFocus();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_turned_picture_has_its_corner_where_the_touch_expects_it() {
-        let pixels = [1, 2, 3, 4, 5, 6];
-        let blue = |rotation| {
-            let mut bytes = vec![];
-            let size = turned(&pixels, 3, rotation, &mut bytes);
-            let red: Vec<u8> = bytes.chunks(4).map(|pixel| pixel[2]).collect();
-            (size, red)
-        };
-        assert_eq!(blue(0), ((3, 2), vec![1, 2, 3, 4, 5, 6]));
-        assert_eq!(blue(1), ((2, 3), vec![4, 1, 5, 2, 6, 3]));
-        assert_eq!(blue(2), ((3, 2), vec![6, 5, 4, 3, 2, 1]));
-        assert_eq!(blue(3), ((2, 3), vec![3, 6, 2, 5, 1, 4]));
     }
 }

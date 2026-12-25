@@ -73,11 +73,10 @@ pub fn normal_path(path: &str) -> String {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
-    #[cfg(windows)]
     #[test]
     fn paths_are_normalised_like_python() {
         for (path, wanted) in [

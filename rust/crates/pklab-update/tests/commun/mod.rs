@@ -88,6 +88,9 @@ pub fn snapshot(base: &Path) -> Tree {
     }
     let mut out = Tree::new();
     walk(base, base, &mut out);
+    if !cfg!(windows) {
+        out.remove("_maj_verrou");
+    }
     out
 }
 

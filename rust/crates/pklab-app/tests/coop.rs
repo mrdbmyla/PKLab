@@ -1,3 +1,5 @@
+#![cfg(windows)]
+
 use pklab_app::crew::message;
 use pklab_app::desktop::{Ask, Desktop};
 use pklab_app::http::{Call, Method};

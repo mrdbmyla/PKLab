@@ -5,7 +5,8 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
-const OWN: [(&str, &str, &str); 14] = [
+const OWN: [(&str, &str, &str); 15] = [
+    ("Ouvrir", "Open", "Abrir"),
     (
         "Touches et écrans",
         "Controls and screens",

@@ -10,6 +10,9 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
+#[cfg(not(windows))]
+use crate::linux::dialogs;
+
 const QUIET: &str = include_str!("window.js");
 const PANEL: &str = include_str!("panel.js");
 
@@ -107,39 +110,54 @@ impl Desktop for Arc<Shell> {
     }
 }
 
-fn dialog(window: &Window, ask: &Ask) -> rfd::FileDialog {
-    let mut dialog = rfd::FileDialog::new().set_parent(window);
-    if let Some(folder) = ask.folder.as_ref().filter(|folder| folder.is_dir()) {
-        dialog = dialog.set_directory(folder);
-    }
-    if let Some(name) = &ask.name {
-        dialog = dialog.set_file_name(name);
-    }
-    for (label, exts) in &ask.kinds {
-        dialog = dialog.add_filter(label, exts);
-    }
-    dialog
-}
+#[cfg(windows)]
+mod dialogs {
+    use super::{Ask, Window};
+    use crate::app::App;
+    use std::path::PathBuf;
 
-fn say(window: &Window, text: &str) {
-    rfd::MessageDialog::new()
-        .set_parent(window)
-        .set_title("PKLab")
-        .set_description(text)
-        .show();
-}
+    fn dialog(window: &Window, ask: &Ask) -> rfd::FileDialog {
+        let mut dialog = rfd::FileDialog::new().set_parent(window);
+        if let Some(folder) = ask.folder.as_ref().filter(|folder| folder.is_dir()) {
+            dialog = dialog.set_directory(folder);
+        }
+        if let Some(name) = &ask.name {
+            dialog = dialog.set_file_name(name);
+        }
+        for (label, exts) in &ask.kinds {
+            dialog = dialog.add_filter(label, exts);
+        }
+        dialog
+    }
 
-fn choose(window: &Window, text: &str) -> Option<bool> {
-    let answer = rfd::MessageDialog::new()
-        .set_parent(window)
-        .set_title("PKLab")
-        .set_description(text)
-        .set_buttons(rfd::MessageButtons::YesNoCancel)
-        .show();
-    match answer {
-        rfd::MessageDialogResult::Yes => Some(true),
-        rfd::MessageDialogResult::No => Some(false),
-        _ => None,
+    pub fn say(window: &Window, text: &str) {
+        rfd::MessageDialog::new()
+            .set_parent(window)
+            .set_title("PKLab")
+            .set_description(text)
+            .show();
+    }
+
+    pub fn choose(window: &Window, _: &App, text: &str) -> Option<bool> {
+        let answer = rfd::MessageDialog::new()
+            .set_parent(window)
+            .set_title("PKLab")
+            .set_description(text)
+            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .show();
+        match answer {
+            rfd::MessageDialogResult::Yes => Some(true),
+            rfd::MessageDialogResult::No => Some(false),
+            _ => None,
+        }
+    }
+
+    pub fn open(window: &Window, _: &App, ask: &Ask) -> Option<PathBuf> {
+        dialog(window, ask).pick_file()
+    }
+
+    pub fn save(window: &Window, _: &App, ask: &Ask) -> Option<PathBuf> {
+        dialog(window, ask).save_file()
     }
 }
 
@@ -148,32 +166,32 @@ fn may_leave(window: &Window, app: &App) -> bool {
         return true;
     }
     let question = app.say("Sauvegarder en Save State 1 avant de quitter ?");
-    match choose(window, &question) {
+    match dialogs::choose(window, app, &question) {
         None => false,
         Some(false) => true,
         Some(true) => match app.live.save_state(app) {
             Ok(()) => true,
             Err(error) => {
-                say(window, &error);
+                dialogs::say(window, &error);
                 false
             }
         },
     }
 }
 
-fn grant(window: &Window, wish: Wish) -> bool {
+fn grant(window: &Window, app: &App, wish: Wish) -> bool {
     match wish {
         Wish::Open(ask, to) => {
-            let path = dialog(window, &ask).pick_file();
+            let path = dialogs::open(window, app, &ask);
             let _ = to.send(path.map(|path| py::text(&path)));
         }
         Wish::Save(ask, to) => {
-            let path = dialog(window, &ask).save_file();
+            let path = dialogs::save(window, app, &ask);
             let _ = to.send(path.map(|path| py::text(&path)));
         }
-        Wish::Say(text) => say(window, &text),
+        Wish::Say(text) => dialogs::say(window, &text),
         Wish::Choose(text, to) => {
-            let _ = to.send(choose(window, &text));
+            let _ = to.send(dialogs::choose(window, app, &text));
         }
         Wish::Arrange | Wish::Reload => {}
         Wish::Close => return true,
@@ -191,7 +209,8 @@ fn page(app: &App) -> String {
 }
 
 fn view(
-    window: &Window,
+    #[cfg(windows)] place: &Window,
+    #[cfg(not(windows))] place: &gtk::Overlay,
     context: &mut WebContext,
     app: &Arc<App>,
     proxy: EventLoopProxy<Wish>,
@@ -222,16 +241,14 @@ fn view(
         builder
             .with_browser_accelerator_keys(false)
             .with_default_context_menus(false)
-            .build(window)
+            .build(place)
     }
     #[cfg(not(windows))]
     {
-        use tao::platform::unix::WindowExtUnix;
         use wry::WebViewBuilderExtUnix;
-        match window.default_vbox() {
-            Some(place) => builder.build_gtk(place),
-            None => builder.build(window),
-        }
+        builder
+            .with_initialization_script_for_main_only(crate::linux::NO_MENU, true)
+            .build_gtk(place)
     }
 }
 
@@ -268,8 +285,12 @@ pub fn run(
     let handle = 0;
     let folder = app.paths.file("webview_data");
     let mut context = WebContext::new(Some(folder));
-    let view = view(&window, &mut context, app, events.create_proxy())
-        .map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    let place = &window;
+    #[cfg(not(windows))]
+    let place = &crate::linux::place(&window, app)?;
+    let view =
+        view(place, &mut context, app, events.create_proxy()).map_err(|error| error.to_string())?;
     let _ = shell.handle.set(handle);
     *held(&shell.proxy) = Some(events.create_proxy());
     let proxy = events.create_proxy();
@@ -293,6 +314,8 @@ pub fn run(
     let mut canvas = crate::win::Canvas::new(handle, stage)
         .map_err(|error| app.log.ignored(&error))
         .ok();
+    #[cfg(not(windows))]
+    let canvas = crate::linux::Canvas::new(place, &view, stage);
     let app = Arc::clone(app);
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {
@@ -312,6 +335,10 @@ pub fn run(
                 _ => {}
             }
         }
+        #[cfg(not(windows))]
+        if let Event::UserEvent(Wish::Arrange) = &event {
+            canvas.arrange();
+        }
         let leave = match event {
             Event::UserEvent(Wish::Reload) => {
                 if let Some((view, _)) = &shown {
@@ -321,7 +348,7 @@ pub fn run(
                 }
                 false
             }
-            Event::UserEvent(wish) => grant(&window, wish),
+            Event::UserEvent(wish) => grant(&window, &app, wish),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -332,7 +359,7 @@ pub fn run(
             window.set_visible(false);
             drop(shown.take());
             if let Some(lost) = app.live.stop(&app) {
-                say(&window, &lost);
+                dialogs::say(&window, &lost);
             }
             ended();
             *flow = ControlFlow::Exit;

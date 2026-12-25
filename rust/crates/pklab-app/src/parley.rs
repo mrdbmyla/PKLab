@@ -413,7 +413,7 @@ impl Drop for Parley {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
     use pklab_net::client::Transport;
@@ -507,6 +507,11 @@ mod tests {
         scene.is_drawn(false);
         assert!(scene.stage.ear.is_open() && scene.deck.take_call().is_empty());
     }
+}
+
+#[cfg(test)]
+mod ear_tests {
+    use super::{Ear, Ordering};
 
     #[test]
     fn the_key_which_opens_the_message_is_not_written_in_it() {

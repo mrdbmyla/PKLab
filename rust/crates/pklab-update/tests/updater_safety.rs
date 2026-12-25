@@ -107,7 +107,10 @@ fn successful_update_replaces_files_and_removes_obsolete_ones() {
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["data", "maj_installee.json", "pklab.html"]);
+    let lock = (!cfg!(windows)).then_some("_maj_verrou");
+    let kept = ["data", "maj_installee.json", "pklab.html"];
+    let wanted: Vec<_> = lock.into_iter().chain(kept).collect();
+    assert_eq!(names, wanted);
 }
 
 #[test]

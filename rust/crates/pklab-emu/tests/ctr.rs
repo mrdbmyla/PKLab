@@ -1,7 +1,9 @@
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use pklab_emu::ctr::{Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator, Error};
-use std::fs::{create_dir_all, read, read_dir, write, OpenOptions};
+#[cfg(windows)]
+use std::fs::{create_dir_all, OpenOptions};
+use std::fs::{read, read_dir, write};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use zakuro_fs::testing::ncch;

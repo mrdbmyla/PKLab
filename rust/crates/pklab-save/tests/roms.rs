@@ -90,7 +90,7 @@ fn real_roms_feed_the_editor_like_python() {
     let cases: Value = serde_json::from_str(&text).unwrap();
     let done = in_parallel(cases.as_array().unwrap(), |_, case| {
         let short = case["rom"].as_str().unwrap();
-        let path = base.join(short);
+        let path = base.join(short.replace('\\', "/"));
         if !path.is_file() {
             if short.starts_with("rust_proto") {
                 println!("{short} : effac\u{e9}e, saut\u{e9}e (gen_save_rom.py la recr\u{e9}e)");
@@ -115,7 +115,9 @@ fn real_roms_feed_the_editor_like_python() {
         let mut count = case["facts"].as_object().unwrap().len() - problems.len();
         with_rom(tables, || {
             for save in case["saves"].as_array().unwrap() {
-                let raw = std::fs::read(base.join(save["path"].as_str().unwrap())).unwrap();
+                let raw =
+                    std::fs::read(base.join(save["path"].as_str().unwrap().replace('\\', "/")))
+                        .unwrap();
                 assert_eq!(digest(&raw), save["sha"], "{}", save["path"]);
                 let name = format!("{short} {}", save["path"]);
                 count += compare(&name, &raw, save["runs"].as_array().unwrap(), &mut problems);
