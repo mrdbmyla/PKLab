@@ -12,6 +12,7 @@ import coop_any
 import coop_trade_any
 import coop_trade_files
 import coop_trade_live
+import net_sceau
 import rom_finder
 import save_editor
 from bw2_coop_actor import BW2_REVISIONS
@@ -48,6 +49,20 @@ assert len(NODES) == len(WANTED)
 CODE = compile(ast.Module(body=NODES, type_ignores=[]), str(SOURCE), "exec")
 
 
+class Sealed(coop_trade_live.LiveSave):
+    def __init__(self, raw, memory, disk, game):
+        self.saved, self.game = disk, game
+        start, regions = 0, []
+        for at in [*net_sceau.close(bytearray(raw), disk, game), len(raw)]:
+            regions.append((start, at - start, start))
+            start = at + 2
+        super().__init__(raw, regions, memory.read, memory.write, 0)
+
+    def finish(self, raw):
+        net_sceau.close(raw, self.saved, self.game)
+        return bytes(raw)
+
+
 class Memory:
     def __init__(self, path):
         self.path = path
@@ -65,9 +80,30 @@ class Memory:
         self.path.write_bytes(raw)
         step()
 
-    def live(self):
+    def live(self, game=None):
         raw = self.load()
+        if game:
+            return Sealed(raw, self, self.path.with_name("jeu.sav").read_bytes(), game)
         return coop_trade_live.LiveSave(raw, [(0, len(raw), 0)], self.read, self.write, 0)
+
+    def console(self, text):
+        raw = self.load()
+        save = save_editor.Gen3Save(raw[:0x20000])
+        inside = 0x38 if save.family == "FRLG" else 0x238
+        big, small, party = 0x2026000, 0x2024000, 0x2020000
+        if text == "livelayout":
+            return f"{big:x},{small:x},{party:x},{party + 0x300:x},{inside:x}"
+        kind, address, size = text.split(":")
+        assert kind == "peek", "le Python bloqué n'écrit rien"
+        address, size = int(address, 16), int(size, 16)
+        if address >= big:
+            page, start = divmod(address - big, 0xF80)
+            at = save.sections[page + 1][0] + start
+        elif address >= small:
+            at = save.sections[0][0] + address - small
+        else:
+            at = save.sections[1][0] + inside + (-4 if address == party + 0x300 else address - party)
+        return raw[at:at + size].hex()
 
 
 class Story:
@@ -101,8 +137,10 @@ class Trading:
         self.any = coop_trade_any.AnyTrades(self.files)
         assert Path(save_editor._data_dir()).resolve() == (Path(res) / "data").resolve(), save_editor._data_dir()
 
-        def live(*_):
-            return None if self.state().get("away") else self.memory.live()
+        def live(*known):
+            if self.state().get("gba"):
+                return coop_trade_live.gb_live(self.memory.console, *known[1:])
+            return None if self.state().get("away") else self.memory.live(self.state().get("game"))
 
         self.space = {
             "SOCIAL": Broker(client), "SocialError": SocialError, "_TRADE_FILES": self.files, "_ANY_TRADES": self.any,

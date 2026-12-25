@@ -4,9 +4,12 @@ use std::sync::Arc;
 use pklab_net::client::SocialClient;
 use pklab_net::trade::{Broker, Console, LiveStory, Trades};
 use pklab_net::trade_any::{
-    decode, describe, family_of, inventory, open_save, selected, Edit, LiveSave,
+    decode, describe, family_of, gen_of, inventory, open_save, selected, Edit, LiveSave,
 };
 use pklab_net::trade_files::{self, step, Trade, TradeFiles, Word};
+use pklab_save::family::gen4_key;
+use pklab_save::gen4::{self, Block, Gen4};
+use pklab_save::{gen2, gen3, Family};
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::text::hex;
 use pklab_wire::value::{loads, Dict, Value};
@@ -19,11 +22,42 @@ fn text<'a>(call: &'a Dict, key: &str) -> &'a str {
     call.get(key).as_str().unwrap_or("")
 }
 
-struct Memory(PathBuf);
+struct Memory(PathBuf, usize, String);
 
 impl Memory {
     fn load(&self) -> Result<Vec<u8>> {
         std::fs::read(&self.0).map_err(storage)
+    }
+
+    fn close(&self, raw: &mut [u8]) -> Result<Vec<usize>> {
+        let disk = || std::fs::read(self.0.with_file_name("jeu.sav")).map_err(storage);
+        let sums: Vec<(usize, u16)> = match gen_of(&self.2) {
+            Some(2) => {
+                let (start, end, at) = gen2::layout(Family::Gs).main;
+                vec![(at, gen2::sum(raw, start, end))]
+            }
+            Some(3) => {
+                let (save, _) = gen3::Gen3::new(&disk()?[..gen3::SIZE]).map_err(storage)?;
+                let sections = (0..5).zip(&save.sections);
+                sections
+                    .map(|(id, section)| {
+                        let data = &raw[section.at..section.at + gen3::section_size(id)];
+                        (section.at + 0xFF6, gen3::checksum(data))
+                    })
+                    .collect()
+            }
+            Some(4) => {
+                let family = gen4_key(Some(&self.2)).ok_or(Error::Crash("family"))?;
+                let at = Gen4::new(&disk()?, family).map_err(storage)?.0.general_at;
+                gen4::fix_block(raw, family, Block::General, at).map_err(storage)?;
+                return Ok(vec![at + gen4::block_span(family, Block::General).1 - 2]);
+            }
+            _ => Vec::new(),
+        };
+        for (at, sum) in &sums {
+            raw[*at..at + 2].copy_from_slice(&sum.to_le_bytes());
+        }
+        Ok(sums.into_iter().map(|(at, _)| at).collect())
     }
 
     fn put(&self, at: usize, data: &[u8]) -> Result<()> {
@@ -39,13 +73,16 @@ impl Memory {
 
 impl LiveSave for Memory {
     fn snapshot(&self) -> Result<Vec<u8>> {
-        self.load()
+        let mut raw = self.load()?;
+        self.close(&mut raw)?;
+        Ok(raw)
     }
 
     fn changes(&self, before: &[u8], after: &[u8]) -> Result<Vec<Edit>> {
+        let sums = self.close(&mut before.to_vec())?;
         let mut runs: Vec<(usize, usize)> = Vec::new();
         for (at, (old, new)) in before.iter().zip(after).enumerate() {
-            if old != new {
+            if old != new && !sums.iter().any(|sum| (*sum..sum + 2).contains(&at)) {
                 match runs.last_mut() {
                     Some(run) if at - run.1 <= 8 => run.1 = at + 1,
                     _ => runs.push((at, at + 1)),
@@ -54,15 +91,22 @@ impl LiveSave for Memory {
         }
         let edits = runs.into_iter();
         Ok(edits
-            .map(|(a, b)| (a as u64, before[a..b].to_vec(), after[a..b].to_vec()))
+            .map(|(a, b)| {
+                let at = (a + self.1) as u64;
+                (at, before[a..b].to_vec(), after[a..b].to_vec())
+            })
             .collect())
     }
 
     fn read(&self, address: u64, length: usize) -> Result<Vec<u8>> {
-        let at = address as usize;
         let raw = self.load()?;
-        let part = raw.get(at..at + length).map(<[u8]>::to_vec);
-        part.ok_or(Error::Crash("ram"))
+        let at = (address as usize).checked_sub(self.1);
+        let part = at.and_then(|at| raw.get(at..at + length));
+        match part {
+            Some(part) => Ok(part.to_vec()),
+            None if self.1 > 0 => Ok(vec![0xA5; length]),
+            None => Err(Error::Crash("ram")),
+        }
     }
 
     fn apply(&self, changes: &[Edit]) -> Result<()> {
@@ -72,7 +116,7 @@ impl LiveSave for Memory {
             }
         }
         for (address, _, after) in changes {
-            self.put(*address as usize, after)?;
+            self.put(*address as usize - self.1, after)?;
         }
         Ok(())
     }
@@ -108,7 +152,9 @@ impl Desk {
     }
 
     fn memory(&self) -> Memory {
-        Memory(self.0.join("ram.bin"))
+        let shift = self.state().get("shift").as_int().unwrap_or(0);
+        let game = text(&self.state(), "game").to_string();
+        Memory(self.0.join("ram.bin"), shift as usize, game)
     }
 }
 
@@ -188,7 +234,7 @@ impl Trading {
     pub fn call(&self, op: &str, call: &Dict) -> Result<Value> {
         let any = &self.trades.any;
         let files = &self.trades.files;
-        let memory = Memory(self.desk.join("ram.bin"));
+        let memory = Memory(self.desk.join("ram.bin"), 0, String::new());
         let live = call.get("live").is_true();
         let state = call.get("state").as_dict().cloned().unwrap_or_default();
         let record = || -> Result<Dict> {

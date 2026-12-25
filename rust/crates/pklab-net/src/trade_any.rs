@@ -12,7 +12,7 @@ use pklab_save::pk::{
     decode_pk3, decode_pk45, decode_pk6, pk3_pack, pk45_pack, pk6_encrypt, Unpacked,
 };
 use pklab_save::place::{gen2_from_file, pk6_from_file};
-use pklab_save::{bag, gen2, rom, Changes, Family, Save, Where};
+use pklab_save::{bag, gen2, gen4, rom, Body, Changes, Family, Save, Where};
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::text::{hex, unhex};
 use pklab_wire::value::{Dict, Value};
@@ -34,6 +34,10 @@ pub trait LiveSave {
     fn changes(&self, before: &[u8], after: &[u8]) -> Result<Vec<Edit>>;
     fn read(&self, address: u64, length: usize) -> Result<Vec<u8>>;
     fn apply(&self, changes: &[Edit]) -> Result<()>;
+
+    fn session(&self) -> Option<String> {
+        None
+    }
 }
 
 pub fn gen_of(game: &str) -> Option<u8> {
@@ -587,6 +591,65 @@ pub struct Applied {
     pub result: Option<Dict>,
     pub changes: Vec<Edit>,
     pub expected: Dict,
+    clock: Option<i64>,
+    layout: Value,
+}
+
+fn clock(save: &Save, raw: &[u8]) -> Option<i64> {
+    let at = match &save.body {
+        Body::Gen4(body) => body.general_at + gen4::trainer_at(body.family) + 0x22,
+        Body::Gen5(_) => 0x19424,
+        Body::Ctr(_) => return None,
+        Body::Gen2(_) | Body::Gen3(_) => {
+            let [hours, minutes, seconds] = save.trainer().ok()?.playtime?.map(i64::from);
+            return Some(hours * 3600 + minutes * 60 + seconds);
+        }
+    };
+    let [low, high, minutes, seconds] = raw.get(at..at + 4)?.try_into().ok()?;
+    let hours = i64::from(u16::from_le_bytes([low, high]));
+    Some(hours * 3600 + i64::from(minutes) * 60 + i64::from(seconds))
+}
+
+fn layout(live: &dyn LiveSave, current: &[u8]) -> Result<Vec<(u64, u64)>> {
+    let other: Vec<u8> = current.iter().map(|byte| !byte).collect();
+    let regions = live.changes(current, &other)?;
+    Ok(regions
+        .iter()
+        .map(|(at, before, _)| (*at, before.len() as u64))
+        .collect())
+}
+
+fn layout_value(regions: &[(u64, u64)]) -> Value {
+    let rows = regions
+        .iter()
+        .map(|(at, size)| vec![Value::from(*at as i64), (*size as i64).into()]);
+    rows.collect::<Vec<_>>().into()
+}
+
+fn moved(changes: &[Edit], known: &Value, regions: &[(u64, u64)]) -> Option<Vec<Edit>> {
+    let known = known.as_list()?.iter().map(|row| match row.as_list()? {
+        [at, size] => Some((at.as_int()? as u64, size.as_int()? as u64)),
+        _ => None,
+    });
+    let known: Vec<(u64, u64)> = known.collect::<Option<_>>()?;
+    let sizes = |rows: &[(u64, u64)]| rows.iter().map(|(_, size)| *size).collect::<Vec<_>>();
+    if sizes(&known) != sizes(regions) {
+        return None;
+    }
+    let place = |at: u64, length: u64| {
+        let mut pairs = known.iter().zip(regions);
+        let ((old, _), (new, _)) =
+            pairs.find(|((old, size), _)| *old <= at && at + length <= old + size)?;
+        Some(new + (at - old))
+    };
+    let edits = changes.iter().map(|(at, before, after)| {
+        Some((
+            place(*at, before.len() as u64)?,
+            before.clone(),
+            after.clone(),
+        ))
+    });
+    edits.collect()
 }
 
 fn journal_edits(changes: &Value) -> Result<Vec<Edit>> {
@@ -741,14 +804,59 @@ impl AnyTrades {
                 && same_offer(gen, record.get("offer").as_dict(), outgoing))
         })?;
         let result = self.exchange(&mut save, selection, incoming, Self::rom(record), true)?;
+        let time = clock(&save, &current);
         let updated = save.to_bytes(&current).map_err(storage)?;
         let mut expected = live_result(&save, outgoing, incoming)?;
         expected.set("ram_before", digest(&current));
+        let regions = layout(live, &current)?;
+        let changes = live.changes(&current, &updated)?;
+        if changes.is_empty() && !same_dict(outgoing, incoming) {
+            return refuse("coop_trade_live_field");
+        }
         Ok(Applied {
             result,
-            changes: live.changes(&current, &updated)?,
+            changes,
             expected,
+            clock: time,
+            layout: layout_value(&regions),
         })
+    }
+
+    fn blocked(record: &Dict) -> bool {
+        let changes = record.get("changes").as_list();
+        record.get("applied").truthy()
+            && record.get("expected").truthy()
+            && changes.is_some_and(<[Value]>::is_empty)
+    }
+
+    pub fn overdue(&self, record: &Dict, state: &Dict, me: &str) -> bool {
+        let outgoing = offers(state, me);
+        let incoming = offers(state, record.get("peer").as_str().unwrap_or(""));
+        let proven = match incoming {
+            Some(_) => kind_of(incoming) == "pokemon" || same_dict(outgoing, incoming),
+            None => kind_of(outgoing) == "pokemon",
+        };
+        Self::blocked(record) && !proven
+    }
+
+    fn settled(&self, record: &Dict, state: &Dict, me: &str, live: &dyn LiveSave) -> Result<bool> {
+        let save = open_save(&live.snapshot()?, record.str("game")?)?;
+        let expected = record.get("expected").as_dict();
+        let expected = expected.ok_or(Error::Crash("expected"))?;
+        let outgoing = offers(state, me);
+        let incoming = offers(state, record.str("peer")?);
+        if same_dict(outgoing, incoming) {
+            return matches_live(&save, expected);
+        }
+        if self.overdue(record, state, me) {
+            return Ok(false);
+        }
+        let wanted = expected.get("counts").as_list().unwrap_or(&[]);
+        let [Some(most), Some(least)] = [0, 1].map(|at| wanted.get(at)?.as_int()) else {
+            return Ok(true);
+        };
+        let [sent, received] = live_counts(&save, expected)?;
+        Ok(sent <= most && received >= least)
     }
 
     pub fn prepare(
@@ -805,22 +913,41 @@ impl AnyTrades {
             let changes = journal_edits(record.get("changes"))?;
             return self.replay(record, state, me, live, changes);
         }
-        if applied {
+        if applied && (!Self::blocked(record) || self.settled(record, state, me, live)?) {
             return Ok(());
         }
         let done = self.live_exchange(record, state, me, live)?;
-        let path = PathBuf::from(record.str("save")?);
+        self.write_live(record, done, live)
+    }
+
+    fn write_live(&self, record: &mut Dict, done: Applied, live: &dyn LiveSave) -> Result<()> {
+        if record.get("applied").truthy() {
+            record.set("applied", false);
+        }
         record.set("expected", done.expected);
-        record.set("live_stamp", path_stamp(&path)?);
-        let disk = std::fs::read(&path).map_err(storage)?;
-        record.set("disk_before", digest(&disk));
         record.set("changes", edits_value(&done.changes));
+        record.set("clock", done.clock);
+        record.set("layout", done.layout);
+        record.set("game_session", live.session());
+        self.before_save(record)?;
         self.files.write(record)?;
         live.apply(&done.changes)?;
         record.set("applied", true);
         let kept = record.get("evolution").clone();
         record.set("evolution", done.result.map_or(kept, Value::from));
         self.files.write(record)
+    }
+
+    fn before_save(&self, record: &mut Dict) -> Result<()> {
+        let path = PathBuf::from(record.str("save")?);
+        let time = path_stamp(&path)?;
+        let disk = std::fs::read(&path).map_err(storage)?;
+        record.set("live_stamp", time);
+        record.set("disk_before", digest(&disk));
+        if record.get("rewound").truthy() {
+            record.set("rewound", false);
+        }
+        Ok(())
     }
 
     fn replay(
@@ -832,40 +959,144 @@ impl AnyTrades {
         changes: Vec<Edit>,
     ) -> Result<()> {
         let applied = record.get("applied").truthy();
+        if self.rewound(record, live)? {
+            let done = self.again(record, state, me, live, Vec::new(), false)?;
+            return done.map_or(Ok(()), |done| self.write_live(record, done, live));
+        }
+        let known = record.get("layout").clone();
+        let placed = if known.is_null() {
+            Some(changes)
+        } else {
+            moved(&changes, &known, &layout(live, &live.snapshot()?)?)
+        };
         let mut remaining = Vec::new();
-        for edit in &changes {
+        let mut foreign = placed.is_none();
+        for edit in placed.iter().flatten() {
             let current = live.read(edit.0, edit.2.len())?;
             if current == edit.1 {
                 remaining.push(edit.clone());
-            } else if applied {
-                return Ok(());
             } else if current != edit.2 {
-                return refuse("coop_trade_changed");
+                foreign = true;
             }
         }
-        if !applied {
+        let placed = placed.unwrap_or_default();
+        if applied && !foreign && remaining.is_empty() {
+            return Ok(());
+        }
+        let whole = !foreign && remaining.len() == placed.len();
+        if !applied && !foreign && !(whole && known.is_null()) {
+            if record.has("live_stamp") {
+                self.before_save(record)?;
+                self.files.write(record)?;
+            }
             if !remaining.is_empty() {
                 live.apply(&remaining)?;
             }
             record.set("applied", true);
             return self.files.write(record);
         }
-        let none = Dict::new();
-        let expected = record.get("expected").as_dict().unwrap_or(&none);
-        if expected.has("counts") {
-            let fresh = self.live_exchange(record, state, me, live)?;
-            if fresh.changes != changes
-                || !fresh.expected.get("counts").same(expected.get("counts"))
-            {
-                return Ok(());
-            }
-        } else if !expected
-            .get("ram_before")
-            .equals_str(&digest(&live.snapshot()?))
-        {
-            return Ok(());
+        if !applied && foreign && !record.has("clock") {
+            return refuse("coop_trade_changed");
         }
-        live.apply(&remaining)
+        match self.again(record, state, me, live, placed, whole)? {
+            Some(done) => self.write_live(record, done, live),
+            None if applied => Ok(()),
+            None => refuse("coop_trade_changed"),
+        }
+    }
+
+    fn again(
+        &self,
+        record: &mut Dict,
+        state: &Dict,
+        me: &str,
+        live: &dyn LiveSave,
+        changes: Vec<Edit>,
+        whole: bool,
+    ) -> Result<Option<Applied>> {
+        let applied = record.get("applied").truthy();
+        let expected = record.get("expected").as_dict().cloned();
+        let expected = expected.unwrap_or_default();
+        let current = live.snapshot()?;
+        let then = record.get("clock").as_int();
+        if then.is_none() && !expected.has("counts") && applied {
+            let back = whole && expected.get("ram_before").equals_str(&digest(&current));
+            return Ok(back.then_some(Applied {
+                result: None,
+                changes,
+                expected,
+                clock: None,
+                layout: Value::Null,
+            }));
+        }
+        let save = open_save(&current, record.str("game")?)?;
+        let now = clock(&save, &current);
+        let rewound = self.rewound(record, live)? || self.relaunched(record, live)?;
+        let outgoing = offers(state, me);
+        let incoming = offers(state, record.str("peer")?);
+        let count = |expected: &Dict, at: usize| {
+            let counts = expected.get("counts").as_list()?;
+            counts.get(at)?.as_int()
+        };
+        let fresh = match self.live_exchange(record, state, me, live) {
+            Ok(fresh) => fresh,
+            Err(Error::Refused(reason)) => {
+                let kept = expected.has("sent")
+                    && Some(live_counts(&save, &expected)?[0]) > count(&expected, 0);
+                if rewound && !record.get("rewound").truthy() {
+                    record.set("rewound", true);
+                    self.files.write(record)?;
+                }
+                return if rewound || kept {
+                    Err(Error::Refused(reason))
+                } else {
+                    Ok(None)
+                };
+            }
+            Err(error) => return Err(error),
+        };
+        if count(&fresh.expected, 1) > count(&expected, 1) {
+            return Ok(None);
+        }
+        if rewound {
+            return Ok(Some(fresh));
+        }
+        let same = count(&fresh.expected, 0) == count(&expected, 0)
+            && count(&fresh.expected, 1) == count(&expected, 1);
+        let gen = save.gen();
+        let given = kind_of(outgoing) == "pokemon";
+        let twins = given && kind_of(incoming) == "pokemon" && {
+            let pair = [outgoing, incoming].map(|offer| offered_mon(gen, offer?));
+            matches!(pair, [Some(a), Some(b)] if identity(gen, &a) == identity(gen, &b))
+        };
+        let untouched = whole && fresh.changes == changes;
+        let anchored = given && (applied || matches!(kind_of(incoming), "pokemon" | "")) && !twins;
+        let still = then.is_none() || now == then;
+        let back = same && (anchored || untouched && (still || !applied));
+        Ok(back.then_some(fresh))
+    }
+
+    fn rewound(&self, record: &Dict, live: &dyn LiveSave) -> Result<bool> {
+        let Some(then) = record.get("clock").as_int() else {
+            return Ok(false);
+        };
+        if record.get("rewound").truthy() {
+            return Ok(true);
+        }
+        let current = live.snapshot()?;
+        let save = open_save(&current, record.str("game")?)?;
+        Ok(clock(&save, &current).is_some_and(|now| now < then))
+    }
+
+    fn relaunched(&self, record: &Dict, live: &dyn LiveSave) -> Result<bool> {
+        let (Some(now), Some(then)) = (live.session(), record.get("game_session").as_str()) else {
+            return Ok(false);
+        };
+        if now == then {
+            return Ok(false);
+        }
+        let disk = std::fs::read(record.str("save")?).map_err(storage)?;
+        Ok(record.get("disk_before").equals_str(&digest(&disk)))
     }
 
     fn proof(&self, record: &mut Dict, manual: bool) -> Result<Option<String>> {
@@ -893,6 +1124,11 @@ impl AnyTrades {
         }
         let save = open_save(&current, record.str("game")?)?;
         if !manual {
+            let older = matches!((clock(&save, &current), record.get("clock").as_int()),
+                (Some(disk), Some(then)) if disk < then);
+            if older || record.get("rewound").truthy() {
+                return Ok(None);
+            }
             let expected = record.get("expected").as_dict();
             if !matches_live(&save, expected.ok_or(Error::Crash("expected"))?)? {
                 return Ok(None);

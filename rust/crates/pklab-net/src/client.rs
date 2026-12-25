@@ -19,6 +19,7 @@ use crate::http;
 use crate::net::Target;
 use crate::stream::CoopStream;
 use crate::text::{normal_path, py_str, url_token};
+use crate::trade_any::gen_of;
 use crate::ws::Connection;
 
 pub const DEFAULT_RELAY: &str = "https://social.pklab.fr";
@@ -111,6 +112,16 @@ fn counter(value: &Value) -> i64 {
 
 pub trait Transport: Send + Sync {
     fn post(&self, relay: &str, token: &str, body: &str) -> io::Result<Vec<u8>>;
+}
+
+pub fn expected_rom(game: &str) -> Option<String> {
+    let known = BW2_DIGESTS.iter().find(|(name, _)| *name == game);
+    match known {
+        Some((_, digest)) => Some((*digest).into()),
+        None => gen_of(game)
+            .filter(|gen| *gen <= 5)
+            .map(|_| coop_game_digest(game)),
+    }
 }
 
 #[derive(Default)]

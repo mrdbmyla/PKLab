@@ -25,8 +25,20 @@ def local(host):
         return False
 
 
+def own(host):
+    try:
+        address = ipaddress.ip_address(host)
+        if address.is_unspecified or address.is_multicast:
+            return False
+        with socket.socket(socket.AF_INET if address.version == 4 else socket.AF_INET6, socket.SOCK_DGRAM) as link:
+            link.bind((host, 0))
+        return True
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def check(address):
-    if isinstance(address, tuple) and not local(address[0]):
+    if isinstance(address, tuple) and not local(address[0]) and not own(address[0]):
         raise Outside(f"adresse hors de la machine interdite : {address}")
 
 

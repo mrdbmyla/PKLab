@@ -276,15 +276,93 @@ impl Broker for Office {
 }
 
 #[derive(Default)]
-struct Desk(Option<Arc<Ram>>);
+struct Desk {
+    ram: Option<Arc<Ram>>,
+    cart: Option<Arc<Cart>>,
+}
+
+#[derive(Default)]
+struct Cart {
+    memory: Mutex<Vec<u8>>,
+    battle: bool,
+    blind: bool,
+    lives: Mutex<Option<usize>>,
+    shift: Mutex<usize>,
+    session: Mutex<Option<String>>,
+}
+
+struct Played(Arc<Cart>);
+
+impl Cart {
+    fn shown(&self) -> Vec<u8> {
+        let mut raw = lock(&self.memory).clone();
+        let (start, end, at) = gen2::layout(Family::C).main;
+        let sum = gen2::sum(&raw, start, end).to_le_bytes();
+        raw[at..at + 2].copy_from_slice(&sum);
+        raw
+    }
+
+    fn regions() -> impl Iterator<Item = std::ops::Range<usize>> {
+        let blocks = gen2::layout(Family::C).blocks.iter();
+        blocks.map(|(start, end, offset)| *offset..offset + (end - start))
+    }
+}
+
+impl LiveSave for Played {
+    fn snapshot(&self) -> Result<Vec<u8>> {
+        Ok(self.0.shown())
+    }
+
+    fn changes(&self, before: &[u8], after: &[u8]) -> Result<Vec<Edit>> {
+        let shift = *lock(&self.0.shift);
+        if before.iter().zip(after).all(|(a, b)| a != b) {
+            let regions = Cart::regions().map(|part| {
+                let at = (part.start + shift) as u64;
+                (at, before[part.clone()].to_vec(), after[part].to_vec())
+            });
+            return Ok(regions.collect());
+        }
+        let spots = Cart::regions().flatten();
+        let spots = spots.filter(|at| before[*at] != after[*at] && !self.0.blind);
+        Ok(spots
+            .map(|at| ((at + shift) as u64, vec![before[at]], vec![after[at]]))
+            .collect())
+    }
+
+    fn read(&self, address: u64, length: usize) -> Result<Vec<u8>> {
+        let memory = lock(&self.0.memory);
+        let at = (address as usize).checked_sub(*lock(&self.0.shift));
+        let found = at.and_then(|at| memory.get(at..at + length));
+        Ok(found.map_or(vec![0xA5; length], <[u8]>::to_vec))
+    }
+
+    fn apply(&self, changes: &[Edit]) -> Result<()> {
+        for (address, before, after) in changes {
+            let mut lives = lock(&self.0.lives);
+            if *lives == Some(0) {
+                return Err(Error::Crash("killed"));
+            }
+            *lives = lives.map(|left| left - 1);
+            let at = *address as usize - *lock(&self.0.shift);
+            let mut memory = lock(&self.0.memory);
+            assert_eq!(memory[at..at + before.len()], before[..]);
+            memory[at..at + after.len()].copy_from_slice(after);
+        }
+        Ok(())
+    }
+
+    fn session(&self) -> Option<String> {
+        lock(&self.0.session).clone()
+    }
+}
 
 impl Console for Desk {
     fn busy(&self, _: &Path) -> bool {
-        self.0.is_some()
+        self.ram.is_some() || self.cart.is_some()
     }
 
     fn in_battle(&self) -> bool {
-        false
+        self.cart.as_ref().is_some_and(|cart| cart.battle)
     }
 
     fn hunting(&self, _: &str) -> bool {
@@ -306,7 +384,10 @@ impl Console for Desk {
     }
 
     fn live(&self, _: &str, _: &[u8]) -> Result<Option<Box<dyn LiveSave>>> {
-        let ram = self.0.clone();
+        if let Some(cart) = self.cart.clone() {
+            return Ok(Some(Box::new(Played(cart))));
+        }
+        let ram = self.ram.clone();
         Ok(ram.map(|ram| Box::new(Live(ram)) as Box<dyn LiveSave>))
     }
 }
@@ -322,13 +403,17 @@ fn committed() -> Dict {
 }
 
 fn office(bench: &Bench, ram: Option<Arc<Ram>>) -> (Arc<Office>, Trades) {
+    seated(bench, Desk { ram, cart: None }, committed())
+}
+
+fn seated(bench: &Bench, desk: Desk, state: Dict) -> (Arc<Office>, Trades) {
     let office = Arc::new(Office {
-        state: committed(),
+        state,
         ..Office::default()
     });
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let files = TradeFiles::new(&bench.folder.path().join("trades"), &resources);
-    let trades = Trades::new(office.clone(), Arc::new(Desk(ram)), files);
+    let trades = Trades::new(office.clone(), Arc::new(desk), files);
     (office, trades)
 }
 
@@ -803,4 +888,623 @@ fn write_mon_never_changes_the_save_length() {
         panic!("gen");
     };
     assert_eq!(body.raw.len(), 0x80000);
+}
+
+struct Blocked {
+    bench: Bench,
+    cart: Arc<Cart>,
+    state: Dict,
+    stale: Save,
+    now: Save,
+}
+
+impl Blocked {
+    fn new(give: Option<Dict>, get: Dict, stale: &Save, now: &Save) -> Self {
+        let bench = Bench::new();
+        let given = give
+            .as_ref()
+            .map(|give| selected(stale, give, true).unwrap());
+        let mut expected = Dict::new().with("gen", 2);
+        let mut after = stale.clone();
+        let trades = &bench.trades;
+        trades
+            .exchange(&mut after, give.as_ref(), Some(&get), None, true)
+            .unwrap();
+        for (side, offer) in [("sent", given.as_ref()), ("received", Some(&get))] {
+            let Some(offer) = offer else { continue };
+            match offer.str("kind").unwrap() {
+                "money" => expected.set("money", i64::from(after.trainer().unwrap().money)),
+                "item" => {
+                    let items = Dict::new().with(
+                        offer.get("item").as_int().unwrap().to_string().as_str(),
+                        potions(&after),
+                    );
+                    expected.set("items", items);
+                }
+                _ => {
+                    expected.set(side, offer.clone());
+                    expected.set("counts", vec![0, i64::from(get.has("raw"))]);
+                }
+            }
+            if side == "received" && given.is_some() && !offer.has("raw") {
+                expected.set("credit", offer.clone());
+            }
+        }
+        let mut offers = Dict::new().with("p", get);
+        if let Some(given) = &given {
+            offers.set("m", given.clone());
+        }
+        let record = prepared(&bench.record)
+            .with("selection", give)
+            .with("offer", given)
+            .with("expected", expected)
+            .with("changes", Vec::<Value>::new());
+        bench.files.write(&record).unwrap();
+        bench.write(&bytes(now), BEFORE);
+        let cart = Cart {
+            memory: Mutex::new(bytes(now)),
+            ..Cart::default()
+        };
+        Self {
+            bench,
+            cart: Arc::new(cart),
+            state: committed().with("offers", offers),
+            stale: stale.clone(),
+            now: now.clone(),
+        }
+    }
+
+    fn pokemon() -> Self {
+        let mut other = blank();
+        place(&mut other, PARTY, 7, 133);
+        let get = selected(&other, &pokemon(), false).unwrap();
+        let mut save = blank();
+        place(&mut save, PARTY, 1, 25);
+        Self::new(Some(pokemon()), get, &save, &save)
+    }
+
+    fn record(&self) -> Dict {
+        read_journal(&self.bench.journal())
+    }
+
+    fn change(&mut self, change: impl Fn(&mut Save)) {
+        change(&mut self.now);
+        *lock(&self.cart.memory) = bytes(&self.now);
+    }
+
+    fn resume(&self) -> (Result<Dict>, usize) {
+        let desk = Desk {
+            ram: None,
+            cart: Some(self.cart.clone()),
+        };
+        let (office, trades) = seated(&self.bench, desk, self.state.clone());
+        let found = trades.resume_live(&mut self.record(), self.state.clone());
+        let done = lock(&office.asked)
+            .iter()
+            .filter(|action| *action == "done")
+            .count();
+        (found, done)
+    }
+
+    fn played(&self) -> Save {
+        pklab_net::trade_any::open_save(&self.cart.shown(), "CRYSTAL").unwrap()
+    }
+
+    fn untouched(&self, label: &str) {
+        let (memory, journal) = (lock(&self.cart.memory).clone(), self.record());
+        let (_, done) = self.resume();
+        assert_eq!(done, 0, "{label}");
+        assert!(*lock(&self.cart.memory) == memory, "{label}");
+        assert!(self.record().same(&journal), "{label}");
+    }
+}
+
+trait Same {
+    fn same(&self, other: &Dict) -> bool;
+}
+
+impl Same for Dict {
+    fn same(&self, other: &Dict) -> bool {
+        Value::from(self.clone()).same(&Value::from(other.clone()))
+    }
+}
+
+fn potions(save: &Save) -> i64 {
+    let bag = save.bag().unwrap();
+    let rows = bag.iter().flat_map(|pocket| &pocket.items);
+    rows.filter(|(id, _)| *id == 18)
+        .map(|(_, count)| i64::from(*count))
+        .sum()
+}
+
+fn party(save: &Save) -> Vec<u32> {
+    let slots = (0..6).filter_map(|at| save.export_mon(Where::Party(at)).ok().flatten());
+    slots.map(|raw| u32::from(raw[3])).collect()
+}
+
+#[test]
+fn blocked_trade_is_finished_exactly_once() {
+    let case = Blocked::pokemon();
+    let (found, done) = case.resume();
+    assert!(found.unwrap().get("savePending").is_true());
+    assert_eq!((party(&case.played()), done), (vec![133], 0));
+    let memory = lock(&case.cart.memory).clone();
+    assert_eq!(case.resume().1, 0);
+    assert!(*lock(&case.cart.memory) == memory);
+    case.bench.write(&case.cart.shown(), AFTER);
+    assert_eq!(case.resume().1, 1);
+    assert!(!case.bench.journal().exists());
+    assert!(*lock(&case.cart.memory) == memory);
+}
+
+#[test]
+fn blocked_trade_writes_nothing_when_the_game_does_not_fit() {
+    let mut case = Blocked::pokemon();
+    case.change(|save| place(save, PARTY, 3, 16));
+    case.untouched("moved");
+    let mut case = Blocked::pokemon();
+    case.change(|save| place(save, PARTY, 2, 25));
+    case.untouched("same species, other pokemon");
+    let mut case = Blocked::pokemon();
+    case.change(|save| place(save, PARTY, 7, 133));
+    case.untouched("already received");
+    let mut case = Blocked::pokemon();
+    case.cart = Arc::new(Cart {
+        memory: Mutex::new(bytes(&case.now)),
+        battle: true,
+        ..Cart::default()
+    });
+    case.untouched("battle");
+    let mut case = Blocked::pokemon();
+    case.state.set("done", vec!["m"]);
+    case.untouched("already done");
+    for missing in ["changes", "expected"] {
+        let case = Blocked::pokemon();
+        let mut record = Dict::new();
+        for (key, value) in case.record().iter().filter(|(key, _)| *key != missing) {
+            record.set(key, value.clone());
+        }
+        case.bench.files.write(&record).unwrap();
+        case.untouched(missing);
+    }
+}
+
+#[test]
+fn blocked_trade_never_gives_the_received_pokemon_twice() {
+    let mut other = blank();
+    place(&mut other, PARTY, 7, 133);
+    let get = selected(&other, &pokemon(), false).unwrap();
+    let mut stale = blank();
+    stale.set_money(1000).unwrap();
+    place(&mut stale, PARTY, 1, 25);
+    let mut now = stale.clone();
+    now.set_money(3000).unwrap();
+    place(&mut now, Where::Party(1), 7, 133);
+    Blocked::new(Some(money(100)), get, &stale, &now).untouched("recovered by hand");
+}
+
+#[test]
+fn blocked_trade_is_not_fooled_by_a_lookalike_balance() {
+    let mut stale = blank();
+    stale.set_money(1000).unwrap();
+    bag(&mut stale, 18, 5);
+    let mut found = stale.clone();
+    bag(&mut found, 18, 7);
+    let mut used = stale.clone();
+    bag(&mut used, 18, 4);
+    used.set_money(1200).unwrap();
+    let cases = [
+        (None, item(18, 2), found, (1000, 9)),
+        (Some(item(18, 1)), money(500), used, (1700, 3)),
+    ];
+    for (give, get, now, wanted) in cases {
+        let case = Blocked::new(give, get, &stale, &now);
+        let mut later = now.clone();
+        tick(&mut later);
+        case.bench.write(&bytes(&later), AFTER);
+        let (_, done) = case.resume();
+        let played = case.played();
+        let balance = (played.trainer().unwrap().money, potions(&played));
+        assert_eq!((balance, done), (wanted, 0));
+        assert_eq!(potions(&case.stale), 5);
+        assert_eq!(case.resume().1, 0);
+        assert!(bytes(&case.played()) == bytes(&played));
+    }
+}
+
+#[test]
+fn blocked_trade_survives_a_death_before_every_write() {
+    let mut deaths = 0;
+    loop {
+        let case = Blocked::pokemon();
+        *lock(&case.cart.lives) = Some(deaths);
+        let (_, done) = case.resume();
+        assert_eq!(done, 0);
+        if case.record().get("applied").is_true() {
+            assert_eq!(party(&case.played()), [133]);
+            break;
+        }
+        assert!(case.record().get("changes").truthy());
+        *lock(&case.cart.lives) = None;
+        for _ in 0..2 {
+            assert_eq!(case.resume().1, 0);
+            assert_eq!(party(&case.played()), [133], "{deaths}");
+        }
+        case.bench.write(&case.cart.shown(), AFTER);
+        assert_eq!(case.resume().1, 1);
+        deaths += 1;
+    }
+    assert!(deaths > 5);
+}
+
+#[test]
+fn relaunched_game_survives_a_death_before_every_write() {
+    let mut deaths = 0;
+    loop {
+        let case = Blocked::pokemon();
+        case.resume().0.unwrap();
+        *lock(&case.cart.memory) = bytes(&case.now);
+        *lock(&case.cart.lives) = Some(deaths);
+        let died = case.resume().0.is_err();
+        *lock(&case.cart.lives) = None;
+        for _ in 0..2 {
+            assert_eq!(case.resume().1, 0);
+            assert_eq!(party(&case.played()), [133], "{deaths}");
+        }
+        case.bench.write(&case.cart.shown(), AFTER);
+        assert_eq!(case.resume().1, 1);
+        if !died {
+            break;
+        }
+        deaths += 1;
+    }
+    assert!(deaths > 5);
+}
+
+#[test]
+fn a_memory_that_hides_the_trade_is_refused_before_the_agreement() {
+    let case = Blocked::pokemon();
+    let live = Played(Arc::new(Cart {
+        memory: Mutex::new(bytes(&case.now)),
+        blind: true,
+        ..Cart::default()
+    }));
+    let mut record = case.record().with("prepared", false).with("applied", false);
+    let trades = &case.bench.trades;
+    let found = trades.prepare(&mut record, &case.state, "m", Some(&live));
+    assert_eq!(refused(found), "coop_trade_live_field");
+    assert!(!record.get("prepared").truthy());
+    let found = trades.apply_live(&mut record, &case.state, "m", &live);
+    assert_eq!(refused(found), "coop_trade_live_field");
+    assert!(!record.get("applied").truthy());
+}
+
+#[test]
+fn relaunched_game_with_a_moved_save_block_gets_its_trade_again() {
+    let case = Blocked::pokemon();
+    case.resume().0.unwrap();
+    assert_eq!(party(&case.played()), [133]);
+    for shift in [64, 128] {
+        *lock(&case.cart.memory) = bytes(&case.now);
+        *lock(&case.cart.shift) = shift;
+        for _ in 0..2 {
+            assert_eq!(case.resume().1, 0);
+            assert_eq!(party(&case.played()), [133], "{shift}");
+        }
+    }
+    case.bench.write(&case.cart.shown(), AFTER);
+    assert_eq!(case.resume().1, 1);
+}
+
+#[test]
+fn moved_save_block_never_gives_the_trade_twice() {
+    let case = Blocked::pokemon();
+    case.resume().0.unwrap();
+    let played = lock(&case.cart.memory).clone();
+    for shift in [64, 128] {
+        *lock(&case.cart.shift) = shift;
+        assert_eq!(case.resume().1, 0);
+        assert!(*lock(&case.cart.memory) == played);
+    }
+}
+
+#[test]
+fn moved_save_block_survives_a_death_before_every_write() {
+    let mut deaths = 0;
+    loop {
+        let case = Blocked::pokemon();
+        case.resume().0.unwrap();
+        *lock(&case.cart.memory) = bytes(&case.now);
+        *lock(&case.cart.shift) = 64;
+        *lock(&case.cart.lives) = Some(deaths);
+        let died = case.resume().0.is_err();
+        *lock(&case.cart.lives) = None;
+        *lock(&case.cart.memory) = bytes(&case.now);
+        *lock(&case.cart.shift) = 128;
+        for _ in 0..2 {
+            assert_eq!(case.resume().1, 0);
+            assert_eq!(party(&case.played()), [133], "{deaths}");
+        }
+        if !died {
+            break;
+        }
+        deaths += 1;
+    }
+    assert!(deaths > 5);
+}
+
+fn at_time(save: &Save, seconds: u8) -> Save {
+    let mut save = save.clone();
+    let Body::Gen2(body) = &mut save.body else {
+        panic!("gen");
+    };
+    let at = body.at(gen2::layout(Family::C).time) + 3;
+    body.raw[at] = seconds;
+    save
+}
+
+fn eevee(tid: u8) -> Dict {
+    let mut other = blank();
+    place(&mut other, PARTY, tid, 133);
+    selected(&other, &pokemon(), false).unwrap()
+}
+
+fn owner(cash: i64, stock: i64, mons: &[(u8, u8)]) -> Save {
+    let mut save = blank();
+    save.set_money(cash).unwrap();
+    if stock > 0 {
+        bag(&mut save, 18, stock);
+    }
+    for (slot, (tid, species)) in mons.iter().enumerate() {
+        place(&mut save, Where::Party(slot as u32), *tid, *species);
+    }
+    save
+}
+
+fn balance(case: &Blocked) -> (i64, i64, Vec<u32>) {
+    let save = case.played();
+    let cash = i64::from(save.trainer().unwrap().money);
+    (cash, potions(&save), party(&save))
+}
+
+impl Blocked {
+    fn traded(give: Option<Dict>, get: Dict, now: &Save) -> Self {
+        let case = Self::new(give, get, now, &at_time(now, 40));
+        let (found, done) = case.resume();
+        assert!(found.unwrap().get("liveError").is_null());
+        assert_eq!(done, 0);
+        assert!(case.record().get("changes").truthy());
+        case
+    }
+
+    fn load(&self, save: &Save, shift: usize) {
+        *lock(&self.cart.memory) = bytes(save);
+        *lock(&self.cart.shift) = shift;
+    }
+
+    fn problem(&self) -> String {
+        let (found, done) = self.resume();
+        let found = found.unwrap();
+        assert!(found.get("savePending").is_true());
+        assert_eq!(done, 0);
+        found.get("liveError").as_str().unwrap_or("").to_string()
+    }
+
+    fn saved_by_the_game(&self) -> usize {
+        let memory = self.cart.shown();
+        let when = std::fs::metadata(&self.bench.save)
+            .unwrap()
+            .modified()
+            .unwrap();
+        let when = when.duration_since(UNIX_EPOCH).unwrap().as_nanos() as u64;
+        self.bench.write(&memory, when + AFTER);
+        self.resume().1
+    }
+}
+
+#[test]
+fn every_kind_of_trade_comes_back_from_an_older_save_exactly_once() {
+    let now = owner(1000, 5, &[(1, 25), (2, 16)]);
+    let older = at_time(&owner(700, 3, &[(1, 25), (2, 16)]), 10);
+    let cases = [
+        (Some(pokemon()), eevee(7), (700, 3, vec![133, 16])),
+        (None, eevee(7), (700, 3, vec![25, 16, 133])),
+        (Some(money(100)), eevee(7), (600, 3, vec![25, 16, 133])),
+        (Some(item(18, 2)), eevee(7), (700, 1, vec![25, 16, 133])),
+        (Some(pokemon()), money(500), (1200, 3, vec![16])),
+        (Some(pokemon()), item(18, 2), (700, 5, vec![16])),
+        (None, item(18, 2), (700, 5, vec![25, 16])),
+        (Some(item(18, 1)), money(500), (1200, 2, vec![25, 16])),
+        (Some(money(100)), item(18, 2), (600, 5, vec![25, 16])),
+    ];
+    for (number, (give, get, wanted)) in cases.into_iter().enumerate() {
+        for shift in [0, 64] {
+            let mut deaths = 0;
+            loop {
+                let mut case = Blocked::traded(give.clone(), get.clone(), &now);
+                case.state.set("done", vec!["p"]);
+                case.load(&older, shift);
+                *lock(&case.cart.lives) = Some(deaths);
+                let died = case.resume().0.is_err();
+                *lock(&case.cart.lives) = None;
+                if deaths % 2 == 1 {
+                    case.load(&older, shift + 32);
+                }
+                for _ in 0..3 {
+                    assert_eq!(case.problem(), "", "{number} {shift} {deaths}");
+                    assert_eq!(balance(&case), wanted, "{number} {shift} {deaths}");
+                }
+                assert_eq!(case.saved_by_the_game(), 1, "{number} {shift} {deaths}");
+                assert!(!case.bench.journal().exists());
+                if !died {
+                    break;
+                }
+                deaths += 1;
+            }
+            assert!(deaths > 0);
+        }
+    }
+}
+
+#[test]
+fn a_trade_that_was_played_on_is_never_written_again() {
+    let now = owner(1000, 5, &[(1, 25), (2, 16)]);
+    let gifts = [None, Some(money(100)), Some(item(18, 2))];
+    for give in gifts {
+        let case = Blocked::traded(give, eevee(7), &now);
+        let mut later = at_time(&case.played(), 50);
+        later.set_money(1000).unwrap();
+        bag(&mut later, 18, 5);
+        later.remove_mon(Where::Party(2)).unwrap();
+        for shift in [0, 64] {
+            case.load(&later, shift);
+            let memory = lock(&case.cart.memory).clone();
+            assert_eq!(case.problem(), "", "received pokemon left in a box");
+            assert!(*lock(&case.cart.memory) == memory);
+        }
+    }
+    for (give, get, spent) in [
+        (None, item(18, 2), owner(1000, 5, &[(1, 25), (2, 16)])),
+        (
+            Some(item(18, 1)),
+            money(500),
+            owner(1000, 5, &[(1, 25), (2, 16)]),
+        ),
+    ] {
+        let case = Blocked::traded(give, get, &now);
+        case.load(&at_time(&spent, 50), 64);
+        let memory = lock(&case.cart.memory).clone();
+        assert_eq!(case.problem(), "", "spent");
+        assert!(*lock(&case.cart.memory) == memory);
+    }
+}
+
+#[test]
+fn a_clone_is_not_replaced_after_it_was_played() {
+    let now = owner(0, 0, &[(7, 133), (2, 16)]);
+    let mut other = blank();
+    place(&mut other, PARTY, 7, 133);
+    let mut raw = other.export_mon(PARTY).unwrap().unwrap();
+    raw[3 + 1] = 9;
+    other.import_mon(PARTY, &raw, None).unwrap();
+    let get = selected(&other, &pokemon(), false).unwrap();
+    let case = Blocked::traded(Some(pokemon()), get, &now);
+    let mut later = at_time(&case.played(), 50);
+    raw[3 + 1] = 11;
+    later.import_mon(PARTY, &raw, None).unwrap();
+    case.load(&later, 64);
+    let memory = lock(&case.cart.memory).clone();
+    assert_eq!(case.problem(), "");
+    assert!(*lock(&case.cart.memory) == memory);
+}
+
+#[test]
+fn a_moved_offer_stays_visible_and_is_retried_when_it_is_back() {
+    let now = owner(0, 0, &[(1, 25), (2, 16)]);
+    let case = Blocked::traded(Some(pokemon()), eevee(7), &now);
+    case.load(&at_time(&owner(0, 0, &[(2, 16), (1, 25)]), 10), 64);
+    let memory = lock(&case.cart.memory).clone();
+    for _ in 0..2 {
+        assert_eq!(case.problem(), "coop_trade_changed");
+        assert!(*lock(&case.cart.memory) == memory);
+    }
+    case.load(&at_time(&now, 59), 64);
+    assert_eq!(case.problem(), "");
+    assert_eq!(party(&case.played()), [133, 16]);
+    assert_eq!(case.saved_by_the_game(), 1);
+}
+
+#[test]
+fn a_gift_waits_for_a_place_and_is_retried_later() {
+    let full = [(1, 25), (2, 16), (3, 16), (4, 16), (5, 16), (6, 16)];
+    let now = owner(0, 0, &full[..5]);
+    let case = Blocked::traded(None, eevee(7), &now);
+    case.load(&at_time(&owner(0, 0, &full), 10), 64);
+    assert_eq!(case.problem(), "coop_trade_no_space");
+    case.bench.write(&case.cart.shown(), 3 * AFTER);
+    assert_eq!(case.problem(), "coop_trade_no_space");
+    case.load(&at_time(&owner(0, 0, &full[..4]), 59), 64);
+    assert_eq!(case.problem(), "");
+    assert_eq!(party(&case.played()), [25, 16, 16, 16, 133]);
+    assert_eq!(case.saved_by_the_game(), 1);
+}
+
+#[test]
+fn an_older_save_that_looks_like_the_trade_is_not_a_proof() {
+    let now = owner(1000, 5, &[(1, 25)]);
+    let case = Blocked::traded(None, item(18, 2), &now);
+    let older = at_time(&owner(1000, 7, &[(1, 25)]), 10);
+    case.bench.write(&bytes(&older), AFTER);
+    let mut record = case.record();
+    assert!(!case.bench.trades.saved_live(&mut record));
+    case.load(&older, 64);
+    assert_eq!(case.problem(), "");
+    assert_eq!(potions(&case.played()), 9);
+    assert_eq!(case.problem(), "");
+    assert_eq!(potions(&case.played()), 9);
+    assert_eq!(case.saved_by_the_game(), 1);
+}
+
+#[test]
+fn bytes_that_look_written_in_an_older_game_are_not_trusted() {
+    let now = owner(1000, 5, &[(1, 25)]);
+    let older = at_time(&owner(1100, 7, &[(1, 25)]), 10);
+    for (give, wanted) in [(None, (1100, 9)), (Some(money(100)), (1000, 9))] {
+        for killed in [false, true] {
+            let case = Blocked::new(give.clone(), item(18, 2), &now, &at_time(&now, 40));
+            if killed {
+                *lock(&case.cart.lives) = Some(0);
+                assert!(case.resume().0.is_err());
+                *lock(&case.cart.lives) = None;
+            } else {
+                assert_eq!(case.problem(), "");
+            }
+            case.load(&older, 64);
+            for _ in 0..2 {
+                assert_eq!(case.problem(), "");
+                let (cash, stock, _) = balance(&case);
+                assert_eq!((cash, stock), wanted, "{killed}");
+            }
+            assert_eq!(case.saved_by_the_game(), 1);
+        }
+    }
+}
+
+#[test]
+fn another_game_session_proves_the_trade_is_gone() {
+    let now = owner(1000, 5, &[(1, 25)]);
+    for (session, wanted) in [("b", 7), ("a", 5)] {
+        let case = Blocked::new(None, item(18, 2), &now, &at_time(&now, 40));
+        *lock(&case.cart.session) = Some("a".into());
+        assert_eq!(case.problem(), "");
+        *lock(&case.cart.session) = Some(session.into());
+        case.load(&at_time(&now, 45), 64);
+        for _ in 0..2 {
+            assert_eq!(case.problem(), "");
+            assert_eq!(potions(&case.played()), wanted);
+        }
+    }
+}
+
+#[test]
+fn a_loaded_game_in_battle_keeps_the_trade_visible() {
+    let now = owner(0, 0, &[(1, 25)]);
+    let mut case = Blocked::traded(Some(pokemon()), eevee(7), &now);
+    case.cart = Arc::new(Cart {
+        memory: Mutex::new(bytes(&at_time(&now, 10))),
+        battle: true,
+        ..Cart::default()
+    });
+    assert_eq!(case.problem(), "coop_trade_live_field");
+    assert_eq!(party(&case.played()), [25]);
+}
+
+#[test]
+fn a_pokemon_recovered_by_hand_is_not_given_again() {
+    let now = owner(1000, 0, &[(1, 25)]);
+    let case = Blocked::traded(Some(money(100)), eevee(7), &now);
+    case.load(&at_time(&owner(1000, 0, &[(1, 25), (7, 133)]), 10), 64);
+    let memory = lock(&case.cart.memory).clone();
+    case.problem();
+    assert!(*lock(&case.cart.memory) == memory);
 }

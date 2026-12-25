@@ -1,5 +1,5 @@
 use pklab_live::nds::{MainRam, BASE, SIZE};
-use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -81,23 +81,25 @@ impl Machine for Bridge<'_> {
     }
 }
 
-type Work = Box<dyn FnOnce(&mut dyn Machine) + Send>;
-type Job = Arc<Mutex<Option<Work>>>;
+type Job = Arc<Mutex<Option<Visit>>>;
+
+pub type Visit = Box<dyn FnOnce(&mut dyn Machine) + Send>;
 
 #[derive(Clone)]
 pub struct Door {
-    jobs: Sender<Job>,
+    send: Arc<dyn Fn(Visit) -> bool + Send + Sync>,
     patience: Duration,
 }
 
-pub struct Desk(Receiver<Job>);
+pub struct Desk(Receiver<Visit>);
 
 pub fn door(patience: Duration) -> (Door, Desk) {
     let (jobs, desk) = channel();
-    (Door { jobs, patience }, Desk(desk))
+    let door = Door::over(patience, move |visit| jobs.send(visit).is_ok());
+    (door, Desk(desk))
 }
 
-fn claim(job: &Job) -> Option<Work> {
+fn claim(job: &Job) -> Option<Visit> {
     job.lock().unwrap_or_else(PoisonError::into_inner).take()
 }
 
@@ -105,20 +107,35 @@ fn work<T: Send + 'static>(
     action: impl FnOnce(&mut dyn Machine) -> T + Send + 'static,
     answer: SyncSender<T>,
 ) -> Job {
-    let work: Work = Box::new(move |machine| {
+    let work: Visit = Box::new(move |machine| {
         let _ = answer.send(action(machine));
     });
     Arc::new(Mutex::new(Some(work)))
 }
 
 impl Door {
+    pub fn over(patience: Duration, send: impl Fn(Visit) -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            send: Arc::new(send),
+            patience,
+        }
+    }
+
     pub fn run<T: Send + 'static>(
         &self,
         action: impl FnOnce(&mut dyn Machine) -> T + Send + 'static,
     ) -> Option<T> {
         let (answer, wait) = sync_channel(1);
         let job = work(action, answer);
-        self.jobs.send(job.clone()).ok()?;
+        let waiting = job.clone();
+        let visit: Visit = Box::new(move |machine| {
+            if let Some(work) = claim(&waiting) {
+                work(machine);
+            }
+        });
+        if !(self.send)(visit) {
+            return None;
+        }
         match wait.recv_timeout(self.patience) {
             Ok(found) => Some(found),
             Err(RecvTimeoutError::Timeout) if claim(&job).is_none() => wait.recv().ok(),
@@ -129,10 +146,6 @@ impl Door {
 
 impl Desk {
     pub fn serve(&self, machine: &mut dyn Machine) {
-        for job in self.0.try_iter() {
-            if let Some(work) = claim(&job) {
-                work(machine);
-            }
-        }
+        self.0.try_iter().for_each(|visit| visit(machine));
     }
 }

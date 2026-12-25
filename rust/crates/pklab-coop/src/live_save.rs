@@ -84,6 +84,7 @@ pub struct Live {
     disk: Vec<u8>,
     regions: Vec<Region>,
     seal: Seal,
+    run: Option<String>,
 }
 
 type Write = (u32, Vec<u8>, Vec<u8>);
@@ -134,7 +135,13 @@ impl Live {
             disk: disk.to_vec(),
             regions,
             seal,
+            run: None,
         }
+    }
+
+    pub fn named(mut self, run: &str) -> Self {
+        self.run = Some(run.into());
+        self
     }
 
     fn write_of(&self, (at, old, new): &Edit) -> Option<Write> {
@@ -226,6 +233,10 @@ impl LiveSave for Live {
         }
         let applied = self.door.run(move |machine| swap_all(machine, &writes));
         applied.unwrap_or_else(|| refuse(CHANGED))
+    }
+
+    fn session(&self) -> Option<String> {
+        self.run.clone()
     }
 }
 

@@ -70,6 +70,11 @@ Actions : `trade_begin`, `trade_state`, `trade_inventory`, `trade_offer`, `trade
 - **Avant de lancer un jeu ou d'éditer une sauvegarde** : si `trades.files.pending(save)?` rend un journal, le passer à `resume(&mut record)`. Tant que `pending` rend un journal, ne pas toucher à la sauvegarde.
 - Ne jamais effacer un journal soi-même : c'est lui qui évite perte et duplication.
 - À écrire dans l'application : `Console` (sauvegardes, jeu occupé), `LiveSave` et `LiveStory` (mémoire du jeu). `apply` doit tout écrire ou tout annuler.
+- `LiveSave::snapshot` doit montrer la partie **en cours** : garder l'emplacement de sauvegarde actif et refaire ses sommes de contrôle. En Rubis et Saphir, le petit bloc s'arrête à 0x890 octets. Une mémoire qui cache l'échange est refusée (`coop_trade_live_field`) avant l'accord.
+- **Adresses mobiles** : la 4G déplace la partie à chaque démarrage, la 3G (sauf Rubis et Saphir) déplace ses blocs pendant le jeu. Ouvrir un `LiveSave` neuf à chaque appel ; le journal traduit ses adresses. `apply` doit revérifier l'emplacement et les anciens octets dans la même étape du jeu.
+- `LiveSave::session` devrait rendre un identifiant tiré à chaque démarrage du jeu (comme `LiveStory::token`). Sans lui, seul le temps de jeu prouve qu'une partie est revenue en arrière : l'argent, les objets et les dons ne sont alors refaits que s'il est encore plus petit qu'au moment de l'échange.
+- **Appeler `resume` régulièrement tant que `pending` rend un journal.** `savePending` sans `liveError` : le joueur doit sauvegarder. Avec `liveError` : l'échange n'a pas pu être vérifié ou refait ; afficher ce code et réessayer.
+- Un échange 3G bloqué par la version Python (`applied` vrai, `changes` vide) est refait une seule fois par `resume`, hors combat, si le Pokémon proposé est toujours à sa place. Sinon rien n'est écrit et l'échange reste en attente.
 - En jeu, hors Noir 2, un don sans retour exige une place dans **l'équipe** ; sinon `coop_trade_no_space`. C'est la règle de la version Python.
 
 ## Rapports de plantage

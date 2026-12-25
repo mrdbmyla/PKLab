@@ -24,8 +24,14 @@ pub struct Proxy {
 
 const GUARDED: bool = cfg!(feature = "horloge-essai");
 
+fn own(address: IpAddr) -> bool {
+    !address.is_unspecified()
+        && !address.is_multicast()
+        && std::net::UdpSocket::bind((address, 0)).is_ok()
+}
+
 pub(crate) fn guard_ip(address: IpAddr) -> bool {
-    !GUARDED || address.is_loopback()
+    !GUARDED || address.is_loopback() || own(address)
 }
 
 pub(crate) fn guard(host: &str) -> io::Result<()> {

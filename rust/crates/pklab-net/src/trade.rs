@@ -189,6 +189,17 @@ impl Trades {
         Ok(answer(state, &result))
     }
 
+    pub fn settle(&self, save: &Path) -> Result<Option<Dict>> {
+        let _turn = lock(&self.turn);
+        let Some(mut record) = self.files.pending(save)? else {
+            return Ok(None);
+        };
+        if !self.console.hunting(record.str("session")?) {
+            self.resume(&mut record)?;
+        }
+        self.files.pending(save)
+    }
+
     fn live(&self, game: &str, save: &Path) -> Result<Option<Box<dyn LiveSave>>> {
         if BW2.contains(&game) || !self.console.busy(save) {
             return Ok(None);
@@ -216,30 +227,42 @@ impl Trades {
         let me = state.str("me")?.to_string();
         let game = record.str("game")?.to_string();
         let save = PathBuf::from(record.str("save")?);
+        let mine = lists(&state, "done");
+        let settled = mine || record.get("resolution").truthy();
         let applied = record.get("applied").truthy();
-        if !applied {
-            match self.live(&game, &save) {
-                Ok(Some(live)) => self.any.apply_live(record, &state, &me, live.as_ref())?,
-                Ok(None) | Err(Error::Refused(_)) => return Ok(state),
+        let mut problem = None;
+        if !applied || !settled && !record.get("changes").is_null() {
+            let found = match self.live(&game, &save) {
+                Ok(None) if !applied => return Ok(state),
+                Ok(None) => Ok(()),
+                Ok(Some(live)) => self.any.apply_live(record, &state, &me, live.as_ref()),
+                Err(Error::Refused(reason)) if !applied && !record.get("changes").truthy() => {
+                    return Ok(state.with("liveError", reason.into_owned()))
+                }
+                Err(error) => Err(error),
+            };
+            match found {
+                Ok(()) => {}
+                Err(Error::Refused(reason)) if record.get("changes").truthy() || applied => {
+                    problem = Some(reason.into_owned());
+                }
+                Err(Error::Storage(_)) if applied => {
+                    problem = Some("coop_trade_live_field".to_string());
+                }
                 Err(error) => return Err(error),
             }
         }
-        if !record.get("resolution").truthy() && !self.any.saved_live(record) {
-            if applied && record.get("changes").truthy() && !lists(&state, "done") {
-                let replayed = self.live(&game, &save).and_then(|live| match live {
-                    Some(live) => self.any.apply_live(record, &state, &me, live.as_ref()),
-                    None => Ok(()),
-                });
-                match replayed {
-                    Ok(()) | Err(Error::Refused(_) | Error::Storage(_)) => {}
-                    Err(error) => return Err(error),
-                }
-            }
+        let overdue = applied && !mine && self.any.overdue(record, &state, &me);
+        if !record.get("resolution").truthy() && (overdue || !self.any.saved_live(record)) {
             let proof = self.any.disk_proof(record, true);
-            return Ok(answer(state, record.get("evolution"))
+            let answer = answer(state, record.get("evolution"))
                 .with("live", true)
                 .with("savePending", true)
-                .with("resolution", proof));
+                .with("resolution", proof);
+            return Ok(match problem {
+                Some(reason) => answer.with("liveError", reason),
+                None => answer,
+            });
         }
         let state = if phase(&state) != "done" || !lists(&state, "done") {
             self.revised("done", parts(record)?, record.get("revision"))?

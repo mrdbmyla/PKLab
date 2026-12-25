@@ -18,8 +18,10 @@ from net_trade_compare import GAMES, ROMS, crafted, seal
 from relay_banc import Relay
 
 import coop_trade_any as any_trades
+import net_sceau
 
 OTHER = ["rust"]
+MOBILE = [False]
 SONDE = os.environ.get("PKLAB_SONDE") == "1"
 TENIR = os.environ.get("PKLAB_TENIR") == "1"
 PAIRS = [("rust", "rust"), ("rust", "python"), ("python", "rust")]
@@ -34,6 +36,25 @@ def contents(raw, game):
         for item, count in pocket["items"]:
             items[item] = items.get(item, 0) + count
     return mons, items, any_trades._money(save)
+
+
+def played(raw, game, seconds):
+    save = any_trades.open_save(raw, game)
+    if save.gen == 2:
+        save.raw[save.at("time") + 3] = seconds
+    elif save.gen == 3:
+        at = save.sections[0][0]
+        raw = bytearray(raw)
+        raw[at + 0x11] = seconds
+        data = bytes(raw[at:at + SE.GEN3_SECTION_DATA[0]])
+        raw[at + 0xFF6:at + 0xFF8] = SE._g3_checksum(data).to_bytes(2, "little")
+        return bytes(raw)
+    elif save.gen == 4:
+        save.raw[save.blocks["general"] + SE.GEN4_LAYOUT[save.family]["trainer"] + 0x25] = seconds
+        SE._gen4_fix_block(save, "general")
+    else:
+        return raw
+    return seal(SE.save_bytes(save, raw), game)
 
 
 def moved(state, offer, identity, sign):
@@ -84,7 +105,7 @@ class Side:
     def console(self, mode):
         state = {}
         if mode != "disque":
-            state = {"busy": True, "game": self.game}
+            state = {"busy": True, "game": self.game, "shift": 64 * self.token if MOBILE[0] else 0}
             if self.game == "POKEMON B2":
                 state.update(story=str(self.rom), token=f"jeton{self.token}")
         (self.place / "console.json").write_text(json.dumps(state), "utf-8")
@@ -105,7 +126,9 @@ class Side:
             os.utime(self.save, ns=(when, when))
 
     def game_saves(self):
-        self.write(seal(self.ram.read_bytes(), self.game))
+        raw = bytearray(self.ram.read_bytes())
+        net_sceau.close(raw, self.save.read_bytes(), self.game)
+        self.write(seal(bytes(raw), self.game))
 
     def restart_game(self, mode):
         self.ram.write_bytes(self.save.read_bytes())
@@ -206,9 +229,10 @@ class Room:
                 assert row["phase"] in ("committed", "done"), "échange écrit sans accord des deux joueurs"
 
     def full(self, mode, offers):
-        if mode == "disque" or self.game == "POKEMON B2" or None not in offers:
+        gifts = [bool(offer) and offer["kind"] == "pokemon" for offer in offers]
+        if mode == "disque" or self.game == "POKEMON B2" or sum(gifts) != 1:
             return None
-        at = offers.index(None)
+        at = gifts.index(False)
         party = any_trades.open_save(self.saves[at], self.game).party()
         return at if sum(bool(mon) for mon in party) == 6 else None
 
@@ -230,6 +254,8 @@ class Room:
         giver, taker = self.sides[1 - at], self.sides[at]
         self.ask(giver, "begin")
         self.ask(giver, "offer", selection=offers[1 - at])
+        if offers[at]:
+            self.ask(taker, "offer", selection=offers[at])
         self.ask(giver, "prepare")
         try:
             self.ask(taker, "prepare")
@@ -241,11 +267,11 @@ class Room:
             self.ask(side, "state")
             assert side.save.read_bytes() == raw and side.ram.read_bytes() == raw, ("refus qui modifie la partie", side.player.name)
         assert self.row()["phase"] == "cancelled" and not any(self.left(side) for side in self.sides)
-        print(f"{self.game}, {mode}, don à une équipe pleine, joueurs {kind} : refusé, sauvegardes et mémoire intactes", flush=True)
+        print(f"{self.game}, {mode}, Pokémon pour une équipe pleine, joueurs {kind} : refusé, sauvegardes et mémoire intactes", flush=True)
 
     def play(self, mode, offers, kinds, cut, fate, victim=0, cancel=False):
         free = shutil.disk_usage(self.folder).free
-        if free < 3 << 30:
+        if free < 10 << 30:
             print(f"ARRÊT : {free / 1e9:.1f} Go libres, banc non concluant", flush=True)
             sys.exit(3)
         self.forget()
@@ -253,7 +279,9 @@ class Room:
         saves = self.welcome(mode, offers)
         for side, raw in zip(self.sides, saves):
             side.become(OTHER[0])
-            side.reset(raw, mode)
+            side.reset(played(raw, self.game, 10) if MOBILE[0] else raw, mode)
+            if MOBILE[0]:
+                side.ram.write_bytes(played(raw, self.game, 40))
         hurt.become(kinds[0])
         given = [None, None]
         self.check = lambda: None
@@ -299,7 +327,7 @@ class Room:
                         if record.get("prepared"):
                             prepared.add(side)
                     self.audit(before, after, prepared)
-                    if mode != "disque" and fate == "relancé":
+                    if mode != "disque" and fate in ("relancé", "seul"):
                         side.restart_game(mode)
                     if side in prepared and action == "prepare":
                         action = "state"
@@ -324,7 +352,7 @@ class Room:
                     self.audit(before, after, prepared)
                     if view.get("savePending") or view.get("liveApplied"):
                         waiting = True
-                        if fate == "relancé" and turn == 0:
+                        if turn == 0 and (fate == "relancé" or fate == "seul" and side is hurt):
                             side.restart_game(mode)
                         else:
                             side.game_saves()
@@ -384,6 +412,16 @@ def cases(game):
     yield "direct", ({"kind": "money", "count": 100}, item), "relancé", False
 
 
+def mobiles(game):
+    mon, other = {"kind": "pokemon", "slot": "p:1"}, {"kind": "pokemon", "slot": "p:0"}
+    item = {"kind": "item", "item": 18 if game == "GOLD" else 13, "count": 2}
+    for fate in ("relancé", "seul"):
+        yield "direct", (mon, other), fate, False
+        yield "direct", ({"kind": "money", "count": 100}, item), fate, False
+        yield "direct", (mon, None), fate, False
+        yield "direct", (item, other), fate, False
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--jeux", default="GOLD,EMERALD,POKEMON PL,POKEMON W,POKEMON B2")
@@ -391,15 +429,19 @@ def main():
     parser.add_argument("--relais", default="rust")
     parser.add_argument("--joueurs", default="rust")
     parser.add_argument("--cas", default="0,1,2,3,4,5,6")
+    parser.add_argument("--mobile", action="store_true")
     options = parser.parse_args()
     if options.joueurs == "python":
         OTHER[0], PAIRS[:] = "python", [("python", "python")] * 3
+    if options.mobile:
+        MOBILE[0], PAIRS[:] = True, [("rust", "rust")] * 3
+        options.cas = "0,1,2,3,4,5,6,7" if options.cas == "0,1,2,3,4,5,6" else options.cas
     total = deaths = 0
     failures = []
     for game in options.jeux.split(","):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             room = Room(Path(folder), options.relais, game)
-            for number, (mode, offers, fate, cancel) in enumerate(cases(game)):
+            for number, (mode, offers, fate, cancel) in enumerate(mobiles(game) if options.mobile else cases(game)):
                 if str(number) not in options.cas.split(","):
                     continue
                 if room.full(mode, offers) is not None:

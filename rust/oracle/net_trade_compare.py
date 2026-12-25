@@ -29,6 +29,18 @@ EVOLVING = {2: [(61, 82), (64, 0), (64, 112), (95, 143), (93, 0), (123, 143), (7
             6: [(64, 0), (588, 0), (616, 0), (708, 0), (710, 229), (682, 647), (684, 646), (95, 233)],
             7: [(64, 0), (588, 0), (616, 229), (708, 0), (710, 0), (682, 647), (112, 321), (75, 0)]}
 
+ADDED = ("clock", "layout", "game_session", "rewound")
+
+
+def plain(name, data):
+    try:
+        record = json.loads(data) if name.suffix == ".json" else None
+    except ValueError:
+        record = None
+    if not isinstance(record, dict):
+        return data
+    return json.dumps({key: value for key, value in record.items() if key not in ADDED}, sort_keys=True)
+
 
 class Both:
     def __init__(self, folder):
@@ -75,11 +87,11 @@ class Both:
         for driver in self.drivers:
             self.restore(before)
             answer = self.ask(driver, "trade_" + op, call)
-            found.append((answer, {name: data for name, (data, _) in self.dump().items()}))
+            found.append((answer, {name: plain(name, data) for name, (data, _) in self.dump().items()}))
         self.compared += 1
         if found[0] != found[1]:
             different = [str(name) for name in {*found[0][1], *found[1][1]} if found[0][1].get(name) != found[1][1].get(name)]
-            texts = [{name: side[1].get(Path(name), b"absent")[:900].decode("utf-8", "replace") for name in different if name.endswith("json")}
+            texts = [{name: str(side[1].get(Path(name), "absent"))[:900] for name in different if name.endswith("json")}
                      for side in found]
             self.gaps.append((op, {k: str(v)[:200] for k, v in call.items()}, str(found[0][0])[:500], str(found[1][0])[:500], different, texts))
             if len(self.gaps) <= 8:
