@@ -8,7 +8,8 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - NON testé : deux vrais PC, plus de deux joueurs, manette et souris dans les dialogues, son à l'oreille, longue partie, Linux, vrai GitHub.
 - Blanche 2, banc sans fenêtre (`_3dstest/rust_proto/coop/banc`, `BANC_NET=1`, `banc.py b2 objets`) : 4 échanges objets/argent/Pokémon dont 3 coupés, comptes exacts avec 6 Pokémon. Avec 2 ou 3 Pokémon, donner un Pokémon d'équipe contre argent ou objet échoue en jeu (« command is too large ») : défaut hérité de Python, noté dans PORTAGE.md, NON corrigé.
 - Commité le 25/12 : spectateur et Soul Link (87187d8), coop Noire 2/Blanche 2 (« Add Black 2 and White 2 coop to the Rust app »), vus en vraie fenêtre (`regarde_fen.py`, `blanche2_fen.py b2`). Noire 2, clic sur un nom et plus de deux joueurs NON testés. En cours : coop pendant la chasse x4, agent Opus, copie `_3dstest/rust_coop/rust` (`LOT4.md`, `RESULTAT.md`).
-- Reste ensuite : liaison de deux consoles 2G/3G, chasse x4 en 3DS, exe final, étapes 4 à 7 de la mission.
+- En cours aussi : chasse x4 en 3DS, second agent Opus, copie `_3dstest/rust_ctr4/rust` (`LOT.md`, `RESULTAT.md`), base 5fd3a69 ; fusionner les deux lots l'un après l'autre.
+- Reste ensuite : liaison de deux consoles 2G/3G, exe final, étapes 4 à 7 de la mission.
 - Outils : `%TEMP%/opencode/es.py <arguments cargo>` (copie d'essai, cible `rust_target/essai`), `_3dstest/rust_proto/lot.py` (contrôle puis commit), essais `_3dstest/rust_proto/app/*_fen.py` (PC inactif 60 s, port 8733, `PKLAB_EXE_ESSAI`).
 - Essai remis à l'utilisateur, sans coop : `_3dstest/essai_partie4` (17 jeux). Aucun retour reçu.
 - Quotas : second compte Claude vide jusqu'au 26/12 10 h ; Codex sans authentification, à reconnecter par l'utilisateur.
