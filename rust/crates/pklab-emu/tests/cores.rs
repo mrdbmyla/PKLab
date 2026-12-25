@@ -1,5 +1,7 @@
+use flate2::{write::ZlibEncoder, Compression};
 use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, Emulator, Error};
 use rgba_core::core::Core;
+use std::io::Write;
 
 const FLASH: u32 = 0x0E00_0000;
 
@@ -143,6 +145,117 @@ fn gbc_state_uses_the_mgba_model_number() {
     let mut bad = state;
     bad[8] = 0x13;
     assert!(core.load_state(&bad).is_err());
+}
+
+fn mgba_png(state: &[u8], save: &[u8]) -> Vec<u8> {
+    let packed = |data: &[u8]| {
+        let mut out = ZlibEncoder::new(Vec::new(), Compression::fast());
+        out.write_all(data).unwrap();
+        out.finish().unwrap()
+    };
+    let mut kept = 2u32.to_le_bytes().to_vec();
+    kept.extend((save.len() as u32).to_le_bytes());
+    kept.extend(packed(save));
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, body) in [(b"gbAs", packed(state)), (b"gbAx", kept)] {
+        png.extend((body.len() as u32).to_be_bytes());
+        png.extend(kind);
+        png.extend(body);
+        png.extend([0; 4]);
+    }
+    png
+}
+
+fn gbc_store(core: &mut GameBoy, value: u8) {
+    core.0.store8(0x0000, 0x0A);
+    core.0.store8(0x4000, 0);
+    core.0.store8(0xA005, value);
+}
+
+#[test]
+fn a_gbc_state_brings_its_save_back_once_the_game_writes() {
+    let mut core = GameBoy::new(gbc_rom()).unwrap();
+    core.load_save_data(&[0x11; 0x8000]).unwrap();
+    core.run_frame(0);
+    let own = core.save_state().unwrap();
+    let mgba = mgba_png(&own[..0x11800], &[0x33; 0x8000 + 48]);
+    for (state, old) in [(own, 0x11), (mgba, 0x33)] {
+        core.load_save_data(&[0x22; 0x8000]).unwrap();
+        core.load_state(&state).unwrap();
+        core.run_frame(0);
+        assert!(core.save_data().unwrap()[..0x8000] == [0x22; 0x8000]);
+        gbc_store(&mut core, 0x77);
+        core.run_frame(0);
+        let save = core.save_data().unwrap();
+        assert_eq!(save[4..7], [old, 0x77, old]);
+        assert!(save[6..0x8000].iter().all(|byte| *byte == old));
+    }
+}
+
+#[test]
+fn a_gba_state_brings_its_save_back_once_the_game_writes() {
+    let mut core = emerald();
+    core.load_save_data(&[0x11; 0x20000]).unwrap();
+    core.run_frame(0);
+    let own = core.save_state().unwrap();
+    let mgba = mgba_png(&own[..0x61000], &[0x33; 0x20000]);
+    for (state, old) in [(own, 0x11), (mgba, 0x33)] {
+        core.load_save_data(&[0x22; 0x20000]).unwrap();
+        core.load_state(&state).unwrap();
+        core.run_frame(0);
+        assert!(core.save_data().unwrap()[..0x20000] == [0x22; 0x20000]);
+        flash_command(&mut core, 0xA0);
+        core.0.store8(FLASH + 5, 0x01, &mut 0);
+        core.run_frame(0);
+        let save = core.save_data().unwrap();
+        assert_eq!(save[4..7], [old, 0x01, old]);
+        assert!(save[6..0x20000].iter().all(|byte| *byte == old));
+    }
+}
+
+#[test]
+fn a_state_kept_by_an_older_version_leaves_the_save_alone() {
+    let mut core = emerald();
+    let state = core.save_state().unwrap();
+    core.load_save_data(&[0x22; 0x20000]).unwrap();
+    core.load_state(&state[..0x61000]).unwrap();
+    assert!(core.save_data().unwrap()[..0x20000] == [0x22; 0x20000]);
+}
+
+#[test]
+fn a_state_with_a_cut_save_changes_nothing() {
+    let mut core = GameBoy::new(gbc_rom()).unwrap();
+    core.load_save_data(&[0x22; 0x8000]).unwrap();
+    let state = core.save_state().unwrap();
+    core.write(0xC000, &[0x42]);
+    let short = mgba_png(&state[..0x11800], &[0x33; 100]);
+    let mut lost = state[..0x11800].to_vec();
+    for value in [2u32, 0x8000, u32::MAX, u32::MAX] {
+        lost.extend(value.to_le_bytes());
+    }
+    for bad in [&short, &lost, &state[..state.len() - 1].to_vec()] {
+        assert!(core.load_state(bad).is_err());
+        let mut out = [0];
+        core.read(0xC000, &mut out);
+        assert_eq!(out, [0x42]);
+    }
+    assert!(core.save_data().unwrap()[..0x8000] == [0x22; 0x8000]);
+}
+
+#[test]
+fn dma_counters_read_zero() {
+    let mut core = emerald();
+    core.0.store16(0x0400_00DC, 0x200, &mut 0);
+    assert_eq!(core.0.load16(0x0400_00DC, &mut 0) & 0xFFFF, 0);
+}
+
+#[test]
+fn storing_registers_costs_as_much_as_loading_them() {
+    let mut core = emerald();
+    let (mut stored, mut loaded) = (0, 0);
+    core.0.store_multiple(0x0300_0100, 0x1F, 0, &mut stored);
+    core.0.load_multiple(0x0300_0100, 0x1E, 0, &mut loaded);
+    assert_eq!((stored, loaded), (5, 5));
 }
 
 #[test]

@@ -564,6 +564,8 @@ pub fn bios_syscall_swi(gba: &mut Gba, immediate: i32) {
         return;
     }
 
+    // C passes a NULL cycle counter to every HLE access: no GBAMemoryStall.
+    let last_prefetched_pc = gba.memory.last_prefetched_pc;
     let mut use_stall = false;
     match immediate {
         GBA_SWI_SOFT_RESET => {
@@ -745,6 +747,7 @@ pub fn bios_syscall_swi(gba: &mut Gba, immediate: i32) {
         }
     }
     if !use_stall {
+        gba.memory.last_prefetched_pc = last_prefetched_pc;
         gba.cpu.cycles += 45 + gba.cpu.active_nonseq_cycles16 /* 8 bit load for SWI # */;
         // Return cycles
         if gba.cpu.execution_mode == ExecutionMode::Arm {

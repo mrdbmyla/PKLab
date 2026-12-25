@@ -700,6 +700,7 @@ impl Gba {
             }
             GBA_REG_DMA0CNT_LO | GBA_REG_DMA1CNT_LO | GBA_REG_DMA2CNT_LO | GBA_REG_DMA3CNT_LO => {
                 // Many, many things read from the DMA register
+                return 0;
             }
             GBA_REG_MAX => {
                 // Some bad interrupt libraries will read from this

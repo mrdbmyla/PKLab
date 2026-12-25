@@ -36,8 +36,9 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 | Contrôle | Résultat |
 |---|---|
 | États mGBA `.ss1` relus | 16 sur 16 (8 jeux FR, carte et combat) |
-| Mêmes touches pendant 1 800 images, comparé à mGBA | Or, Argent, Cristal, Émeraude, Rouge Feu, Vert Feuille : images de contrôle identiques au pixel. Rubis et Saphir : cohérents, mais décalés de quelques images, puis le hasard diverge |
-| Sauvegarde depuis le jeu, `.sav` comparé à celui de mGBA | Émeraude, Rouge Feu, Vert Feuille : identiques à l'octet. Rubis 7 octets, Saphir 12. 2G : écarts dans la zone de brouillon et dans une donnée plus sa somme de contrôle |
+| Mêmes touches pendant 1 800 images, comparé à mGBA | Or, Argent, Cristal, Émeraude, Rouge Feu, Vert Feuille : images de contrôle identiques au pixel, carte et combat (25/12 ; le combat d'Émeraude ne l'était pas avant les corrections 12 à 15 de `vendor/rgba/MODIFICATIONS.md`). Rubis et Saphir : cohérents, mais le hasard diverge ; pourtant une image entière de Rubis en combat (47 156 instructions) est identique à mGBA, cycles compris (`pas2.py`), et pas à pas = image entière sur 300 images. Cause probable, NON prouvée : le banc charge l'état pendant la fin d'image de mGBA |
+| Sauvegarde depuis le jeu, `.sav` comparé à celui de mGBA | Émeraude, Rouge Feu, Vert Feuille : identiques à l'octet. Rubis 7 octets, Saphir 12. 2G (25/12) : à sauvegarde de départ égale, seuls le compteur de temps de jeu (quelques images) et ses sommes de contrôle diffèrent |
+| État rapide et sauvegarde (25/12) | mGBA range la sauvegarde dans l'état et la remet au chargement ; Rust l'ignorait : boîte 2G active perdue ou partie 3G périmée après chargement puis sauvegarde. Corrigé : états PKLab et mGBA, `.sav` modifié seulement quand le jeu écrit. `state_roms.rs` sur Or, Argent, Cristal, Émeraude, Rouge Feu : échoue sans, passe avec. Anciens états Rust d'essai : lus, sans cette protection |
 | ROMs entièrement randomisées (réglage `tout1`, graine 4242), mêmes touches | 8 jeux sur 8 jouables, carte et combat. Or, Argent, Cristal : images et RAM identiques à mGBA à 300 et 1 800 images. Rouge Feu et Émeraude : identiques à 300 images, écarts en combat à 1 800 (dans Émeraude, le Pokémon sauvage suivant diffère). Rubis et Saphir : même décalage que sans hasard |
 | `.sav` écrits par `rgba`, relus | diagnostic Python de PKLab : `ok` sur 8 ; mGBA relancé à froid avec ces fichiers : 8 parties sur 8 rouvertes (`sortie_relecture/planche.png`) |
 | ROMs de test GBA | mêmes valeurs que mGBA sur les 13 |
@@ -48,7 +49,7 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 
 Bancs : `_3dstest/rust_proto/publics.py`, `mgba_ref.py`, `rejeu.py` (`--sauver`, et `--curseur` pour Saphir et Vert Feuille), `rba.py`, `porte2.py` puis `rejeu.py --hasard`, `relecture.py`.
 
-NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, son comparé à mGBA, vitesse de mGBA sur le même banc.
+NON testé pour GB/GBA : cause exacte du décalage de Rubis et Saphir au-delà d'une image, son comparé à mGBA, vitesse de mGBA sur le même banc.
 
 ### Essai DS (24/12/2026), pressenti : `dust`
 Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Diamant recontrôlées par l'orchestrateur. Porte de validation NON terminée.

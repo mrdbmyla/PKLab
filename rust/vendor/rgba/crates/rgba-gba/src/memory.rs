@@ -335,7 +335,7 @@ impl Gba {
         }
         self.last_jump = address;
 
-        // memory->lastPrefetchedPc = 0 in C; our prefetch is decoupled.
+        self.memory.last_prefetched_pc = 0;
 
         if new_region as i32 == self.memory.active_region {
             if self.cpu.cpsr.t() {
@@ -1562,16 +1562,19 @@ impl Gba {
                     if mask & (1 << i) != 0 {
                         let value = self.cpu.gprs[i] as u32;
                         $stm(self, address, value, &mut wait);
+                        wait += 1;
                         address = address.wrapping_add(4);
                     }
                     if mask & (2 << i) != 0 {
                         let value = self.cpu.gprs[i + 1] as u32;
                         $stm(self, address, value, &mut wait);
+                        wait += 1;
                         address = address.wrapping_add(4);
                     }
                     if mask & (4 << i) != 0 {
                         let value = self.cpu.gprs[i + 2] as u32;
                         $stm(self, address, value, &mut wait);
+                        wait += 1;
                         address = address.wrapping_add(4);
                     }
                     if mask & (8 << i) != 0 {
@@ -1580,6 +1583,7 @@ impl Gba {
                             value = value.wrapping_add(WORD_SIZE_ARM as u32);
                         }
                         $stm(self, address, value, &mut wait);
+                        wait += 1;
                         address = address.wrapping_add(4);
                     }
                 }

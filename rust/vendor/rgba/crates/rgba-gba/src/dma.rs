@@ -298,6 +298,13 @@ impl Gba {
 
     /// GBADMAService
     pub fn dma_service(&mut self, number: usize) {
+        // C passes a NULL cycle counter here, so GBAMemoryStall never runs.
+        let last_prefetched_pc = self.memory.last_prefetched_pc;
+        self.dma_transfer(number);
+        self.memory.last_prefetched_pc = last_prefetched_pc;
+    }
+
+    fn dma_transfer(&mut self, number: usize) {
         let width = 2i32 << dma_width(self.dma[number].reg) as u32;
         let width = width;
         let source = self.dma[number].next_source;

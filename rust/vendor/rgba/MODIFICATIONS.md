@@ -15,4 +15,8 @@ Corrections apportées, chacune comparée au code C de mGBA :
 9. Délai d'écriture de la Flash et de l'EEPROM : événement programmé (la sauvegarde des jeux 3G ne finissait jamais).
 10. Banque Flash rangée au bit 4 de l'état, comme mGBA.
 11. Horloge GBA en heure locale (`local_offset_fn`).
-12. `#![allow(warnings)]` en tête de chaque caisse, pour ne pas noyer les vérifications de PKLab.
+12. Compteurs DMA relus à 0, comme mGBA (`io.c`).
+13. `lastPrefetchedPc` remis à zéro à chaque saut, comme mGBA (`memory.c`).
+14. `STM` : un cycle par registre écrit, comme mGBA (`STM_LOOP`).
+15. `lastPrefetchedPc` inchangé par la DMA et le BIOS émulé, comme mGBA (compteur de cycles nul).
+16. `#![allow(warnings)]` en tête de chaque caisse, pour ne pas noyer les vérifications de PKLab.

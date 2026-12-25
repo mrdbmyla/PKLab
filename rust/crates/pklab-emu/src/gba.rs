@@ -1,11 +1,11 @@
-use crate::{copy_save, drain, state::unwrap_state, Emulator, Error, Frame};
+use crate::{copy_save, drain, state::append_save, state::open_state, Emulator, Error, Frame};
 use chrono::{Local, NaiveDate, Offset, TimeZone};
 use rgba_core::core::Core;
 use rgba_gba::gba::{Gba, HW_RTC};
 
 const CLOCK_SIZE: usize = 16;
 
-pub struct GameBoyAdvance(pub Box<Gba>);
+pub struct GameBoyAdvance(pub Box<Gba>, Option<Vec<u8>>);
 
 fn local_offset(unix: i64) -> i64 {
     Local
@@ -35,7 +35,7 @@ impl GameBoyAdvance {
         }
         core.local_offset_fn = local_offset;
         core.reset();
-        Ok(Self(core))
+        Ok(Self(core, None))
     }
 
     fn has_clock(&self) -> bool {
@@ -64,10 +64,19 @@ impl GameBoyAdvance {
     }
 }
 
+impl GameBoyAdvance {
+    fn settle(&mut self) {
+        if self.0.savedata.dirty != 0 {
+            self.1 = None;
+        }
+    }
+}
+
 impl Emulator for GameBoyAdvance {
     fn run_frame(&mut self, keys: u32) {
         self.0.set_keys(keys);
         self.0.run_frame();
+        self.settle();
     }
 
     fn frame(&self) -> Frame<'_> {
@@ -101,7 +110,11 @@ impl Emulator for GameBoyAdvance {
     }
 
     fn save_data(&mut self) -> Option<Vec<u8>> {
-        let mut out = self.0.savedata()?.to_vec();
+        self.settle();
+        let mut out = match &self.1 {
+            Some(save) => save.clone(),
+            None => self.0.savedata()?.to_vec(),
+        };
         if self.has_clock() {
             let hw = &self.0.hw;
             out.extend(hw.rtc_time);
@@ -118,6 +131,7 @@ impl Emulator for GameBoyAdvance {
         })?;
         let size = target.len();
         copy_save(target, data)?;
+        self.1 = None;
         if self.has_clock() {
             self.load_clock(data.get(size..).unwrap_or_default());
         }
@@ -127,12 +141,23 @@ impl Emulator for GameBoyAdvance {
     fn save_state(&mut self) -> Result<Vec<u8>, Error> {
         let mut out = Vec::new();
         self.0.save_state(&mut out).map_err(Error::BadState)?;
+        if let Some(save) = self.0.savedata() {
+            append_save(&mut out, save);
+        }
         Ok(out)
     }
 
     fn load_state(&mut self, data: &[u8]) -> Result<(), Error> {
-        self.0
-            .load_state(&unwrap_state(data)?)
-            .map_err(Error::BadState)
+        self.settle();
+        let size = self.0.savedata().map_or(0, <[u8]>::len);
+        let kept = open_state(data, self.0.state_size(), size)?;
+        self.0.load_state(&kept.state).map_err(Error::BadState)?;
+        if let Some((target, save)) = self.0.savedata_mut().zip(kept.save) {
+            let real = target.to_vec();
+            target.copy_from_slice(&save[..size]);
+            self.1.get_or_insert(real);
+            self.0.savedata.dirty = 0;
+        }
+        Ok(())
     }
 }
