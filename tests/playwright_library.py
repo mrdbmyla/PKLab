@@ -65,6 +65,22 @@ class Library(unittest.TestCase):
         self.page.keyboard.press("Tab")
         expect(tools).to_be_focused()
 
+    def test_about_and_updates_are_full_pages(self):
+        for button, page in (("#aboutBtn", "#aboutModal"), ("#majBtn", "#majModal")):
+            for leave in ("Escape", "back"):
+                self.page.evaluate("setLibView('lib')")
+                self.page.locator(button).click()
+                back = self.page.locator(page + " .pk-back")
+                expect(back).to_be_focused()
+                box = self.page.locator(page + " .tm-card").bounding_box()
+                self.assertEqual([round(box[k]) for k in ("x", "y", "width", "height")], [0, 0, 1920, 1009])
+                if leave == "back":
+                    back.click()
+                else:
+                    self.page.keyboard.press(leave)
+                expect(self.page.locator(page)).to_be_hidden()
+                expect(self.page.locator(button)).to_be_focused()
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1].endswith(".html"):

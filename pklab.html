@@ -1605,9 +1605,8 @@ if (I18N) {
     #toolModal .tm-body { margin: 0; padding: 14px; border: 0; flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 
     #aboutBtn { padding: 5px 14px; font-size: 13px; }
-    #aboutModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex;
-        align-items: center; justify-content: center; padding: 24px; }
-    #aboutModal[hidden] { display: none; }
+    .pk-page { position: fixed; inset: 0; z-index: 2400; display: flex; background: var(--bg); }
+    .pk-page[hidden] { display: none; }
     #seAskModal { position: fixed; inset: 0; z-index: 2600; background: rgba(0, 0, 0, .62); display: flex;
         align-items: center; justify-content: center; padding: 24px; }
     #seAskModal[hidden] { display: none; }
@@ -1643,7 +1642,7 @@ if (I18N) {
     #srResult:not(:empty) { margin-top: 12px; padding: 8px 12px; border-radius: 6px; border-left: 4px solid #3fbf6a;
         background: color-mix(in srgb, #3fbf6a 12%, transparent); }
     #srResult.error { border-color: #e8455a; background: color-mix(in srgb, #e8455a 12%, transparent); }
-    #aboutModal .tm-card { --c: var(--accent); width: min(980px, 100%); }
+    #aboutModal .tm-card { --c: var(--accent); }
     .ab-body { padding: 18px 24px 22px; overflow: auto; min-height: 0; color: var(--text); font-size: 13.5px; line-height: 1.55; }
     .ab-top { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: baseline; margin-bottom: 4px; }
     .ab-top .ab-app { font-family: var(--cond); font-size: 40px; font-weight: 800; font-style: italic; line-height: 1; }
@@ -1705,9 +1704,6 @@ if (I18N) {
         letter-spacing: .03em; color: var(--text-dim); margin-bottom: 2px; }
     .maj-news .mn-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
     .maj-news .mn-line span { color: var(--text-dim); margin-right: 8px; }
-    .mn-more { align-self: flex-start; background: none; border: 0; padding: 0; margin-top: 2px; cursor: pointer; font: inherit; font-size: 12.5px;
-        color: #6aa8ff; text-decoration: underline; }
-    html[data-fond="clair"] .mn-more { color: #1f56c9; }
     #newsModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex; align-items: center;
         justify-content: center; padding: 24px; }
     #newsModal[hidden] { display: none; }
@@ -1739,18 +1735,44 @@ if (I18N) {
         50% { box-shadow: 0 0 0 7px rgba(63, 191, 106, 0), 0 0 16px 2px rgba(63, 191, 106, .65); filter: brightness(1.18); }
     }
     @media (prefers-reduced-motion: reduce) { #majBtn.hot { animation: none; } }
-    #majModal { position: fixed; inset: 0; z-index: 2400; background: rgba(0, 0, 0, .62); display: flex; align-items: center;
-        justify-content: center; padding: 24px; }
-    #majModal[hidden] { display: none; }
-    #majModal .tm-card { --c: #3fbf6a; width: min(620px, 100%); }
+    #majModal .tm-card { --c: #3fbf6a; }
     html[data-fond="clair"] #majModal .tm-card { --c: #23803c; }
-    #majModal #majPanel { display: flex; flex-direction: column; gap: 14px; padding: 16px 22px 20px; overflow: auto; min-height: 0;
-        background: none; clip-path: none; }
+    #majModal #majPanel { overflow: auto; min-height: 0; background: none; clip-path: none; }
     #majModal #majPanel .lx-head { display: none; }
-    #majModal .maj-news { border-left: 0; border-top: 2px solid var(--plate); padding: 12px 0 0; }
-    #majModal .maj-news .mn-line { white-space: normal; }
     #majModal #majGo { background: #3fbf6a; color: #08210f; border-color: transparent; }
     #newsModal { z-index: 2450; }
+    html .pk-page.pk-page > .tm-card { width: 100%; height: calc(100vh / var(--ui-zoom, 1)); max-height: none; border: 0; border-radius: 0; clip-path: none; box-shadow: none; background: var(--bg); }
+    html .pk-page .tm-head { gap: 20px; padding: 18px 32px; border-bottom: 1px solid var(--card-border); }
+    html .pk-page .tm-title { margin: 0; font-size: 32px; line-height: 1.1; }
+    .pk-back { background: var(--plate); color: var(--text); border: 1px solid var(--card-border); border-radius: 6px; padding: 9px 16px; font: 600 14px Hanken, sans-serif; cursor: pointer; }
+    .pk-back:hover { border-color: var(--c, var(--accent)); }
+    .pk-page :focus-visible { outline: 2px solid var(--c, var(--accent)); outline-offset: 2px; }
+    #aboutModal .ab-body { flex: 1; padding: 32px max(32px, calc((100% - 1360px) / 2)) 48px; font-size: 15px; line-height: 1.6; }
+    #aboutModal .ab-app { font-size: 56px; }
+    #aboutModal .ab-ver { font-size: 16px; }
+    #aboutModal .ab-by { font-size: 17px; }
+    #aboutModal .ab-by b { font-size: 20px; }
+    #aboutModal .ab-copy { padding: 16px 20px; margin: 20px 0 8px; }
+    #aboutModal .ab-cols { gap: 0 56px; }
+    #aboutModal .ab-h { font-size: 22px; margin: 28px 0 8px; }
+    #aboutModal .ab-body li { margin: 6px 0; }
+    #majModal #majPanel { flex: 1; display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 56px; align-items: start; padding: 32px max(32px, calc((100% - 1360px) / 2)) 48px; }
+    #majModal .maj-left { position: sticky; top: 0; gap: 16px; }
+    #majModal #majPanel .maj-vers { gap: 12px; }
+    #majModal #majPanel .maj-ver { flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 20px; font-size: 14px; }
+    #majModal #majPanel .maj-ver b { font-size: 38px; }
+    #majModal #majPanel .maj-arrow { font-size: 24px; }
+    #majModal #majPanel .maj-notes, #majModal #majPanel .maj-state { font-size: 15px; }
+    #majModal .maj-btns > button { font-size: 15px; padding: 10px 20px; }
+    #majModal .maj-news { display: block; border: 0; padding: 0; }
+    #majModal .maj-news .mn-h { margin: 0 0 8px; font-size: 24px; color: var(--text); }
+    #majModal .nm-day { margin: 24px 0 8px; font-size: 20px; color: var(--c); }
+    #majModal .nm-item { margin: 8px 0; padding: 8px 0 8px 16px; font-size: 15px; line-height: 1.55; }
+    #majModal .nm-item b { font-size: 16px; }
+    @media (max-width: 900px) {
+        #majModal #majPanel { grid-template-columns: 1fr; gap: 32px; }
+        #majModal .maj-left { position: static; }
+    }
 
     #setBtn { padding: 4px 9px; display: inline-flex; align-items: center; }
     #setBtn svg { width: 19px; height: 19px; display: block; transition: transform .3s; }
@@ -8161,6 +8183,17 @@ try {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
 })();
 
+const pageBack = { fr: "Retour", en: "Back", es: "Volver" }[PKLAB_LANG] || "Back";
+function fullPage(modal, opener) {
+    const back = modal.querySelector(".pk-back"), library = document.getElementById("libraryScreen");
+    const close = () => { modal.hidden = true; library.inert = false; opener.focus(); };
+    back.addEventListener("click", close);
+    let newsOpen = false;
+    document.addEventListener("keydown", () => { const n = document.getElementById("newsModal"); newsOpen = !!(n && !n.hidden); }, true);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden && !newsOpen) close(); });
+    return { open: () => { modal.hidden = false; library.inert = true; back.focus(); } };
+}
+
 (() => {
     const L = (k) => `<button type="button" class="ab-link" data-link="${k}">`;
     const T = {
@@ -8266,31 +8299,29 @@ try {
     btn.innerHTML = "<span class=\"ab-txt\"></span>"; btn.firstChild.textContent = t.btn; btn.setAttribute("aria-label", t.btn);
     const modal = document.createElement("div");
     modal.id = "aboutModal";
+    modal.className = "pk-page";
     modal.hidden = true;
     modal.setAttribute("translate", "no");
     const ul = (a) => `<ul>${a.map(x => `<li>${x}</li>`).join("")}</ul>`;
-    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head">
-        <b class="tm-title">${t.title}</b><button type="button" class="tm-close" aria-label="×">×</button></div>
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle"><div class="tm-head">
+        <button type="button" class="pk-back">‹ ${pageBack}</button><h1 class="tm-title" id="aboutTitle">${t.title}</h1></div>
       <div class="ab-body">
         <div class="ab-top"><span class="ab-app">PKLab</span><span class="ab-ver">${t.ver} <b id="aboutVer">-</b></span></div>
         <div class="ab-by">${t.by} <b>Mourad</b> · ${L("author")}github.com/mrdbmyla</button></div>
         <div class="ab-copy"><b>${t.copyT}</b>${t.copy}</div>
-        <div class="ab-cols"><div><div class="ab-h">${t.whatH}</div>${ul(t.what)}</div>
-          <div><div class="ab-h">${t.gamesH}</div>${ul(t.games)}<div class="ab-h">${t.contactH}</div><div>${t.contact}</div></div></div>
-        <div class="ab-h">${t.warnH}</div>${ul(t.warn)}
-        <div class="ab-h">${t.credH}</div><div class="ab-dim">${ul(t.cred)}</div>
+        <div class="ab-cols"><div><h2 class="ab-h">${t.whatH}</h2>${ul(t.what)}</div>
+          <div><h2 class="ab-h">${t.gamesH}</h2>${ul(t.games)}<h2 class="ab-h">${t.contactH}</h2><div>${t.contact}</div></div></div>
+        <div class="ab-cols"><div><h2 class="ab-h">${t.warnH}</h2>${ul(t.warn)}</div>
+          <div><h2 class="ab-h">${t.credH}</h2><div class="ab-dim">${ul(t.cred)}</div></div></div>
       </div></div>`;
     document.body.appendChild(modal);
-    const close = () => { modal.hidden = true; };
+    const page = fullPage(modal, btn);
     btn.addEventListener("click", () => {
         const v = document.getElementById("majCur");
         document.getElementById("aboutVer").textContent = (v && v.textContent.trim() !== "-" && v.textContent.trim()) || "1.0.0";
-        modal.hidden = false;
+        page.open();
         modal.querySelector(".ab-body").scrollTop = 0;
     });
-    modal.querySelector(".tm-close").addEventListener("click", close);
-    modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
     modal.addEventListener("click", (e) => {
         const a = e.target.closest("[data-link]");
         if (a) fetch("/api/open-link", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -8354,11 +8385,7 @@ try {
         ["v1.0.0", "fix", "Correcciones", "Mando conectado después del inicio reconocido, con dos melonDS abiertos PKLab lee el que ha iniciado, entrenador con un solo Pokémon reconocido en 4.ª gen. y 3DS."]] },
     };
     const n = N[PKLAB_LANG] || N.en;
-    const more = { fr: "Voir plus...", en: "See more...", es: "Ver más..." }[PKLAB_LANG] || "See more...";
     const el = document.getElementById("majNews");
-    el.innerHTML = `<div class="mn-h">${n.h}</div>${n.items.slice(0, 3).map(([d, , t]) =>
-        `<div class="mn-line"><span>${d}</span>${t}</div>`).join("")}<button type="button" class="mn-more">${more}</button>`;
-
     const modal = document.createElement("div");
     modal.id = "newsModal";
     modal.hidden = true;
@@ -8368,12 +8395,13 @@ try {
         if (!days.length || days[days.length - 1][0] !== d) days.push([d, []]);
         days[days.length - 1][1].push(`<div class="nm-item"><b>${t}</b>${x}</div>`);
     });
+    const list = days.map(([d, it]) => `<h3 class="nm-day">${d}</h3>${it.join("")}`).join("");
+    el.innerHTML = `<h2 class="mn-h">${n.h}</h2>${list}`;
     modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head"><b class="tm-title">${n.h}</b>
         <button type="button" class="tm-close" aria-label="×">×</button></div>
-        <div class="nm-body"><div class="nm-ver" hidden></div>${days.map(([d, it]) => `<div class="nm-day">${d}</div>${it.join("")}`).join("")}</div></div>`;
+        <div class="nm-body"><div class="nm-ver" hidden></div>${list}</div></div>`;
     document.body.appendChild(modal);
     const close = () => { modal.hidden = true; };
-    el.querySelector(".mn-more").addEventListener("click", () => { modal.querySelector(".nm-ver").hidden = true; modal.hidden = false; modal.querySelector(".nm-body").scrollTop = 0; });
     const UPD = { fr: v => `PKLab est passé en version ${v}. Voici les nouveautés.`, en: v => `PKLab has been updated to version ${v}. Here is what's new.`,
                   es: v => `PKLab se ha actualizado a la versión ${v}. Estas son las novedades.` };
     const newer = (a, b) => {
@@ -8406,18 +8434,14 @@ try {
     btn.querySelector(".mb-txt").textContent = name;
     const modal = document.createElement("div");
     modal.id = "majModal";
+    modal.className = "pk-page";
     modal.hidden = true;
-    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head">
-        <b class="tm-title" translate="no">${name}</b><button type="button" class="tm-close" aria-label="×">×</button></div></div>`;
+    modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true" aria-labelledby="majTitle"><div class="tm-head" translate="no">
+        <button type="button" class="pk-back">‹ ${pageBack}</button><h1 class="tm-title" id="majTitle">${name}</h1></div></div>`;
     modal.querySelector(".tm-card").appendChild(document.getElementById("majPanel"));
     document.body.appendChild(modal);
-    const close = () => { modal.hidden = true; };
-    btn.addEventListener("click", () => { modal.hidden = false; });
-    modal.querySelector(".tm-close").addEventListener("click", close);
-    modal.addEventListener("mousedown", (e) => { if (e.target === modal) close(); });
-    let newsOpen = false;
-    document.addEventListener("keydown", () => { const n = document.getElementById("newsModal"); newsOpen = !!(n && !n.hidden); }, true);
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden && !newsOpen) close(); });
+    const page = fullPage(modal, btn);
+    btn.addEventListener("click", () => { page.open(); document.getElementById("majPanel").scrollTop = 0; });
 })();
 
 (() => {
