@@ -954,52 +954,13 @@ if (I18N) {
     .accordion-section.collapsed .accordion-header { margin-bottom: 0; border-bottom: none; }
     .accordion-section.collapsed .accordion-body { display: none; }
 
-    .map-modal {
-        position: fixed; inset: 0;
-        background: rgba(0,0,0,0.6);
-        z-index: 2200;
-        display: flex; align-items: center; justify-content: center;
-        padding: 24px;
-    }
-    .map-modal[hidden] { display: none; }
-    .map-modal-card {
-        position: relative;
-        background: var(--card-bg-hover);
-        border: 1px solid var(--accent-dim);
-        border-radius: 7px;
-        padding: 20px;
-        max-width: 1000px;
-        width: 100%;
-        max-height: 88vh;
-        overflow-y: auto;
-        box-shadow: 0 16px 50px rgba(0,0,0,0.6);
-    }
     .map-modal-close {
         position: absolute; top: 12px; right: 12px;
         background: none; border: none; color: var(--text-dim);
         font-size: 22px; line-height: 1; cursor: pointer; padding: 4px;
     }
     .map-modal-close:hover { color: var(--text); }
-    .map-modal-title { font-weight: 700; font-size: 16px; color: var(--accent); margin-bottom: 2px; }
-    .map-modal-subtitle { font-size: 11.5px; color: var(--text-dim); margin-bottom: 12px; }
     .map-season-pick { font: inherit; color: var(--text); background: transparent; border: 1px solid var(--border, #444); border-radius: 6px; padding: 1px 4px; }
-    .map-modal-layout { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
-    .map-modal-wrap {
-        position: relative;
-        flex: 0 1 auto;
-        display: inline-block;
-        min-width: 280px;
-        max-width: 100%;
-        max-height: 65vh;
-        overflow: auto;
-        border: 1px solid var(--card-border);
-        border-radius: 7px;
-        line-height: 0;
-        background: #000;
-    }
-    .map-modal-inner { position: relative; display: inline-block; }
-    .map-modal-img { display: block; image-rendering: pixelated; max-width: none; }
-    .map-modal-encounters { flex: 1 1 300px; min-width: 260px; }
     .enc-cat {
         border: 1px solid var(--card-border);
         border-radius: 7px;
@@ -1230,25 +1191,12 @@ if (I18N) {
     .cheat-btn.ok { border-color: var(--ok); color: var(--ok); }
     .cheat-btn.error { border-color: var(--bad); color: var(--bad); }
 
-    .minimap-name { font-size: 12.5px; font-weight: 700; color: var(--accent); margin-bottom: 6px; }
-
     .minimap-noimage-text { display: none; }
     .minimap-wrap.no-image .minimap-img, .minimap-wrap.no-image .minimap-dot { display: none; }
     .minimap-wrap.no-image .minimap-noimage-text {
         display: block; padding: 12px; text-align: center; font-size: 12px; color: #f2d4d4;
         background: rgba(var(--accent-rgb), 0.14);
     }
-    .map-modal-wrap.no-image { display: none; }
-    .minimap-wrap {
-        position: relative;
-        width: 100%;
-        border: 1px solid var(--card-border);
-        border-radius: 7px;
-        overflow: hidden;
-        cursor: pointer;
-        line-height: 0;
-    }
-    .minimap-img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
     .minimap-partner-dot {
         position: absolute; width: 9px; height: 9px; margin-left: -4.5px; margin-top: -4.5px;
         border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0, 0, 0, 0.8); pointer-events: none;
@@ -1267,7 +1215,6 @@ if (I18N) {
         pointer-events: none;
         transition: left 0.12s linear, top 0.12s linear;
     }
-    .minimap-hint { margin-top: 6px; font-size: 10.5px; color: var(--text-dim); }
 </style>
 
 <style id="themeCombat">
@@ -1359,7 +1306,7 @@ if (I18N) {
     html[data-fond="clair"] .se-dx.s img, html[data-fond="clair"] .se-dx.c img { filter: none; }
     html[data-fond="clair"] .fiche-table td { border-bottom-color: rgba(0,0,0,0.07); }
     html[data-fond="clair"] .fiche-chip.ability:hover::after { background: var(--window); }
-    html[data-fond="clair"] .map-modal, html[data-fond="clair"] .fiche-modal { background: rgba(60, 66, 80, 0.45); }
+    html[data-fond="clair"] .fiche-modal { background: rgba(60, 66, 80, 0.45); }
     html[data-fond="clair"] .label-x4 { color: #b8261f; }
     html[data-fond="clair"] .label-x2 { color: #b8650f; }
     html[data-fond="clair"] .label-threat4 { color: #b02a9a; }
@@ -1571,11 +1518,9 @@ if (I18N) {
     .cheat-btn:hover:not(:disabled) { background: var(--card-bg-hover); color: #fff; }
     .cheat-btn.ok { border-left-color: var(--ok); }
     .cheat-btn.error { border-left-color: var(--bad); }
-    .minimap-name { font-size: 17px; font-style: italic; text-transform: uppercase; }
-    .minimap-wrap { border: 0; }
 
-    .fiche-card, .map-modal-card { background: var(--window); border: 0; border-top: 5px solid var(--accent); }
-    .fiche-name, .map-modal-title { font-size: 28px; font-weight: 800; font-style: italic; text-transform: uppercase; }
+    .fiche-card { background: var(--window); border: 0; border-top: 5px solid var(--accent); }
+    .fiche-name { font-size: 28px; font-weight: 800; font-style: italic; text-transform: uppercase; }
     .fiche-sec-title { font-size: 16px; letter-spacing: 0.06em; }
     .fiche-img { background: var(--plate); border: 0; clip-path: var(--cut); }
     .fiche-chip { background: var(--plate); border-color: transparent; }
@@ -2511,8 +2456,6 @@ if (I18N) {
     html #columns #cheatButtons { grid-template-columns: 1fr; gap: 8px; }
     html #columns #cheatButtons .cheat-btn { min-height: 50px; padding: 8px 40px 8px 10px; font-size: 14px; }
     html #columns #cheatButtons .cheat-btn::before { width: 30px; height: 30px; }
-    html #columns .minimap-name { font-style: normal; text-transform: none; font: 700 15px var(--cond); color: var(--accent); }
-    html #columns .minimap-wrap { margin-inline: auto; border-radius: 7px; overflow: hidden; border: 1px solid var(--card-border); }
     html #libraryScreen #sideRoms .ls-h { image-rendering: pixelated; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
         background: linear-gradient(90deg, rgba(10,14,20,.88) 0%, rgba(10,14,20,.55) 55%, rgba(10,14,20,.2) 100%), var(--roms-bg, linear-gradient(160deg, var(--plate-hover), var(--bar))) 50% 30% / cover no-repeat;
         animation: roms-pan 24s ease-in-out infinite alternate; }
@@ -2627,9 +2570,6 @@ if (I18N) {
     .jm-none { font-size: 12px; color: var(--text-dim); }
     .jm-nuz { display: flex; gap: 8px; align-items: center; font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
     @media (prefers-reduced-motion: reduce) { #detectRunner, #detectScene .ds-grass, #shinyAlert{ animation: none !important; } }
-    .minimap-owned { font: 600 11px var(--mono); color: var(--text-dim); margin: -2px 0 6px; }
-    .minimap-owned b { color: var(--ok); }
-    .enc-owned { color: #e25b4b; margin-left: 6px; font-size: 11px; vertical-align: 1px; }
 </style>
 <style>
 #histModal { position: fixed; inset: 0; z-index: 3500; display: grid; place-items: center; background: rgba(5,8,12,.6); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
@@ -3507,14 +3447,14 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         <div id="minimapPanel" class="accordion-section" hidden>
             <div class="accordion-header"><span class="accordion-chevron">&#9660;</span><span class="cat-icon cat-icon-sm"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg></span>Carte</div>
             <div class="accordion-body">
-                <div id="minimapName" class="minimap-name"></div>
-                <div id="minimapOwned" class="minimap-owned" translate="no" hidden></div>
-                <div id="minimapWrap" class="minimap-wrap">
-                    <img id="minimapImg" class="minimap-img" alt="">
-                    <div id="minimapDot" class="minimap-dot" title="Toi"></div>
+                <div class="minimap-top"><div id="minimapName" class="minimap-name"></div><div id="minimapOwned" class="map-owned" translate="no" hidden></div></div>
+                <div id="minimapWrap" class="minimap-wrap" role="button" tabindex="0">
+                    <div id="minimapCam" class="minimap-cam"><img id="minimapImg" class="minimap-img" alt="">
+                    <div id="minimapDot" class="minimap-dot" title="Toi"></div></div>
+                    <svg class="minimap-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
                     <div class="minimap-noimage-text">Voir les Pokémon de la zone</div>
                 </div>
-                <div id="minimapHint" class="minimap-hint">Clique sur la carte pour l'ouvrir en grand et voir les Pokémon de la zone</div>
+                <div id="minimapMons" class="minimap-mons" translate="no" hidden></div>
                 <div id="minimapPartners" class="minimap-partners" hidden></div>
             </div>
         </div>
@@ -3525,20 +3465,18 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         <div id="infoPopoverText" class="info-popover-text"></div>
     </div>
 
-    <div id="mapModal" class="map-modal" hidden>
-        <div id="mapModalCard" class="map-modal-card">
-            <button id="mapModalClose" type="button" class="map-modal-close">&times;</button>
-            <div id="mapModalTitle" class="map-modal-title"></div>
-            <div id="mapModalSubtitle" class="map-modal-subtitle">Pokémon rencontrables dans cette zone</div>
-            <div class="map-modal-layout">
-                <div id="mapModalWrap" class="map-modal-wrap">
-                    <div class="map-modal-inner">
-                    <img id="mapModalImg" class="map-modal-img" alt="">
-                    <div id="mapModalDot" class="minimap-dot"></div>
-                    </div>
-                </div>
-                <div id="mapModalEncounters" class="map-modal-encounters"></div>
+    <div id="mapModal" class="map-page" role="dialog" aria-modal="true" aria-labelledby="mapModalTitle" hidden>
+        <div class="mp-head">
+            <button id="mapModalClose" type="button" class="mp-back" translate="no"></button>
+            <div class="mp-name"><h2 id="mapModalTitle"></h2><div id="mapModalSubtitle"></div></div>
+            <div id="mapModalOwned" class="map-owned" translate="no" hidden></div>
+        </div>
+        <div class="mp-body">
+            <div class="mp-stage">
+                <div id="mapModalWrap" class="mp-view" tabindex="0"><div id="mapModalInner" class="mp-inner"><img id="mapModalImg" alt="" draggable="false"><div id="mapModalDot" class="minimap-dot"></div></div></div>
+                <div class="mp-tools" translate="no"><button id="mapZoomMe" type="button"></button><button id="mapZoomAll" type="button"></button><button id="mapZoomOut" type="button">−</button><button id="mapZoomIn" type="button">+</button></div>
             </div>
+            <div id="mapModalEncounters" class="mp-side"></div>
         </div>
     </div>
 
@@ -7591,16 +7529,34 @@ const minimapDot = document.getElementById("minimapDot");
 const minimapName = document.getElementById("minimapName");
 const minimapWrap = document.getElementById("minimapWrap");
 let lastMinimapData = null;
-function fitColumn() {
-    minimapWrap.style.width = minimapHint.style.display = "";
-    const over = () => columns.scrollHeight - columns.clientHeight;
-    if (over() <= 0 || !minimapWrap.offsetHeight) return;
-    minimapHint.style.display = "none";
-    const h = minimapWrap.offsetHeight;
-    if (over() > 0) minimapWrap.style.width = Math.max(.35, (h - over()) / h) * 100 + "%";
+const minimapCam = document.getElementById("minimapCam");
+const minimapMons = document.getElementById("minimapMons");
+const MAP_T = {
+    fr: { back: "Retour au jeu", me: "Me centrer", all: "Carte entière", zin: "Zoomer", zout: "Dézoomer" },
+    en: { back: "Back to game", me: "Center on me", all: "Whole map", zin: "Zoom in", zout: "Zoom out" },
+    es: { back: "Volver al juego", me: "Centrar en mí", all: "Mapa completo", zin: "Acercar", zout: "Alejar" },
+}[PKLAB_LANG] || { back: "Retour au jeu", me: "Me centrer", all: "Carte entière", zin: "Zoomer", zout: "Dézoomer" };
+function placeCam() {
+    const d = lastMinimapData, W = minimapWrap.clientWidth, H = minimapWrap.clientHeight;
+    if (!d || !d.image || !d.width || !d.height || !W || !H) return;
+    const tile = Math.max(16, Math.min(28, W / d.width));
+    const offset = (at, box, size) => Math.round(size <= box ? (box - size) / 2 : Math.min(0, Math.max(box - size, box / 2 - at)));
+    const w = d.width * tile, h = d.height * tile;
+    minimapCam.style.width = w + "px";
+    minimapCam.style.height = h + "px";
+    minimapCam.style.transform = `translate(${offset(((d.playerX ?? d.width / 2) + .5) * tile, W, w)}px, ${offset(((d.playerY ?? d.height / 2) + .5) * tile, H, h)}px)`;
 }
-const minimapHint = document.getElementById("minimapHint");
-{ const ro = new ResizeObserver(fitColumn); [columns, ...columns.querySelectorAll(".accordion-section")].forEach(e => ro.observe(e)); minimapImg.addEventListener("load", fitColumn); }
+function fitColumn() {
+    minimapWrap.style.height = minimapMons.style.display = "";
+    const over = () => columns.scrollHeight - columns.clientHeight;
+    if (over() > 0 && minimapWrap.offsetHeight) {
+        minimapMons.style.display = "none";
+        const h = minimapWrap.offsetHeight;
+        if (over() > 0 && !minimapWrap.classList.contains("no-image")) minimapWrap.style.height = Math.max(70, h - over()) + "px";
+    }
+    placeCam();
+}
+{ const ro = new ResizeObserver(fitColumn); [columns, ...columns.querySelectorAll(".accordion-section")].forEach(e => ro.observe(e)); }
 const mapModal = document.getElementById("mapModal");
 
 function hideMinimap() {
@@ -7619,18 +7575,74 @@ function positionDot(dotEl, data) {
     dotEl.style.top = (pxY / totalH * 100) + "%";
 }
 
-const MAP_MODAL_ZOOM = 2.5;
-function centerModalOnDot(data) {
-    const wrap = document.getElementById("mapModalWrap");
-    requestAnimationFrame(() => {
-        wrap.scrollLeft = (data.playerX + 0.5) * 16 * MAP_MODAL_ZOOM - wrap.clientWidth / 2;
-        wrap.scrollTop = (data.playerY + 0.5) * 16 * MAP_MODAL_ZOOM - wrap.clientHeight / 2;
-    });
+const mapView = document.getElementById("mapModalWrap"), mapInner = document.getElementById("mapModalInner");
+let mapTile = 32;
+const mapFit = d => Math.min(mapView.clientWidth / d.width, mapView.clientHeight / d.height);
+function zoomMap(tile, x = mapView.clientWidth / 2, y = mapView.clientHeight / 2) {
+    const d = lastMinimapData;
+    if (!d || !d.width || !d.height) return;
+    const v = mapView.getBoundingClientRect(), r = mapInner.getBoundingClientRect();
+    const fx = r.width ? (v.left + x - r.left) / r.width : .5, fy = r.height ? (v.top + y - r.top) / r.height : .5;
+    mapTile = Math.max(Math.min(mapFit(d), 8), Math.min(96, tile));
+    mapInner.style.width = d.width * mapTile + "px";
+    mapInner.style.height = d.height * mapTile + "px";
+    mapView.scrollLeft = fx * d.width * mapTile - x;
+    mapView.scrollTop = fy * d.height * mapTile - y;
 }
-function sizeModalImage(data) {
-    const img = document.getElementById("mapModalImg");
-    img.style.width = (data.width * 16 * MAP_MODAL_ZOOM) + "px";
-    img.style.height = (data.height * 16 * MAP_MODAL_ZOOM) + "px";
+function centerMap() {
+    const d = lastMinimapData;
+    if (!d) return;
+    mapView.scrollLeft = ((d.playerX ?? d.width / 2) + .5) * mapTile - mapView.clientWidth / 2;
+    mapView.scrollTop = ((d.playerY ?? d.height / 2) + .5) * mapTile - mapView.clientHeight / 2;
+}
+for (const [id, label, run] of [
+    ["mapZoomMe", "me", () => { if (mapTile < 24) zoomMap(32); centerMap(); }],
+    ["mapZoomAll", "all", () => lastMinimapData && zoomMap(mapFit(lastMinimapData))],
+    ["mapZoomOut", "zout", () => zoomMap(mapTile / 1.5)],
+    ["mapZoomIn", "zin", () => zoomMap(mapTile * 1.5)],
+]) {
+    const button = document.getElementById(id);
+    if (button.textContent) button.title = MAP_T[label];
+    else button.textContent = MAP_T[label];
+    button.setAttribute("aria-label", MAP_T[label]);
+    button.addEventListener("click", run);
+}
+document.getElementById("mapModalClose").textContent = "‹ " + MAP_T.back;
+mapView.addEventListener("wheel", e => {
+    e.preventDefault();
+    const v = mapView.getBoundingClientRect();
+    zoomMap(mapTile * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX - v.left, e.clientY - v.top);
+}, { passive: false });
+let mapDrag = null;
+mapView.addEventListener("pointerdown", e => {
+    if (e.button) return;
+    mapDrag = { x: e.clientX + mapView.scrollLeft, y: e.clientY + mapView.scrollTop };
+    mapView.setPointerCapture(e.pointerId);
+});
+mapView.addEventListener("pointermove", e => {
+    if (!mapDrag) return;
+    mapView.scrollLeft = mapDrag.x - e.clientX;
+    mapView.scrollTop = mapDrag.y - e.clientY;
+});
+for (const type of ["pointerup", "pointercancel"]) mapView.addEventListener(type, () => { mapDrag = null; });
+
+let minimapMonsKey = null;
+function renderZoneMons(data) {
+    const seen = new Map();
+    for (const mons of Object.values(data.encounters || {})) for (const m of mons || []) if (!seen.has(m.species)) seen.set(m.species, m.name);
+    const owned = new Set(data.owned || []), key = JSON.stringify([[...seen], [...owned]]);
+    if (key === minimapMonsKey) return;
+    minimapMonsKey = key;
+    minimapMons.replaceChildren(...[...seen].sort((a, b) => owned.has(a[0]) - owned.has(b[0])).map(([id, name]) => {
+        const img = new Image();
+        img.src = `/data/sprites/${id}.png`;
+        img.alt = "";
+        img.title = name + (owned.has(id) ? " · " + CT.got : "");
+        img.classList.toggle("got", owned.has(id));
+        img.onerror = () => img.remove();
+        return img;
+    }));
+    setHidden(minimapMons, !seen.size);
 }
 
 let minimapPartnersKey = null;
@@ -7640,7 +7652,7 @@ function renderMinimapPartners(data, noImage) {
     const key = JSON.stringify([partners, noImage, data.width, data.height]);
     if (key === minimapPartnersKey) return;
     minimapPartnersKey = key;
-    minimapWrap.querySelectorAll(".minimap-partner-dot").forEach(el => el.remove());
+    minimapCam.querySelectorAll(".minimap-partner-dot").forEach(el => el.remove());
     list.hidden = !partners.length;
     const word = { fr: ["en combat", "ici", "ailleurs"], en: ["in battle", "here", "elsewhere"], es: ["en combate", "aquí", "en otra zona"] }[PKLAB_LANG] || ["en combat", "ici", "ailleurs"];
     list.replaceChildren(...partners.map(p => {
@@ -7660,7 +7672,7 @@ function renderMinimapPartners(data, noImage) {
         dot.style.background = "#69a9fc";
         if (p.color) dot.style.background = p.color;
         positionDot(dot, {playerX: p.x, playerY: p.y, width: data.width, height: data.height});
-        minimapWrap.appendChild(dot);
+        minimapCam.appendChild(dot);
     }
 }
 
@@ -7676,31 +7688,37 @@ const refreshMinimap = guardedRefresh(async (current, signal) => {
         }
         setHidden(minimapPanel, false);
         lastMinimapData = data;
-        const ownEl = document.getElementById("minimapOwned");
-        setHidden(ownEl, !(data.owned && data.ownedTotal));
-        const owned = ownEl.hidden ? "" : `<b>${data.owned.length}</b> / ${data.ownedTotal} ${CT.own}`;
-        if (owned && ownEl._html !== owned) {
-            ownEl.innerHTML = ownEl._html = owned;
-            ownEl.title = CT.ownT;
+        const owned = data.owned && data.ownedTotal
+            ? `<b>${data.owned.length}</b> / ${data.ownedTotal} ${CT.own}<i style="--p:${Math.min(1, data.owned.length / data.ownedTotal)}"></i>` : "";
+        for (const el of [document.getElementById("minimapOwned"), document.getElementById("mapModalOwned")]) {
+            setHidden(el, !owned);
+            if (owned && el._html !== owned) {
+                el.innerHTML = el._html = owned;
+                el.title = CT.ownT;
+            }
         }
+        renderZoneMons(data);
 
         const noImage = !data.image;
         minimapWrap.classList.toggle("no-image", noImage);
-        setHidden(minimapHint, noImage);
         if (data.name !== lastMinimapName) {
             lastMinimapName = data.name;
             if (!noImage) minimapImg.src = data.image;
             minimapName.textContent = data.displayName || data.name;
+            minimapWrap.title = tr("Clique sur la carte pour l'ouvrir en grand et voir les Pokémon de la zone");
+            minimapWrap.setAttribute("aria-label", minimapWrap.title);
+            minimapCam.classList.add("jump");
+            requestAnimationFrame(() => requestAnimationFrame(() => minimapCam.classList.remove("jump")));
 
             if (!mapModal.hidden) openMapModal();
         }
         renderMinimapPartners(data, noImage);
         if (noImage) return;
         positionDot(minimapDot, data);
+        placeCam();
         if (!mapModal.hidden) {
             const modalImg = document.getElementById("mapModalImg");
             if (modalImg.getAttribute("src") !== data.image) modalImg.src = data.image;
-            sizeModalImage(data);
             positionDot(document.getElementById("mapModalDot"), data);
         }
     } catch (e) { if (current() && !document.hidden) hideMinimap(); }
@@ -7746,10 +7764,10 @@ function renderModalEncounters(encounters) {
             const lvl = m.minLevel === m.maxLevel ? `Nv.${m.minLevel}` : `Nv.${m.minLevel}-${m.maxLevel}`;
             const spriteUrl = `/data/sprites/${m.species}.png`;
             const statsBtn = m.species >= 1 && m.species <= 807
-                ? `<button class="stats-btn enc-stats-btn" type="button" data-fiche-id="${m.species}">Fiche technique</button>` : "";
+                ? `<button class="stats-btn enc-stats-btn" type="button" data-fiche-id="${m.species}">Fiche</button>` : "";
             const got = (lastMinimapData && lastMinimapData.owned || []).includes(m.species)
-                ? `<span class="enc-owned" title="${CT.got}" translate="no">●</span>` : "";
-            return `<div class="enc-row"><img class="enc-sprite" src="${spriteUrl}" alt="" loading="lazy" onerror="${SPRITE_FALLBACK}"><span class="enc-name">${m.name}${got}</span><span class="enc-level">${lvl}</span><span class="enc-rate">${m.rate}%</span>${statsBtn}</div>`;
+                ? `<img class="enc-owned" src="/data/ui/balls/poke_ball.png" alt="${CT.got}" title="${CT.got}">` : "";
+            return `<div class="enc-row"><img class="enc-sprite" src="${spriteUrl}" alt="" loading="lazy" onerror="${SPRITE_FALLBACK}"><span class="enc-name">${m.name}${got}<span class="enc-level">${lvl}</span></span><span class="enc-rate" style="--p:${Math.min(1, m.rate / 100)}">${m.rate}%</span>${statsBtn}</div>`;
         }).join("");
         return `<div class="enc-cat${collapsed}" data-cat="${cat}">
             <div class="enc-cat-head"><span class="enc-cat-chevron">&#9660;</span>${ENCOUNTER_SECTION_LABELS[cat] || cat}</div>
@@ -7807,15 +7825,20 @@ async function openMapModal() {
             + (lastMinimapData.timeOfDay ? ` (${lastMinimapData.timeOfDay})` : "");
     }
     const noImage = !lastMinimapData.image;
-    document.getElementById("mapModalWrap").classList.toggle("no-image", noImage);
-    if (!noImage) {
-        document.getElementById("mapModalImg").src = lastMinimapData.image;
-        sizeModalImage(lastMinimapData);
-        positionDot(document.getElementById("mapModalDot"), lastMinimapData);
-        centerModalOnDot(lastMinimapData);
-    }
+    const opening = mapModal.hidden;
+    mapModal.classList.toggle("no-image", noImage);
+    const noMons = !Object.values(lastMinimapData.encounters || {}).some(mons => mons && mons.length);
+    mapModal.classList.toggle("no-mons", noMons);
+    if (noMons) mapSubtitle.textContent = "Aucune rencontre sauvage ici";
     renderModalEncounters(lastMinimapData.encounters);
     mapModal.hidden = false;
+    if (opening) document.getElementById("mapModalClose").focus({ preventScroll: true });
+    if (!noImage) {
+        document.getElementById("mapModalImg").src = lastMinimapData.image;
+        positionDot(document.getElementById("mapModalDot"), lastMinimapData);
+        zoomMap(Math.max(32, Math.min(64, mapFit(lastMinimapData))));
+        centerMap();
+    }
 
     fetch("/api/embed-visibility", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -7831,11 +7854,14 @@ function closeMapModal() {
     }).catch(() => {});
 }
 
-document.getElementById("minimapWrap").addEventListener("click", openMapModal);
-document.getElementById("mapModalClose").addEventListener("click", closeMapModal);
-mapModal.addEventListener("click", (e) => {
-    if (e.target.id === "mapModal") closeMapModal();
+minimapWrap.addEventListener("click", openMapModal);
+minimapMons.addEventListener("click", openMapModal);
+minimapWrap.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    openMapModal();
 });
+document.getElementById("mapModalClose").addEventListener("click", closeMapModal);
 document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (!ficheModal.hidden) closeFiche();

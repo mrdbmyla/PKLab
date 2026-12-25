@@ -71,7 +71,7 @@ class Cards(unittest.TestCase):
                 return route.fulfill(json=self.state)
             if path == "/api/sidebar":
                 self.sent.append(route.request.post_data_json)
-            if path == "/api/embed-visibility":
+            if path == "/api/embed-visibility" and "overlay" in route.request.post_data_json:
                 self.covers.append(route.request.post_data_json["overlay"])
             if path == "/api/cheats":
                 return route.fulfill(json={"cheats": [{"key": k, "label": k} for k in ("exp_share", "heal", "repel", "master_ball", "rare_candy", "money")]})
