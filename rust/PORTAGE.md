@@ -41,13 +41,14 @@ Copie intégrée : `rust/vendor/rgba`, corrections listées dans `MODIFICATIONS.
 | ROMs entièrement randomisées (réglage `tout1`, graine 4242), mêmes touches | 8 jeux sur 8 jouables, carte et combat. Or, Argent, Cristal : images et RAM identiques à mGBA à 300 et 1 800 images. Rouge Feu et Émeraude : identiques à 300 images, écarts en combat à 1 800 (dans Émeraude, le Pokémon sauvage suivant diffère). Rubis et Saphir : même décalage que sans hasard |
 | `.sav` écrits par `rgba`, relus | diagnostic Python de PKLab : `ok` sur 8 ; mGBA relancé à froid avec ces fichiers : 8 parties sur 8 rouvertes (`sortie_relecture/planche.png`) |
 | ROMs de test GBA | mêmes valeurs que mGBA sur les 13 |
-| ROMs de test GB | chaque échec mooneye de `rgba` échoue aussi sous mGBA, sauf `mgb_oam_dma_halt_sprites`, sans verdict des deux côtés ; mGBA choisit seul le modèle, donc les verdicts CGB forcés ne sont pas comparés. blargg `03` et `06` : même texte tronqué que mGBA |
+| Heure en jeu (25/12) | Or, même `.sav` : « Vendredi 7:19 » dans PKLab Rust comme dans mGBA (`horloge_fen.py`). Soleil : 25/12/2026 11:26, l'heure du PC. NON vu : Cristal, Rubis, Saphir, Émeraude ; DS relue par le banc, sauvegardes d'essai sans Pokémontre |
+| ROMs de test GB | chaque échec mooneye de `rgba` échoue aussi sous mGBA, sauf `mgb_oam_dma_halt_sprites`, sans verdict des deux côtés ; mGBA choisit seul le modèle, donc les verdicts CGB forcés ne sont pas comparés. blargg `03` et `06` : même texte tronqué que mGBA ; `dmg_sound` (n° 10) et `oam_bug` (2, 4, 5, 7, 8) : mêmes échecs et mêmes codes que mGBA après 3 000 images (`mgba_blargg.py`) |
 
 `michelhe/rustboyadvance-ng` 1f159f5 écarté : pas de GB/GBC, fichier BIOS exigé, états mGBA non relus, 239 à 323 i/s contre 755 à 1 893. Ses 5 jeux FR fonctionnent. Ses ROMs de test ne sont pas concluantes (écran resté vide).
 
 Bancs : `_3dstest/rust_proto/publics.py`, `mgba_ref.py`, `rejeu.py` (`--sauver`, et `--curseur` pour Saphir et Vert Feuille), `rba.py`, `porte2.py` puis `rejeu.py --hasard`, `relecture.py`.
 
-NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, son comparé à mGBA, heure affichée en jeu, vitesse de mGBA sur le même banc, blargg `oam_bug` et `dmg_sound` comparés à mGBA (captures prises trop tôt).
+NON testé pour GB/GBA : cause du décalage de Rubis et Saphir (piste : mGBA interrompt les fonctions longues du BIOS, `rgba` non), écart de sauvegarde 2G expliqué octet par octet, son comparé à mGBA, vitesse de mGBA sur le même banc.
 
 ### Essai DS (24/12/2026), pressenti : `dust`
 Rapporté par le sous-agent ; vitesses de SoulSilver et Noire 2 et équipe de Diamant recontrôlées par l'orchestrateur. Porte de validation NON terminée.
