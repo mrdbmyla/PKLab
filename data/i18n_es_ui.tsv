@@ -82,7 +82,6 @@ Découverte	Descubrimiento
 Starters, Pokémon sauvages, Pokémon offerts, œufs et échanges changent. Le reste est normal.	Cambian los iniciales, los Pokémon salvajes, los Pokémon regalados, los huevos y los intercambios. Lo demás es normal.
 Aventure	Aventura
 conseillé	recomendado
-En plus : dresseurs (Pokémon évolués selon leur niveau), légendaires, fossiles, objets au sol, CT et tuteurs. Force équilibrée.	Además: entrenadores (Pokémon evolucionados según su nivel), legendarios, fósiles, objetos del suelo, MT y tutores. Fuerza equilibrada.
 Chaos	Caos
 Tout change : types, talents, stats, attaques apprises, évolutions, compatibilités CT et tuteurs, objets.	Todo cambia: tipos, habilidades, características, movimientos aprendidos, evoluciones, compatibilidad con MT y tutores, objetos.
 Petits plus	Extras
@@ -193,7 +192,6 @@ Aléatoire, types du Pokémon privilégiés	Aleatoria, priorizando los tipos del
 Toutes les CT	Todas las MT
 Une attaque apprise par niveau qui est une CT : CT compatible	Un movimiento aprendido por nivel que es una MT: MT compatible
 Évolutions	Evoluciones
-Aléatoires (au moins aussi fortes)	Aleatorias (al menos igual de fuertes)
 À chaque niveau	En cada nivel
 Évolution au moins aussi forte	Evolución al menos igual de fuerte
 (si aléatoires)	(si son aleatorias)
@@ -214,9 +212,6 @@ Choisis	Elegidos
 Avec 2 évolutions (si aléatoires)	Con 2 evoluciones (si son aleatorios)
 3 types différents (si aléatoires)	3 tipos distintos (si son aleatorios)
 Mettre à jour les dialogues qui citent les starters	Actualizar los diálogos que mencionan a los iniciales
-~Starter 1 (à la place de	Inicial 1 (en lugar de
-~Starter 2 (à la place de	Inicial 2 (en lugar de
-~Starter 3 (à la place de	Inicial 3 (en lugar de
 CT, échanges, cadeaux, objets	MT, intercambios, regalos, objetos
 Attaques des CT	Movimientos de las MT
 Aléatoires (les CS ne changent pas)	Aleatorios (las MO no cambian)
@@ -1166,7 +1161,6 @@ Remplacement de PKLab.exe impossible	No se pudo reemplazar PKLab.exe
 PKLab est déjà ouvert.	PKLab ya está abierto.
 recherche dans tout le PC...	buscando en todo el PC...
 PC saturé : x1	PC saturado: x1
-Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires, force équilibrée.	Pensado para el Nuzlocke: cada zona tiene sus propios Pokémon, el mayor número de especies distintas posible, capturas más fáciles. Entrenadores aleatorios, fuerza equilibrada.
 Règles Nuzlocke	Reglas Nuzlocke
 PKLab prépare la ROM, mais ne vérifie pas les règles : c'est à toi de les suivre.	PKLab prepara la ROM, pero no comprueba las reglas: te toca a ti seguirlas.
 Un seul Pokémon par zone : le premier que tu rencontres. Si tu le rates, tant pis.	Un solo Pokémon por zona: el primero que encuentres. Si lo fallas, mala suerte.
@@ -2162,3 +2156,13 @@ Créer ma partie	Crear mi partida
 Et maintenant : changer le taux de shiny de cette ROM ?	Y ahora: ¿cambiar la probabilidad de shiny de esta ROM?
 Créer un état rapide	Crear un estado rápido
 Charger l’état rapide	Cargar el estado rápido
+Force équilibrée, dresseurs évolués selon leur niveau.	Fuerza equilibrada, Pokémon de los entrenadores evolucionados según su nivel.
+Force équilibrée.	Fuerza equilibrada.
+En plus : dresseurs, légendaires, fossiles, objets au sol, CT et tuteurs.	Además: entrenadores, legendarios, fósiles, objetos del suelo, MT y tutores.
+Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires.	Pensado para el Nuzlocke: cada zona tiene sus propios Pokémon, el mayor número de especies distintas posible, capturas más fáciles. Entrenadores aleatorios.
+Fossiles : force similaire	Fósiles: fuerza similar
+Sans effet dans ce jeu	Sin efecto en este juego
+Sans effet avec tes autres choix	Sin efecto con tus otras opciones
+Objets donnés par les personnages :	Objetos dados por los personajes:
+NON modifiés dans ce jeu	NO modificados en este juego
+(Master Ball, Poké Ball, CT/CS, objets rares et objets demandés ensuite gardés ; les dialogues peuvent citer l'ancien objet)	(se conservan Master Ball, Poké Ball, MT/MO, objetos clave y objetos pedidos después; los diálogos pueden citar el objeto antiguo)

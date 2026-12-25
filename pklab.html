@@ -806,6 +806,9 @@ if (I18N) {
         padding: 3px 6px; font-family: inherit; font-size: 12px; max-width: 100%; }
     .rando-box input[type=number] { width: 64px; }
     .rando-box small { color: var(--text-dim); font-size: 11px; }
+    .rando-multi { line-height: 1.7; } .rando-box .rando-multi label { display: inline-block; margin-right: 8px; }
+    .rando-level .rando-fair { font-style: normal; } .rando-level .rando-fair[hidden] { display: none; }
+    .rando-off { opacity: .45; } .rando-off, .rando-off * { cursor: not-allowed; }
     #randoStarterPick { display: flex; flex-direction: column; gap: 4px; }
     #randoStarterPick[hidden] { display: none; }
     .rando-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
@@ -3144,11 +3147,11 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                         <button type="button" class="rando-level" data-level="decouverte"><b>Découverte</b>
                             <span>Starters, Pokémon sauvages, Pokémon offerts, œufs et échanges changent. Le reste est normal.</span></button>
                         <button type="button" class="rando-level" data-level="aventure"><b>Aventure <em>conseillé</em></b>
-                            <span>En plus : dresseurs (Pokémon évolués selon leur niveau), légendaires, fossiles, objets au sol, CT et tuteurs. Force équilibrée.</span></button>
+                            <span>En plus : dresseurs, légendaires, fossiles, objets au sol, CT et tuteurs. <i class="rando-fair">Force équilibrée, dresseurs évolués selon leur niveau.</i></span></button>
                         <button type="button" class="rando-level" data-level="chaos"><b>Chaos</b>
                             <span>Tout change : types, talents, stats, attaques apprises, évolutions, compatibilités CT et tuteurs, objets.</span></button>
                         <button type="button" class="rando-level" data-level="nuzlocke"><b>Nuzlocke</b>
-                            <span>Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires, force équilibrée.</span></button>
+                            <span>Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires. <i class="rando-fair">Force équilibrée.</i></span></button>
                     </div>
                     <div id="nuzRules" class="rando-nuz" hidden>
                         <b>Règles Nuzlocke</b>
@@ -3218,12 +3221,12 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label><input type="checkbox" data-opt="betterMovesets"> Meilleures attaques <small>(dresseurs à attaques choisies)</small></label>
                     <label><input type="checkbox" data-opt="rivalStarter" checked> Le rival garde la lignée de son starter</label>
                     <label><input type="checkbox" data-opt="evolveByLevel"> Pokémon évolués selon leur niveau <small>(niveau d'évolution atteint ; pierre, échange... dès le Nv. 40)</small></label>
-                    <label>Pokémon en plus : Champions/Conseil 4 <input type="number" data-opt="extraBoss" value="0" min="0" max="5">
-                        rivaux/boss <input type="number" data-opt="extraImportant" value="0" min="0" max="5">
-                        autres <input type="number" data-opt="extraRegular" value="0" min="0" max="5"></label>
-                    <label>Objets tenus : <input type="checkbox" data-opt="itemsBoss"> Champions/Conseil 4
-                        <input type="checkbox" data-opt="itemsImportant"> rivaux/boss
-                        <input type="checkbox" data-opt="itemsRegular"> autres</label>
+                    <div class="rando-multi"><label>Pokémon en plus : Champions/Conseil 4 <input type="number" data-opt="extraBoss" value="0" min="0" max="5"></label>
+                      <label>rivaux/boss <input type="number" data-opt="extraImportant" value="0" min="0" max="5"></label>
+                      <label>autres <input type="number" data-opt="extraRegular" value="0" min="0" max="5"></label></div>
+                    <div class="rando-multi"><span>Objets tenus :</span> <label><input type="checkbox" data-opt="itemsBoss"> Champions/Conseil 4</label>
+                      <label><input type="checkbox" data-opt="itemsImportant"> rivaux/boss</label>
+                      <label><input type="checkbox" data-opt="itemsRegular"> autres</label></div>
                     <label><input type="checkbox" data-opt="itemsConsumable"> Objets : baies seulement</label>
                     <label><input type="checkbox" data-opt="itemsHighestOnly"> Objet seulement pour le Pokémon de plus haut niveau</label>
                     <label><input type="checkbox" data-opt="doubleBattles"> Tous les combats en double <small>(phase expérimentale)</small></label>
@@ -3248,7 +3251,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label>Compatibilité CT <select data-opt="tms"><option value="off">Ne pas changer</option><option value="random">Aléatoire (même nombre)</option><option value="type">Aléatoire, types du Pokémon privilégiés</option><option value="all">Toutes les CT</option></select></label>
                     <label><input type="checkbox" data-opt="fullHM"> Toutes les CS pour tous</label>
                     <label><input type="checkbox" data-opt="tmSanity"> Une attaque apprise par niveau qui est une CT : CT compatible</label>
-                    <label>Évolutions <select data-opt="evolutions"><option value="off">Ne pas changer</option><option value="random">Aléatoires (au moins aussi fortes)</option><option value="everyLevel">À chaque niveau</option></select></label>
+                    <label>Évolutions <select data-opt="evolutions"><option value="off">Ne pas changer</option><option value="random">Aléatoires</option><option value="everyLevel">À chaque niveau</option></select></label>
                     <label><input type="checkbox" data-opt="evoSimilar" checked> Évolution au moins aussi forte <small>(si aléatoires)</small></label>
                     <label><input type="checkbox" data-opt="evoSameType"> Évolution du même type <small>(si aléatoires)</small></label>
                     <label><input type="checkbox" data-opt="evoImpossible"> Rendre possibles les évolutions par échange</label>
@@ -3266,9 +3269,9 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label><input type="checkbox" data-opt="starterTypes" checked> 3 types différents (si aléatoires)</label>
                     <label><input type="checkbox" data-opt="starterText" checked> Mettre à jour les dialogues qui citent les starters</label>
                     <div id="randoStarterPick" hidden>
-                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 1 (à la place de Vipélierre)">
-                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 2 (à la place de Gruikui)">
-                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 3 (à la place de Moustillon)">
+                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 1">
+                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 2">
+                        <input list="randoSpecies" class="rando-starter" placeholder="Starter 3">
                         <datalist id="randoSpecies"></datalist>
                     </div>
                     <small>(phase expérimentale)</small>
@@ -3284,8 +3287,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label>Pokémon fixes <small>(légendaires, statues...)</small> <select data-opt="statics"><option value="off">Ne pas changer</option><option value="swap">Légendaires ↔ légendaires</option><option value="random">Aléatoires (force similaire)</option></select></label>
                     <label>Pokémon offerts <small>(Évoli, Zorua, singes...)</small> <select data-opt="gifts"><option value="off">Ne pas changer</option><option value="random">Aléatoires</option></select></label>
                     <label><input type="checkbox" data-opt="giftSimilar" checked> Offerts : force similaire</label>
-                    <label>Fossiles <select data-opt="fossils"><option value="off">Ne pas changer</option><option value="random">Aléatoires</option></select>
-                        <input type="checkbox" data-opt="fossilSimilar"> force similaire</label>
+                    <label>Fossiles <select data-opt="fossils"><option value="off">Ne pas changer</option><option value="random">Aléatoires</option></select></label>
+                    <label><input type="checkbox" data-opt="fossilSimilar"> Fossiles : force similaire</label>
                     <label>Œufs offerts <select data-opt="eggs"><option value="off">Ne pas changer</option><option value="random">Aléatoires (Pokémon de base)</option></select></label>
                     <label>Objets au sol <select data-opt="fieldItems"><option value="off">Ne pas changer</option><option value="shuffle">Mélangés</option><option value="random">Aléatoires (les CT restent des CT)</option></select></label>
                     <label>Magasins <select data-opt="shops"><option value="off">Ne pas changer</option><option value="shuffle">Mélangés</option><option value="random">Aléatoires (prix proches, CT et Poké Ball de base gardés)</option></select></label>
@@ -5252,9 +5255,10 @@ async function loadRandoRoms() {
         const data = await (await fetch("/api/rando-roms")).json();
         const keep = randoRom.value;
         randoRom.innerHTML = data.roms.length
-            ? genOptions(data.roms, r => `<option value="${escapeAttr(r.path)}">${escapeAttr(r.name)} (${escapeAttr(gameLabel(r.game))})</option>`)
+            ? genOptions(data.roms, r => `<option value="${escapeAttr(r.path)}" data-game="${escapeAttr(r.game)}">${escapeAttr(r.name)} (${escapeAttr(gameLabel(r.game))})</option>`)
             : `<option value="">Aucune ROM 2G à 7G dans Téléchargements ou Bureau</option>`;
         if (keep && data.roms.some(r => r.path === keep)) randoRom.value = keep;
+        refreshRando();
     } catch (e) {  }
 }
 function randoOptions() {
@@ -5263,49 +5267,105 @@ function randoOptions() {
         o[el.dataset.opt] = el.type === "checkbox" ? el.checked : (el.type === "number" ? Number(el.value || 0) : el.value);
     });
     if (o.starters === "custom") {
-        o.starterList = [...document.querySelectorAll(".rando-starter")].map(inp => randoSpeciesIds[inp.value.trim().toLowerCase()] || "");
+        o.starterList = randoStarterIds();
         if (o.starterList.some(x => !x)) throw new Error("choisis 3 Pokémon dans la liste pour les starters");
     }
     return o;
 }
 const randoSpeciesIds = {};
-document.getElementById("randoStarters").addEventListener("change", async (e) => {
-    const custom = e.target.value === "custom";
+let randoStartersToSet = null;
+const randoStarterIds = () => [...document.querySelectorAll(".rando-starter")].map(inp => randoSpeciesIds[inp.value.trim().toLowerCase()] || "");
+const randoGame = () => randoRom.selectedOptions[0]?.dataset.game || "";
+const RANDO_STARTERS = [
+    [[152, 155, 158], "GOLD", "SILVER", "CRYSTAL", "POKEMON HG", "POKEMON SS"], [[252, 255, 258], "RUBY", "SAPPHIRE", "EMERALD", "POKEMON OR", "POKEMON AS"],
+    [[1, 7, 4], "FIRERED", "LEAFGREEN"], [[387, 390, 393], "POKEMON D", "POKEMON P", "POKEMON PL"],
+    [[495, 498, 501], "POKEMON B", "POKEMON W", "POKEMON B2", "POKEMON W2"], [[650, 653, 656], "POKEMON X", "POKEMON Y"],
+    [[722, 725, 728], "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM"]];
+async function refreshRandoStarters() {
+    const custom = document.getElementById("randoStarters").value === "custom";
     document.getElementById("randoStarterPick").hidden = !custom;
-    if (custom && !Object.keys(randoSpeciesIds).length) {
-        try {
-            const d = await loadFicheData(14);
-            const list = document.getElementById("randoSpecies");
-            list.innerHTML = Object.entries(d.species).map(([id, sp]) => {
-                randoSpeciesIds[sp.name.toLowerCase()] = Number(id);
-                return `<option value="${escapeAttr(sp.name)}">`;
-            }).join("");
-        } catch (err) {  }
-    }
-});
+    await null;
+    const game = randoGame();
+    if (!custom || !game) return;
+    let species;
+    try { species = (await loadFicheData(GAME_VG[game] || 14)).species; } catch (e) { return; }
+    if (randoGame() !== game) return;
+    const max = ["POKEMON S", "POKEMON M"].includes(game) ? 802 : [251, 386, 493, 649, 721, 807][genOf(game) - 2] || 649;
+    const list = Object.entries(species).filter(([id]) => Number(id) <= max);
+    Object.keys(randoSpeciesIds).forEach(k => delete randoSpeciesIds[k]);
+    list.forEach(([id, sp]) => { randoSpeciesIds[sp.name.toLowerCase()] = Number(id); });
+    document.getElementById("randoSpecies").innerHTML = list.map(([, sp]) => `<option value="${escapeAttr(sp.name)}">`).join("");
+    const old = (RANDO_STARTERS.find(x => x.includes(game)) || [[]])[0];
+    const word = { fr: "à la place de", en: "instead of", es: "en lugar de" }[PKLAB_LANG];
+    document.querySelectorAll(".rando-starter").forEach((inp, i) => {
+        inp.placeholder = `Starter ${i + 1}` + (species[old[i]] ? ` (${word} ${species[old[i]].name})` : "");
+        if (randoStartersToSet) inp.value = Number(randoStartersToSet[i]) <= max ? species[randoStartersToSet[i]]?.name || "" : "";
+    });
+    randoStartersToSet = null;
+}
+const RANDO_TUTORS = ["EMERALD", "FIRERED", "LEAFGREEN", "POKEMON PL", "POKEMON HG", "POKEMON SS", "POKEMON B2", "POKEMON W2", "POKEMON OR", "POKEMON AS", "POKEMON US", "POKEMON UM"];
+const RANDO_GAMES = {};
+[["abilities banWonderGuard twoAbilities banTrapping banNegative banUseless fossils fossilSimilar", (g, n) => n > 2],
+ ["tutorMoves tutorCompat tutorSanity", g => RANDO_TUTORS.includes(g)], ["doubleBattles", (g, n) => n > 2 && n < 7], ["moveCategory", (g, n) => n > 3],
+ ["fullHM keepFieldTMs", (g, n) => n < 7], ["eggs", g => !["POKEMON X", "POKEMON Y"].includes(g)], ["runIndoors", (g, n) => n === 3],
+ ["startShoes", g => ["FIRERED", "LEAFGREEN"].includes(g)], ["fastText", (g, n) => n === 2 || ["EMERALD", "FIRERED", "LEAFGREEN"].includes(g)],
+ ["starterText", (g, n) => n !== 4 && !["RUBY", "SAPPHIRE", "EMERALD"].includes(g)]].forEach(([keys, ok]) => keys.split(" ").forEach(k => { RANDO_GAMES[k] = ok; }));
+const RANDO_NEEDS = {};
+[["wildSimilar wildTheme wildWater catchEmAll", o => o.wild !== "off"], ["trainerSimilar bossTheme e4Unique", o => o.trainers !== "off"],
+ ["rivalStarter", o => o.trainers !== "off" || o.starters !== "off"], ["betterMovesets", o => !o.hardcore],
+ ["itemsConsumable itemsHighestOnly", o => !o.hardcore && (o.itemsBoss || o.itemsImportant || o.itemsRegular)], ["dualTypes", o => o.types !== "off"],
+ ["banWonderGuard twoAbilities banTrapping banNegative banUseless", o => o.abilities !== "off"], ["reorderDamaging", o => ["type", "random"].includes(o.learnsets)],
+ ["noGameBreaking goodDamaging", o => ["type", "random"].includes(o.learnsets) || o.tmMoves !== "off" || o.tutorMoves !== "off"],
+ ["evoSimilar evoSameType", o => o.evolutions !== "off"], ["starter3stage", o => o.starters === "random"], ["starterTypes", o => ["random", "randomAny"].includes(o.starters)],
+ ["starterText", o => o.starters !== "off"], ["keepFieldTMs", o => o.tmMoves !== "off"], ["giftSimilar", o => o.gifts !== "off"],
+ ["fossilSimilar", o => o.fossils !== "off"]].forEach(([keys, ok]) => keys.split(" ").forEach(k => { RANDO_NEEDS[k] = ok; }));
+function refreshRando() {
+    const game = randoGame(), gen = genOf(game), o = {};
+    const fits = k => !gen || !RANDO_GAMES[k] || RANDO_GAMES[k](game, gen);
+    const mark = (el, why) => {
+        el.disabled = !!why;
+        const label = el.closest("label");
+        label.classList.toggle("rando-off", !!why);
+        label.title = why ? tr(why) : "";
+    };
+    const all = document.querySelectorAll("#randoPanel [data-opt]");
+    all.forEach(el => { o[el.dataset.opt] = el.type === "checkbox" ? el.checked : el.value; });
+    all.forEach(el => {
+        const k = el.dataset.opt;
+        mark(el, !fits(k) ? "Sans effet dans ce jeu" : RANDO_NEEDS[k] && !RANDO_NEEDS[k](o) ? "Sans effet avec tes autres choix" : "");
+    });
+    [["simpleHM", "fullHM"], ["simpleRun", "runIndoors"], ["simpleShoes", "startShoes"], ["simpleText", "fastText"]].forEach(([id, k]) =>
+        mark(document.getElementById(id), fits(k) ? "" : "Sans effet dans ce jeu"));
+    document.querySelector('#randoPanel [data-opt="evolutions"] [value="everyLevel"]').disabled = gen === 2;
+    refreshRandoStarters();
+}
+document.getElementById("randoPanel").addEventListener("change", refreshRando);
 
 const RANDO_OPTS_KEY = "pklab.randoOptions";
-function saveRandoOptions(o) {
-    try {
-        const keep = Object.assign({}, o, { copySave: document.getElementById("randoCopySave").checked });
-        delete keep.seed;
-        delete keep.starterList;
-        localStorage.setItem(RANDO_OPTS_KEY, JSON.stringify(keep));
-    } catch (e) {  }
+function randoState() {
+    const o = { copySave: document.getElementById("randoCopySave").checked };
+    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => { o[el.dataset.opt] = el.type === "checkbox" ? el.checked : el.value; });
+    if (o.starters === "custom") o.starterList = randoStartersToSet || randoStarterIds();
+    return o;
+}
+function setRandoState(o) {
+    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => {
+        const v = o[el.dataset.opt];
+        if (v === undefined) return;
+        if (el.type === "checkbox") el.checked = !!v; else el.value = v;
+    });
+    if (o.copySave !== undefined) document.getElementById("randoCopySave").checked = !!o.copySave;
+    if (o.starterList) randoStartersToSet = o.starterList;
+    refreshRando();
+}
+function saveRandoOptions() {
+    try { localStorage.setItem(RANDO_OPTS_KEY, JSON.stringify(randoState())); } catch (e) {  }
 }
 function restoreRandoOptions() {
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(RANDO_OPTS_KEY) || "null"); } catch (e) { saved = null; }
-    if (!saved) return;
-    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => {
-        const v = saved[el.dataset.opt];
-        if (v === undefined) return;
-        if (el.type === "checkbox") el.checked = !!v; else el.value = v;
-    });
-    if (saved.copySave !== undefined) document.getElementById("randoCopySave").checked = !!saved.copySave;
-    const st = document.getElementById("randoStarters");
-    document.getElementById("randoStarterPick").hidden = st.value !== "custom";
-    if (st.value === "custom") st.dispatchEvent(new Event("change"));
+    if (saved) setRandoState(saved);
+    return !!saved;
 }
 restoreRandoOptions();
 
@@ -5333,7 +5393,7 @@ const RANDO_OFF = { wild: "off", trainers: "off", tmMoves: "off", starters: "off
     stats: "off", learnsets: "off", tms: "off", evolutions: "off", trades: "off", statics: "off", gifts: "off",
     fossils: "off", eggs: "off", fieldItems: "off", shops: "off", expCurve: "off", tutorMoves: "off", tutorCompat: "off", minCatchRate: "0", wildLevels: 0, trainerLevels: 0,
     fullyEvolvedAt: 0, extraBoss: 0, extraImportant: 0, extraRegular: 0 };
-let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false, hardcore: false, levelCap: false };
+let randoSimple = { mode: "simple", level: "aventure", total: true, noLegend: true, harder: false, evo: false, tradeEvo: false, hm: false, league: false, shops: false, run: false, shoes: false, text: false, copySave: false, hardcore: false, levelCap: false, changed: true };
 try { Object.assign(randoSimple, JSON.parse(localStorage.getItem(RANDO_SIMPLE_KEY) || "{}")); } catch (e) {  }
 const isPlainGame = () => randoSimple.mode === "simple" && randoSimple.level === "normal";
 function saveRandoSimple() {
@@ -5374,8 +5434,7 @@ function applySimple() {
     if (randoSimple.shoes) setOpt("startShoes", true);
     document.getElementById("randoCopySave").checked = !!randoSimple.copySave;
     document.getElementById("randoSeed").value = "";
-    const st = document.getElementById("randoStarters");
-    document.getElementById("randoStarterPick").hidden = st.value !== "custom";
+    refreshRando();
 }
 function renderRandoMode() {
     const simple = randoSimple.mode === "simple";
@@ -5399,12 +5458,16 @@ function renderRandoMode() {
     document.getElementById("simpleHardcore").checked = !!randoSimple.hardcore;
     document.getElementById("simpleLevelCap").checked = !!randoSimple.levelCap;
     ["simpleTotal", "simpleNoLegend", "simpleEvo", "simpleLeague", "simpleShops"].forEach(id => {
-        document.getElementById(id).closest("label").style.display = randoSimple.level === "normal" ? "none" : "";
+        document.getElementById(id).closest("label").style.display = randoSimple.level === "normal" || (randoSimple.level === "chaos" && ["simpleEvo", "simpleShops"].includes(id)) ? "none" : "";
     });
+    document.querySelectorAll(".rando-fair").forEach(e => { e.hidden = !!randoSimple.total; });
     randoGo.textContent = isPlainGame() ? "Créer ma partie" : simple ? "Créer ma partie aléatoire" : "Créer la ROM aléatoire";
 }
 document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener("click", () => {
-    if (b.dataset.mode === "detailed" && randoSimple.mode === "simple") applySimple();
+    if (b.dataset.mode === "detailed" && randoSimple.mode === "simple") {
+        if (randoSimple.changed || !restoreRandoOptions()) applySimple();
+        randoSimple.changed = false;
+    } else if (b.dataset.mode === "simple" && randoSimple.mode !== "simple") saveRandoOptions();
     randoSimple.mode = b.dataset.mode;
     saveRandoSimple();
     renderRandoMode();
@@ -5412,11 +5475,12 @@ document.querySelectorAll(".rando-mode button").forEach(b => b.addEventListener(
 document.querySelectorAll(".rando-level").forEach(b => b.addEventListener("click", () => {
     if (b.dataset.level === "normal" && randoSimple.level !== "normal") randoSimple.hardcore = randoSimple.levelCap = true;
     randoSimple.level = b.dataset.level;
+    randoSimple.changed = true;
     saveRandoSimple();
     renderRandoMode();
 }));
 [["simpleTotal", "total"], ["simpleNoLegend", "noLegend"], ["simpleHarder", "harder"], ["simpleEvo", "evo"], ["simpleTradeEvo", "tradeEvo"], ["simpleHM", "hm"], ["simpleLeague", "league"], ["simpleShops", "shops"], ["simpleRun", "run"], ["simpleText", "text"], ["simpleShoes", "shoes"], ["simpleCopySave", "copySave"], ["simpleHardcore", "hardcore"], ["simpleLevelCap", "levelCap"]].forEach(([id, key]) => {
-    document.getElementById(id).addEventListener("change", e => { randoSimple[key] = e.target.checked; saveRandoSimple(); });
+    document.getElementById(id).addEventListener("change", e => { randoSimple[key] = e.target.checked; randoSimple.changed = true; saveRandoSimple(); renderRandoMode(); });
 });
 document.getElementById("simpleHardcore").addEventListener("change", e => {
     if (!e.target.checked || randoSimple.levelCap) return;
@@ -5453,10 +5517,7 @@ document.getElementById("randoPresetSave").addEventListener("click", () => {
     const input = document.getElementById("randoPresetName");
     const name = input.value.trim() || document.getElementById("randoPresetSel").value;
     if (!name) { presetMsg("Donne un nom.", true); return; }
-    const o = {};
-    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => { o[el.dataset.opt] = el.type === "checkbox" ? el.checked : el.value; });
-    o.copySave = document.getElementById("randoCopySave").checked;
-    delete o.starterList;
+    const o = randoState();
     const all = readPresets();
     const replaced = name in all;
     all[name] = o;
@@ -5469,15 +5530,7 @@ document.getElementById("randoPresetLoad").addEventListener("click", () => {
     const name = document.getElementById("randoPresetSel").value;
     const o = readPresets()[name];
     if (!o) return;
-    document.querySelectorAll("#randoPanel [data-opt]").forEach(el => {
-        const v = o[el.dataset.opt];
-        if (v === undefined) return;
-        if (el.type === "checkbox") el.checked = !!v; else el.value = v;
-    });
-    if (o.copySave !== undefined) document.getElementById("randoCopySave").checked = !!o.copySave;
-    const st = document.getElementById("randoStarters");
-    document.getElementById("randoStarterPick").hidden = st.value !== "custom";
-    if (st.value === "custom") st.dispatchEvent(new Event("change"));
+    setRandoState(o);
     presetMsg(`« ${name} » chargé.`);
 });
 document.getElementById("randoPresetDel").addEventListener("click", () => {
@@ -5500,6 +5553,7 @@ document.getElementById("randoPick").addEventListener("click", async () => {
         if (!d.ok) throw new Error(d.error || "erreur");
         await loadRandoRoms();
         randoRom.value = d.rom.path;
+        refreshRando();
     } catch (e) {
         randoHint.className = "error";
         randoHint.textContent = e.message;
@@ -5556,7 +5610,7 @@ randoGo.addEventListener("click", async () => {
     try {
         if (randoSimple.mode === "simple") applySimple();
         const opts = randoOptions();
-        if (randoSimple.mode !== "simple") saveRandoOptions(opts);
+        if (randoSimple.mode !== "simple") saveRandoOptions();
         const res = await fetch("/api/randomize", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ path: randoRom.value, options: opts, name: document.getElementById("randoName").value,
@@ -5569,9 +5623,10 @@ randoGo.addEventListener("click", async () => {
         const notYet = (d.changes || []).find(c => c.startsWith("Pas encore disponible"));
 
         const plain = isPlainGame();
-        const starterInfo = d.starters || plain ? ""
+        const startersOk = d.starters || opts.starters === "off" || (notYet && notYet.includes("starters"));
+        const starterInfo = d.starters || opts.starters === "off" ? ""
             : (notYet && notYet.includes("starters") ? "starters pas encore disponibles pour ce jeu, " : "starters inchangés, ");
-        randoHint.className = d.starters || plain || (notYet && notYet.includes("starters")) ? "saved" : "error";
+        randoHint.className = startersOk ? "saved" : "error";
         const notYetInfo = notYet ? ` - ${escapeAttr(notYet.replace(" (ignoré)", ""))}` : "";
         randoHint.innerHTML = `Créée : ${escapeAttr(d.out.split(/[\\/]/).pop())} (graine ${d.seed}, ${starterInfo}${d.saveCopied ? "sauvegarde reprise" : "nouvelle partie"})${notYetInfo} - `
             + `<a id="randoReport">voir le détail</a> <button id="randoPlay" type="button" class="stats-btn" style="display:inline-block;margin:0 0 0 8px">Jouer maintenant</button>`

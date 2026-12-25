@@ -84,7 +84,6 @@ Découverte	Discovery
 Starters, Pokémon sauvages, Pokémon offerts, œufs et échanges changent. Le reste est normal.	Starters, wild Pokémon, gift Pokémon, eggs and trades change. Everything else is normal.
 Aventure	Adventure
 conseillé	recommended
-En plus : dresseurs (Pokémon évolués selon leur niveau), légendaires, fossiles, objets au sol, CT et tuteurs. Force équilibrée.	Also: trainers (Pokémon evolved according to their level), legendaries, fossils, field items, TMs and tutors. Balanced strength.
 Chaos	Chaos
 Tout change : types, talents, stats, attaques apprises, évolutions, compatibilités CT et tuteurs, objets.	Everything changes: types, abilities, stats, learned moves, evolutions, TM and tutor compatibility, items.
 Petits plus	Extras
@@ -195,7 +194,6 @@ Aléatoire, types du Pokémon privilégiés	Random, favoring the Pokémon's type
 Toutes les CT	All TMs
 Une attaque apprise par niveau qui est une CT : CT compatible	A level-up move that is a TM: TM compatible
 Évolutions	Evolutions
-Aléatoires (au moins aussi fortes)	Random (at least as strong)
 À chaque niveau	At every level
 Évolution au moins aussi forte	Evolution at least as strong
 (si aléatoires)	(if random)
@@ -216,9 +214,6 @@ Choisis	Chosen
 Avec 2 évolutions (si aléatoires)	With 2 evolutions (if random)
 3 types différents (si aléatoires)	3 different types (if random)
 Mettre à jour les dialogues qui citent les starters	Update the dialogues that mention the starters
-~Starter 1 (à la place de	Starter 1 (instead of
-~Starter 2 (à la place de	Starter 2 (instead of
-~Starter 3 (à la place de	Starter 3 (instead of
 CT, échanges, cadeaux, objets	TMs, trades, gifts, items
 Attaques des CT	TM moves
 Aléatoires (les CS ne changent pas)	Random (HMs don't change)
@@ -957,7 +952,6 @@ Remplacement de PKLab.exe impossible	Could not replace PKLab.exe
 PKLab est déjà ouvert.	PKLab is already open.
 recherche dans tout le PC...	searching the whole PC...
 PC saturé : x1	PC overloaded: x1
-Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires, force équilibrée.	Made for Nuzlocke runs: each area has its own Pokémon, as many different species as possible, easier catches. Random trainers, balanced strength.
 Règles Nuzlocke	Nuzlocke rules
 PKLab prépare la ROM, mais ne vérifie pas les règles : c'est à toi de les suivre.	PKLab prepares the ROM but does not check the rules: following them is up to you.
 Un seul Pokémon par zone : le premier que tu rencontres. Si tu le rates, tant pis.	Only one Pokémon per area: the first one you meet. If you miss it, too bad.
@@ -1953,3 +1947,13 @@ Créer ma partie	Create my game
 Et maintenant : changer le taux de shiny de cette ROM ?	Next: change this ROM's shiny rate?
 Créer un état rapide	Create a quick save state
 Charger l’état rapide	Load the quick save state
+Force équilibrée, dresseurs évolués selon leur niveau.	Balanced strength, trainers' Pokémon evolved according to their level.
+Force équilibrée.	Balanced strength.
+En plus : dresseurs, légendaires, fossiles, objets au sol, CT et tuteurs.	Also: trainers, legendaries, fossils, field items, TMs and tutors.
+Fait pour le Nuzlocke : chaque zone a ses propres Pokémon, le plus d'espèces différentes possible, captures plus faciles. Dresseurs aléatoires.	Made for Nuzlocke runs: each area has its own Pokémon, as many different species as possible, easier catches. Random trainers.
+Fossiles : force similaire	Fossils: similar strength
+Sans effet dans ce jeu	No effect in this game
+Sans effet avec tes autres choix	No effect with your other choices
+Objets donnés par les personnages :	Items given by characters:
+NON modifiés dans ce jeu	NOT changed in this game
+(Master Ball, Poké Ball, CT/CS, objets rares et objets demandés ensuite gardés ; les dialogues peuvent citer l'ancien objet)	(Master Ball, Poké Ball, TM/HM, key items and items asked for later are kept; dialogues may mention the old item)
