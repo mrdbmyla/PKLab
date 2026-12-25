@@ -2,6 +2,7 @@ use super::events::{read_words, write_words};
 use super::rom::Rom5;
 use crate::bytes::{part, put_words, words, words_at};
 use crate::error::{Res, RomError};
+use crate::items::{mix_where, no_gifts, other, renew_shops};
 use crate::nds::code::{self, Place};
 use crate::nds::narc::Narc;
 use crate::nds::replace_file;
@@ -33,16 +34,7 @@ fn sites(g: &Rom5, file: usize, marks: Marks, tail: usize, checked: bool) -> Vec
 
 fn new_items(run: &mut Run, old: &[u16]) -> Res<Vec<u16>> {
     if run.opts.is("fieldItems", "shuffle") {
-        let movable: Vec<usize> = (0..old.len())
-            .filter(|i| !HM_ITEMS.contains(&old[*i]))
-            .collect();
-        let mut values: Vec<u16> = movable.iter().map(|i| old[*i]).collect();
-        run.picker.rng.shuffle(&mut values);
-        let mut new = old.to_vec();
-        for (i, value) in movable.into_iter().zip(values) {
-            new[i] = value;
-        }
-        return Ok(new);
+        return Ok(mix_where(&mut run.picker, old, |i| !HM_ITEMS.contains(i)));
     }
     let mut tms: Vec<u16> = TM_ITEMS
         .iter()
@@ -55,11 +47,10 @@ fn new_items(run: &mut Run, old: &[u16]) -> Res<Vec<u16>> {
                 return Ok(*item);
             }
             if !TM_ITEMS.contains(item) {
-                return run.picker.one(FIELD_ITEM_POOL);
+                return other(&mut run.picker, FIELD_ITEM_POOL, *item);
             }
-            let picked = run
-                .picker
-                .one(if tms.is_empty() { TM_ITEMS } else { &tms })?;
+            let free = if tms.is_empty() { TM_ITEMS } else { &tms };
+            let picked = other(&mut run.picker, free, *item)?;
             tms.retain(|t| *t != picked);
             Ok(picked)
         })
@@ -101,6 +92,7 @@ pub fn randomize_field_items(g: &mut Rom5, run: &mut Run) -> Res<Vec<String>> {
             lines.push(format!("  {} -> {}", run.base.item(*a), run.base.item(*b)));
         }
     }
+    no_gifts(run);
     Ok(lines)
 }
 
@@ -186,15 +178,9 @@ pub fn randomize_shops(g: &mut Rom5, run: &mut Run) -> Res<()> {
     let before = lists.clone();
     let shuffle = run.opts.is("shops", "shuffle");
     if shuffle {
-        let mut values: Vec<u16> = lists
-            .iter()
-            .flatten()
-            .copied()
-            .filter(|i| !keep(*i))
-            .collect();
-        run.picker.rng.shuffle(&mut values);
-        let slots = lists.iter_mut().flatten().filter(|i| !keep(**i));
-        for (slot, value) in slots.zip(values) {
+        let all: Vec<u16> = lists.iter().flatten().copied().collect();
+        let mixed = mix_where(&mut run.picker, &all, |i| !keep(*i));
+        for (slot, value) in lists.iter_mut().flatten().zip(mixed) {
             *slot = value;
         }
     }
@@ -210,6 +196,8 @@ pub fn randomize_shops(g: &mut Rom5, run: &mut Run) -> Res<()> {
             }
         }
     }
+    let pool: Vec<u16> = pool.into_iter().collect();
+    renew_shops(&mut run.picker, &before, &mut lists, |i| !keep(*i), &pool)?;
     write_shops(g, shops, &lists)?;
     let pairs = before.iter().flatten().zip(lists.iter().flatten());
     let changed = pairs.filter(|(a, b)| a != b).count();

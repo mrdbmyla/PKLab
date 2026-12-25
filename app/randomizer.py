@@ -16,6 +16,7 @@ import i18n
 import gen5_maps
 import nds_gfx
 import nds_rebuild
+import randomizer_items as RI
 from randomizer_output import available_path
 import randomizer_gen3 as R3
 import shiny_patch
@@ -1530,25 +1531,19 @@ def _hidden_item_sites5(g):
 
 def _new_field_items(rng, mode, old):
     if mode == "shuffle":
-        movable = [i for i, it in enumerate(old) if it not in HM_ITEMS]
-        vals = [old[i] for i in movable]
-        rng.shuffle(vals)
-        new = list(old)
-        for i, v in zip(movable, vals):
-            new[i] = v
-        return new
+        return RI.mix_where(rng, old, lambda it: it not in HM_ITEMS)
     tms = [t for t in TM_ITEMS if t not in old]
     new = []
     for it in old:
         if it in HM_ITEMS or not (1 <= it <= 638):
             new.append(it)
         elif it in TM_ITEMS:
-            pick = rng.choice(tms or TM_ITEMS)
+            pick = RI.other(rng, tms or TM_ITEMS, it)
             if pick in tms:
                 tms.remove(pick)
             new.append(pick)
         else:
-            new.append(rng.choice(FIELD_ITEM_POOL))
+            new.append(RI.other(rng, FIELD_ITEM_POOL, it))
     return new
 
 
@@ -1570,6 +1565,7 @@ def _randomize_field_items(g, rng, opts, log, items_fr):
             struct.pack_into("<H", g.rom, p, it)
         log.append(f"{label} : {len(group)} objets " + ("mélangés" if opts["fieldItems"] == "shuffle" else "aléatoires (CT -> CT)"))
         out += [f"  {name(a)} -> {name(b)}" for a, b in zip(old, new) if a != b]
+    RI.no_gifts(log)
     return out
 
 
@@ -1634,11 +1630,8 @@ def _randomize_shops5(g, rng, opts, log, items_fr):
     pool_items = sorted({it for l in lists for it in l if not keep(it) and it not in MAIL_ITEMS5})
     before = [list(l) for l in lists]
     if opts["shops"] == "shuffle":
-        slots = [(i, k) for i, l in enumerate(lists) for k, it in enumerate(l) if not keep(it)]
-        vals = [lists[i][k] for i, k in slots]
-        rng.shuffle(vals)
-        for (i, k), v in zip(slots, vals):
-            lists[i][k] = v
+        mixed = iter(RI.mix_where(rng, [it for l in lists for it in l], lambda it: not keep(it)))
+        lists = [[next(mixed) for _ in l] for l in lists]
         for l in lists:
             for k in range(len(l)):
                 if l.index(l[k]) != k and not keep(l[k]):
@@ -1652,6 +1645,7 @@ def _randomize_shops5(g, rng, opts, log, items_fr):
                     free = [x for x in pool_items if x not in l]
                     if free:
                         l[k] = rng.choice(free)
+    RI.renew_shops(rng, before, lists, lambda it: not keep(it), pool_items)
     write(lists)
     changed = sum(a != b for x, y in zip(before, lists) for a, b in zip(x, y))
     log.append(f"Magasins : {len(lists)} boutiques, {changed} objets changés (CT et Poké Ball de base gardés) - "

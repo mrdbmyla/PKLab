@@ -4,6 +4,7 @@ from collections import Counter
 from contextlib import contextmanager
 
 import ctr_rom
+import randomizer_items as RI
 
 MOVES = {"XY": "a/2/1/2", "ORAS": "a/1/8/9", "SM": "a/0/1/1", "USUM": "a/0/1/1"}
 MAX_ABILITY = {"XY": 188, "ORAS": 191, "SM": 232, "USUM": 233}
@@ -409,11 +410,8 @@ def randomize_shops(blob, family, max_item, rng, opts, log, items):
     lists = [list(v) for _, v in shops]
     pool_items = sorted({it for l in lists for it in l if not keep(it)})
     if opts["shops"] == "shuffle":
-        slots = [(i, k) for i, l in enumerate(lists) for k, it in enumerate(l) if not keep(it)]
-        vals = [lists[i][k] for i, k in slots]
-        rng.shuffle(vals)
-        for (i, k), v in zip(slots, vals):
-            lists[i][k] = v
+        mixed = iter(RI.mix_where(rng, [it for l in lists for it in l], lambda it: not keep(it)))
+        lists = [[next(mixed) for _ in l] for l in lists]
     else:
         for l in lists:
             for k, it in enumerate(l):
@@ -425,6 +423,7 @@ def randomize_shops(blob, family, max_item, rng, opts, log, items):
                 free = [x for x in pool_items if x not in l]
                 if free:
                     l[k] = rng.choice(free)
+    RI.renew_shops(rng, [v for _, v in shops], lists, lambda it: not keep(it), pool_items)
     changed = sum(a != b for (_, x), y in zip(shops, lists) for a, b in zip(x, y))
     log.append(f"Magasins : {len(lists)} boutiques, {changed} objets changés (CT et Poké Ball de base gardées) - "
                + ("mélangés" if opts["shops"] == "shuffle" else "parmi les objets vendus dans le jeu"))
@@ -509,26 +508,25 @@ def field_item_picks(groups, family, max_item, pockets, rng, mode, balance):
         movable = [k for k, it in enumerate(old) if not fixed(it)]
         new = list(old)
         if mode == "shuffle":
-            vals = [old[k] for k in movable]
-            rng.shuffle(vals)
-            for k, v in zip(movable, vals):
+            for k, v in zip(movable, RI.mix(rng, [old[k] for k in movable])):
                 new[k] = v
         else:
             for k in movable:
                 if is_tm(old[k]):
-                    pick = rng.choice(tms or tms_all)
+                    pick = RI.other(rng, tms or tms_all, old[k])
                     if pick in tms:
                         tms.remove(pick)
                     new[k] = pick
                 else:
-                    new[k] = rng.choice(common)
+                    new[k] = RI.other(rng, common, old[k])
             if balance:
                 small = [it for it in common if it < 64]
                 extra = sum((v >= 64) - (o >= 64) for v, o in zip(new, old))
                 big = [k for k in movable if new[k] >= 64 and not is_tm(new[k])]
                 rng.shuffle(big)
                 while extra > 0 and big and small:
-                    new[big.pop()] = rng.choice(small)
+                    k = big.pop()
+                    new[k] = RI.other(rng, small, old[k])
                     extra -= 1
                 if extra > 0:
                     new = [n if (n >= 64) == (o >= 64) else o for n, o in zip(new, old)]
@@ -539,6 +537,12 @@ def field_item_picks(groups, family, max_item, pockets, rng, mode, balance):
 def field_items_log(log, opts, total, changed):
     log.append(f"Objets au sol : {total} objets, {changed} changés - "
                + ("mélangés" if opts["fieldItems"] == "shuffle" else "aléatoires (CT -> CT)") + ", objets rares gardés")
+    RI.no_gifts(log)
+
+
+def _used_rows(items):
+    padding = next((k for k, it in enumerate(reversed(items)) if it != items[-1]), len(items))
+    return items[:-padding] if padding > 10 else items
 
 
 def randomize_field_items(scripts, family, max_item, pockets, rng, opts, log, items):
@@ -549,7 +553,7 @@ def randomize_field_items(scripts, family, max_item, pockets, rng, opts, log, it
         log.append("Objets au sol : NON modifiés (objets introuvables)")
         return None, []
     name = lambda i: items.get(str(i), f"objet {i}")
-    groups = [[c[p] for p in range(st, len(c), 3)] for _, c, st in tables]
+    groups = [_used_rows([c[p] for p in range(st, len(c), 3)]) for _, c, st in tables]
     picks = field_item_picks(groups, family, max_item, pockets, rng, opts["fieldItems"], True)
     new_scripts = list(scripts)
     lines = []

@@ -3,6 +3,7 @@ use super::family::Family;
 use super::garc::{Changes, Garc};
 use crate::bytes::{find, off_at, pack16, u16_at, u8_at, words_at};
 use crate::error::{refuse, Res};
+use crate::items::{mix, mix_where, no_gifts, other, renew_shops};
 use crate::py::or_first;
 use crate::run::Run;
 use crate::tables::ctr::{CTR_HM_ITEMS, CTR_TM_ITEMS};
@@ -10,6 +11,7 @@ use std::collections::{BTreeSet, HashMap};
 
 const FIRST_BALL: u16 = 4;
 const SMALL: u16 = 64;
+const PADDING: usize = 10;
 
 fn shop_lists(blob: &[u8], family: Family) -> Res<Vec<(usize, Vec<u16>)>> {
     let shared = family.shared()?;
@@ -58,15 +60,14 @@ pub fn randomize_shops(blob: &[u8], family: Family, run: &mut Run) -> Res<Vec<Re
     let keep = |id: u16| id == FIRST_BALL || CTR_TM_ITEMS.contains(&id) || named(id);
     let mut lists: Vec<Vec<u16>> = shops.iter().map(|s| s.1.clone()).collect();
     let free = lists.iter().flatten().copied().filter(|id| !keep(*id));
-    let sold: BTreeSet<u16> = free.clone().collect();
+    let sold: BTreeSet<u16> = free.collect();
     let sold: Vec<u16> = sold.into_iter().collect();
     let shuffled = run.opts.is("shops", "shuffle");
     if shuffled {
-        let mut items: Vec<u16> = free.collect();
-        run.picker.rng.shuffle(&mut items);
-        let mut next = items.into_iter();
-        for slot in lists.iter_mut().flatten().filter(|id| !keep(**id)) {
-            *slot = next.next().unwrap_or(*slot);
+        let all: Vec<u16> = lists.iter().flatten().copied().collect();
+        let mixed = mix_where(&mut run.picker, &all, |id| !keep(*id));
+        for (slot, item) in lists.iter_mut().flatten().zip(mixed) {
+            *slot = item;
         }
     } else {
         for slot in lists.iter_mut().flatten().filter(|id| !keep(**id)) {
@@ -84,6 +85,8 @@ pub fn randomize_shops(blob: &[u8], family: Family, run: &mut Run) -> Res<Vec<Re
             }
         }
     }
+    let old: Vec<Vec<u16>> = shops.iter().map(|s| s.1.clone()).collect();
+    renew_shops(&mut run.picker, &old, &mut lists, |id| !keep(*id), &sold)?;
     let pairs = shops
         .iter()
         .zip(&lists)
@@ -139,9 +142,9 @@ impl Ground {
             let movable = (0..old.len()).filter(|k| !self.fixed(old[*k]));
             let movable: Vec<usize> = movable.collect();
             if run.opts.is("fieldItems", "shuffle") {
-                let mut items: Vec<u16> = movable.iter().map(|k| old[*k]).collect();
-                picker.rng.shuffle(&mut items);
-                for (k, item) in movable.into_iter().zip(items) {
+                let items: Vec<u16> = movable.iter().map(|k| old[*k]).collect();
+                let mixed = mix(picker, &items);
+                for (k, item) in movable.into_iter().zip(mixed) {
                     new[k] = item;
                 }
                 out.push(new);
@@ -149,11 +152,12 @@ impl Ground {
             }
             for k in &movable {
                 new[*k] = if machine(old[*k]) {
-                    let picked = picker.one(&or_first(tms.clone(), || all_tms.clone()))?;
+                    let free = or_first(tms.clone(), || all_tms.clone());
+                    let picked = other(picker, &free, old[*k])?;
                     tms.retain(|t| *t != picked);
                     picked
                 } else {
-                    picker.one(&common)?
+                    other(picker, &common, old[*k])?
                 };
             }
             if balance {
@@ -168,7 +172,7 @@ impl Ground {
                     let Some(k) = big.pop() else {
                         break;
                     };
-                    new[k] = picker.one(&small)?;
+                    new[k] = other(picker, &small, old[k])?;
                     extra -= 1;
                 }
                 if extra > 0 {
@@ -195,6 +199,7 @@ pub fn ground_note(run: &mut Run, total: usize, changed: usize) {
     run.note(format!(
         "Objets au sol : {total} objets, {changed} changés - {how}, objets rares gardés"
     ));
+    no_gifts(run);
 }
 
 pub fn item_lines(run: &Run, old: &[u16], new: &[u16]) -> Vec<String> {
@@ -224,6 +229,15 @@ fn item_table(code: &[u32], last: u16) -> Option<usize> {
     (count >= 100 && matches!(first, 0 | 1)).then(|| size - 3 * count)
 }
 
+fn used_rows(mut items: Vec<u16>) -> Vec<u16> {
+    let same = items.iter().rev().take_while(|i| items.last() == Some(*i));
+    let padding = same.count();
+    if padding > PADDING {
+        items.truncate(items.len() - padding);
+    }
+    items
+}
+
 pub fn randomize_scripts(
     scripts: &Garc,
     family: Family,
@@ -245,7 +259,7 @@ pub fn randomize_scripts(
     }
     let items = |(_, code, first): &(usize, Vec<u32>, usize)| {
         let rows = code[*first..].iter().step_by(3);
-        rows.map(|x| *x as u16).collect()
+        used_rows(rows.map(|x| *x as u16).collect())
     };
     let groups: Vec<Vec<u16>> = tables.iter().map(items).collect();
     let picks = ground.draw(&groups, run, true)?;

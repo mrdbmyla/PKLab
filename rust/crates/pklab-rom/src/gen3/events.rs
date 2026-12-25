@@ -213,7 +213,7 @@ pub fn randomize_events(g: &mut Rom3, run: &mut Run) -> Res<Vec<String>> {
         trades(g, run, &mut lines)?;
     }
     if run.opts.active("fieldItems") && !ground.is_empty() {
-        items::randomize_field_items(g, run, ground)?;
+        items::randomize_field_items(g, run, ground, zone)?;
     }
     if run.opts.active("shops") {
         items::randomize_shops(g, run, zone)?;

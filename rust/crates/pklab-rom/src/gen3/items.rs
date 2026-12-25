@@ -1,25 +1,66 @@
 use super::events::{inside, Zone};
 use super::rom::Rom3;
-use crate::bytes::{find_all, part, put16, u16_at, u32_at, u8_at};
+use crate::bytes::{clip, find_all, part, put16, u16_at, u32_at, u8_at};
 use crate::error::Res;
 use crate::gba::target;
+use crate::items::{gift_note, mix, mix_where, other, renew_shops};
 use crate::py::or_first;
 use crate::run::Run;
 use indexmap::IndexMap;
 use std::collections::HashSet;
 
 const TM_ITEMS: std::ops::Range<u16> = 289..339;
+const HM_ITEMS: std::ops::Range<u16> = 339..347;
+const BERRIES: std::ops::Range<u16> = 133..176;
+const MASTER_BALL: u16 = 1;
+const POKE_BALL: u16 = 4;
 
-pub fn ground_sites(rom: &[u8]) -> Vec<usize> {
+fn script_items(rom: &[u8], call: u8) -> Vec<usize> {
     let fits = |o: &usize| {
         part(rom, *o, 12).is_ok_and(|r| {
             r[5..8] == [0x1A, 0x01, 0x80]
-                && r[10..12] == [0x09, 0x01]
+                && r[10..12] == [0x09, call]
                 && (1..400).contains(&u16::from_le_bytes([r[3], r[4]]))
         })
     };
     let hits = find_all(rom, &[0x1A, 0x00, 0x80]).into_iter();
     hits.filter(fits).map(|o| o + 3).collect()
+}
+
+pub fn ground_sites(rom: &[u8]) -> Vec<usize> {
+    script_items(rom, 1)
+}
+
+fn gift_sites(g: &Rom3, zone: Zone, good: &[u16]) -> Res<Vec<(usize, u16)>> {
+    let (low, high) = zone.unwrap_or((0, g.rom.len()));
+    let asked: HashSet<u16> = clip(&g.rom, low, high)
+        .windows(5)
+        .filter(|r| matches!(r[0], 0x45 | 0x47) && (1..=99).contains(&r[3]) && r[4] == 0)
+        .map(|r| u16::from_le_bytes([r[1], r[2]]))
+        .collect();
+    let mut out = Vec::new();
+    for at in script_items(&g.rom, 0) {
+        let (item, many) = (u16_at(&g.rom, at)?, u16_at(&g.rom, at + 5)?);
+        let plain = good.contains(&item) && !BERRIES.contains(&item);
+        let plain = plain && ![MASTER_BALL, POKE_BALL].contains(&item) && !asked.contains(&item);
+        if plain && (1..=99).contains(&many) && inside(zone, at) {
+            out.push((at, item));
+        }
+    }
+    Ok(out)
+}
+
+fn fixed_items(g: &Rom3) -> Res<Vec<u16>> {
+    let items = g.item_table()?;
+    let pocket = |i: u16| u8_at(&g.rom, items + 44 * usize::from(i) + 26);
+    let key = pocket(259)?;
+    let mut out: Vec<u16> = HM_ITEMS.chain(377..400).collect();
+    for i in 1..377 {
+        if pocket(i)? == key {
+            out.push(i);
+        }
+    }
+    Ok(out)
 }
 
 fn hidden_events(rom: &[u8], at: usize) -> Option<(usize, usize)> {
@@ -84,8 +125,14 @@ fn sellable(g: &Rom3) -> Res<Vec<u16>> {
     Ok(out)
 }
 
-pub fn randomize_field_items(g: &mut Rom3, run: &mut Run, ground: Vec<usize>) -> Res<()> {
+pub fn randomize_field_items(
+    g: &mut Rom3,
+    run: &mut Run,
+    ground: Vec<usize>,
+    zone: Zone,
+) -> Res<()> {
     let good = sellable(g)?;
+    let fixed = fixed_items(g)?;
     let machines: Vec<u16> = TM_ITEMS.collect();
     let hidden = hidden_sites(&g.rom);
     let shuffle = run.opts.is("fieldItems", "shuffle");
@@ -99,11 +146,11 @@ pub fn randomize_field_items(g: &mut Rom3, run: &mut Run, ground: Vec<usize>) ->
             .collect::<Res<Vec<u16>>>()?;
         let tms = items.iter().filter(|i| TM_ITEMS.contains(i)).count();
         if shuffle {
-            run.picker.rng.shuffle(&mut items);
+            items = mix_where(&mut run.picker, &items, |i| !fixed.contains(i));
         } else {
-            for item in &mut items {
+            for item in items.iter_mut().filter(|i| !fixed.contains(i)) {
                 let tm = TM_ITEMS.contains(item);
-                *item = run.picker.one(if tm { &machines } else { &good })?;
+                *item = other(&mut run.picker, if tm { &machines } else { &good }, *item)?;
             }
         }
         for (at, item) in sites.iter().zip(items) {
@@ -116,6 +163,18 @@ pub fn randomize_field_items(g: &mut Rom3, run: &mut Run, ground: Vec<usize>) ->
         };
         run.note(format!("{label} : {} {how}", sites.len()));
     }
+    let gifts = gift_sites(g, zone, &good)?;
+    let old: Vec<u16> = gifts.iter().map(|(_, item)| *item).collect();
+    let new = if shuffle {
+        mix(&mut run.picker, &old)
+    } else {
+        let draw = old.iter().map(|i| other(&mut run.picker, &good, *i));
+        draw.collect::<Res<_>>()?
+    };
+    for ((at, _), item) in gifts.iter().zip(&new) {
+        put16(&mut g.rom, *at, *item)?;
+    }
+    gift_note(run, old.iter().zip(&new).filter(|(a, b)| a != b).count());
     Ok(())
 }
 
@@ -180,18 +239,17 @@ pub fn randomize_shops(g: &mut Rom3, run: &mut Run, zone: Zone) -> Res<()> {
     let mut shops = shop_lists(&g.rom, zone);
     let stock = Stock::read(g)?;
     let movable = |i: u16| stock.good.contains(&i);
+    let old: Vec<Vec<u16>> = shops.values().cloned().collect();
     let shuffle = run.opts.is("shops", "shuffle");
     if shuffle {
         let mut order: Vec<usize> = shops.keys().copied().collect();
         order.sort_unstable();
         let lists = order.iter().flat_map(|o| &shops[o]);
-        let mut values: Vec<u16> = lists.copied().filter(|i| movable(*i)).collect();
-        run.picker.rng.shuffle(&mut values);
-        let mut values = values.into_iter();
+        let all: Vec<u16> = lists.copied().collect();
+        let mut mixed = mix_where(&mut run.picker, &all, |i| movable(*i)).into_iter();
         for at in &order {
-            let list = shops.get_mut(at).into_iter().flatten();
-            for slot in list.filter(|i| movable(**i)) {
-                *slot = values.next().unwrap_or(*slot);
+            for slot in shops.get_mut(at).into_iter().flatten() {
+                *slot = mixed.next().unwrap_or(*slot);
             }
         }
     }
@@ -213,6 +271,12 @@ pub fn randomize_shops(g: &mut Rom3, run: &mut Run, zone: Zone) -> Res<()> {
                 list[k] = run.picker.one(&near)?;
             }
         }
+    }
+    let mut lists: Vec<Vec<u16>> = shops.values().cloned().collect();
+    let free = |i: &u16| movable(*i);
+    renew_shops(&mut run.picker, &old, &mut lists, free, &stock.good)?;
+    for (slot, list) in shops.values_mut().zip(lists) {
+        *slot = list;
     }
     let mut changed = 0;
     for (at, list) in &shops {

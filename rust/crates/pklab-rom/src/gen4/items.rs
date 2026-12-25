@@ -1,6 +1,7 @@
 use super::rom::Rom4;
 use crate::bytes::{clip, count, find, find_all, part, put16, put_words, u16_at, words_at};
 use crate::error::Res;
+use crate::items::{gift_note, mix, mix_where, other, renew_shops};
 use crate::nds::code::{self, Place};
 use crate::run::Run;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -8,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 const TM_ITEMS: std::ops::Range<u16> = 328..420;
 const MAIL: std::ops::Range<u16> = 135..149;
 const FIRST_HM: u16 = 420;
+const BERRIES: std::ops::Range<u16> = 149..213;
+const MASTER_BALL: u16 = 1;
 const POKE_BALL: u16 = 4;
+const PRIZE_COUNTER: usize = 8;
 const END: [u8; 2] = [0xFF, 0xFF];
 
 fn ground_items(g: &Rom4) -> Res<Vec<usize>> {
@@ -54,32 +58,76 @@ fn hidden_items(code: &[u8], wanted: usize) -> Option<usize> {
     }
 }
 
+fn common(items: &[u16]) -> Vec<u16> {
+    let plain = |i: &u16| !TM_ITEMS.contains(i) && *i < FIRST_HM;
+    let items: BTreeSet<u16> = items.iter().copied().filter(plain).collect();
+    items.into_iter().collect()
+}
+
 fn redraw(run: &mut Run, items: &mut [u16]) -> Res<()> {
     if run.opts.is("fieldItems", "shuffle") {
-        run.picker.rng.shuffle(items);
+        let mixed = mix_where(&mut run.picker, items, |i| *i < FIRST_HM);
+        items.copy_from_slice(&mixed);
         return Ok(());
     }
     let machines: Vec<u16> = TM_ITEMS.collect();
-    let common = items.iter().copied().filter(|i| !TM_ITEMS.contains(i));
-    let common: BTreeSet<u16> = common.collect();
-    let common: Vec<u16> = common.into_iter().collect();
-    for item in items {
+    let common = common(items);
+    for item in items.iter_mut().filter(|i| **i < FIRST_HM) {
         let tm = TM_ITEMS.contains(item);
-        *item = run.picker.one(if tm { &machines } else { &common })?;
+        *item = other(&mut run.picker, if tm { &machines } else { &common }, *item)?;
     }
     Ok(())
 }
 
-fn redraw_hidden(run: &mut Run, items: &mut [u16]) -> Res<()> {
-    if run.opts.is("fieldItems", "shuffle") {
-        return redraw(run, items);
+fn gifts(g: &Rom4) -> Res<Vec<(usize, u16)>> {
+    let (op, room, take, check) = if g.is_johto() {
+        (0x29, 0x7F, 0x7E, 0x80)
+    } else {
+        (0x28, 0x7D, 0x7C, 0x7E)
+    };
+    let (mut asked, mut found) = (HashSet::new(), Vec::new());
+    for (start, file) in g.script_files()? {
+        for r in file.windows(4) {
+            if r[1] == 0 && (r[0] == take || r[0] == check) {
+                asked.insert(u16::from_le_bytes([r[2], r[3]]));
+            }
+        }
+        let mut here = Vec::new();
+        for o in find_all(&file, &[op, 0, 4, 0x80]) {
+            let given = clip(&file, o + 6, o + 10) == [op, 0, 5, 0x80]
+                && clip(&file, o + 12, o + 18) == [room, 0, 4, 0x80, 5, 0x80];
+            if given && (1..=99).contains(&u16_at(&file, o + 10)?) {
+                here.push((start + o + 4, u16_at(&file, o + 4)?));
+            }
+        }
+        if here.len() < PRIZE_COUNTER {
+            found.extend(here);
+        }
     }
-    let mut free: Vec<u16> = items.iter().copied().filter(|i| *i < FIRST_HM).collect();
-    redraw(run, &mut free)?;
-    let slots = items.iter_mut().filter(|i| **i < FIRST_HM);
-    for (slot, item) in slots.zip(free) {
-        *slot = item;
+    let kept = |i: &u16| {
+        !(1..TM_ITEMS.start).contains(i)
+            || MAIL.contains(i)
+            || BERRIES.contains(i)
+            || matches!(*i, MASTER_BALL | POKE_BALL)
+            || asked.contains(i)
+    };
+    found.retain(|(_, item)| !kept(item));
+    Ok(found)
+}
+
+fn randomize_gifts(g: &mut Rom4, run: &mut Run, pool: &[u16]) -> Res<()> {
+    let sites = gifts(g)?;
+    let old: Vec<u16> = sites.iter().map(|(_, item)| *item).collect();
+    let new = if run.opts.is("fieldItems", "shuffle") {
+        mix(&mut run.picker, &old)
+    } else {
+        let draw = old.iter().map(|i| other(&mut run.picker, pool, *i));
+        draw.collect::<Res<_>>()?
+    };
+    for ((at, _), item) in sites.iter().zip(&new) {
+        put16(&mut g.rom, *at, *item)?;
     }
+    gift_note(run, old.iter().zip(&new).filter(|(a, b)| a != b).count());
     Ok(())
 }
 
@@ -88,11 +136,13 @@ pub fn randomize_field_items(g: &mut Rom4, run: &mut Run) -> Res<()> {
     let code = code::read(&g.rom, Place::Arm9)?;
     let hidden = hidden_items(&code, g.p.hidden);
     let shuffle = run.opts.is("fieldItems", "shuffle");
+    let mut pool = Vec::new();
     if ground.is_empty() {
         run.note("Pas encore disponible pour ce jeu (ignoré) : objets au sol");
     } else {
         let items = ground.iter().map(|at| u16_at(&g.rom, *at));
         let mut items = items.collect::<Res<Vec<u16>>>()?;
+        pool = common(&items);
         redraw(run, &mut items)?;
         for (at, item) in ground.iter().zip(items) {
             put16(&mut g.rom, *at, item)?;
@@ -108,7 +158,7 @@ pub fn randomize_field_items(g: &mut Rom4, run: &mut Run) -> Res<()> {
         let places: Vec<usize> = (0..g.p.hidden).map(|k| at + 8 * k).collect();
         let items = places.iter().map(|o| u16_at(&code, *o));
         let mut items = items.collect::<Res<Vec<u16>>>()?;
-        redraw_hidden(run, &mut items)?;
+        redraw(run, &mut items)?;
         let mut raw = part(&code, at, 8 * places.len() - 6)?.to_vec();
         for (k, item) in items.into_iter().enumerate() {
             put16(&mut raw, 8 * k, item)?;
@@ -121,7 +171,7 @@ pub fn randomize_field_items(g: &mut Rom4, run: &mut Run) -> Res<()> {
         };
         run.note(format!("Objets cachés : {} {how}", places.len()));
     }
-    Ok(())
+    randomize_gifts(g, run, &pool)
 }
 
 type Shop = (usize, Vec<u16>);
@@ -168,11 +218,9 @@ pub fn randomize_shops(g: &mut Rom4, run: &mut Run) -> Res<()> {
     let pool: BTreeSet<u16> = sold.filter(|i| free(i) && !MAIL.contains(i)).collect();
     let shuffle = run.opts.is("shops", "shuffle");
     if shuffle {
-        let all = lists.values().flatten().copied();
-        let mut values: Vec<u16> = all.filter(|i| free(i)).collect();
-        run.picker.rng.shuffle(&mut values);
-        let slots = lists.values_mut().flatten().filter(|i| free(i));
-        for (slot, value) in slots.zip(values) {
+        let all: Vec<u16> = lists.values().flatten().copied().collect();
+        let mixed = mix_where(&mut run.picker, &all, free);
+        for (slot, value) in lists.values_mut().flatten().zip(mixed) {
             *slot = value;
         }
     }
@@ -188,6 +236,13 @@ pub fn randomize_shops(g: &mut Rom4, run: &mut Run) -> Res<()> {
                 list[k] = run.picker.one(&fresh)?;
             }
         }
+    }
+    let old: Vec<Vec<u16>> = lists.keys().map(|i| shops[*i].1.clone()).collect();
+    let mut fresh: Vec<Vec<u16>> = lists.values().cloned().collect();
+    let pool: Vec<u16> = pool.into_iter().collect();
+    renew_shops(&mut run.picker, &old, &mut fresh, free, &pool)?;
+    for (slot, list) in lists.values_mut().zip(fresh) {
+        *slot = list;
     }
     let first = shops.first().map_or(0, |s| s.0);
     let end = shops.last().map_or(0, |s| s.0 + 2 * s.1.len());

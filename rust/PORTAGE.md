@@ -190,6 +190,15 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - Coop hors Noire 2/Blanche 2 : le clic sur une bulle de combat ouvre un dialogue aussitôt refermé (écart voulu en Rust : la réponse s'ouvre).
 - `tracker.py`, `soul_status` : `starter` et `team: "auto"` dans la même demande lient deux fois le même Pokémon ; la page ne le fait pas.
 
+## Objets du randomizer corrigés dans Python et dans Rust (25/12/2026)
+Plainte : « Objet pas aléatoires parfois ». Même correction des deux côtés (`randomizer_items.py`, `pklab-rom/src/items.rs`), sans écart entre les deux ; 170 références (10 cas x 17 ROMs) refaites, 2 023 cas sur 2 023 identiques (`PKLAB_CORPUS=tout`).
+- Sol, cachés, magasins : aucun objet modifiable ne garde sa place, en mélange comme en aléatoire (0 sur 17 ROMs ; avant, jusqu'à 13 par catégorie).
+- 3G et 4G : objets rares et CS au sol ou cachés désormais gardés. Avant, l'aléatoire les supprimait (Clé Galaxie, Carte Magnétique, Clé Stockage).
+- 6G : la table finit par 199 (Y) ou 166 (Rubis Oméga) lignes de remplissage « Potion », retirées du mélange.
+- 2G : 8 (Or, Argent) ou 7 (Cristal) objets cachés manquaient (cartes hautes ou sans passage). 87 et 85, comme dans pokegold et pokecrystal.
+- Dons des personnages, avec `fieldItems` : Or et Argent 38, Cristal 64, Rubis, Saphir et Émeraude 47, Rouge Feu et Vert Feuille 2, Diamant 35, Platine 41, SoulSilver 35. Gardés : Master Ball, Poké Ball, CT/CS, objets rares, objets demandés par un script, baies en 3G et 4G, Balls de Noigrumes en 2G, comptoirs de lots en 4G. 5G à 7G : non modifiés, dit dans le rapport.
+- NON testé en jeu. Bancs : `_3dstest/objets` (`mesure.py`, `relit.py`).
+
 ## Défaut connu du cœur `rgba`, à corriger
 - `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
 

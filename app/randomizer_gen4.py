@@ -4,6 +4,7 @@ import struct
 import gen4_maps
 import hardcore
 import nature_ds
+import randomizer_items as RI
 from level_cap_ds import CapError, _bl, _bl_target
 
 MAX_SPECIES = 493
@@ -842,6 +843,26 @@ def _item_sites(g):
     return best if len(best) >= 200 else []
 
 
+BERRIES4 = range(149, 213)
+
+
+def _gift_item_sites(g):
+    import randomizer as R
+    op, room, take, check = (0x29, 0x7F, 0x7E, 0x80) if g.key in ("POKEMON HG", "POKEMON SS") else (0x28, 0x7D, 0x7C, 0x7E)
+    ask = re.compile(b"(?=[" + re.escape(bytes([take, check])) + rb"]\x00(..))", re.S)
+    head = lambda n: re.escape(bytes([op, 0, n, 0x80]))
+    give = re.compile(b"(?=" + head(4) + b"(..)" + head(5) + rb"[\x01-\x63]\x00" + re.escape(bytes([room, 0, 4, 0x80, 5, 0x80])) + b")", re.S)
+    asked, found = set(), []
+    for s, e in R.narc_spans(g.rom, SCRIPTS4[g.key]):
+        f = bytes(g.rom[s:e])
+        asked.update(struct.unpack("<H", m[1])[0] for m in ask.finditer(f))
+        here = [(s + m.start() + 4, struct.unpack("<H", m[1])[0]) for m in give.finditer(f)]
+        if len(here) < 8:
+            found += here
+    return [(o, it) for o, it in found if 1 < it < 328 and it != 4 and it not in MAIL_ITEMS4 and it not in BERRIES4
+            and it not in asked]
+
+
 FOSSIL_TABLE4 = struct.pack("<14H", 103, 142, 101, 138, 102, 140, 99, 345, 100, 347, 104, 410, 105, 408)
 
 
@@ -1000,16 +1021,16 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
     if opts["fieldItems"] != "off":
         items = _item_sites(g)
         hidden = _hidden_items4(g)
+        common = []
         if not items:
             log.append("Pas encore disponible pour ce jeu (ignoré) : objets au sol")
         else:
             cur = [struct.unpack_from("<H", g.rom, o)[0] for o in items]
+            common = sorted({it for it in cur if it not in TM_ITEMS4 and it < 420})
             if opts["fieldItems"] == "shuffle":
-                new = cur[:]
-                rng.shuffle(new)
+                new = RI.mix_where(rng, cur, lambda it: it < 420)
             else:
-                pool_items = sorted({it for it in cur if it not in TM_ITEMS4})
-                new = [rng.choice(list(TM_ITEMS4)) if it in TM_ITEMS4 else rng.choice(pool_items) for it in cur]
+                new = [it if it >= 420 else RI.other(rng, TM_ITEMS4 if it in TM_ITEMS4 else common, it) for it in cur]
             for o, it in zip(items, new):
                 struct.pack_into("<H", g.rom, o, it)
             log.append(f"Objets au sol : {len(items)} " + ("mélangés" if opts["fieldItems"] == "shuffle" else
@@ -1019,17 +1040,22 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
             a9 = bytes(nds_rebuild.arm9_read(g.rom)[0])
             cur = [struct.unpack_from("<H", a9, o)[0] for o in hidden]
             if opts["fieldItems"] == "shuffle":
-                new = cur[:]
-                rng.shuffle(new)
+                new = RI.mix_where(rng, cur, lambda it: it < 420)
             else:
                 pool_items = sorted({it for it in cur if it not in TM_ITEMS4 and it < 420})
-                new = [it if it >= 420 else rng.choice(list(TM_ITEMS4)) if it in TM_ITEMS4 else rng.choice(pool_items) for it in cur]
+                new = [it if it >= 420 else RI.other(rng, TM_ITEMS4 if it in TM_ITEMS4 else pool_items, it) for it in cur]
             buf = bytearray(a9[hidden[0]:hidden[-1] + 2])
             for o, it in zip(hidden, new):
                 struct.pack_into("<H", buf, o - hidden[0], it)
             nds_rebuild.code_set_bytes(g.rom, None, hidden[0], bytes(buf))
             log.append(f"Objets cachés : {len(hidden)} " + ("mélangés" if opts["fieldItems"] == "shuffle" else
                                                           "aléatoires (les CT restent des CT)"))
+        gifts = _gift_item_sites(g)
+        cur = [it for _, it in gifts]
+        new = RI.mix(rng, cur) if opts["fieldItems"] == "shuffle" else [RI.other(rng, common, it) for it in cur]
+        for (o, _), it in zip(gifts, new):
+            struct.pack_into("<H", g.rom, o, it)
+        RI.gift_note(log, opts["fieldItems"], sum(a != b for a, b in zip(cur, new)))
     if opts["shops"] != "off":
         import nds_rebuild
         shops = _shop_lists4(g)
@@ -1042,10 +1068,9 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
             changed = 0
             lists = {i: list(shops[i][1]) for i in main}
             if opts["shops"] == "shuffle":
-                slots = [(i, k) for i in main for k, it in enumerate(lists[i]) if not keep(it)]
-                vals = [lists[i][k] for i, k in slots]
-                rng.shuffle(vals)
-                for (i, k), v in zip(slots, vals):
+                slots = [(i, k) for i in main for k in range(len(lists[i]))]
+                mixed = RI.mix_where(rng, [lists[i][k] for i, k in slots], lambda it: not keep(it))
+                for (i, k), v in zip(slots, mixed):
                     lists[i][k] = v
                 for i in main:
                     for k in range(len(lists[i])):
@@ -1060,6 +1085,7 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
                             free = [x for x in pool_items if x not in lists[i]]
                             if free:
                                 lists[i][k] = rng.choice(free)
+            RI.renew_shops(rng, [shops[i][1] for i in main], [lists[i] for i in main], lambda it: not keep(it), pool_items)
             a9 = bytes(nds_rebuild.arm9_read(g.rom)[0])
             lo, hi = shops[0][0], shops[-1][0] + 2 * len(shops[-1][1])
             buf = bytearray(a9[lo:hi])

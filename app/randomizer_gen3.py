@@ -1,10 +1,12 @@
 import os
+import re
 import struct
 
 import numpy as np
 
 import hardcore
 import nature_gb
+import randomizer_items as RI
 from randomizer_gen4 import to4_method, to4_type, to5_method, to5_type
 from shiny_patch import THUMB_NOP
 
@@ -763,6 +765,26 @@ def _hidden_item_sites(g):
     return out
 
 
+HM_ITEMS3, BERRIES3 = range(339, 347), range(133, 176)
+
+
+def _fixed_items(g):
+    pocket = lambda i: g.rom[g.items + 44 * i + 26]
+    return {*HM_ITEMS3, *range(377, 400), *(i for i in range(1, 377) if pocket(i) == pocket(259))}
+
+
+def _gift_item_sites(g, lo, hi, good):
+    r = bytes(g.rom)
+    near = r[lo:hi]
+    asked = {struct.unpack("<H", m[1])[0] for m in re.finditer(rb"(?=[\x45\x47](..)[\x01-\x63]\x00)", near, re.S)}
+    out = []
+    for m in re.finditer(rb"(?=\x1A\x00\x80(..)\x1A\x01\x80[\x01-\x63]\x00\x09\x00)", r, re.S):
+        it = struct.unpack("<H", m[1])[0]
+        if lo <= m.start() + 3 <= hi and it in good and it not in BERRIES3 and it not in (1, 4) and it not in asked:
+            out.append((m.start() + 3, it))
+    return out
+
+
 def _shop_lists(g, lo=None, hi=None):
     r, n, out = bytes(g.rom), len(g.rom), {}
     o = 0
@@ -873,32 +895,37 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
                 lines.append(f"  échange : {names(asked)} -> {names(new_asked)} contre {names(got)} -> {names(new_got)}")
             log.append(f"Échanges en jeu : {n} " + ("(Pokémon reçus et demandés)" if opts["trades"] == "both" else "(Pokémon reçus)"))
     if opts["fieldItems"] != "off" and items:
-        good = _sellable_items(g)
+        good, fixed = _sellable_items(g), _fixed_items(g)
         for label, sites in (("Objets au sol", items), ("Objets cachés", _hidden_item_sites(g))):
             if not sites:
                 continue
             cur = [struct.unpack_from("<H", g.rom, o)[0] for o in sites]
             tms = [i for i, it in enumerate(cur) if it in TM_ITEMS3]
             if opts["fieldItems"] == "shuffle":
-                new = cur[:]
-                rng.shuffle(new)
+                new = RI.mix_where(rng, cur, lambda it: it not in fixed)
             else:
-                new = [rng.choice(list(TM_ITEMS3)) if it in TM_ITEMS3 else rng.choice(good) for it in cur]
+                new = [it if it in fixed else RI.other(rng, TM_ITEMS3 if it in TM_ITEMS3 else good, it) for it in cur]
             for o, it in zip(sites, new):
                 struct.pack_into("<H", g.rom, o, it)
             log.append(f"{label} : {len(sites)} " + ("mélangés" if opts["fieldItems"] == "shuffle" else
                                                      f"aléatoires ({len(tms)} CT restent des CT)"))
+        gifts = _gift_item_sites(g, max(0, script_lo), script_hi, set(good))
+        cur = [it for _, it in gifts]
+        new = RI.mix(rng, cur) if opts["fieldItems"] == "shuffle" else [RI.other(rng, good, it) for it in cur]
+        for (o, _), it in zip(gifts, new):
+            struct.pack_into("<H", g.rom, o, it)
+        RI.gift_note(log, opts["fieldItems"], sum(a != b for a, b in zip(cur, new)))
     if opts["shops"] != "off":
         shops = _shop_lists(g, script_lo, script_hi)
         good = [x for x in _sellable_items(g) if x != 4]
         price = lambda it: struct.unpack_from("<H", g.rom, g.items + 44 * it + 16)[0]
         keep = lambda it: it in TM_ITEMS3 or it == 4 or not 0 < it < 377 or it not in good
         changed = 0
+        before = [list(lst) for lst in shops.values()]
         if opts["shops"] == "shuffle":
-            slots = [(o, k) for o, lst in sorted(shops.items()) for k, it in enumerate(lst) if not keep(it)]
-            vals = [shops[o][k] for o, k in slots]
-            rng.shuffle(vals)
-            for (o, k), v in zip(slots, vals):
+            slots = [(o, k) for o, lst in sorted(shops.items()) for k in range(len(lst))]
+            mixed = RI.mix_where(rng, [shops[o][k] for o, k in slots], lambda it: not keep(it))
+            for (o, k), v in zip(slots, mixed):
                 shops[o][k] = v
             for o, lst in shops.items():
                 for k in range(len(lst)):
@@ -914,6 +941,7 @@ def randomize_events(g, rng, opts, pool, bst, pre, log, names, pick):
                     p = price(it)
                     near = [x for x in good if x not in lst and p // 2 <= price(x) <= p * 2] or [x for x in good if x not in lst]
                     lst[k] = rng.choice(near)
+        RI.renew_shops(rng, before, list(shops.values()), lambda it: not keep(it), good)
         for o, lst in shops.items():
             for k, it in enumerate(lst):
                 if struct.unpack_from("<H", g.rom, o + 2 * k)[0] != it:

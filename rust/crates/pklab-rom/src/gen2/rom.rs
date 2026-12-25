@@ -21,6 +21,7 @@ pub struct Ops {
     pub pic: u8,
     pub sound: u8,
     pub wait: u8,
+    pub give: u8,
 }
 
 pub struct Slot {

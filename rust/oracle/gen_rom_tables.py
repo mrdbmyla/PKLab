@@ -302,7 +302,7 @@ def gen2():
     f.ids("NAME_CHARS", R.NAME_CHARS, "u8")
     f.const("CLASS_FIRST", "&[&[u8]]", lit([G2.encode(w, len(w) + 1)[:len(w)] + b"\x50" for w in R.CLASS_FIRST]))
     for name in ("GOLD", "CRYSTAL"):
-        f.struct(f"OPS_{name}", "crate::gen2::rom::Ops", R.OPS[name], ("load", "start", "cry", "pic", "sound", "wait"))
+        f.struct(f"OPS_{name}", "crate::gen2::rom::Ops", R.OPS[name], ("load", "start", "cry", "pic", "sound", "wait", "give"))
     for name in ("TYPE1_RE", "TYPE2_RE"):
         f.pattern(name, getattr(R, name))
     f.ids("MOVE_TIERS", R.MOVE_TIERS, "u8")

@@ -173,6 +173,7 @@ pub const OPS_GOLD: crate::gen2::rom::Ops = crate::gen2::rom::Ops {
     pic: 85,
     sound: 132,
     wait: 133,
+    give: 157,
 };
 pub const OPS_CRYSTAL: crate::gen2::rom::Ops = crate::gen2::rom::Ops {
     load: 93,
@@ -181,6 +182,7 @@ pub const OPS_CRYSTAL: crate::gen2::rom::Ops = crate::gen2::rom::Ops {
     pic: 86,
     sound: 133,
     wait: 134,
+    give: 158,
 };
 pub const TYPE1_RE: Pattern = Pattern { text: "(?s-u)\\x62\\x6b\\x2a\\xfe\\xff\\xc8\\xea(?P<g1>..)\\x2a\\xea(?P<g2>..)\\x3e\\x01\\xea..\\xe5\\x3e.\\xcd(?P<g3>..)\\xe1\\x18", backs: &[] };
 pub const TYPE2_RE: Pattern = Pattern { text: "(?s-u)\\xcd..\\xfa(?P<g1>..)\\x3d\\x21(?P<g2>..)\\x01\\x30\\x00\\xcd(?P<g3>..)\\x54\\x5d\\xe1\\x06\\x04\\x2a\\x12\\x13\\x05", backs: &[] };

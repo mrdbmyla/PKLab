@@ -10,6 +10,7 @@ import hardcore
 import i18n
 import level_cap_gb
 import randomizer_ctr as RC
+import randomizer_items as RI
 from randomizer_output import available_path
 import save_gen2 as G2
 import shiny_patch
@@ -705,8 +706,8 @@ def _fiche2(fiche, base, d, labels, R):
     fiche["species"] = species
 
 
-OPS = {"CRYSTAL": {"load": 0x5D, "start": 0x5F, "cry": 0x84, "pic": 0x56, "sound": 0x85, "wait": 0x86},
-       "GOLD": {"load": 0x5C, "start": 0x5E, "cry": 0x83, "pic": 0x55, "sound": 0x84, "wait": 0x85}}
+OPS = {"CRYSTAL": {"load": 0x5D, "start": 0x5F, "cry": 0x84, "pic": 0x56, "sound": 0x85, "wait": 0x86, "give": 0x9E},
+       "GOLD": {"load": 0x5C, "start": 0x5E, "cry": 0x83, "pic": 0x55, "sound": 0x84, "wait": 0x85, "give": 0x9D}}
 OPS["SILVER"] = OPS["GOLD"]
 MART_SIG = bytes([4, 0x12, 9, 0x0D, 0x0C, 0xFF])
 POKE_BALL_SPRITE = 0x54
@@ -756,11 +757,8 @@ def _shops2(g, rng, opts, log):
     lists = [list(v) for _, v in marts]
     pool = sorted({it for l in lists for it in l if not keep(it)})
     if opts["shops"] == "shuffle":
-        slots = [(i, k) for i, l in enumerate(lists) for k, it in enumerate(l) if not keep(it)]
-        vals = [lists[i][k] for i, k in slots]
-        rng.shuffle(vals)
-        for (i, k), v in zip(slots, vals):
-            lists[i][k] = v
+        mixed = iter(RI.mix_where(rng, [it for l in lists for it in l], lambda it: not keep(it)))
+        lists = [[next(mixed) for _ in l] for l in lists]
     else:
         for l in lists:
             for k, it in enumerate(l):
@@ -772,6 +770,7 @@ def _shops2(g, rng, opts, log):
                 free = [x for x in pool if x not in l]
                 if free:
                     l[k] = rng.choice(free)
+    RI.renew_shops(rng, [v for _, v in marts], lists, lambda it: not keep(it), pool)
     changed = 0
     for (o, old), l in zip(marts, lists):
         changed += sum(a != b for a, b in zip(old, l))
@@ -801,7 +800,7 @@ def _event_block(r, o):
     n = r[p]
     for i in range(n):
         y, x, w, mg, mn = r[p + 1 + 5 * i:p + 6 + 5 * i]
-        if not (1 <= mg <= 26 and 1 <= mn <= 100 and 1 <= w <= 30 and x < 80 and y < 80):
+        if not (1 <= mg <= 26 and 1 <= mn <= 100 and 1 <= w <= 30 and x < 100 and y < 100):
             return None
     p += 1 + 5 * n
     if r[p] > 30:
@@ -814,11 +813,14 @@ def _event_block(r, o):
     for i in range(n):
         y, x, f = r[p + 1 + 5 * i:p + 4 + 5 * i]
         v = r[p + 4 + 5 * i] | r[p + 5 + 5 * i] << 8
-        if f > 8 or x > 80 or y > 80 or not 0x4000 <= v < 0x8000:
+        if f > 8 or x > 100 or y > 100 or not 0x4000 <= v < 0x8000:
             return None
         bgs.append((f, v))
     p += 1 + 5 * n
     if r[p] > 16:
+        return None
+    people = [r[p + 1 + 13 * i:p + 4 + 13 * i] for i in range(r[p])]
+    if not r[o + 2] and not (people and all(s and y >= 4 and x >= 4 for s, y, x in people)):
         return None
     return bgs
 
@@ -826,14 +828,24 @@ def _event_block(r, o):
 def _hidden_items(rom):
     r = bytes(rom)
     out = []
-    for m in re.finditer(rb"(?=\x00\x00[\x01-\x28])", r[0x4000:]):
+    for m in re.finditer(rb"(?=\x00\x00[\x00-\x28])", r[0x4000:]):
         o = m.start() + 0x4000
         bgs = _event_block(r, o) if o + 300 < len(r) else None
         for f, v in bgs or ():
             q = (o // 0x4000) * 0x4000 + v - 0x4000 + 2
-            if f == 7 and 1 <= r[q] <= 0xF9 and q not in out:
+            if f == 7 and 1 <= r[q] <= 0xF9 and (r[o + 2] or r[q - 1] < 8) and q not in out:
                 out.append(q)
     return out
+
+
+APRICORN_BALLS = (157, 159, 160, 161, 164, 165, 166)
+
+
+def _given_items(rom, give):
+    r = bytes(rom)
+    asked = {m[1][0] for m in re.finditer(rb"(?=\x21(.)[\x08\x09].[\x40-\x7F])", r, re.S)}
+    gives = re.finditer(b"(?=" + re.escape(bytes([give])) + rb"([\x01-\xF9])[\x01-\x63]\x08.[\x40-\x7F])", r, re.S)
+    return [m.start() + 1 for m in gives if m[1][0] not in asked]
 
 
 def _field_items2(g, rng, opts, log, names_items):
@@ -859,25 +871,30 @@ def _field_items2(g, rng, opts, log, names_items):
         movable = [i for i, it in enumerate(old) if not fixed(it)]
         new = list(old)
         if opts["fieldItems"] == "shuffle":
-            vals = [old[i] for i in movable]
-            rng.shuffle(vals)
-            for i, v in zip(movable, vals):
-                new[i] = v
+            new = RI.mix_where(rng, old, lambda it: not fixed(it))
         else:
             for i in movable:
                 if pockets.get(old[i]) == TM_POCKET:
-                    pick = rng.choice(tms or tms_all)
+                    pick = RI.other(rng, tms or tms_all, old[i])
                     if pick in tms:
                         tms.remove(pick)
                     new[i] = pick
                 else:
-                    new[i] = rng.choice(common)
+                    new[i] = RI.other(rng, common, old[i])
         for p, it in zip(sites, new):
             g.rom[p] = it
         log.append(f"{label} : {len(sites)} objets " + ("mélangés" if opts["fieldItems"] == "shuffle" else "aléatoires (CT -> CT)")
                    + ", objets rares gardés")
         out += [f"  {names_items(a)} -> {names_items(b)}" for a, b in zip(old, new) if a != b]
-    return out
+    plain = lambda it: not fixed(it) and pockets.get(it) != TM_POCKET and it not in (1, 5) and it not in APRICORN_BALLS
+    sites = [p for p in _given_items(g.rom, OPS[g.game]["give"]) if plain(g.rom[p])]
+    old = [g.rom[p] for p in sites]
+    new = RI.mix(rng, old) if opts["fieldItems"] == "shuffle" else [RI.other(rng, common, it) for it in old]
+    for p, it in zip(sites, new):
+        g.rom[p] = it
+    given = [f"  {names_items(a)} -> {names_items(b)} (donné)" for a, b in zip(old, new) if a != b]
+    RI.gift_note(log, opts["fieldItems"], len(given))
+    return out + given
 
 
 def _static_sites(g):
