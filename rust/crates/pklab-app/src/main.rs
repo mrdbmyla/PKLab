@@ -10,6 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
+const PORT_WAIT: Duration = Duration::from_secs(15);
+
 fn main() -> std::process::ExitCode {
     if std::env::args().any(|arg| arg == "--update-guard") {
         return std::process::ExitCode::SUCCESS;
@@ -37,7 +39,7 @@ fn run() -> Result<(), String> {
         social,
     );
     let app = Arc::new(app);
-    let Ok(listener) = server::bind(app.paths.port) else {
+    let Some(listener) = server::claim(app.paths.port, PORT_WAIT) else {
         return Err(app.say("PKLab est déjà ouvert."));
     };
     app.crashes.install();

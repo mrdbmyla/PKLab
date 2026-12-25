@@ -708,3 +708,23 @@ fn a_busy_port_is_refused() {
     let port = first.local_addr().unwrap().port();
     assert!(server::bind(port).is_err());
 }
+
+#[test]
+fn a_port_left_by_a_dead_pklab_is_awaited() {
+    let dying = server::bind(0).unwrap();
+    let port = dying.local_addr().unwrap().port();
+    let end = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600));
+        drop(dying);
+    });
+    assert!(server::claim(port, Duration::from_secs(20)).is_some());
+    end.join().unwrap();
+}
+
+#[test]
+fn a_living_pklab_keeps_its_port() {
+    let (_bench, port, _runtime) = served();
+    let begin = std::time::Instant::now();
+    assert!(server::claim(port, Duration::from_secs(20)).is_none());
+    assert!(begin.elapsed() < Duration::from_secs(10));
+}

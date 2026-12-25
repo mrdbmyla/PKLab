@@ -232,14 +232,14 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
-| `games_gen3.py` | 34 | pklab-data | à faire | |
+| `games_gen3.py` | 34 | pklab-live, pklab-save | porté | `gen3/party.rs`, `tables.rs`, `data.rs` ; branché par `pklab-play` et l'éditeur |
 | `gen2_maps.py` | 185 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
-| `gen3_engine.py` | 25 | pklab-data | à faire | |
+| `gen3_engine.py` | 25 | pklab-live | porté | `engine.rs`, `gen3/decode.rs` ; branché par `pklab-play` |
 | `gen3_maps.py` | 586 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `gen4_maps.py` | 922 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `gen5_maps.py` | 536 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `hardcore.py` | 482 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `i18n.py` | 71 | pklab-data | à faire | |
+| `i18n.py` | 71 | pklab-rom, pklab-app | porté | `pklab-rom/src/i18n.rs`, `pklab-app/src/lang.rs` ; branché |
 | `level_cap_ctr.py` | 296 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `level_cap_ds.py` | 418 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `level_cap_gb.py` | 293 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -251,12 +251,12 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `melonds_runtime.py` | 82 | pklab-app | à faire | |
 | `melonds_states.py` | 235 | pklab-save | vérifié | 22 reconnaissances et 66 migrations identiques ; numéro interne du fichier absent sous Windows ; NON testé en jeu |
 | `memecrypto.py` | 191 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
-| `mon_stats.py` | 37 | pklab-data | à faire | |
+| `mon_stats.py` | 37 | pklab-live | porté | `engine.rs` ; `clean_evs` remplacé par le type des EV ; branché par `serialize_mon` |
 | `mon_weights.py` | 54 | pklab-data | porté | `pklab-rom/src/capture` |
 | `nature_ctr.py` | 110 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nature_ds.py` | 176 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nature_gb.py` | 79 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `nds_gfx.py` | 92 | pklab-data | à faire | |
+| `nds_gfx.py` | 92 | pklab-rom | porté | `nds/gfx.rs` ; seule la première cellule est lue, comme `randomizer.py` ; branché par le randomizer 5G |
 | `nds_mem.py` | 102 | pklab-live | supprimé | le cœur DS intégré fournit directement sa RAM ; plus de recherche dans un processus melonDS |
 | `nds_reader.py` | 977 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |

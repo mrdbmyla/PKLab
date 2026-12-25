@@ -251,3 +251,5 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Garde réseau des bancs (25/12/2026) : autoriser aussi les adresses du PC lui-même, sinon la voie directe échoue et ressemble à un défaut du programme.
 - PowerShell vers Python (25/12/2026) : les accents sont abîmés par le tube ; écrire le script dans un fichier UTF-8 puis l'exécuter.
 - Automations OpenCode (25/12/2026) : le code n'a pas accès au shell ; interroger un petit serveur local avec `fetch`. L'agent `auto` ne peut lancer que les sous-agents de sa liste : passer `model: local/qwen4#high` à `claude-haiku`.
+- Serveur Qwen (25/12/2026) : lancé par `Start-Process` depuis l'outil shell, il s'est arrêté sans erreur en pleine requête (cause probable : tué avec le shell). Le lancer par `Invoke-CimMethod Win32_Process Create` (`python -B D:\IA\scripts\lance.py`), puis attendre `127.0.0.1:8790/health`. L'agent OpenCode `pklab-local` l'utilise directement ; en cas de coupure, reprendre avec le même `sessionID`.
+- Banc de marche coop (25/12/2026) : parler au partenaire ouvre sa discussion et donne le clavier à la page ; tout essai de touches du jeu doit passer avant.

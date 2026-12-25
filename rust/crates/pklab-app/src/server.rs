@@ -7,14 +7,42 @@ use axum::http::request::Parts;
 use axum::http::{header, HeaderName, HeaderValue, StatusCode};
 use axum::response::Response;
 use http_body_util::{BodyExt, Limited};
-use std::io;
-use std::net::{Ipv4Addr, TcpListener};
+use std::io::{self, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const REFUSED_MAX: usize = 1 << 16;
 
 pub fn bind(port: u16) -> io::Result<TcpListener> {
     TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+}
+
+fn answers(port: u16) -> bool {
+    let ask = || -> io::Result<usize> {
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let mut link = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
+        link.set_read_timeout(Some(Duration::from_secs(2)))?;
+        write!(
+            link,
+            "GET /api/check-update?local=1 HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
+        )?;
+        link.read(&mut [0; 16])
+    };
+    ask().is_ok_and(|size| size > 0)
+}
+
+pub fn claim(port: u16, patience: Duration) -> Option<TcpListener> {
+    let end = Instant::now() + patience;
+    loop {
+        if let Ok(listener) = bind(port) {
+            return Some(listener);
+        }
+        if answers(port) || Instant::now() >= end {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 fn target(parts: &Parts) -> String {
