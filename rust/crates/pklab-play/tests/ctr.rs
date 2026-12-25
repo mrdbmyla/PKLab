@@ -115,3 +115,46 @@ fn copies(bench: &Bench) -> Vec<Vec<u8>> {
     let kept = kept.filter_map(|copy| read(copy.unwrap().path().join("main")).ok());
     kept.collect()
 }
+
+#[test]
+fn the_extra_data_of_azahar_enters_the_console_without_replacing_anything() {
+    let bench = Bench::new();
+    let card = bench.folder.path().join("card");
+    let save = card.join("title/00040000/0ff3de01/data/00000001/main");
+    create_dir_all(save.parent().unwrap()).unwrap();
+    write(&save, [1; 4096]).unwrap();
+    write(save.parent().unwrap().with_extension("metadata"), FORMAT).unwrap();
+    let azahar = card.join("extdata/00000000/0000055D");
+    let videos = azahar.join("user/btvideo");
+    create_dir_all(azahar.join("user/reg")).unwrap();
+    create_dir_all(&videos).unwrap();
+    write(azahar.join("icon"), b"icon").unwrap();
+    write(azahar.join("metadata"), FORMAT).unwrap();
+    write(videos.join("000"), b"first").unwrap();
+    write(videos.join("001"), b"second").unwrap();
+    let user = bench.folder.path().join("consoles/1/user/extdata");
+    let inside = user.join("000000000000055D");
+    let game = || Game::start(&bench.cartridge, Some(&save)).unwrap();
+    let names = |folder: &PathBuf| {
+        let entries = read_dir(folder).unwrap();
+        let names = entries.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<String> = names.collect();
+        names.sort();
+        names
+    };
+    game().close().unwrap();
+    assert_eq!(names(&inside), ["btvideo", "reg"]);
+    assert_eq!(read(inside.with_extension("format")).unwrap(), FORMAT);
+    assert_eq!(read(inside.join("btvideo/000")).unwrap(), b"first");
+
+    write(inside.join("btvideo/000"), b"played here").unwrap();
+    std::fs::remove_file(inside.join("btvideo/001")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    write(videos.join("000"), b"played there").unwrap();
+    write(videos.join("002"), b"third").unwrap();
+    game().close().unwrap();
+    assert_eq!(names(&inside.join("btvideo")), ["000", "002"]);
+    assert_eq!(read(inside.join("btvideo/000")).unwrap(), b"played here");
+    assert_eq!(read(inside.join("btvideo/002")).unwrap(), b"third");
+    assert_eq!(names(&videos), ["000", "001", "002"]);
+}

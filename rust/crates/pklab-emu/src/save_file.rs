@@ -77,7 +77,7 @@ impl SaveFile {
             return Ok(Saved::Unchanged);
         }
         self.waited += 1;
-        if data != self.seen && self.waited < PATIENCE {
+        if !core.saves_at_once() && data != self.seen && self.waited < PATIENCE {
             self.seen = data;
             return Ok(Saved::Unchanged);
         }

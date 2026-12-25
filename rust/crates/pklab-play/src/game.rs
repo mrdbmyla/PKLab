@@ -6,6 +6,7 @@ use crate::pace::Pacer;
 use crate::sound::Track;
 use crate::{locked, unix_now};
 use pklab_coop::partner::Screen;
+use pklab_emu::ctr::{bring_back, take_extra};
 use pklab_emu::save_file::{SaveFile, Saved};
 use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::request::Answer;
@@ -182,6 +183,11 @@ fn note_path(save: &Path) -> Option<PathBuf> {
     Some(save.parent()?.with_extension("metadata"))
 }
 
+fn card_of(save: &Path) -> Option<&Path> {
+    let titles = save.ancestors().nth(5)?;
+    titles.parent().filter(|_| titles.ends_with("title"))
+}
+
 fn without_clock(data: &[u8]) -> &[u8] {
     let clock = data.len() % SECTOR;
     data.get(..data.len() - clock).unwrap_or(data)
@@ -231,6 +237,10 @@ impl Emulator for Guarded {
         self.save.clone()
     }
 
+    fn saves_at_once(&self) -> bool {
+        self.core.saves_at_once()
+    }
+
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error> {
         let done = self.protect(|core| core.load_save_data(data));
         done.unwrap_or(Err(Error::BadState("the console is stopped")))
@@ -276,6 +286,7 @@ pub(crate) struct Cabin {
     shown: Option<Instant>,
     started: Option<Instant>,
     guest: Option<Box<dyn Guest>>,
+    home: Option<PathBuf>,
 }
 
 impl Cabin {
@@ -467,8 +478,26 @@ impl Cabin {
         self.save_error = None;
         self.save_mark = self.core.mark();
         self.note_format();
+        self.bring_back();
         self.event(event);
         Ok(())
+    }
+
+    fn take_extra(&mut self) {
+        let user = self.core.core.outside();
+        let card = self.save.as_ref().and_then(|(path, _)| card_of(path));
+        let taken = card.zip(user).map(|(card, user)| take_extra(card, &user));
+        if let Some(Err(error)) = taken {
+            self.event(Event::Trouble(error.to_string()));
+        }
+    }
+
+    fn bring_back(&mut self) {
+        let from = self.core.core.outside();
+        let brought = from.zip(self.home.as_ref());
+        if let Some(Err(error)) = brought.map(|(from, home)| bring_back(&from, home)) {
+            self.event(Event::Trouble(error.to_string()));
+        }
     }
 
     fn note_format(&mut self) {
@@ -662,12 +691,9 @@ impl Cabin {
     }
 
     pub(crate) fn go_back(&mut self, origin: &Origin) -> Result<(), String> {
-        let (is_new, format) = (origin.save.is_none(), origin.format);
         let adopted = self.core.protect(|core| {
-            if is_new {
-                core.adopt_save(false, None)?;
-            }
-            core.adopt_save(true, format)
+            core.wipe_save()?;
+            core.adopt_save(true, origin.format)
         })?;
         adopted.map_err(|error| error.to_string())?;
         if let Some(save) = &origin.save {
@@ -692,6 +718,7 @@ impl Cabin {
     }
 
     fn finish(&mut self) -> Result<(), Lost> {
+        self.bring_back();
         self.flush().map_err(|error| Lost {
             error,
             data: self.core.save_data(),
@@ -925,8 +952,10 @@ fn prepare(
     let exists = save.is_some_and(Path::is_file);
     let note = save.filter(|_| exists).and_then(note_path);
     let note = note.and_then(|note| std::fs::read(note).ok()?.try_into().ok());
-    let adopted = core.protect(|core| core.adopt_save(exists, note))?;
-    adopted.map_err(|error| error.to_string())?;
+    if origin.is_none() {
+        let adopted = core.protect(|core| core.adopt_save(exists, note))?;
+        adopted.map_err(|error| error.to_string())?;
+    }
     let save = match save {
         Some(path) => Some((path.to_owned(), SaveFile::open(path, &mut core)?)),
         None => None,
@@ -952,10 +981,13 @@ fn prepare(
         shown: None,
         started: None,
         guest: None,
+        home: None,
     };
     cabin.save_mark = cabin.core.mark();
     if let Some(origin) = origin {
         cabin.join(origin)?;
+    } else {
+        cabin.take_extra();
     }
     Ok(cabin)
 }
@@ -1041,15 +1073,19 @@ impl Game {
     pub(crate) fn give_save(&self, chosen: &Game) -> Result<(), String> {
         let held = Arc::new(Mutex::new(None));
         let taken = Arc::clone(&held);
-        self.call(move |cabin| {
+        let home = self.call(move |cabin| {
             if let Some((path, save)) = &mut cabin.save {
                 save.back_up_first(with_suffix(path, HUNT_BACKUP));
             }
             let _ = cabin.flush();
             *locked(&taken) = cabin.save.take();
+            cabin.core.core.outside()
         })?;
         let given = Arc::clone(&held);
-        let done = chosen.call(move |cabin| cabin.save = locked(&given).take());
+        let done = chosen.call(move |cabin| {
+            cabin.save = locked(&given).take();
+            cabin.home = home;
+        });
         done.inspect_err(|_| {
             let _ = self.call(move |cabin| {
                 if let Some(save) = locked(&held).take() {

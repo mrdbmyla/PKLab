@@ -455,6 +455,18 @@ impl HostArchive {
         Ok(())
     }
 
+    /// removes a save nobody needs back, w/o the copy a delete keeps
+    pub fn wipe(&self) -> Result<(), ResultCode> {
+        for suffix in [PENDING, COMMITTED, DONE, ""] {
+            let folder = beside(&self.root, suffix);
+            if folder.exists() {
+                std::fs::remove_dir_all(&folder).map_err(|error| io_error("clearing", &self.root, error))?;
+            }
+        }
+        let _ = std::fs::remove_file(self.format_path());
+        Ok(())
+    }
+
     /// what the archive was formatted w/, None if it never was
     pub fn format_info(&self) -> Option<FormatInfo> {
         if !self.exists() {

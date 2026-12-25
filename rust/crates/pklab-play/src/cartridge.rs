@@ -86,6 +86,10 @@ pub trait Core: Emulator {
         Ok(())
     }
 
+    fn wipe_save(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn adopt_save(&mut self, _exists: bool, _format: Option<[u8; 16]>) -> Result<(), Error> {
         Ok(())
     }
@@ -160,6 +164,10 @@ impl Core for Nintendo3Ds {
 
     fn copy_outside(&mut self, from: &Path) -> Result<(), Error> {
         Nintendo3Ds::copy_outside(self, from)
+    }
+
+    fn wipe_save(&mut self) -> Result<(), Error> {
+        Nintendo3Ds::wipe_save(self)
     }
 
     fn adopt_save(&mut self, exists: bool, format: Option<[u8; 16]>) -> Result<(), Error> {

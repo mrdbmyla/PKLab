@@ -2,7 +2,7 @@ use pklab_emu::save_file::{SaveFile, Saved};
 use pklab_emu::{Emulator, Error, Frame};
 use std::fs;
 
-struct Fake(Vec<u8>, bool);
+struct Fake(Vec<u8>, bool, bool);
 
 impl Emulator for Fake {
     fn run_frame(&mut self, _: u32) {}
@@ -32,6 +32,9 @@ impl Emulator for Fake {
         self.0.copy_from_slice(data);
         Ok(())
     }
+    fn saves_at_once(&self) -> bool {
+        self.2
+    }
     fn save_state(&mut self) -> Result<Vec<u8>, Error> {
         Ok(vec![])
     }
@@ -51,7 +54,7 @@ fn writes_once_the_game_has_finished() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     assert_eq!(core.0, [1; 64]);
     assert_eq!(run(&mut file, &mut core, 300), 0);
@@ -66,10 +69,22 @@ fn writes_once_the_game_has_finished() {
 }
 
 #[test]
+fn a_save_made_at_once_is_written_at_the_first_look() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("jeu.sav");
+    let mut core = Fake(vec![0; 64], true, true);
+    let mut file = SaveFile::open(&path, &mut core).unwrap();
+    core.0[0] = 2;
+    assert_eq!(run(&mut file, &mut core, 30), 1);
+    assert_eq!(fs::read(&path).unwrap(), core.0);
+    assert_eq!(run(&mut file, &mut core, 90), 0);
+}
+
+#[test]
 fn writes_even_if_the_data_never_settles() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     let writes = (0..700)
         .filter(|i: &u32| {
@@ -88,7 +103,7 @@ fn the_asked_backup_is_made_before_the_first_write_only() {
     let folder = tempfile::tempdir().unwrap();
     let (path, backup) = (folder.path().join("jeu.sav"), folder.path().join("garde"));
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     file.back_up_first(backup.clone());
     assert_eq!(file.flush(&mut core), Ok(Saved::Unchanged));
@@ -112,7 +127,7 @@ fn a_bad_file_is_never_overwritten() {
     let path = folder.path().join("jeu.sav");
     for size in [0, 63, 65] {
         fs::write(&path, vec![3; size]).unwrap();
-        assert!(SaveFile::open(&path, &mut Fake(vec![0; 64], true)).is_err());
+        assert!(SaveFile::open(&path, &mut Fake(vec![0; 64], true, false)).is_err());
         assert_eq!(fs::read(&path).unwrap(), vec![3; size]);
     }
 }
@@ -121,7 +136,7 @@ fn a_bad_file_is_never_overwritten() {
 fn a_failed_write_is_reported_and_tried_again() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     core.0.fill(9);
     fs::create_dir(&path).unwrap();
@@ -143,7 +158,7 @@ fn a_file_changed_by_another_program_is_kept_aside() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.v1.sav");
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     for (other, game) in [(vec![5; 64], 2), (vec![6; 10], 3), (vec![], 4)] {
         fs::write(&path, &other).unwrap();
@@ -171,7 +186,7 @@ fn a_file_changed_by_another_program_is_kept_aside() {
 fn a_file_created_by_another_program_is_kept_aside() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     assert_eq!(file.flush(&mut core), Ok(Saved::Unchanged));
     assert!(!path.exists());
@@ -185,7 +200,7 @@ fn a_file_created_by_another_program_is_kept_aside() {
 fn the_same_data_written_by_another_program_is_not_a_conflict() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     core.0.fill(8);
     fs::write(&path, [8; 64]).unwrap();
@@ -198,7 +213,7 @@ fn a_missing_file_is_written_again() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     fs::remove_file(&path).unwrap();
     assert_eq!(file.flush(&mut core), Ok(Saved::Recreated));
@@ -214,7 +229,7 @@ fn a_backup_made_before_a_failed_write_is_still_reported() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     fs::write(&path, [5; 64]).unwrap();
     core.0.fill(2);
@@ -241,7 +256,7 @@ fn a_core_without_save_never_empties_the_file() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");
     fs::write(&path, [1; 64]).unwrap();
-    let mut core = Fake(vec![0; 64], true);
+    let mut core = Fake(vec![0; 64], true, false);
     let mut file = SaveFile::open(&path, &mut core).unwrap();
     core.1 = false;
     assert_eq!(run(&mut file, &mut core, 900), 0);

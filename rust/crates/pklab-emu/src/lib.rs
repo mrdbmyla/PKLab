@@ -64,6 +64,9 @@ pub trait Emulator {
     fn write(&mut self, address: u32, data: &[u8]);
     fn save_data(&mut self) -> Option<Vec<u8>>;
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error>;
+    fn saves_at_once(&self) -> bool {
+        false
+    }
     fn save_state(&mut self) -> Result<Vec<u8>, Error>;
     fn load_state(&mut self, data: &[u8]) -> Result<(), Error>;
     fn set_touch(&mut self, _point: Option<(u16, u16)>) {}

@@ -1,6 +1,7 @@
 use crate::{Emulator, Error, Frame};
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use std::fs::{copy, create_dir_all, read_dir, remove_dir_all, File, OpenOptions};
+use pklab_save::file::Pending;
+use std::fs::{copy, create_dir_all, read, read_dir, remove_dir_all, File, OpenOptions};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -128,6 +129,59 @@ fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn add_files(from: &Path, to: &Path, wanted: &dyn Fn(&Path, &Path) -> bool) -> std::io::Result<()> {
+    create_dir_all(to)?;
+    for entry in read_dir(from)? {
+        let entry = entry?;
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type()?.is_dir() {
+            add_files(&from, &to, wanted)?;
+        } else if wanted(&from, &to) {
+            Pending::write(&to, &read(&from)?)?.replace(&to)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn bring_back(from: &Path, to: &Path) -> std::io::Result<()> {
+    let differs = |from: &Path, to: &Path| read(from).ok() != read(to).ok();
+    let folders = OUTSIDE.iter().filter(|name| from.join(name).is_dir());
+    let mut folders = folders.map(|name| (from.join(name), to.join(name)));
+    folders.try_for_each(|(from, to)| add_files(&from, &to, &differs))
+}
+
+pub fn take_extra(card: &Path, user: &Path) -> std::io::Result<()> {
+    let from = card.join("extdata").join("00000000");
+    if !from.is_dir() {
+        return Ok(());
+    }
+    let changed = |path: &Path| path.metadata()?.modified();
+    for entry in read_dir(from)? {
+        let entry = entry?;
+        let id = u32::from_str_radix(&entry.file_name().to_string_lossy(), 16);
+        let files = entry.path().join("user");
+        let Some(id) = id.ok().filter(|_| files.is_dir()) else {
+            continue;
+        };
+        let folder = user.join("extdata").join(format!("{id:016X}"));
+        let (format, mark) = (
+            folder.with_extension("format"),
+            folder.with_extension("azahar"),
+        );
+        let last = changed(&mark).ok();
+        let is_new = |from: &Path, to: &Path| {
+            !to.exists() && last.is_none_or(|last| changed(from).is_ok_and(|time| time > last))
+        };
+        add_files(&files, &folder, &is_new)?;
+        let given = entry.path().join("metadata");
+        if !format.exists() && given.is_file() {
+            Pending::write(&format, &read(given)?)?.replace(&format)?;
+        }
+        Pending::write(&mark, &[])?.replace(&mark)?;
+    }
+    Ok(())
+}
+
 fn axis(value: i16) -> f32 {
     (f32::from(value) / f32::from(i16::MAX)).max(-1.0)
 }
@@ -241,6 +295,10 @@ impl Nintendo3Ds {
             return Ok(());
         }
         save.delete().map_err(|_| self.storage())
+    }
+
+    pub fn wipe_save(&mut self) -> Result<(), Error> {
+        self.save().wipe().map_err(|_| self.storage())
     }
 
     pub fn outside(&self) -> &Path {
@@ -436,6 +494,10 @@ impl Emulator for Nintendo3Ds {
                 None
             }
         }
+    }
+
+    fn saves_at_once(&self) -> bool {
+        true
     }
 
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error> {

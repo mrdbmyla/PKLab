@@ -398,6 +398,49 @@ fn a_new_3ds_game_restarts_without_the_save_made_in_the_hunt() {
     assert_eq!(read(bench.save()).unwrap(), [9; 4096]);
 }
 
+#[test]
+fn a_hunt_leaves_no_copy_of_the_saves_of_its_consoles() {
+    let bench = Bench::new(Some(1));
+    for _ in 0..2 {
+        let hunt = bench.hunt();
+        for _ in 0..2 {
+            bench.saves_in_the_four();
+            reloaded(&hunt);
+            for console in 2..=5 {
+                assert_eq!(read(bench.inside(console)).unwrap(), [1; 4096]);
+            }
+        }
+        bench.saves_in_the_four();
+        hunt.quit().unwrap().close().unwrap();
+    }
+    let kept = |console: &usize| bench.user(*console).join("savedata-secours").exists();
+    assert_eq!((2..=5).filter(kept).count(), 0);
+}
+
+#[test]
+fn the_extra_data_of_the_kept_3ds_game_is_there_the_next_time() {
+    let bench = Bench::new(Some(1));
+    let extra = |console: usize, name: &str| {
+        let folder = bench.user(console).join("extdata").join("0055D");
+        folder.join("btvideo").join(name)
+    };
+    create_dir_all(extra(1, "000").parent().unwrap()).unwrap();
+    write(extra(1, "000"), b"old").unwrap();
+    write(extra(1, "001"), b"stays").unwrap();
+    let hunt = bench.hunt();
+    for console in 2..=5 {
+        write(extra(console, "000"), [8; 9]).unwrap();
+        write(extra(console, "002"), [8; 7]).unwrap();
+    }
+    assert_eq!(read(extra(1, "000")).unwrap(), b"old");
+    hunt.keep(1).unwrap();
+    hunt.take_kept().unwrap().close().unwrap();
+    drop(hunt);
+    assert_eq!(read(extra(1, "000")).unwrap(), [8; 9]);
+    assert_eq!(read(extra(1, "001")).unwrap(), b"stays");
+    assert_eq!(read(extra(1, "002")).unwrap(), [8; 7]);
+}
+
 fn wanted(name: &str) -> PathBuf {
     std::env::var(name).unwrap().into()
 }
