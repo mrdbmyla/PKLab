@@ -3,10 +3,12 @@ use pklab_coop::gb::device::Device;
 use pklab_emu::ctr::{use_fast_cores, Nintendo3Ds, Options};
 use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator, Error};
 use pklab_live::console::Console;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once};
 
 const CONSOLES: usize = 8;
+const HEADER: u64 = 0x200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -74,6 +76,8 @@ pub trait Core: Emulator {
         None
     }
 
+    fn stand_for(&mut self, _header: &[u8]) {}
+
     fn adopt_save(&mut self, _exists: bool, _format: Option<[u8; 16]>) -> Result<(), Error> {
         Ok(())
     }
@@ -110,6 +114,10 @@ impl Core for NintendoDs {
 
     fn set_lid_closed(&mut self, closed: bool) {
         NintendoDs::set_lid_closed(self, closed);
+    }
+
+    fn stand_for(&mut self, header: &[u8]) {
+        NintendoDs::stand_for(self, header);
     }
 
     fn with_depth(&self, work: &mut dyn FnMut(Option<Depth>)) {
@@ -208,6 +216,22 @@ impl Cartridge {
             path: None,
             build: Arc::new(build),
         }
+    }
+
+    pub fn standing_for(self, original: &Path) -> Result<Self, String> {
+        let mut header = Vec::new();
+        std::fs::File::open(original)
+            .and_then(|rom| rom.take(HEADER).read_to_end(&mut header))
+            .map_err(|error| error.to_string())?;
+        let build = Arc::clone(&self.build);
+        Ok(Self {
+            build: Arc::new(move || {
+                let mut core = build()?;
+                core.stand_for(&header);
+                Ok(core)
+            }),
+            ..self
+        })
     }
 
     pub(crate) fn build(&self) -> Result<Box<dyn Core>, String> {

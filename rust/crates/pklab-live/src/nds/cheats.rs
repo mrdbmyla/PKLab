@@ -6,6 +6,7 @@ use crate::tables::{Edits, EXP_CODE4, EXP_CODE5};
 use pklab_save::data::move_pp;
 use pklab_save::pk::{pk45_pack, pk45_unpack, PK45_BOX};
 use regex::bytes::Regex;
+use std::collections::BTreeSet;
 
 const EXP_AT: u32 = 0x0219_0000;
 const EXP_SIZE: usize = 0xD_0000;
@@ -224,6 +225,48 @@ impl Reader {
             }
         }
         Ok(())
+    }
+
+    pub fn faint_party(
+        &self,
+        ram: &mut dyn MainRam,
+        party: u32,
+        identities: &BTreeSet<String>,
+    ) -> Result<usize, Failure> {
+        let count = View::new(ram.bytes()).u32(party.wrapping_sub(4))?;
+        if !(1..=PARTY_SLOTS).contains(&count) {
+            return Ok(0);
+        }
+        let mut slots = vec![];
+        for i in 0..count {
+            let at = party.wrapping_add(i * self.game.slot);
+            let raw = View::new(ram.bytes()).bytes(at, self.game.slot as usize)?;
+            let identity = format!("p{}", u32_at(raw, 0).unwrap_or_default());
+            slots.push((at, raw.to_vec(), identity));
+        }
+        let mut done = 0;
+        for (at, raw, identity) in &slots {
+            let twins = slots.iter().filter(|slot| slot.2 == *identity).count();
+            if twins > 1 || !identities.contains(identity) {
+                continue;
+            }
+            let mut pk = pk45_unpack(raw).map_err(|_| Failure::BadParty)?;
+            if pk45_pack(&pk).ok().as_ref() != Some(raw) || pk.tail.len() < PARTY_EXTRA {
+                continue;
+            }
+            if u16_at(&pk.tail, 6) == Some(0) {
+                continue;
+            }
+            for (at, byte) in pk.tail.iter_mut().take(8).enumerate() {
+                if !(4..6).contains(&at) {
+                    *byte = 0;
+                }
+            }
+            let fainted = pk45_pack(&pk).map_err(|_| Failure::BadParty)?;
+            write(ram, *at, &fainted)?;
+            done += 1;
+        }
+        Ok(done)
     }
 
     fn give(&self, ram: &mut dyn MainRam, pocket: u32, item: u16) -> Result<(), Failure> {

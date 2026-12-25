@@ -1,9 +1,11 @@
 use crate::app::{held, App};
 use crate::lens::{Darkroom, Lens};
-use crate::parley::{Ask, Parley};
+use crate::parley::{Around, Ask, Parley};
 use crate::soul::Diary;
 use crate::stage::Stage;
+use crate::trades::Tale;
 use crate::{gate, social, spectate, trades};
+use pklab_coop::bw2::story::Story;
 use pklab_coop::dialogue::{Request, BATTLE_GROUP};
 use pklab_coop::ds::frame::Zones;
 use pklab_coop::ds::local::Local;
@@ -13,7 +15,8 @@ use pklab_coop::links::{map_links, offsets, Links};
 use pklab_coop::partner::{Partner, Screen, Sprite};
 use pklab_coop::place::{partners, Place, Player};
 use pklab_coop::plate::{
-    battle_icon_frame, render_plate, small_color, small_name, trade_sprite, Look, Shape,
+    battle_icon_frame, render_plate, small_color, small_name, trade_icon_frame, trade_sprite, Look,
+    Shape,
 };
 use pklab_coop::talk::Edge;
 use pklab_coop::text::Font;
@@ -27,7 +30,8 @@ use pklab_net::soul_link::SoulLink;
 use pklab_net::spectator::{BattleSpectator, Link as Share};
 use pklab_net::trade_any::gen_of;
 use pklab_play::live::Glance;
-use pklab_play::{Core, Guest, Link, Sight};
+use pklab_play::{Cartridge, Core, Guest, Link, Sight};
+use pklab_rom::bw2_coop_patch::Prepared;
 use pklab_wire::clock::monotonic;
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::value::{Dict, Value as Wire};
@@ -36,6 +40,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
+use white2::{is_sequel, Crossing, Kit, Meeting};
 
 const TURN: Duration = Duration::from_millis(64);
 const STATE_EVERY: Duration = Duration::from_millis(1500);
@@ -61,7 +66,9 @@ const OVER: [&str; 3] = [
     "coop_session_closed",
 ];
 
-type Log = Arc<dyn Fn(&str) + Send + Sync>;
+mod white2;
+
+pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct Deck {
     pub session: String,
@@ -290,8 +297,12 @@ impl Guest for Handheld {
         self.deck.lens.film(screen);
         let overlay = &self.overlay;
         let peer_at = |x, y| overlay.peer_at(x, y).map(str::to_string);
-        self.parley
-            .paint(screen, &shown, (is_placed, sight.fighting), peer_at);
+        self.parley.paint(
+            screen,
+            &shown,
+            Around::at(is_placed, sight.fighting),
+            peer_at,
+        );
     }
 }
 
@@ -354,7 +365,7 @@ impl Guest for Dual {
         self.walk(core, screen);
         let overlay = &self.overlay;
         let peer_at = |x, y| overlay.as_ref()?.peer_at(x, y).map(str::to_string);
-        let state = (self.spot.is_some(), self.glance.in_battle());
+        let state = Around::at(self.spot.is_some(), self.glance.in_battle());
         self.parley.paint(screen, &self.shown, state, peer_at);
     }
 }
@@ -414,6 +425,7 @@ struct Party {
     is_host: bool,
     links: Vec<(String, String, AutomaticMovement)>,
     members: Dict,
+    me: String,
 }
 
 fn dict<'a>(data: &'a Dict, key: &str) -> Result<&'a Dict> {
@@ -429,6 +441,7 @@ impl Party {
             host,
             links: vec![],
             members: Dict::new(),
+            me: me.into(),
         };
         party.configure(state)?;
         Ok(party)
@@ -500,30 +513,36 @@ impl Party {
         links.collect()
     }
 
-    fn exchange(
+    fn poses(
         &mut self,
         sequence: u64,
         pose: Option<&Pose>,
         battle: bool,
         watched: Option<&str>,
-    ) -> Vec<Player> {
+    ) -> Vec<(String, Option<Pose>)> {
         let mut poses = vec![];
         for (peer, _, link) in &mut self.links {
             let met = link.exchange(sequence, pose, battle, watched == Some(peer));
-            poses.push(met.unwrap_or_else(|_| link.last_pose(pose)));
+            let met = met.unwrap_or_else(|_| link.last_pose(pose));
+            poses.push((peer.clone(), met));
         }
-        if !self.is_linked() {
-            return vec![];
+        if self.is_linked() {
+            poses
+        } else {
+            vec![]
         }
-        let met = self.links.iter().zip(poses);
-        let met = met.filter_map(|((peer, _, link), pose)| {
+    }
+
+    fn players(&self, met: &[(String, Option<Pose>)]) -> Vec<Player> {
+        let met = self.links.iter().zip(met);
+        let met = met.filter_map(|((peer, _, link), (_, pose))| {
             let (member, nickname) = self.named(peer).filter(|_| link.connected())?;
             Some(Player {
                 peer: peer.clone(),
                 nickname: nickname.into(),
                 battle: link.is_battling(),
                 color: member.get("nameColor").as_str().map(Into::into),
-                pose,
+                pose: pose.clone(),
                 raw: link.peer_pose().cloned(),
             })
         });
@@ -596,6 +615,7 @@ pub struct Boarding {
     game: &'static str,
     rom: Vec<u8>,
     deck: Arc<Deck>,
+    kit: Option<Kit>,
 }
 
 impl Boarding {
@@ -606,14 +626,19 @@ impl Boarding {
         rom: &Path,
         collide: bool,
     ) -> Result<Self> {
-        if matches!(game, "POKEMON B2" | "POKEMON W2") {
-            return refuse("coop_direct_unreachable");
-        }
-        let state = state(social, session)?;
-        let is_open = state.get("game").equals_str(game) && !state.get("closed").truthy();
-        if !is_open || !state.has("links") {
-            return refuse("coop_incompatible_rom");
-        }
+        let kit = is_sequel(game).then(|| Kit::open(rom)).transpose()?;
+        let state = if kit.is_some() {
+            let state = white2::state(social, session, game)?;
+            white2::may_board(&state)?;
+            state
+        } else {
+            let state = state(social, session)?;
+            let is_open = state.get("game").equals_str(game) && !state.get("closed").truthy();
+            if !is_open || !state.has("links") {
+                return refuse("coop_incompatible_rom");
+            }
+            state
+        };
         let me = social.seen().me.as_str().map(str::to_string);
         let me = me.unwrap_or_default();
         let member = state.get("members").as_dict();
@@ -623,23 +648,62 @@ impl Boarding {
         }
         let mut party = Party::new(social, &me, &state)?;
         party.wait_for_host()?;
-        let rom = std::fs::read(rom).map_err(|error| Error::Storage(error.to_string()))?;
+        let rom = if kit.is_some() {
+            vec![]
+        } else {
+            std::fs::read(rom).map_err(|error| Error::Storage(error.to_string()))?
+        };
         Ok(Self {
             party,
             game,
             rom,
             deck: Arc::new(Deck::new(session, collide)),
+            kit,
         })
     }
 
-    fn guest(&self, glance: &Glance, ground: &Ground) -> Option<Box<dyn Guest>> {
+    pub fn prepare(&mut self, base: &Path, log: &dyn Fn(&str)) {
+        if let Some(kit) = &mut self.kit {
+            kit.prepare(base, log);
+        }
+    }
+
+    pub fn cartridge(
+        &self,
+        rom: &Path,
+        open: impl Fn(&Path) -> std::result::Result<Cartridge, String>,
+    ) -> std::result::Result<Cartridge, String> {
+        match &self.kit {
+            Some(kit) => kit.cartridge(open),
+            None => open(rom),
+        }
+    }
+
+    pub fn take_prepared(&mut self) -> Option<Prepared> {
+        self.kit.as_mut()?.take_prepared()
+    }
+
+    pub fn tale(&self) -> Option<Tale> {
+        let kit = self.kit.as_ref()?;
+        Some(Tale {
+            deck: Arc::clone(&self.deck),
+            rom: kit.rom.clone(),
+            story: Arc::<Story>::clone(&kit.story),
+        })
+    }
+
+    fn guest(&mut self, glance: &Glance, ground: &Ground, log: &Log) -> Option<Box<dyn Guest>> {
         let deck = Arc::clone(&self.deck);
         let parley = Parley::new(
             &ground.stage,
             &self.party.social,
             &deck,
             ground.errand(&deck),
+            self.kit.is_none(),
         );
+        if let Some(kit) = self.kit.take() {
+            return Some(Box::new(kit.guest(&deck, parley, glance, log)));
+        }
         let generation = gen_of(self.game)?;
         if generation <= 3 {
             return Some(Box::new(Handheld {
@@ -671,7 +735,7 @@ impl Boarding {
         }))
     }
 
-    fn crew_up(&self, link: &Link, glance: &Glance, ground: &Ground) {
+    fn crew_up(&self, link: &Link, glance: &Glance, ground: &Ground, log: &Log) {
         let social = &self.party.social;
         let stage = spectate::Party {
             deck: Arc::downgrade(&self.deck),
@@ -685,6 +749,7 @@ impl Boarding {
             deck: Arc::downgrade(&self.deck),
             glance: glance.clone(),
             rom: ground.rom.clone(),
+            faints: is_sequel(self.game).then(|| Arc::clone(log)),
         };
         let lang = ground.app.upgrade();
         let lang = lang.map(|app| app.speech.dictionary(&app.log));
@@ -699,21 +764,39 @@ impl Boarding {
     }
 
     pub fn sail(
-        self,
+        mut self,
         link: &Link,
         glance: Glance,
         log: Log,
         ground: &Ground,
     ) -> std::result::Result<Crew, String> {
-        let guest = self.guest(&glance, ground).ok_or("coop_incompatible_rom")?;
-        self.crew_up(link, &glance, ground);
+        let meeting = self.kit.as_ref().map(|kit| Arc::clone(&kit.meeting));
+        let guest = self
+            .guest(&glance, ground, &log)
+            .ok_or("coop_incompatible_rom")?;
+        self.crew_up(link, &glance, ground, &log);
         link.post(move |scene| scene.board(Some(guest)));
-        let crew = Crew(Arc::clone(&self.deck));
-        let (party, deck) = (self.party, self.deck);
+        let crew = Crew {
+            deck: Arc::clone(&self.deck),
+            way_out: meeting.clone().zip(Some(link.clone())),
+        };
+        let (party, deck, game, link) = (self.party, self.deck, self.game, link.clone());
         std::thread::Builder::new()
             .name("pklab-coop".into())
             .spawn(move || {
-                sail(party, &deck, &glance, &log);
+                match &meeting {
+                    Some(meeting) => {
+                        let crossing = Crossing {
+                            deck: &deck,
+                            meeting,
+                            glance: &glance,
+                            link: &link,
+                            log: &log,
+                        };
+                        crossing.sail(party, game);
+                    }
+                    None => sail(party, &deck, &glance, &log),
+                }
                 deck.end(&glance);
             })
             .map_err(|_| "coop_direct_unreachable")?;
@@ -751,13 +834,13 @@ fn turn(
     let pose = here.as_ref().and_then(Place::pose);
     let spectator = deck.spectator.get();
     let watched = spectator.and_then(|spectator| spectator.watched_peer());
-    let players = party.exchange(
+    let met = party.poses(
         sequence_now(),
         pose.as_ref(),
         is_fighting,
         watched.as_deref(),
     );
-    *held(&deck.players) = players;
+    *held(&deck.players) = party.players(&met);
     *held(&deck.links) = party.shares();
     if let Some(spectator) = spectator {
         spectator.sync()?;
@@ -790,19 +873,25 @@ fn sail(mut party: Party, deck: &Deck, glance: &Glance, log: &Log) {
     }
 }
 
-pub struct Crew(Arc<Deck>);
+pub struct Crew {
+    deck: Arc<Deck>,
+    way_out: Option<(Arc<Meeting>, Link)>,
+}
 
 impl Crew {
     pub fn deck(&self) -> Arc<Deck> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.deck)
     }
 }
 
 impl Drop for Crew {
     fn drop(&mut self) {
-        self.0.closed.store(true, Ordering::Relaxed);
-        if let Some(spectator) = self.0.spectator.get() {
+        self.deck.closed.store(true, Ordering::Relaxed);
+        if let Some(spectator) = self.deck.spectator.get() {
             spectator.close();
+        }
+        if let Some((meeting, link)) = &self.way_out {
+            meeting.wait_for_the_way_out(link);
         }
     }
 }

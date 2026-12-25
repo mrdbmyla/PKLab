@@ -174,6 +174,7 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - Relais, `social_coop.py:171` : `kicked_links` non validé, erreur 503 ou coupure. `social_coop.py:351` : `TransportPackets.pairs` purgé trop tard.
 - Relais, `social_relay.py:44` : code refusé si ses tirets dépassent 16 caractères.
 - Coop Noire 2/Blanche 2, `coop_trade_files._live_words` : un don ou une vente de Pokémon d'équipe (sans Pokémon en retour) avec une équipe de 2 ou 3 réécrit toute la zone d'équipe (216 à 324 mots) et dépasse les 1 756 octets du crochet (« White 2 command is too large »). L'autre joueur est servi, l'écriture en jeu échoue à chaque reprise. Vu sur le banc Rust, taille mesurée avec le code Python ; à 6 Pokémon l'écriture tient.
+- Coop Noire 2/Blanche 2 : un état rapide fait en coop puis repris seul garde le partenaire affiché, immobile (vu en Rust, Python pareil d'après le code). Après un arrêt brutal, le dossier `bw2-<hex>` (512 Mo) reste sur le disque.
 - Page du spectateur, `data/social.js:479` : appelle `typeTagList`, retirée de `pklab.html` par 661ff66 (22/12). Dès que l'équipe du joueur arrive, l'affichage s'arrête sans message : ni équipe ni tchat. Touche la 1.0.7 Python et la version Rust (même page) ; la 1.0.6 contient encore la fonction. Vu en vraie fenêtre Rust, NON rejoué dans le PKLab Python.
 - Spectateur, `app.py:7940` : la disposition « spectating » n'est appliquée qu'aux jeux DS. En partie GB ou GBA, le jeu reste affiché par-dessus le direct (vu en vraie fenêtre Rust, même condition).
 - `coop_spectator.py:253` : `notify_watched_player` n'est jamais appelé, un message privé de spectateur ne fait pas de bulle.
@@ -198,16 +199,16 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_i18n.py` | 184 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_strat_sets.py` | 225 | pklab-rom | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
-| `bw2_coop_actor.py` | 438 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
-| `bw2_coop_live.py` | 226 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
-| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
-| `bw2_coop_party.py` | 280 | pklab-coop | en partie | premier lot (4568ad2) ; marche à deux et échanges vus dans le vrai Blanche 2 ; objets, argent et Noir 2 NON testés ; NON branché |
-| `bw2_coop_patch.py` | 195 | pklab-rom | porté | `pklab-rom` et `pklab-save` ; 107 cas et 11 ROMs identiques, rapporté ; aucune partie coop jouée |
+| `bw2_coop_actor.py` | 438 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; Noire 2 et plus de deux joueurs NON testés |
+| `bw2_coop_live.py` | 226 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; échanges complets vus sans fenêtre, dont objets et argent ; Noire 2 NON testé |
+| `bw2_coop_nameplate.py` | 785 | pklab-coop | porté | comparé à Python (230 490 actions) ; branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; écarts voulus : aucun envoi depuis un dialogue fermé, petite police |
+| `bw2_coop_party.py` | 280 | pklab-coop | porté | branché (`crew/white2.rs`) ; vu en vraie fenêtre Blanche 2, autre joueur simulé ; Noire 2 et plus de deux joueurs NON testés |
+| `bw2_coop_patch.py` | 195 | pklab-rom | porté | 107 cas et 11 ROMs identiques, rapporté ; copie préparée lancée puis effacée en vraie fenêtre Blanche 2 |
 | `bw2_coop_rom.py` | 242 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `bw2_coop_story.py` | 117 | pklab-coop | en partie | premier lot (4568ad2) ; victoires partagées désactivées comme dans PKLab ; NON branché |
+| `bw2_coop_story.py` | 117 | pklab-coop | porté | branché ; victoires partagées désactivées comme dans PKLab |
 | `capture.py` | 556 | pklab-app | porté | `pklab-rom/src/capture` ; 1 500 situations et 47 ROMs, pourcentages identiques, rapporté |
 | `check_release.py` | 162 | pklab-update | testé | remplacé par `pklab-livraison verifier` ; la version Python ne lit pas un exe Rust |
-| `coop_any.py` | 145 | pklab-coop | en partie | position des jeux portée (4568ad2) ; NON branché |
+| `coop_any.py` | 145 | pklab-coop | en partie | position et dialogues branchés, vus en vraie fenêtre ; liaison de deux consoles 2G/3G à faire |
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-coop | porté | `ds/touch.rs` ; branché dans l'application ; marche à deux en vraie fenêtre OK |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |

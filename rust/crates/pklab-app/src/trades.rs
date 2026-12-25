@@ -1,4 +1,5 @@
 use crate::app::{held, App};
+use crate::crew::Deck;
 use crate::paths::Paths;
 use crate::py;
 use crate::settings::Edits;
@@ -26,12 +27,20 @@ const EVERY: Duration = Duration::from_secs(2);
 const RESTS: u32 = 5;
 
 #[derive(Clone)]
+pub struct Tale {
+    pub deck: Arc<Deck>,
+    pub rom: PathBuf,
+    pub story: Arc<dyn LiveStory>,
+}
+
+#[derive(Clone)]
 pub struct Table {
     pub save: PathBuf,
     pub run: String,
     pub link: Link,
     pub glance: Glance,
     pub hunting: bool,
+    pub tale: Option<Tale>,
 }
 
 #[derive(Default)]
@@ -131,8 +140,13 @@ impl Console for Counter {
         self.edits.record(&py::text(save));
     }
 
-    fn story(&self, _: Option<&Path>, _: &str) -> Option<(PathBuf, Arc<dyn LiveStory>)> {
-        None
+    fn story(&self, save: Option<&Path>, session: &str) -> Option<(PathBuf, Arc<dyn LiveStory>)> {
+        let table = self.booth.now().filter(|table| !table.link.is_stopped())?;
+        let is_its_save = save.is_none_or(|save| table.holds(save));
+        let tale = table
+            .tale
+            .filter(|tale| is_its_save && !tale.deck.is_closed() && tale.deck.session == session)?;
+        Some((tale.rom, tale.story))
     }
 
     fn live(&self, game: &str, disk: &[u8]) -> Result<Option<Box<dyn LiveSave>>> {

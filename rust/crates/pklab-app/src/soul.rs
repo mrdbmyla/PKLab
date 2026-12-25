@@ -1,4 +1,4 @@
-use crate::crew::Deck;
+use crate::crew::{Deck, Log};
 use crate::social::wire;
 use pklab_live::engine::species_name;
 use pklab_live::live::State;
@@ -16,6 +16,7 @@ pub struct Diary {
     pub deck: Weak<Deck>,
     pub glance: Glance,
     pub rom: String,
+    pub faints: Option<Log>,
 }
 
 fn now() -> f64 {
@@ -109,5 +110,15 @@ impl Tracker for Diary {
         species_name(u16::try_from(species).ok()?).map(Into::into)
     }
 
-    fn faint(&self, _: BTreeSet<String>) {}
+    fn faint(&self, identities: BTreeSet<String>) {
+        let Some(log) = &self.faints else {
+            return;
+        };
+        let done = self.glance.faint(&identities);
+        if done > 0 {
+            log(&format!(
+                "[Soul Link] {done} Pokémon d'un groupe perdu mis K.O."
+            ));
+        }
+    }
 }

@@ -304,3 +304,40 @@ pub(super) fn a_map_survives_a_failed_write(
     assert_eq!(&read(), wanted);
     assert_eq!(left(), [image.to_path_buf(), meta]);
 }
+
+#[test]
+fn only_the_lost_partner_faints_and_never_a_twin() {
+    let game = Game::of("POKEMON B2").unwrap();
+    let party = 0x0223_4000;
+    let team = |pids: [u32; 2]| {
+        let mut ram = vec![0; SIZE];
+        put32(&mut ram, party - 4, 2);
+        for (at, pid) in (party..).step_by(game.slot as usize).zip(pids) {
+            put(
+                &mut ram,
+                at,
+                &stored(pid, 25, 10, |_| {})[..game.slot as usize],
+            );
+        }
+        ram
+    };
+    let reader = Reader::new(game, 8);
+    let faint =
+        |ram: &mut Vec<u8>, lost: &str| reader.faint_party(ram, party, &[lost.to_string()].into());
+    let before = team([1, 2]);
+    let mut ram = before.clone();
+    assert_eq!(faint(&mut ram, "p1"), Ok(1));
+    let second = (party + game.slot - BASE) as usize;
+    assert!(ram[second..] == before[second..] && ram != before);
+    let raw = &ram[(party - BASE) as usize..][..game.slot as usize];
+    assert_eq!(decode(raw, 5, 8).unwrap().hp, 0);
+    let fainted = ram.clone();
+    assert_eq!(faint(&mut ram, "p1"), Ok(0));
+    assert!(ram == fainted);
+    let mut twins = team([7, 7]);
+    let before = twins.clone();
+    assert_eq!(faint(&mut twins, "p7"), Ok(0));
+    assert!(twins == before);
+    put32(&mut twins, party - 4, 7);
+    assert_eq!(faint(&mut twins, "p7"), Ok(0));
+}

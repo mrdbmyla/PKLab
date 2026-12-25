@@ -251,6 +251,12 @@ impl NintendoDs {
         })
     }
 
+    pub fn stand_for(&mut self, header: &[u8]) {
+        if let Some(header) = header.get(..HEADER_SIZE) {
+            self.cartridge = crc32(header);
+        }
+    }
+
     pub fn has_infrared(&self) -> bool {
         matches!(&self.core.ds_slot.spi, dust_core::ds_slot::spi::Spi::Flash(chip) if chip.has_ir())
     }

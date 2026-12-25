@@ -7,6 +7,7 @@ use pklab_coop::dialogue_draw::{DialogueView, Fonts};
 use pklab_coop::partner::{Partner, Screen};
 use pklab_coop::plate::trade_icon_frame;
 use pklab_coop::runtime::{self, Input, Keys, Press, Runtime, Zone};
+use pklab_coop::talk::Pose;
 use pklab_coop::text::Font;
 use pklab_coop::toast::{notice, Bubbles, Toasts};
 use pklab_net::client::SocialClient;
@@ -136,7 +137,29 @@ fn pressed<T: Copy>(table: &[(T, Keys)], is_down: impl Fn(T) -> bool) -> Keys {
     down.fold(0, |keys, (_, key)| keys | key)
 }
 
+#[derive(Clone, Copy, Default)]
+pub struct Around<'a> {
+    pub in_field: bool,
+    pub in_battle: bool,
+    pub may_lock: bool,
+    pub local: Option<&'a Pose>,
+    pub peers: &'a [(String, Option<Pose>)],
+    pub presses_a: bool,
+}
+
+impl Around<'_> {
+    pub fn at(in_field: bool, in_battle: bool) -> Self {
+        Self {
+            in_field,
+            in_battle,
+            may_lock: in_field && !in_battle,
+            ..Self::default()
+        }
+    }
+}
+
 pub struct Parley {
+    anywhere: bool,
     runtime: Runtime,
     stage: Arc<Stage>,
     social: Arc<SocialClient>,
@@ -153,7 +176,13 @@ pub struct Parley {
 }
 
 impl Parley {
-    pub fn new(stage: &Arc<Stage>, social: &Arc<SocialClient>, deck: &Arc<Deck>, ask: Ask) -> Self {
+    pub fn new(
+        stage: &Arc<Stage>,
+        social: &Arc<SocialClient>,
+        deck: &Arc<Deck>,
+        ask: Ask,
+        anywhere: bool,
+    ) -> Self {
         let (give_tools, ready) = channel();
         let (errands, asked) = channel::<Request>();
         let (give_answer, answers) = channel();
@@ -172,7 +201,8 @@ impl Parley {
             .spawn(work);
         stage.ear.take();
         Self {
-            runtime: Runtime::new(true),
+            anywhere,
+            runtime: Runtime::new(anywhere),
             stage: Arc::clone(stage),
             social: Arc::clone(social),
             deck: Arc::clone(deck),
@@ -210,9 +240,26 @@ impl Parley {
         can_show
     }
 
+    pub fn is_shown(&self) -> bool {
+        self.stage.layout().shown()
+    }
+
+    pub fn is_talking(&self) -> bool {
+        self.runtime.menu.active().is_some()
+    }
+
+    pub fn is_invited(&self, peer: &str) -> bool {
+        self.runtime.menu.invitation(peer).is_some()
+    }
+
+    pub fn cap(&self) -> Option<u8> {
+        let cap = self.social.seen().coop_cap;
+        u8::try_from(cap).ok().filter(|cap| *cap != 0)
+    }
+
     pub fn mark(&self, partners: &mut [Partner]) {
         for partner in partners.iter_mut().filter(|partner| !partner.battle) {
-            if self.runtime.menu.invitation(&partner.peer).is_some() {
+            if self.is_invited(&partner.peer) {
                 partner.invited = Some(trade_icon_frame(monotonic()));
             }
         }
@@ -231,7 +278,7 @@ impl Parley {
         &mut self,
         screen: &mut Screen,
         partners: &[Partner],
-        (in_field, in_battle): (bool, bool),
+        around: Around,
         peer_at: impl Fn(i32, i32) -> Option<String>,
     ) {
         if self.tools.is_none() {
@@ -280,8 +327,11 @@ impl Parley {
             now: monotonic(),
             visible: layout.shown() && self.tools.is_some(),
             focused: !layout.blocked(),
-            in_battle,
-            may_lock: in_field && !in_battle,
+            in_battle: around.in_battle || !self.anywhere && !around.in_field,
+            may_lock: around.may_lock,
+            game_a: around.presses_a,
+            local: around.local,
+            peers: around.peers,
             may_chat: true,
             keyboard: pressed(&KEYBOARD, |code| heard.codes.contains(&code)),
             pad: pressed(&PAD, |button| pad & button != 0),
@@ -290,10 +340,12 @@ impl Parley {
             friends: &friends,
             inbox_at,
             unread: &unread,
-            ..Input::default()
         };
         let output = self.runtime.step(&input);
         let (is_open, writing, waiting) = (output.locked, output.writing, output.notice);
+        if let Some(peer) = &output.watch {
+            self.deck.watch(peer);
+        }
         let content = output.screen.filter(|_| is_open);
         let zones = match (content, &mut self.tools) {
             (Some(content), Some(tools)) => tools.view.show(screen, content).to_vec(),
@@ -303,7 +355,7 @@ impl Parley {
         self.was_open = is_open;
         self.set_open(is_open, writing);
         self.announce(screen, waiting);
-        self.bubble(screen, layout.shown(), in_battle);
+        self.bubble(screen, layout.shown(), around.in_battle);
         while let Some(request) = self.runtime.take_request() {
             let _ = self.errands.send(request);
         }
@@ -389,7 +441,7 @@ mod tests {
             let social = SocialClient::with(folder.path(), profile, Box::new(Offline));
             let (stage, deck) = (Arc::default(), Arc::new(Deck::new("s", false)));
             let ask = Box::new(|_: &Request| Err("unavailable".to_string()));
-            let parley = Parley::new(&stage, &Arc::new(social), &deck, ask);
+            let parley = Parley::new(&stage, &Arc::new(social), &deck, ask, true);
             let partner = Partner {
                 peer: "p".into(),
                 nickname: "Bob".into(),
@@ -416,7 +468,7 @@ mod tests {
                 height: 160,
                 pixels: &mut pixels,
             };
-            let state = (true, in_battle);
+            let state = Around::at(true, in_battle);
             let peer_at = |x, _| (x < 50).then(|| "p".to_string());
             self.parley
                 .paint(&mut screen, &self.partners, state, peer_at);

@@ -449,3 +449,24 @@ fn sleep_ends_at_the_alarm() {
         assert_eq!(woken_by(&mut core), 1 << 7);
     }
 }
+
+#[test]
+fn a_prepared_copy_shares_the_states_of_its_original() {
+    let none = Program::default();
+    let original = idle();
+    let mut copy = original.clone();
+    copy[0x15E] ^= 1;
+    let mut solo = start(original.clone());
+    let mut coop = start(copy);
+    solo.run_frame(0);
+    let state = solo.save_state().unwrap();
+    assert!(coop.load_state(&state).is_err());
+    coop.stand_for(&original[..8]);
+    assert!(coop.load_state(&state).is_err());
+    coop.stand_for(&original);
+    coop.load_state(&state).unwrap();
+    coop.run_frame(0);
+    solo.load_state(&coop.save_state().unwrap()).unwrap();
+    let mut other = start(rom(b"CPUF", &none, &none, &[]));
+    assert!(other.load_state(&coop.save_state().unwrap()).is_err());
+}

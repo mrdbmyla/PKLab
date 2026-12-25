@@ -1,6 +1,6 @@
 use super::field::{Active, Field, Mem};
 use super::hook::{word, Call, Fault, Hook, Move, Scene, ACTOR_SCRATCH, REQUEST};
-use super::story::{Order, Orders};
+use super::story::{story_view, Order, Orders};
 use pklab_live::nds::MainRam;
 use pklab_net::pose::{PartnerPosition, Pose};
 use std::collections::BTreeMap;
@@ -331,6 +331,10 @@ impl Party {
 
     pub fn local(&self) -> Option<&Pose> {
         self.local.as_ref().map(|active| &active.pose)
+    }
+
+    pub fn can_talk(&self, ram: &[u8]) -> bool {
+        story_view(Mem(ram), &self.hook, self.local.as_ref()).is_some()
     }
 
     pub fn receive(&mut self, members: Vec<Member>, now: f64) {

@@ -113,8 +113,12 @@ fn relay(folder: &Path) -> (String, Arc<SocialStore>) {
     (url, store)
 }
 
+#[path = "real/white2.rs"]
+mod white2;
+
 struct Seat {
     folder: TempDir,
+    stage: Arc<Stage>,
     app: Arc<App>,
     me: String,
     port: u16,
@@ -146,7 +150,8 @@ impl Seat {
             .with("share", false)
             .with("registered", true);
         social.save(&known).unwrap();
-        let player = Player::new(Arc::new(Stage::default()), true).with_rule(gate::open());
+        let stage = Arc::new(Stage::default());
+        let player = Player::new(Arc::clone(&stage), true).with_rule(gate::open());
         let app = App::new(paths, Box::new(player), Box::new(Quiet), social);
         app.speech.set("fr");
         let app = Arc::new(app);
@@ -157,6 +162,7 @@ impl Seat {
         });
         let mut seat = Self {
             folder,
+            stage,
             app,
             me: String::new(),
             port,
@@ -195,9 +201,9 @@ impl Seat {
         py::text(&path)
     }
 
-    fn carries(&self, rom: &str, species: u16, hp: u16) {
+    fn carries(&self, rom: &str, pid: u32, species: u16, hp: u16) {
         let mon = Mon {
-            pid: Some(5),
+            pid: Some(pid),
             species,
             level: Some(5),
             hp,
@@ -402,7 +408,7 @@ fn a_partner_watches_talks_and_shares_a_soul_link() {
     for (seat, rom, species) in [(&alice, &first, 25), (&bob, &second, 7)] {
         let starter = json!({"action": "soul_starter", "session": session, "starter": "p5"});
         until("starter choisi", || {
-            seat.carries(rom, species, 20);
+            seat.carries(rom, 5, species, 20);
             let chosen = seat.coop(starter.clone());
             (chosen["soul"]["starter"] == species).then_some(())
         });
@@ -410,7 +416,7 @@ fn a_partner_watches_talks_and_shares_a_soul_link() {
     let pair = |seat: &Seat| soul(seat, "state")["soul"]["pairs"][0]["status"].clone();
     until("couple formé", || (pair(&bob) == "linked").then_some(()));
     until("couple perdu", || {
-        alice.carries(&first, 25, 0);
+        alice.carries(&first, 5, 25, 0);
         (pair(&bob) == "lost").then_some(())
     });
 

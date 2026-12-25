@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::f64::consts::TAU;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use pklab_wire::unicode::is_space;
 
@@ -404,21 +404,29 @@ pub fn render_plate(look: &Look, shape: Shape, name: Option<&Sprite>) -> Sprite 
 pub struct Placed {
     pub x: i32,
     pub y: i32,
-    pub sprite: Rc<Sprite>,
+    pub badge: i32,
+    pub sprite: Arc<Sprite>,
 }
 
 pub struct Plates {
-    font: Font,
+    font: Option<Font>,
     fallback: Font,
     stroke: u8,
-    names: HashMap<(String, Rgb, i32), Rc<Sprite>>,
-    plates: HashMap<(Look, Shape), Rc<Sprite>>,
+    names: HashMap<(String, Rgb, i32), Arc<Sprite>>,
+    plates: HashMap<(Look, Shape), Arc<Sprite>>,
 }
 
 impl Plates {
     pub fn new(font: Font, fallback: Font, stroke: u8) -> Self {
         Self {
-            font,
+            font: Some(font),
+            ..Self::small(fallback, stroke)
+        }
+    }
+
+    pub fn small(fallback: Font, stroke: u8) -> Self {
+        Self {
+            font: None,
             fallback,
             stroke,
             names: HashMap::new(),
@@ -426,17 +434,17 @@ impl Plates {
         }
     }
 
-    fn name(&mut self, label: &str, color: Rgb, widest: Option<i32>) -> Rc<Sprite> {
+    fn name(&mut self, label: &str, color: Rgb, widest: Option<i32>) -> Arc<Sprite> {
         let key = (label.to_string(), color, widest.unwrap_or(i32::MAX));
         if self.names.len() >= CACHE_LIMIT {
             self.names.clear();
         }
         let (font, fallback, stroke) = (&self.font, &self.fallback, self.stroke);
         let drawn = || {
-            Rc::new(if font.covers(label) {
-                render_plain_name(label, color, font, stroke, widest)
-            } else {
-                small_name(label, color, fallback)
+            let font = font.as_ref().filter(|font| font.covers(label));
+            Arc::new(match font {
+                Some(font) => render_plain_name(label, color, font, stroke, widest),
+                None => small_name(label, color, fallback),
             })
         };
         self.names.entry(key).or_insert_with(drawn).clone()
@@ -512,11 +520,12 @@ impl Plates {
             self.plates.clear();
         }
         let drawn =
-            |(look, shape): &(Look, Shape)| Rc::new(render_plate(look, *shape, name.as_deref()));
+            |(look, shape): &(Look, Shape)| Arc::new(render_plate(look, *shape, name.as_deref()));
         let sprite = self.plates.entry((look, shape)).or_insert_with_key(drawn);
         Some(Placed {
             x: x.round_ties_even() as i32,
             y: y.round_ties_even() as i32,
+            badge,
             sprite: sprite.clone(),
         })
     }

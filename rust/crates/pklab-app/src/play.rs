@@ -19,6 +19,7 @@ use pklab_live::paths::normal_case;
 use pklab_live::tracker::Tracker;
 use pklab_play::live::{Cheat, Live as Reader};
 use pklab_play::{Cartridge, Event, Game, Hunt, Link, Model, Setup, Speakers, Speed, Station};
+use pklab_rom::bw2_coop_patch::Prepared;
 use pklab_rom::report::{side_path, side_threshold};
 use pklab_rom::rom_finder::identify_file;
 use pklab_save::file::create_dated;
@@ -78,6 +79,7 @@ struct Session {
     link: Link,
     seat: Seat,
     crew: Option<Crew>,
+    prepared: Option<Prepared>,
     huntable: bool,
     kept: Option<usize>,
     pace: Mutex<Pace>,
@@ -721,6 +723,7 @@ impl Player {
             reader,
             crew,
             seat,
+            prepared,
             ..
         } = session;
         drop(crew);
@@ -728,6 +731,7 @@ impl Player {
         drop(reader);
         let game = seat.alone();
         let closed = game.map(|game| (game.link().clone(), game.close()));
+        drop(prepared);
         self.booth.set(None);
         let (link, closed) = closed?;
         self.tell(app, &link.events());
@@ -745,7 +749,7 @@ impl Player {
 
     fn play(&self, app: &App, launch: &Launch, state: Option<PathBuf>) -> Result<String, String> {
         let hunting = |session: &Session| session.seat.hunt().is_some();
-        let boarding = match launch.coop_session {
+        let mut boarding = match launch.coop_session {
             Some(_) if held(&self.session).as_ref().is_some_and(hunting) => {
                 return Err(HUNT_FIRST.into());
             }
@@ -753,7 +757,9 @@ impl Player {
                 let (rom, collide) = (Path::new(launch.rom), settings::collision(app));
                 let (game, _) = coop::identity(launch.rom).map_err(|error| error.to_string())?;
                 let boarding = Boarding::open(&app.social, session, game, rom, collide);
-                Some(boarding.map_err(|error| error.to_string())?)
+                let mut boarding = boarding.map_err(|error| error.to_string())?;
+                boarding.prepare(&app.paths.base, &|line| app.log.write(line));
+                Some(boarding)
             }
             None => None,
         };
@@ -767,7 +773,12 @@ impl Player {
         };
         let run = gate::new_run()?;
         let consoles = app.paths.file(CONSOLES);
-        let cartridge = (self.opener)(Path::new(launch.rom), &consoles)?;
+        let rom = Path::new(launch.rom);
+        let open = |rom: &Path| (self.opener)(rom, &consoles);
+        let cartridge = match &boarding {
+            Some(boarding) => boarding.cartridge(rom, open)?,
+            None => open(rom)?,
+        };
         let is_ds = cartridge.model == Model::NintendoDs;
         if engine_of(cartridge.model) != launch.engine {
             return Err("ROM introuvable".into());
@@ -819,6 +830,8 @@ impl Player {
         if let Some(speakers) = &speakers {
             speakers.play(Some(game.track()));
         }
+        let prepared = boarding.as_mut().and_then(Boarding::take_prepared);
+        let tale = boarding.as_ref().and_then(Boarding::tale);
         let crew = match boarding {
             Some(boarding) => {
                 let log = Arc::clone(&app.log);
@@ -836,6 +849,7 @@ impl Player {
         let session = Session {
             run,
             crew,
+            prepared,
             playing: Playing {
                 engine: launch.engine.into(),
                 rom: launch.rom.into(),
@@ -865,6 +879,7 @@ impl Player {
             link: session.link.clone(),
             glance: session.reader.glance(),
             hunting: false,
+            tale,
         }));
         *held(&self.session) = Some(session);
         Ok(launch.rom.into())

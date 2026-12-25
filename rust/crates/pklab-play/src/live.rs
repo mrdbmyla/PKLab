@@ -10,6 +10,7 @@ use pklab_live::nds::{self, MainRam};
 use pklab_live::request::heal_request;
 use pklab_save::file::Pending;
 use serde_json::json;
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -386,6 +387,18 @@ impl Glance {
 
     pub fn with_state<T>(&self, work: impl FnOnce(&mut State) -> T) -> T {
         work(&mut locked(&self.0.state))
+    }
+
+    pub fn faint(&self, identities: &BTreeSet<String>) -> usize {
+        if self.in_battle() {
+            return 0;
+        }
+        let done = Cell::new(0);
+        let written = self.0.act_ds(|reader, ram, party| {
+            done.set(reader.faint_party(ram, party, identities)?);
+            Ok(())
+        });
+        written.map_or(0, |()| done.get())
     }
 
     pub fn party_at(&self) -> Option<u32> {

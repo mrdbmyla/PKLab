@@ -84,25 +84,27 @@ pub fn upgraded_state(rom: &Path, state: &Path) -> Res<Option<Vec<u8>>> {
     Ok(upgraded(fs::read(state)?, game))
 }
 
+pub fn static_hook(ram: &[u8]) -> Option<[(usize, Vec<u8>); 2]> {
+    let (call, hook) = (FRAME_CALL - RAM, SCRATCH - RAM);
+    let area = part(ram, hook, SCRATCH_SIZE).ok()?;
+    let convertible = match part(ram, call, 4).ok()? {
+        ORIGINAL_FRAME_CALL => area.iter().all(|b| *b == 0),
+        PARTNER_FRAME_CALL => area.starts_with(LIVE_HOOK),
+        _ => false,
+    };
+    let mut fixed = STATIC_CODE.to_vec();
+    fixed.resize(SCRATCH_SIZE, 0);
+    convertible.then(|| [(hook, fixed), (call, PARTNER_FRAME_CALL.to_vec())])
+}
+
 fn upgraded(mut state: Vec<u8>, game: &str) -> Option<Vec<u8>> {
     let sound = state.starts_with(b"MELN")
         && matches!(u16_at(&state, 4), Ok(12 | 13))
         && off_at(&state, 8).ok()? == state.len();
     let ram = ram_at(&state, game).filter(|_| sound)?;
-    let (call, hook) = (ram + FRAME_CALL - RAM, ram + SCRATCH - RAM);
-    let area = part(&state, hook, SCRATCH_SIZE).ok()?;
-    let convertible = match part(&state, call, 4).ok()? {
-        ORIGINAL_FRAME_CALL => area.iter().all(|b| *b == 0),
-        PARTNER_FRAME_CALL => area.starts_with(LIVE_HOOK),
-        _ => false,
-    };
-    if !convertible {
-        return None;
+    for (at, code) in static_hook(clip(&state, ram, ram + RAM_SIZE))? {
+        put(&mut state, ram + at, &code).ok()?;
     }
-    let mut fixed = STATIC_CODE.to_vec();
-    fixed.resize(SCRATCH_SIZE, 0);
-    put(&mut state, hook, &fixed).ok()?;
-    put(&mut state, call, PARTNER_FRAME_CALL).ok()?;
     Some(state)
 }
 
