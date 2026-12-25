@@ -1,4 +1,8 @@
-use crate::app::held;
+use crate::app::{held, App};
+use crate::parley::{Ask, Parley};
+use crate::stage::Stage;
+use crate::{gate, social, trades};
+use pklab_coop::dialogue::Request;
 use pklab_coop::ds::frame::Zones;
 use pklab_coop::ds::local::Local;
 use pklab_coop::ds::sheet::Sheet;
@@ -22,7 +26,7 @@ use pklab_wire::value::{Dict, Value as Wire};
 use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 const TURN: Duration = Duration::from_millis(64);
@@ -55,6 +59,7 @@ pub struct Deck {
     shown: Mutex<Vec<Partner>>,
     party_at: Mutex<Option<u32>>,
     talks: Mutex<VecDeque<String>>,
+    links: Mutex<HashMap<String, String>>,
     collide: AtomicBool,
     closed: AtomicBool,
 }
@@ -68,6 +73,7 @@ impl Deck {
             shown: Mutex::default(),
             party_at: Mutex::default(),
             talks: Mutex::default(),
+            links: Mutex::default(),
             collide: AtomicBool::new(collide),
             closed: AtomicBool::new(false),
         }
@@ -136,6 +142,7 @@ struct Handheld {
     overlay: gb::Overlay,
     links: Links,
     names: Names,
+    parley: Parley,
     deck: Arc<Deck>,
 }
 
@@ -144,15 +151,19 @@ impl Guest for Handheld {
         let Some(device) = core.device().filter(|_| !self.deck.is_closed()) else {
             return keys;
         };
+        let keys = self.parley.keys(keys);
         let press = self.overlay.keys(device, keys, self.deck.collides(), false);
-        if let Some(peer) = &press.talk {
-            self.deck.talk(peer);
+        if let Some(peer) = press.talk.filter(|peer| !self.parley.talk(peer)) {
+            self.deck.talk(&peer);
         }
         keys & !press.blocked
     }
 
     fn paint(&mut self, core: &mut dyn Core, sight: Sight, screen: &mut Screen) {
-        let Some(device) = core.device().filter(|_| !self.deck.is_closed()) else {
+        if self.deck.is_closed() {
+            return self.parley.close();
+        }
+        let Some(device) = core.device() else {
             return;
         };
         let spot = self.overlay.place();
@@ -160,12 +171,18 @@ impl Guest for Handheld {
         let here = here.map(|(spot, look)| spot.place(self.game, look));
         let near = spot.and_then(|spot| self.links.get(&spot.map));
         let near = near.map(|near| offsets(self.game, near));
-        let shown = self.deck.meet(here, &near.unwrap_or_default());
+        let is_placed = here.is_some();
+        let mut shown = self.deck.meet(here, &near.unwrap_or_default());
+        self.parley.mark(&mut shown);
         let names = &self.names;
         let mut label = |partner: &Partner| names.draw(partner);
         let visible = !sight.fighting;
         self.overlay
             .frame(device, screen, &shown, sight.map, visible, &mut label);
+        let overlay = &self.overlay;
+        let peer_at = |x, y| overlay.peer_at(x, y).map(str::to_string);
+        self.parley
+            .paint(screen, &shown, (is_placed, sight.fighting), peer_at);
     }
 }
 
@@ -183,6 +200,7 @@ struct Dual {
     shown: Vec<Partner>,
     face: Option<(f64, f64)>,
     button: Edge,
+    parley: Parley,
     deck: Arc<Deck>,
 }
 
@@ -198,7 +216,7 @@ impl Dual {
             return;
         };
         let peer = touch::facing_partner(spot, self.face, &self.shown, REACH, CLOSE);
-        if let Some(peer) = peer {
+        if let Some(peer) = peer.filter(|peer| !self.parley.talk(peer)) {
             self.deck.talk(peer);
         }
     }
@@ -206,7 +224,11 @@ impl Dual {
 
 impl Guest for Dual {
     fn keys(&mut self, _: &mut dyn Core, keys: u32) -> u32 {
-        if self.deck.is_closed() || self.glance.in_battle() {
+        if self.deck.is_closed() {
+            return keys;
+        }
+        let keys = self.parley.keys(keys);
+        if self.glance.in_battle() {
             self.button.press(false);
             return keys;
         }
@@ -217,8 +239,18 @@ impl Guest for Dual {
 
     fn paint(&mut self, core: &mut dyn Core, _: Sight, screen: &mut Screen) {
         if self.deck.is_closed() {
-            return;
+            return self.parley.close();
         }
+        self.walk(core, screen);
+        let overlay = &self.overlay;
+        let peer_at = |x, y| overlay.as_ref()?.peer_at(x, y).map(str::to_string);
+        let state = (self.spot.is_some(), self.glance.in_battle());
+        self.parley.paint(screen, &self.shown, state, peer_at);
+    }
+}
+
+impl Dual {
+    fn walk(&mut self, core: &mut dyn Core, screen: &mut Screen) {
         self.turn = self.turn.wrapping_add(1);
         let is_met = self.shown.iter().any(|partner| partner.here);
         if !is_met && !self.turn.is_multiple_of(ALONE_EVERY) {
@@ -243,6 +275,7 @@ impl Guest for Dual {
             });
         self.spot = here.map(|here| (here.x, here.y));
         self.shown = self.deck.meet(here, &HashMap::new());
+        self.parley.mark(&mut self.shown);
         let Some(overlay) = &mut self.overlay else {
             return;
         };
@@ -370,6 +403,48 @@ fn state(social: &SocialClient, session: &str) -> Result<Dict> {
     dict(&answer, "session").cloned()
 }
 
+pub struct Ground {
+    pub app: Weak<App>,
+    pub rom: String,
+    pub stage: Arc<Stage>,
+}
+
+impl Ground {
+    fn errand(&self, deck: &Arc<Deck>) -> Ask {
+        let (app, rom, deck) = (self.app.clone(), self.rom.clone(), Arc::clone(deck));
+        Box::new(move |request| {
+            let app = app.upgrade().ok_or("coop_session_inactive")?;
+            let done = if request.kind.starts_with("chat_") {
+                chat(&app, &deck, request)?
+            } else {
+                let data = Dict::new()
+                    .with("action", format!("trade_{}", request.kind))
+                    .with("session", deck.session.as_str())
+                    .with("peer", request.peer.as_deref())
+                    .with("rom", rom.as_str());
+                trades::menu(&app, &data.merge(request.data.clone()))
+            };
+            done.map(Into::into).map_err(|error| trades::shown(&error))
+        })
+    }
+}
+
+fn chat(app: &App, deck: &Deck, request: &Request) -> std::result::Result<Result<Dict>, String> {
+    let peer = request.peer.as_deref();
+    let link = peer.and_then(|peer| held(&deck.links).get(peer).cloned());
+    let Some(link) = link else {
+        let data = Dict::new().with("action", "sync").with("peer", peer);
+        return social::ask(app, &data).map_err(|error| error.0);
+    };
+    let message = if request.kind == "chat_send" {
+        let nonce = gate::new_run()?;
+        request.data.clone().with("nonce", nonce)
+    } else {
+        Dict::new()
+    };
+    Ok(app.social.coop_battle_chat(&link, message))
+}
+
 pub struct Boarding {
     party: Party,
     game: &'static str,
@@ -411,8 +486,9 @@ impl Boarding {
         })
     }
 
-    fn guest(&self, glance: &Glance) -> Option<Box<dyn Guest>> {
+    fn guest(&self, glance: &Glance, ground: &Ground) -> Option<Box<dyn Guest>> {
         let deck = Arc::clone(&self.deck);
+        let parley = Parley::new(&ground.stage, &self.party.social, ground.errand(&deck));
         let generation = gen_of(self.game)?;
         if generation <= 3 {
             return Some(Box::new(Handheld {
@@ -420,6 +496,7 @@ impl Boarding {
                 overlay: gb::Overlay::new(generation, &self.rom),
                 links: map_links(generation, &self.rom),
                 names: Names::open(),
+                parley,
                 deck,
             }));
         }
@@ -438,12 +515,19 @@ impl Boarding {
             shown: vec![],
             face: None,
             button: Edge::default(),
+            parley,
             deck,
         }))
     }
 
-    pub fn sail(self, link: &Link, glance: Glance, log: Log) -> std::result::Result<Crew, String> {
-        let guest = self.guest(&glance).ok_or("coop_incompatible_rom")?;
+    pub fn sail(
+        self,
+        link: &Link,
+        glance: Glance,
+        log: Log,
+        ground: &Ground,
+    ) -> std::result::Result<Crew, String> {
+        let guest = self.guest(&glance, ground).ok_or("coop_incompatible_rom")?;
         link.post(move |scene| scene.board(Some(guest)));
         let crew = Crew(Arc::clone(&self.deck));
         let (party, deck) = (self.party, self.deck);
@@ -476,6 +560,10 @@ fn turn(
             party.configure(&state)?;
         }
     }
+    let links = party.links.iter();
+    *held(&deck.links) = links
+        .map(|(peer, id, _)| (peer.clone(), id.clone()))
+        .collect();
     *held(&deck.party_at) = glance.party_at();
     let pose = held(&deck.here).as_ref().and_then(Place::pose);
     let players = party.exchange(sequence_now(), pose.as_ref(), glance.in_battle());

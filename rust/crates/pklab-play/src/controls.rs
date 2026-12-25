@@ -92,6 +92,10 @@ impl Controls {
         desk.send();
     }
 
+    pub fn held_pad(&self) -> u32 {
+        locked(&self.0).pad
+    }
+
     pub fn set_typing(&self, typing: bool) {
         let mut desk = locked(&self.0);
         desk.typing = typing;

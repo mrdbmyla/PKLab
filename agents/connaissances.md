@@ -253,3 +253,9 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Automations OpenCode (25/12/2026) : le code n'a pas accès au shell ; interroger un petit serveur local avec `fetch`. L'agent `auto` ne peut lancer que les sous-agents de sa liste : passer `model: local/qwen4#high` à `claude-haiku`.
 - Serveur Qwen (25/12/2026) : lancé par `Start-Process` depuis l'outil shell, il s'est arrêté sans erreur en pleine requête (cause probable : tué avec le shell). Le lancer par `Invoke-CimMethod Win32_Process Create` (`python -B D:\IA\scripts\lance.py`), puis attendre `127.0.0.1:8790/health`. L'agent OpenCode `pklab-local` l'utilise directement ; en cas de coupure, reprendre avec le même `sessionID`.
 - Banc de marche coop (25/12/2026) : parler au partenaire ouvre sa discussion et donne le clavier à la page ; tout essai de touches du jeu doit passer avant.
+
+## Portage Rust, essais (25/12/2026)
+- Avant de chercher un défaut vu en fenêtre, comparer l'heure de l'exe et celle des captures : un faux défaut de masquage 4G venait d'un exe reconstruit après l'essai. `PKLAB_EXE_ESSAI` choisit l'exe des essais `rust_proto/app/*_fen.py`.
+- `lot.py` lit les références partagées de `_3dstest/rust_proto/save` : ne pas les recalculer pendant un contrôle, il échoue sinon avec l'ancien code.
+- Écart voulu avec Python dans l'éditeur : corriger l'oracle (`rust/oracle/save_ops.py`, `outside`) et recalculer les références. Sauter la suite des opérations cachait 10 505 comparaisons, et un vrai trou en 2G (`edit_mon`).
+- `Emulator::save_data()` peut rendre `None` : ne jamais le transformer en données vides, `SaveFile` les écrirait sur la vraie sauvegarde.

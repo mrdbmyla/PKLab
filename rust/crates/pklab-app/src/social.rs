@@ -38,7 +38,7 @@ fn species(result: &Value) -> BTreeSet<u64> {
     avatars.chain(shinies).chain(sent).chain(teams).collect()
 }
 
-pub fn answer(app: &App, data: &Value) -> Outcome<Value> {
+pub fn ask(app: &App, data: &Dict) -> Outcome<Result<Dict, Error>> {
     let shown = app.live.output();
     let shown = shown.map(|raw| loads_bytes(&raw)).transpose();
     let shown = shown.map_err(broken)?;
@@ -50,8 +50,11 @@ pub fn answer(app: &App, data: &Value) -> Outcome<Value> {
         None => None,
     };
     let journal = journal.as_ref().map(wire).transpose()?;
-    let done = app.social.request(&wire(data)?, shown, journal.as_ref());
-    let mut result = match done {
+    Ok(app.social.request(data, shown, journal.as_ref()))
+}
+
+pub fn answer(app: &App, data: &Value) -> Outcome<Value> {
+    let mut result = match ask(app, &wire(data)?)? {
         Ok(result) => plain(result)?,
         Err(Error::Refused(reason)) => return Ok(json!({"ok": false, "error": reason})),
         Err(error) => return Err(broken(error)),

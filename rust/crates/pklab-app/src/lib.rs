@@ -24,6 +24,7 @@ pub mod library;
 pub mod live;
 pub mod log;
 pub mod pads;
+pub mod parley;
 pub mod paths;
 pub mod play;
 pub mod prefs;

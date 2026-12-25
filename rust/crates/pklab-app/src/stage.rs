@@ -1,5 +1,6 @@
 use crate::app::held;
 use crate::dual::{place, Matrix, Placed, Screens};
+use crate::parley::Ear;
 use pklab_play::{Controls, Link, Model};
 use std::sync::Mutex;
 
@@ -168,6 +169,37 @@ fn touched(at: (i32, i32), size: (i32, i32), stay: bool, screens: &Screens) -> O
     Some((cell(x, TOUCH.0)?, cell(y, TOUCH.1)?))
 }
 
+fn pointed(
+    model: Model,
+    at: (i32, i32),
+    size: (i32, i32),
+    screens: &Screens,
+) -> Option<(i32, i32)> {
+    let image = match model {
+        Model::NintendoDs => {
+            let (top, bottom) = placed(size, screens);
+            let halves = [(top, 0), (bottom, TOUCH.1)];
+            return halves.into_iter().find_map(|(screen, row)| {
+                let (x, y) = screen?.back(f64::from(at.0), f64::from(at.1))?;
+                let (x, y) = ((x + EDGE).floor() as i32, (y + EDGE).floor() as i32);
+                let is_inside = (0..TOUCH.0).contains(&x) && (0..TOUCH.1).contains(&y);
+                is_inside.then_some((x, y + row))
+            });
+        }
+        Model::Nintendo3Ds => return None,
+        Model::GameBoyAdvance => (240, 160),
+        _ => (160, 144),
+    };
+    let shown = fit(image, size.0, size.1);
+    let (x, y) = (at.0 - shown.x, at.1 - shown.y);
+    let is_inside = (0..shown.width).contains(&x) && (0..shown.height).contains(&y);
+    let dot = |at: i32, whole: u32, shown: i32| {
+        i32::try_from(i64::from(at) * i64::from(whole) / i64::from(shown.max(1))).ok()
+    };
+    let x = dot(x, image.0, shown.width);
+    is_inside.then_some((x?, dot(y, image.1, shown.height)?))
+}
+
 fn touched_3ds(at: (i32, i32), size: (i32, i32), stay: bool) -> Option<(u16, u16)> {
     let shown = fit(TRIPLE, size.0, size.1);
     let dot = |at: i32, whole: u32, shown: i32| {
@@ -237,6 +269,7 @@ pub enum Wanted {
 #[derive(Default)]
 pub struct Stage {
     pub controls: Controls,
+    pub ear: Ear,
     layout: Mutex<Layout>,
     screens: Mutex<Screens>,
     links: Mutex<Vec<Link>>,
@@ -311,6 +344,7 @@ impl Stage {
 
     pub fn leave(&self) {
         self.controls.release_all();
+        self.ear.leave();
         self.lift();
     }
 
@@ -319,6 +353,12 @@ impl Stage {
         let Some(model) = links.first().map(|link| link.model()) else {
             return;
         };
+        if let (1, Some(dot)) = (links.len(), pointed(model, at, size, &self.screens())) {
+            self.ear.click(dot);
+        }
+        if self.ear.is_open() {
+            return;
+        }
         let (cells, _) = grid(links.len(), model, size, self.screens());
         let index = cells.iter().position(|cell| {
             let (x, y) = (at.0 - cell.x, at.1 - cell.y);
@@ -403,6 +443,21 @@ mod tests {
         assert_eq!(drawer(false).area(1000, 600, 1.0), area(320, 48, 280, 552));
         assert_eq!(drawer(true).area(1000, 600, 1.0), area(0, 48, 600, 552));
         assert_eq!(layout.area(0, 0, 1.0), area(320, 48, 50, 50));
+    }
+
+    #[test]
+    fn a_click_is_found_in_the_picture_of_the_game() {
+        let screens = Screens::default();
+        let find = |model, at, size| pointed(model, at, size, &screens);
+        let ds = Model::NintendoDs;
+        assert_eq!(find(ds, (0, 0), (512, 768)), Some((0, 0)));
+        assert_eq!(find(ds, (511, 767), (512, 768)), Some((255, 383)));
+        assert_eq!(find(ds, (200, 400), (512, 768)), Some((100, 200)));
+        let gba = Model::GameBoyAdvance;
+        assert_eq!(find(gba, (0, 15), (1216, 842)), Some((0, 0)));
+        assert_eq!(find(gba, (1215, 825), (1216, 842)), Some((239, 159)));
+        assert_eq!(find(gba, (0, 14), (1216, 842)), None);
+        assert_eq!(find(Model::Nintendo3Ds, (5, 5), (400, 480)), None);
     }
 
     #[test]

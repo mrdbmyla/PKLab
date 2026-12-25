@@ -1,0 +1,332 @@
+use crate::app::held;
+use crate::stage::Stage;
+use pklab_coop::canvas::overlay;
+use pklab_coop::dialogue::{Answer, Request};
+use pklab_coop::dialogue_draw::{DialogueView, Fonts};
+use pklab_coop::partner::{Partner, Screen};
+use pklab_coop::plate::trade_icon_frame;
+use pklab_coop::runtime::{self, Input, Keys, Press, Runtime, Zone};
+use pklab_coop::text::Font;
+use pklab_coop::toast::{notice, Bubbles};
+use pklab_net::client::SocialClient;
+use pklab_wire::clock::monotonic;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+
+const LETTERS: usize = 256;
+const UPPER: usize = 192;
+const NOTICE_AT: f64 = 0.14;
+const KEYBOARD: [(u16, Keys); 12] = [
+    (0x41, runtime::A),
+    (0x58, runtime::A),
+    (0x0D, runtime::A),
+    (0x42, runtime::B),
+    (0x5A, runtime::B),
+    (0x1B, runtime::B),
+    (0x26, runtime::UP),
+    (0x28, runtime::DOWN),
+    (0x25, runtime::LEFT),
+    (0x27, runtime::RIGHT),
+    (0x21, runtime::PAGE_UP),
+    (0x22, runtime::PAGE_DOWN),
+];
+const PAD: [(u32, Keys); 8] = [
+    (1, runtime::A),
+    (1 << 1, runtime::B),
+    (1 << 4, runtime::RIGHT),
+    (1 << 5, runtime::LEFT),
+    (1 << 6, runtime::UP),
+    (1 << 7, runtime::DOWN),
+    (1 << 8, runtime::PAGE_DOWN),
+    (1 << 9, runtime::PAGE_UP),
+];
+
+pub type Ask = Box<dyn Fn(&Request) -> Answer + Send>;
+
+#[derive(Default)]
+struct Heard {
+    codes: BTreeSet<u16>,
+    typed: Vec<char>,
+    is_text: bool,
+    click: Option<(i32, i32)>,
+}
+
+#[derive(Default)]
+pub struct Ear {
+    heard: Mutex<Heard>,
+    open: AtomicBool,
+    writing: AtomicBool,
+}
+
+impl Ear {
+    pub fn key(&self, code: u16, down: bool) {
+        let mut heard = held(&self.heard);
+        if down {
+            heard.is_text = self.writing.load(Ordering::Relaxed);
+            heard.codes.insert(code);
+        } else {
+            heard.codes.remove(&code);
+        }
+    }
+
+    pub fn letter(&self, letter: char) {
+        let mut heard = held(&self.heard);
+        if heard.is_text && heard.typed.len() < LETTERS {
+            heard.typed.push(letter);
+        }
+    }
+
+    pub fn click(&self, at: (i32, i32)) {
+        held(&self.heard).click = Some(at);
+    }
+
+    pub fn leave(&self) {
+        held(&self.heard).codes.clear();
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open.load(Ordering::Relaxed)
+    }
+
+    fn take(&self) -> Heard {
+        let mut heard = held(&self.heard);
+        Heard {
+            codes: heard.codes.clone(),
+            typed: std::mem::take(&mut heard.typed),
+            is_text: heard.is_text,
+            click: heard.click.take(),
+        }
+    }
+}
+
+struct Tools {
+    view: DialogueView<Font>,
+    label: Font,
+}
+
+fn tools() -> Option<Tools> {
+    let folder = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
+    let folder = Path::new(&folder).join("Fonts");
+    let read = |name: &str| std::fs::read(PathBuf::from(&folder).join(name)).ok();
+    let (plain, bold) = (read("tahoma.ttf")?, read("tahomabd.ttf")?);
+    let symbols = read("seguisym.ttf");
+    let regular: Vec<&[u8]> = [Some(&plain), symbols.as_ref()]
+        .into_iter()
+        .flatten()
+        .map(Vec::as_slice)
+        .collect();
+    Some(Tools {
+        view: DialogueView::new(Fonts::new(&regular, &[&bold])?),
+        label: Font::new(&regular, 11)?,
+    })
+}
+
+fn pressed<T: Copy>(table: &[(T, Keys)], is_down: impl Fn(T) -> bool) -> Keys {
+    let down = table.iter().filter(|(code, _)| is_down(*code));
+    down.fold(0, |keys, (_, key)| keys | key)
+}
+
+pub struct Parley {
+    runtime: Runtime,
+    stage: Arc<Stage>,
+    social: Arc<SocialClient>,
+    tools: Option<Tools>,
+    ready: Receiver<Tools>,
+    errands: Sender<Request>,
+    answers: Receiver<(u64, Answer)>,
+    waiting: Option<(String, Bubbles)>,
+    waiting_zone: Option<Zone>,
+    was_open: bool,
+    before: u32,
+}
+
+impl Parley {
+    pub fn new(stage: &Arc<Stage>, social: &Arc<SocialClient>, ask: Ask) -> Self {
+        let (give_tools, ready) = channel();
+        let (errands, asked) = channel::<Request>();
+        let (give_answer, answers) = channel();
+        let work = move || {
+            if let Some(tools) = tools() {
+                let _ = give_tools.send(tools);
+            }
+            for request in asked {
+                if give_answer.send((request.id, ask(&request))).is_err() {
+                    return;
+                }
+            }
+        };
+        let _ = std::thread::Builder::new()
+            .name("pklab-dialogue".into())
+            .spawn(work);
+        stage.ear.take();
+        Self {
+            runtime: Runtime::new(true),
+            stage: Arc::clone(stage),
+            social: Arc::clone(social),
+            tools: None,
+            ready,
+            errands,
+            answers,
+            waiting: None,
+            waiting_zone: None,
+            was_open: false,
+            before: 0,
+        }
+    }
+
+    fn set_open(&self, open: bool, writing: bool) {
+        self.stage.ear.open.store(open, Ordering::Relaxed);
+        self.stage.ear.writing.store(writing, Ordering::Relaxed);
+    }
+
+    pub fn keys(&mut self, keys: u32) -> u32 {
+        if self.stage.ear.is_open() {
+            self.before = keys;
+            return 0;
+        }
+        self.before &= keys;
+        keys & !self.before
+    }
+
+    pub fn talk(&mut self, peer: &str) -> bool {
+        let can_show = self.tools.is_some() && self.stage.layout().shown();
+        if can_show && self.runtime.menu.active().is_none() {
+            self.runtime.click(peer);
+        }
+        can_show
+    }
+
+    pub fn mark(&self, partners: &mut [Partner]) {
+        for partner in partners.iter_mut().filter(|partner| !partner.battle) {
+            if self.runtime.menu.invitation(&partner.peer).is_some() {
+                partner.invited = Some(trade_icon_frame(monotonic()));
+            }
+        }
+    }
+
+    pub fn close(&mut self) {
+        if self.was_open {
+            self.runtime.menu.close();
+            self.was_open = false;
+            self.set_open(false, false);
+        }
+    }
+
+    pub fn paint(
+        &mut self,
+        screen: &mut Screen,
+        partners: &[Partner],
+        (in_field, in_battle): (bool, bool),
+        peer_at: impl Fn(i32, i32) -> Option<String>,
+    ) {
+        if self.tools.is_none() {
+            self.tools = self.ready.try_recv().ok();
+        }
+        while let Ok((id, answer)) = self.answers.try_recv() {
+            self.runtime.answer(id, answer);
+        }
+        let heard = self.stage.ear.take();
+        let layout = self.stage.layout();
+        if let Some((x, y)) = heard.click.filter(|_| !self.was_open) {
+            let zone = self.waiting_zone.as_ref();
+            match zone.filter(|zone| zone.holds(x, y)) {
+                Some(zone) => self.runtime.press(zone.press.clone()),
+                None => {
+                    if let Some(peer) = peer_at(x, y) {
+                        self.talk(&peer);
+                    }
+                }
+            }
+        }
+        let friends = partners.iter().filter(|partner| !partner.peer.is_empty());
+        let friends = friends.map(|partner| {
+            let name = Some(partner.nickname.as_str()).filter(|name| !name.is_empty());
+            (partner.peer.clone(), name.unwrap_or("?").to_string())
+        });
+        let friends: Vec<_> = friends.collect();
+        let (inbox_at, unread) = self.social.seen().chat_inbox.clone();
+        let count = |(peer, _): &(String, String)| Some((peer.clone(), unread.get(peer).as_int()?));
+        let unread: Vec<_> = friends.iter().filter_map(count).collect();
+        let pad = self.stage.controls.held_pad();
+        let input = Input {
+            now: monotonic(),
+            visible: layout.shown() && self.tools.is_some(),
+            focused: !layout.blocked(),
+            in_battle,
+            may_lock: in_field && !in_battle,
+            may_chat: true,
+            keyboard: pressed(&KEYBOARD, |code| heard.codes.contains(&code)),
+            pad: pressed(&PAD, |button| pad & button != 0),
+            click: heard.click.filter(|_| self.was_open),
+            typed: &heard.typed,
+            friends: &friends,
+            inbox_at,
+            unread: &unread,
+            ..Input::default()
+        };
+        let output = self.runtime.step(&input);
+        let (is_open, writing, waiting) = (output.locked, output.writing, output.notice);
+        let content = output.screen.filter(|_| is_open);
+        let zones = match (content, &mut self.tools) {
+            (Some(content), Some(tools)) => tools.view.show(screen, content).to_vec(),
+            _ => vec![],
+        };
+        self.runtime.zones = zones;
+        self.was_open = is_open;
+        self.set_open(is_open, writing);
+        self.announce(screen, waiting);
+        while let Some(request) = self.runtime.take_request() {
+            let _ = self.errands.send(request);
+        }
+    }
+
+    fn announce(&mut self, screen: &mut Screen, waiting: Option<(String, String)>) {
+        self.waiting_zone = None;
+        let (Some((peer, label)), Some(tools)) = (waiting, &self.tools) else {
+            self.waiting = None;
+            return;
+        };
+        let known = self.waiting.take().filter(|(shown, _)| *shown == label);
+        let width = screen.width as i32;
+        let (_, found) = self.waiting.insert(known.unwrap_or_else(|| {
+            let drawn = notice(&label, width, &tools.label);
+            (label, drawn)
+        }));
+        let top = (screen.height.min(UPPER) as f64 * NOTICE_AT) as i32;
+        overlay(screen, &found.sprite, found.x, top);
+        let (wide, tall) = (found.sprite.width as i32, found.sprite.height as i32);
+        self.waiting_zone = Some(Zone {
+            area: [found.x, top, found.x + wide, top + tall],
+            press: Press::Message(peer),
+        });
+    }
+}
+
+impl Drop for Parley {
+    fn drop(&mut self) {
+        self.set_open(false, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_key_which_opens_the_message_is_not_written_in_it() {
+        let ear = Ear::default();
+        ear.key(0x58, true);
+        ear.writing.store(true, Ordering::Relaxed);
+        ear.letter('x');
+        ear.key(0x58, false);
+        ear.key(0x41, true);
+        ear.letter('a');
+        let heard = ear.take();
+        assert_eq!(heard.typed, ['a']);
+        assert!(heard.codes.contains(&0x41));
+        assert!(ear.take().typed.is_empty());
+    }
+}

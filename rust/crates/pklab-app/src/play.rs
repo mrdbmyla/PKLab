@@ -1,5 +1,5 @@
 use crate::app::{held, App};
-use crate::crew::{Boarding, Crew, Deck};
+use crate::crew::{Boarding, Crew, Deck, Ground};
 use crate::gate::{Loading, Moment, Rule};
 use crate::http::{Call, Method, Reply};
 use crate::hunt::{self, Seat};
@@ -27,7 +27,7 @@ use pklab_update::fetch::{self, Failure};
 use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const FOREIGN_STATE: &str = "État rapide incompatible ou non vérifié. Charge ta sauvegarde normale ou crée un nouvel état dans PKLab.";
@@ -107,6 +107,7 @@ pub struct Player {
     desk: Arc<PadDesk>,
     pads: Mutex<Option<Pads>>,
     booth: Arc<Booth>,
+    app: OnceLock<Weak<App>>,
 }
 
 fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
@@ -511,6 +512,7 @@ impl Player {
             desk: Arc::default(),
             pads: Mutex::default(),
             booth: Arc::default(),
+            app: OnceLock::new(),
         }
     }
 
@@ -816,7 +818,13 @@ impl Player {
             Some(boarding) => {
                 let log = Arc::clone(&app.log);
                 let log = Arc::new(move |line: &str| log.write(line));
-                Some(boarding.sail(game.link(), reader.glance(), log)?)
+                let owner = self.app.get().cloned().unwrap_or_default();
+                let ground = Ground {
+                    app: owner,
+                    rom: launch.rom.into(),
+                    stage: Arc::clone(&self.stage),
+                };
+                Some(boarding.sail(game.link(), reader.glance(), log, &ground)?)
             }
             None => None,
         };
@@ -1072,7 +1080,8 @@ impl Player {
 }
 
 impl Live for Player {
-    fn start(&self, app: &App) {
+    fn start(&self, app: &Arc<App>) {
+        let _ = self.app.set(Arc::downgrade(app));
         self.follow(&self.prefs(app), None);
         match Pads::start(Arc::clone(&self.desk), self.stage.controls.clone()) {
             Ok(pads) => *held(&self.pads) = Some(pads),

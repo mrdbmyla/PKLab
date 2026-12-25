@@ -32,7 +32,7 @@ pub fn no_emulator(app: &App, launch: &Launch) -> Result<String, String> {
 }
 
 pub trait Live: Send + Sync {
-    fn start(&self, _app: &App) {}
+    fn start(&self, _app: &Arc<App>) {}
 
     fn answer(&self, _app: &App, _call: &Call) -> Option<Reply> {
         None

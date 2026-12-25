@@ -144,6 +144,11 @@ fn taken_by_page() -> bool {
 
 fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize) -> bool {
     let key = u16::try_from(first).unwrap_or_default();
+    match message {
+        co::WM::KEYDOWN => stage.ear.key(key, true),
+        co::WM::KEYUP => stage.ear.key(key, false),
+        _ => {}
+    }
     let at = || {
         let part = |shift: u32| i32::from((second >> shift) as i16);
         (part(0), part(16))
@@ -165,6 +170,11 @@ fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize
         }
         co::WM::KEYDOWN => stage.controls.key(key, true),
         co::WM::KEYUP => stage.controls.key(key, false),
+        co::WM::CHAR => {
+            if let Some(letter) = u32::try_from(first).ok().and_then(char::from_u32) {
+                stage.ear.letter(letter);
+            }
+        }
         co::WM::SYSKEYDOWN => {
             stage.controls.key(key, true);
             return false;

@@ -205,8 +205,8 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_collision.py` | 135 | pklab-coop | porté | `ds/touch.rs` ; branché dans l'application ; marche à deux en vraie fenêtre OK |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
-| `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
-| `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
+| `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
+| `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
 | `coop_ds_walk.py` | 760 | pklab-coop | porté | `ds/` (déplacement, caméra, teinte, profondeur) ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Platine, SoulSilver, Blanche ; Noire 2/Blanche 2 encore refusées |
 | `coop_maps.py` | 232 | pklab-coop | porté | `ds/frame.rs`, `links.rs` ; branché dans l'application |
@@ -217,9 +217,9 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
 | `coop_sprites.py` | 207 | pklab-coop | porté | `gb/` ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Émeraude, Rouge Feu, Cristal |
 | `coop_stream.py` | 262 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
-| `coop_talk.py` | 89 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
+| `coop_talk.py` | 89 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée ; en vrai jeu, voir coop_trade_live.py |
-| `coop_trade_dialogue.py` | 963 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
+| `coop_trade_dialogue.py` | 963 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
 | `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée ; en vrai jeu, voir coop_trade_live.py |
 | `coop_trade_live.py` | 277 | pklab-coop | porté | échanges en vraie fenêtre, avec et sans coupure, OK sur Émeraude, Rouge Feu, Cristal, Platine, SoulSilver, Blanche (autre joueur simulé) ; reprise après coupure corrigée (6297c73) |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
