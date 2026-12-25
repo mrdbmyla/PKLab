@@ -304,7 +304,7 @@ fn the_speed_follows_the_page_and_starts_again_at_one() {
         (&shown["speed"], &shown["available"]),
         (&json!(1), &json!(true))
     );
-    assert_eq!(bench.get("shiny4-status")["quickState"], false);
+    assert_eq!(bench.get("shiny4-status")["quickState"], true);
 }
 
 #[test]

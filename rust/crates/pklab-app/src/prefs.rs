@@ -74,6 +74,7 @@ fn melon_screens(settings: &str) -> Screens {
             set_screen(&mut screens, name.trim(), value.trim());
         }
     }
+    screens.swapped = false;
     screens
 }
 
@@ -296,14 +297,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn melonds_screens_are_read_in_their_window_only() {
+    fn melonds_screens_are_read_in_their_window_only_and_never_upside_down() {
         let settings = "[Instance0.Window1]\nScreenLayout = 1\n[Instance0.Window0]\nScreenLayout = 3\nScreenGap = 9000\nScreenSwap = true\nScreenSizing = 3\nScreenRotation = 1\n[LAN]\nIntegerScaling = true\n";
         let found = melon_screens(settings);
         let wanted = Screens {
             layout: 2,
             rotation: 1,
             gap: 500,
-            swapped: true,
+            swapped: false,
             ..Screens::default()
         };
         assert_eq!(found, wanted);

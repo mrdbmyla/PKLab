@@ -1079,12 +1079,11 @@ impl Player {
                 let session = held(&self.session);
                 let session = session.as_ref()?;
                 let hunt = session.seat.hunt();
-                let on_ds = session.playing.engine == "melonds";
                 let around = hunt::Around {
                     kept: session.kept,
                     speed: session.speed(),
                     available: session.huntable && session.running(),
-                    quick_state: on_ds && hunt.is_none() && session.running(),
+                    quick_state: hunt.is_none() && session.running(),
                     online: hunt.is_some() && session.crew.as_ref().is_some_and(Crew::is_open),
                 };
                 Some(hunt::status(hunt, &around))
@@ -1157,12 +1156,8 @@ impl Player {
                 json!({"ok": true})
             }
             "/api/nds-quick-state" => {
-                let on_ds = self.playing()?.engine == "melonds";
-                if on_ds {
-                    self.quick(app, &data)
-                } else {
-                    json!({"ok": false})
-                }
+                self.playing()?;
+                self.quick(app, &data)
             }
             "/api/attention" => {
                 self.playing()?;
