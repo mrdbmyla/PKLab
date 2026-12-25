@@ -13,9 +13,10 @@ use pklab_net::trade::Trades;
 use pklab_rom::rom_index::RomIndex;
 use pklab_rom::run::Resources;
 use pklab_save::data::{ItemPockets, SpeciesNames, SpeciesTable};
+use pklab_update::Updater;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::SystemTime;
 
 type RomStamp = (String, SystemTime);
@@ -88,6 +89,7 @@ pub struct App {
     pub trading: Mutex<()>,
     pub edits: Arc<Edits>,
     pub trades: Trades,
+    pub updates: Arc<OnceLock<Arc<Updater>>>,
     picked: Mutex<Picked>,
     launching: Mutex<()>,
 }
@@ -100,7 +102,13 @@ impl App {
         social: SocialClient,
     ) -> Self {
         let social = Arc::new(social);
-        let crashes = Reporter::new(&paths.base, Arc::clone(&social), || VERSION.into());
+        let updates: Arc<OnceLock<Arc<Updater>>> = Arc::default();
+        let known = Arc::clone(&updates);
+        let crashes = Reporter::new(&paths.base, Arc::clone(&social), move || {
+            known
+                .get()
+                .map_or_else(|| VERSION.into(), |updater| updater.version())
+        });
         let drives = if paths.test_roms.is_some() {
             Vec::new()
         } else {
@@ -127,6 +135,7 @@ impl App {
             trading: Mutex::default(),
             edits,
             trades,
+            updates,
             picked: Mutex::default(),
             launching: Mutex::default(),
         }

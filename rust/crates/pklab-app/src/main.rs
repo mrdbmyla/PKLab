@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use pklab_app::paths::Paths;
 use pklab_app::play::Player;
+use pklab_app::renew::{self, Keeper, Ready};
 use pklab_app::stage::Stage;
 use pklab_app::window::{self, Shell};
 use pklab_app::{desktop, discord, server, trades, App};
@@ -10,12 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-const PORT_WAIT: Duration = Duration::from_secs(15);
-
 fn main() -> std::process::ExitCode {
-    if std::env::args().any(|arg| arg == "--update-guard") {
-        return std::process::ExitCode::SUCCESS;
-    }
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
@@ -26,8 +21,17 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run() -> Result<(), String> {
-    let paths = Paths::from_environment().map_err(|error| error.to_string())?;
     let shell = Arc::new(Shell::default());
+    let keeper = Keeper::new(&shell);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let Some(ready) = renew::prepare(&args, keeper.clone())? else {
+        return Ok(());
+    };
+    let Ready {
+        paths,
+        listener,
+        updater,
+    } = ready;
     let stage = Arc::new(Stage::default());
     let silent = std::env::var_os("PKLAB_SILENT").is_some_and(|value| !value.is_empty());
     let player = Player::new(Arc::clone(&stage), silent);
@@ -39,9 +43,8 @@ fn run() -> Result<(), String> {
         social,
     );
     let app = Arc::new(app);
-    let Some(listener) = server::claim(app.paths.port, PORT_WAIT) else {
-        return Err(app.say("PKLab est déjà ouvert."));
-    };
+    let _ = app.updates.set(updater);
+    keeper.watch(&app);
     app.crashes.install();
     let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
     let serving = Arc::clone(&app);
@@ -54,11 +57,8 @@ fn run() -> Result<(), String> {
     app.index.start(false);
     trades::watch(&app);
     let stop = Arc::new(Notify::new());
-    let presence = app
-        .paths
-        .test_roms
-        .is_none()
-        .then(|| runtime.spawn(discord::run(Arc::clone(&stop))));
+    let seen = app.paths.test_roms.is_none() && !silent;
+    let presence = seen.then(|| runtime.spawn(discord::run(Arc::clone(&stop))));
     let presence = std::cell::RefCell::new(presence);
     let handle = runtime.handle().clone();
     let shown = window::run(&app, &shell, &stage, move || {

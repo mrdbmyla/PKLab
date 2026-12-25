@@ -88,6 +88,12 @@ impl Paths {
             .or_else(|_| Self::new(&exe, &res, port, false))
     }
 
+    pub fn settle_resources(&mut self, res: &Path) {
+        if variable("PKLAB_RES_DIR").is_none() {
+            self.res = slashed(res);
+        }
+    }
+
     pub fn resource(&self, name: &str) -> PathBuf {
         let own = self.base.join(name);
         if own.exists() {

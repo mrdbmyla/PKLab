@@ -28,6 +28,7 @@ pub mod paths;
 pub mod play;
 pub mod prefs;
 pub mod py;
+pub mod renew;
 pub mod routes;
 pub mod saves;
 pub mod screens;

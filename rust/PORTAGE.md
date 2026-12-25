@@ -155,11 +155,12 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 4G/5G : un numéro de boîte hors limites écrit dans une autre zone ou allonge le fichier. 2G : équipe 7 et boîte 14 écrivent hors zone.
 - 6G/7G : une liste d'EV qui n'a pas 6 valeurs décale les données.
 - Taux de capture : une ROM remplacée au même chemin garde les taux de l'ancienne ; aucun taux sur une ROM 3G « tous réglages » (`species_table` : table stats introuvable).
-- Éditeur : `write_mon` (`save_editor.py:643`) ne vérifie pas le numéro de boîte ; une boîte inexistante abîme une sauvegarde 4G/5G. Jamais envoyé par la page. `pklab-save` fait pareil : à corriger côté Rust.
+- Éditeur : `write_mon` (`save_editor.py:643`) ne vérifie pas le numéro de boîte ; une boîte inexistante abîme une sauvegarde 4G/5G. Jamais envoyé par la page. `pklab-save` refuse tout emplacement hors limites (écart voulu).
 - `app.py:826` : `created_roms_dirs.json` écrit sans fichier temporaire.
 - Échanges coop 3G avec deux emplacements de sauvegarde valides : le Pokémon ne part pas, l'autre joueur le reçoit, l'échange reste en attente. Reproduit en simulation avec le code Python ; vrai jeu en cours (`_3dstest/rust_proto/coop/banc/preuve3g`).
 - Réseau : réponse HTTP mal formée non interceptée (`social_client.py:110`) ; fichier temporaire laissé (`:90`) ; paquet absent ou invalide = erreur (`coop_direct.py:393`) ; mandataire SOCKS = flux arrêté (`coop_stream.py:243`) ; état mal formé = vue spectateur arrêtée sans message (`coop_battle_stream.py:185`) ; journal non préparé laissé après annulation, sans danger (`app.py:5128`).
 - Mise à jour (`updater.py`) : plus de `PKLab.exe` si l'arrêt tombe entre les deux renommages (risque conservé au passage vers Rust) ; `_light_version` efface des fichiers avant `recover()`, version mélangée à 6 coupures sur 40 ; ancien exe jamais remis si le nouveau a disparu ; archive invalide non interceptée ; noms réservés acceptés ; pas de verrou sur la mise à jour de l'exe (lu, pas reproduit).
+- Coop 4G de nuit : la mesure de teinte (`coop_ds_walk.Tint`) est rejetée sur Platine (61,7) et SoulSilver (55,9, limite 40) ; le partenaire garde ses couleurs de jour. Même résultat en Python et en Rust sur la même image, conservé.
 - 6G : des coordonnées NaN ou infinies font échouer `round` (`azahar_reader.py:463`) et la carte n'est pas mise à jour.
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
@@ -181,11 +182,11 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
-| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop et mise à jour NON branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
+| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop (hors Noire 2/Blanche 2, dialogues, spectateur) et mise à jour branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
 | `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
-| `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; NON branché au cœur 3DS |
-| `azahar_screens.py` | 142 | pklab-live | à faire | |
-| `azahar_setup.py` | 99 | pklab-live | à faire | |
+| `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; branché au cœur 3DS intégré ; pilotage d'Azahar externe sans objet |
+| `azahar_screens.py` | 142 | pklab-live | sans objet | retrouve l'image dans la fenêtre d'Azahar ; le cœur 3DS est intégré et place lui-même ses écrans |
+| `azahar_setup.py` | 99 | pklab-live | sans objet | télécharge Azahar ; le cœur 3DS est intégré |
 | `build_fiche_data.py` | 239 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_gen6_data.py` | 68 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
 | `build_gen7_data.py` | 64 | pklab-data | non porté | générateur de données lancé à la main, jamais chez le joueur : reste en Python |
@@ -202,36 +203,36 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `check_release.py` | 162 | pklab-update | testé | remplacé par `pklab-livraison verifier` ; la version Python ne lit pas un exe Rust |
 | `coop_any.py` | 145 | pklab-coop | en partie | position des jeux portée (4568ad2) ; NON branché |
 | `coop_battle_stream.py` | 567 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
-| `coop_collision.py` | 135 | pklab-net | à faire | |
+| `coop_collision.py` | 135 | pklab-coop | porté | `ds/touch.rs` ; branché dans l'application ; marche à deux en vraie fenêtre OK |
 | `coop_ctr_walk.py` | 240 | pklab-net | à faire | |
 | `coop_dialogue_any.py` | 84 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
 | `coop_dialogue_ds.py` | 222 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
-| `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
-| `coop_ds_walk.py` | 760 | pklab-net | à faire | |
-| `coop_maps.py` | 232 | pklab-net | à faire | |
-| `coop_mgba.py` | 171 | pklab-net | à faire | |
+| `coop_direct.py` | 447 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
+| `coop_ds_walk.py` | 760 | pklab-coop | porté | `ds/` (déplacement, caméra, teinte, profondeur) ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Platine, SoulSilver, Blanche ; Noire 2/Blanche 2 encore refusées |
+| `coop_maps.py` | 232 | pklab-coop | porté | `ds/frame.rs`, `links.rs` ; branché dans l'application |
+| `coop_mgba.py` | 171 | pklab-coop | sans objet | pilotage de mGBA externe inutile, émulateur intégré ; le rendu des noms est dans `plate.rs` |
 | `coop_overlay_any.py` | 264 | pklab-net | à faire | |
 | `coop_soul_link.py` | 223 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_spectate_store.py` | 97 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
-| `coop_sprites.py` | 207 | pklab-net | à faire | |
+| `coop_sprites.py` | 207 | pklab-coop | porté | `gb/` ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Émeraude, Rouge Feu, Cristal |
 | `coop_stream.py` | 262 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_talk.py` | 89 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
-| `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
+| `coop_trade_any.py` | 566 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée ; en vrai jeu, voir coop_trade_live.py |
 | `coop_trade_dialogue.py` | 963 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; NON testé en vrai jeu ; NON branché |
-| `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée, NON testé en jeu |
-| `coop_trade_live.py` | 277 | pklab-coop | en partie | 13 vrais jeux 2G à 5G : échange OK ; reprise après coupure en ÉCHEC sur Diamant, Platine, SoulSilver ; NON branché |
+| `coop_trade_files.py` | 485 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application ; 2 139 échanges coupés sans perte ni doublon sur mémoire simulée ; en vrai jeu, voir coop_trade_live.py |
+| `coop_trade_live.py` | 277 | pklab-coop | porté | échanges en vraie fenêtre, avec et sans coupure, OK sur Émeraude, Rouge Feu, Cristal, Platine, SoulSilver, Blanche (autre joueur simulé) ; reprise après coupure corrigée (6297c73) |
 | `coop_trade_store.py` | 124 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
-| `crash_report.py` | 106 | pklab-app | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
+| `crash_report.py` | 106 | pklab-app | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
 | `ctr_avatar.py` | 290 | pklab-live | à faire | sert seulement à la coop |
 | `ctr_field.py` | 363 | pklab-live | à faire | sert seulement à la coop |
 | `ctr_hero.py` | 992 | pklab-live | à faire | sert seulement à la coop |
 | `ctr_maps.py` | 358 | pklab-live | porté | cartes de 8 ROMs, 0 écart rapporté ; `world_of` reste à porter pour la coop |
 | `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `discord_presence.py` | 161 | pklab-app | à faire | |
-| `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
-| `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
-| `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
+| `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
+| `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
+| `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
 | `games_gen3.py` | 34 | pklab-live, pklab-save | porté | `gen3/party.rs`, `tables.rs`, `data.rs` ; branché par `pklab-play` et l'éditeur |
 | `gen2_maps.py` | 185 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
 | `gen3_engine.py` | 25 | pklab-live | porté | `engine.rs`, `gen3/decode.rs` ; branché par `pklab-play` |
@@ -244,11 +245,11 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `level_cap_ds.py` | 418 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `level_cap_gb.py` | 293 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `make_update.py` | 57 | pklab-update | testé | remplacé par `pklab-livraison maj` |
-| `map_worker.py` | 47 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
-| `melon_depth.py` | 490 | pklab-live | à faire | |
-| `melon_layout.py` | 91 | pklab-live | à faire | |
-| `melon_screens.py` | 156 | pklab-live | à faire | |
-| `melonds_runtime.py` | 82 | pklab-app | à faire | |
+| `map_worker.py` | 47 | pklab-live | porté | identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
+| `melon_depth.py` | 490 | pklab-live | en partie | `pklab-coop/src/ds/depth.rs` porté ; NON branché : `crew.rs` passe `None`, le partenaire n'est pas caché par les décors ni les menus DS |
+| `melon_layout.py` | 91 | pklab-live | sans objet | clique dans les menus de melonDS ; disposition gérée par `pklab-app/src/dual.rs` |
+| `melon_screens.py` | 156 | pklab-live | porté | `pklab-app/src/dual.rs` ; branché, testé contre la version Python |
+| `melonds_runtime.py` | 82 | pklab-app | sans objet | installe melonDS ; le cœur DS est intégré |
 | `melonds_states.py` | 235 | pklab-save | vérifié | 22 reconnaissances et 66 migrations identiques ; numéro interne du fichier absent sous Windows ; NON testé en jeu |
 | `memecrypto.py` | 191 | pklab-save | vérifié | identique à Python sur sauvegardes synthétiques et réelles ; NON testé en jeu |
 | `mon_stats.py` | 37 | pklab-live | porté | `engine.rs` ; `clean_evs` remplacé par le type des EV ; branché par `serialize_mon` |
@@ -262,7 +263,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `nds_rebuild.py` | 476 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `nitro3d.py` | 313 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; NON branché à l'application |
 | `osdep.py` | 642 | pklab-app | à faire | |
-| `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, NON branchée |
+| `paths.py` | 91 | pklab-update | en partie | part mise à jour dans `pklab-update`, branchée |
 | `pokedata.py` | 1829 | pklab-data | à faire | |
 | `randomizer.py` | 2026 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
 | `randomizer_ctr.py` | 815 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
@@ -283,14 +284,14 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `shiny4.py` | 801 | pklab-live | en partie | `pklab-play` ; prouvé sur Émeraude et SoulSilver, seuil shiny forcé ; Soul Link sur quatre parties et 3DS à faire |
 | `shiny4_azahar.py` | 470 | pklab-live | à faire | |
 | `shiny_patch.py` | 385 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `social_client.py` | 449 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
+| `social_client.py` | 449 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché dans l'application |
 | `social_coop.py` | 557 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_crash.py` | 95 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_messages.py` | 164 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_progress.py` | 179 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_relay.py` | 722 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `soul_link.py` | 210 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
-| `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; NON branché à l'application |
+| `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application ; Soul Link manquant |
 | `ui_backgrounds.py` | 214 | pklab-app | à faire | |
-| `updater.py` | 494 | pklab-update | testé, NON branché à `pklab-app` | 161 scénarios contre Python : 145 identiques, 16 écarts voulus ; 115 arrêts forcés sans mélange ; passage exe Python vers Rust essayé avec une application Rust simulée ; vrai GitHub, Linux et Windows 10 NON testés |
+| `updater.py` | 494 | pklab-update | porté | 161 scénarios contre Python : 145 identiques, 16 écarts voulus ; 115 arrêts forcés sans mélange ; passage exe Python vers Rust essayé avec une application Rust simulée, puis avec le vrai exe : 1.1.0 vers 1.1.1, version qui plante remise à 1.1.0, Python 1.0.7 vers Rust (serveur local) ; vrai GitHub, Linux et Windows 10 NON testés |
 | `win_notify.py` | 67 | pklab-app | à faire | |

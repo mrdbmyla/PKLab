@@ -189,6 +189,9 @@ impl Updater {
     }
 
     pub fn apply(self: &Arc<Self>) -> Value {
+        if let Some(waiting) = self.waiting() {
+            return waiting;
+        }
         let result = self.install_release();
         if result.get("restart").is_some() {
             let this = Arc::clone(self);
@@ -197,7 +200,17 @@ impl Updater {
         result
     }
 
+    fn waiting(&self) -> Option<Value> {
+        let is_installed = !self.installed().is_empty();
+        is_installed.then(
+            || json!({"ok": true, "exe": true, "restart": true, "deferred": self.host.busy()}),
+        )
+    }
+
     pub fn install_release(&self) -> Value {
+        if let Some(waiting) = self.waiting() {
+            return waiting;
+        }
         let release = self.release();
         let exe = if self.install.appimage {
             release.appimage

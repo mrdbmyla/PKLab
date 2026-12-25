@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
-const OWN: [(&str, &str, &str); 13] = [
+const OWN: [(&str, &str, &str); 14] = [
     (
         "Touches et écrans",
         "Controls and screens",
@@ -71,7 +71,17 @@ const OWN: [(&str, &str, &str); 13] = [
         "Leave ×4 before creating a quick state.",
         "Sal del ×4 antes de crear un estado rápido.",
     ),
+    (
+        "PKLab est déjà ouvert.",
+        "PKLab is already open.",
+        "PKLab ya está abierto.",
+    ),
 ];
+
+pub fn early(text: &'static str) -> &'static str {
+    let own = OWN.iter().find(|(french, ..)| *french == text);
+    own.map_or(text, |(_, english, _)| english)
+}
 
 struct State {
     code: &'static str,

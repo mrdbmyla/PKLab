@@ -286,6 +286,19 @@ fn exe_update_waits_for_the_game_to_close() {
 }
 
 #[test]
+fn a_second_install_before_the_restart_keeps_the_good_copy() {
+    let release = release(None, Some(b"MZ new"), None);
+    release.host.busy.store(true, Ordering::SeqCst);
+    let first = release.updater.install_release();
+    for again in [release.updater.install_release(), release.updater.apply()] {
+        assert_eq!(again, first);
+    }
+    let read = |name: &str| std::fs::read(release.folder.path().join(name)).unwrap();
+    assert_eq!(read("PKLab.exe"), b"MZ new");
+    assert_eq!(read("PKLab.exe.old"), b"MZ old");
+}
+
+#[test]
 fn appimage_install_downloads_the_appimage_asset() {
     let release = release(None, None, Some(b"\x7fELF new"));
     let got: Option<Asset> = release.updater.release().appimage;

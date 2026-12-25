@@ -19,6 +19,7 @@ pub enum Wish {
     Say(String),
     Choose(String, Sender<Option<bool>>),
     Arrange,
+    Reload,
     Close,
 }
 
@@ -39,6 +40,22 @@ impl Shell {
     }
 }
 
+impl Shell {
+    fn wish(&self, wish: Wish) {
+        if let Some(proxy) = held(&self.proxy).as_ref() {
+            let _ = proxy.send_event(wish);
+        }
+    }
+
+    pub fn reload(&self) {
+        self.wish(Wish::Reload);
+    }
+
+    pub fn close(&self) {
+        self.wish(Wish::Close);
+    }
+}
+
 impl Desktop for Arc<Shell> {
     fn has_window(&self) -> bool {
         self.handle.get().is_some()
@@ -53,9 +70,7 @@ impl Desktop for Arc<Shell> {
     }
 
     fn warn(&self, text: &str) {
-        if let Some(proxy) = held(&self.proxy).as_ref() {
-            let _ = proxy.send_event(Wish::Say(text.into()));
-        }
+        self.wish(Wish::Say(text.into()));
     }
 
     fn choose(&self, text: &str) -> Option<bool> {
@@ -160,7 +175,7 @@ fn grant(window: &Window, wish: Wish) -> bool {
         Wish::Choose(text, to) => {
             let _ = to.send(choose(window, &text));
         }
-        Wish::Arrange => {}
+        Wish::Arrange | Wish::Reload => {}
         Wish::Close => return true,
     }
     false
@@ -298,6 +313,14 @@ pub fn run(
             }
         }
         let leave = match event {
+            Event::UserEvent(Wish::Reload) => {
+                if let Some((view, _)) = &shown {
+                    if let Err(error) = view.load_url(&page(&app)) {
+                        app.log.ignored(&error);
+                    }
+                }
+                false
+            }
             Event::UserEvent(wish) => grant(&window, wish),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,

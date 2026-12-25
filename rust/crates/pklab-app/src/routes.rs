@@ -5,6 +5,7 @@ use crate::paths::VERSION;
 use crate::py::{self, Broken, Outcome};
 use crate::trades::PENDING;
 use crate::{coop, library, saves, screens, social, states, statics, tools, trades};
+use pklab_update::Updater;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -103,7 +104,10 @@ fn get(app: &App, call: &Call) -> Outcome<Reply> {
             "timing": {"last": 0.0, "max": 0.0, "n": 0}, "speed": 1, "online": false,
             "quickState": false, "available": false,
         }),
-        "/api/update-progress" => json!({"done": 0, "total": 0}),
+        "/api/update-progress" => app.updates.get().map_or_else(
+            || json!({"done": 0, "total": 0}),
+            |updater| updater.progress.value(),
+        ),
         "/api/embedded-menu" => json!({"menu": []}),
         "/api/cheats" => json!({"cheats": []}),
         "/api/detect-status" => json!({"detected": false, "game": null}),
@@ -141,8 +145,17 @@ fn get(app: &App, call: &Call) -> Outcome<Reply> {
             return Ok(png(&shot));
         }
         _ if target.starts_with("/api/check-update") => {
+            let is_local = target.contains("local=1");
+            if let Some(updater) = app.updates.get() {
+                let found = if is_local {
+                    updater.local()
+                } else {
+                    updater.check()
+                };
+                return Ok(Reply::json(&found));
+            }
             let mut out = json!({"ok": true, "version": VERSION, "configured": true});
-            if !target.contains("local=1") {
+            if !is_local {
                 out = json!({
                     "ok": false, "version": VERSION, "configured": true,
                     "error": "Pas de connexion au serveur de mises à jour",
@@ -383,14 +396,9 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         "/api/season5"
         | "/api/embed-visibility"
         | "/api/attention"
-        | "/api/open-update"
         | "/api/embedded-menu-command"
         | "/api/nds-quick-state" => json!({"ok": false}),
-        "/api/redetect"
-        | "/api/stop"
-        | "/api/sidebar"
-        | "/api/update-reloading"
-        | "/api/shiny4-reset"
+        "/api/redetect" | "/api/stop" | "/api/sidebar" | "/api/shiny4-reset"
         | "/api/shiny4-quit" => json!({"ok": true}),
         "/api/coop/battle-video" => return Ok(Reply::error(404)),
         "/api/coop" => coop::answer(app, &data)?,
@@ -442,10 +450,30 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         "/api/created-rom-action" => json!({"ok": library::act_on_created(app, &data)?}),
         "/api/open-link" => json!({"ok": open_link(app, &data)?}),
         "/api/open-report" => json!({"ok": library::open_report(app, &data)?}),
-        "/api/apply-update" => json!({
-            "ok": false, "needExe": true, "error": "Aucune mise à jour automatique disponible",
-        }),
-        "/api/update-ok" => json!({"ok": true, "confirmed": false}),
+        "/api/open-update" => {
+            let page = app.updates.get().and_then(|updater| updater.page());
+            if let Some(page) = &page {
+                app.desktop.browse(page);
+            }
+            json!({"ok": page.is_some()})
+        }
+        "/api/update-reloading" => app
+            .updates
+            .get()
+            .map_or_else(|| json!({"ok": true}), Updater::reloading),
+        "/api/apply-update" => app.updates.get().map_or_else(
+            || {
+                json!({
+                    "ok": false, "needExe": true,
+                    "error": "Aucune mise à jour automatique disponible",
+                })
+            },
+            Updater::apply,
+        ),
+        "/api/update-ok" => app.updates.get().map_or_else(
+            || json!({"ok": true, "confirmed": false}),
+            Updater::page_started,
+        ),
         "/api/azahar-install" => {
             let mut status = states::azahar_status(app);
             if let Some(status) = status.as_object_mut() {
