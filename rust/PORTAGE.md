@@ -174,6 +174,11 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - Relais, `social_coop.py:171` : `kicked_links` non validé, erreur 503 ou coupure. `social_coop.py:351` : `TransportPackets.pairs` purgé trop tard.
 - Relais, `social_relay.py:44` : code refusé si ses tirets dépassent 16 caractères.
 - Coop Noire 2/Blanche 2, `coop_trade_files._live_words` : un don ou une vente de Pokémon d'équipe (sans Pokémon en retour) avec une équipe de 2 ou 3 réécrit toute la zone d'équipe (216 à 324 mots) et dépasse les 1 756 octets du crochet (« White 2 command is too large »). L'autre joueur est servi, l'écriture en jeu échoue à chaque reprise. Vu sur le banc Rust, taille mesurée avec le code Python ; à 6 Pokémon l'écriture tient.
+- Page du spectateur, `data/social.js:479` : appelle `typeTagList`, retirée de `pklab.html` par 661ff66 (22/12). Dès que l'équipe du joueur arrive, l'affichage s'arrête sans message : ni équipe ni tchat. Touche la 1.0.7 Python et la version Rust (même page) ; la 1.0.6 contient encore la fonction. Vu en vraie fenêtre Rust, NON rejoué dans le PKLab Python.
+- Spectateur, `app.py:7940` : la disposition « spectating » n'est appliquée qu'aux jeux DS. En partie GB ou GBA, le jeu reste affiché par-dessus le direct (vu en vraie fenêtre Rust, même condition).
+- `coop_spectator.py:253` : `notify_watched_player` n'est jamais appelé, un message privé de spectateur ne fait pas de bulle.
+- Coop hors Noire 2/Blanche 2 : le clic sur une bulle de combat ouvre un dialogue aussitôt refermé (écart voulu en Rust : la réponse s'ouvre).
+- `tracker.py`, `soul_status` : `starter` et `team: "auto"` dans la même demande lient deux fois le même Pokémon ; la page ne le fait pas.
 
 ## Défaut connu du cœur `rgba`, à corriger
 - `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
@@ -215,7 +220,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `coop_overlay_any.py` | 264 | pklab-net | porté | plaques, bulles, zones et personnages dans `pklab-coop` (`plate`, `toast`, `gb`, `ds`) et `crew.rs` ; vu en vraie fenêtre ; réglages mGBA et cadrage melonDS sans objet ; 3DS en pause comme Python |
 | `coop_soul_link.py` | 223 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_spectate_store.py` | 97 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
-| `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
+| `coop_spectator.py` | 391 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché (`spectate.rs`, `lens.rs`) ; image vue dans les deux sens en vraie fenêtre sur Émeraude et Platine, relais local |
 | `coop_sprites.py` | 207 | pklab-coop | porté | `gb/` ; branché dans l'application ; marche à deux en vraie fenêtre OK sur Émeraude, Rouge Feu, Cristal |
 | `coop_stream.py` | 262 | pklab-relay | porté | serveur (`pklab-relay`) et client (`pklab-net`) portés ; NON déployé |
 | `coop_talk.py` | 89 | pklab-coop | porté | comparé à Python par le sous-agent (230 490 actions), écart voulu : aucun envoi depuis un dialogue fermé ; branché dans l'application ; ouvert en vraie fenêtre sur Émeraude et Platine (parler, message envoyé et reçu, échange ouvert, offre) ; manette, souris et textes longs NON testés |
@@ -291,8 +296,8 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `social_messages.py` | 164 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_progress.py` | 179 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
 | `social_relay.py` | 722 | pklab-relay | porté | réponses et base identiques à Python (rejoué par l'orchestrateur) ; NON déployé |
-| `soul_link.py` | 210 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; NON branché à l'application |
-| `tracker.py` | 861 | pklab-live | en partie | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application ; Soul Link manquant |
+| `soul_link.py` | 210 | pklab-net | porté | `pklab-net` ; comparé à Python par le sous-agent, 0 écart ; branché (`soul.rs`) ; starters liés puis couple perdu vus en vraie fenêtre sur Émeraude et Platine, autre joueur simulé ; captures réelles NON testées |
+| `tracker.py` | 861 | pklab-live | porté | journal porté hors Soul Link ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application ; suivi Soul Link porté (`tracker/soul.rs`), 200 parties simulées identiques à Python |
 | `ui_backgrounds.py` | 214 | pklab-app | porté | `screens.rs` : image prise dans le jeu toutes les 20 s, images sombres ou unies refusées ; essayé en vraie fenêtre ; capture d'une fenêtre externe sans objet |
 | `updater.py` | 494 | pklab-update | porté | 161 scénarios contre Python : 145 identiques, 16 écarts voulus ; 115 arrêts forcés sans mélange ; passage exe Python vers Rust essayé avec une application Rust simulée, puis avec le vrai exe : 1.1.0 vers 1.1.1, version qui plante remise à 1.1.0, Python 1.0.7 vers Rust (serveur local) ; vrai GitHub, Linux et Windows 10 NON testés |
 | `win_notify.py` | 67 | pklab-app | porté | `win.rs` (zone de notification, 15 s), `routes.rs` (textes coupés à 63 et 255) ; relu face à Python, notification réelle NON vue |

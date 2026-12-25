@@ -36,3 +36,5 @@ Dossiers : `C:\Users\xKiiN\.config\opencode\portable-skills\<nom>` + jonction `C
 - 24/12/2026 : Rust 1.100.1 (rustup, https://static.rust-lang.org, sha256 verifie), hote x86_64-pc-windows-gnu, portee utilisateur. Retrait : `rustup self uninstall`.
 - 24/12/2026 : WinLibs GCC 16.2.0 MSVCRT (winget BrechtSanders.WinLibs.POSIX.MSVCRT, empreinte verifiee par winget), portee utilisateur : dlltool, gcc, gdb. Retrait : `winget uninstall BrechtSanders.WinLibs.POSIX.MSVCRT`.
 - 24/12/2026 : lupa 2.9 (PyPI, MIT) dans `_3dstest/rust_proto/live/venv` : ex?cute les ponts Lua mGBA sans mGBA pour les r?f?rences Rust (`rust/oracle/live_bridges.py`). Retrait : supprimer le venv.
+- 24/12/2026 : lupa 2.9 (PyPI, MIT) dans `_3dstest/rust_proto/app/outils` : rejoue les triches des ponts Lua pour les comparer à Rust (`triches.py`). Retrait : supprimer le dossier.
+- 25/12/2026 : bibliothèques Rust de `pklab-app` pour l'image du spectateur : `image-webp` 0.2.5 (crates.io, MIT ou Apache-2.0) et `jpeg-encoder` 0.7.1 (crates.io, (MIT ou Apache-2.0) et IJG). Retrait : les deux lignes de `rust/crates/pklab-app/Cargo.toml` et `lens.rs`.
