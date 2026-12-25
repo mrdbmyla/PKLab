@@ -295,3 +295,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `data/i18n_*.js` est généré : une traduction ajoutée à la main dans le `.js` disparaît à la prochaine génération. Toujours l'écrire dans `i18n_*_ui.tsv`, puis refaire les références en/es du corpus (`txt`).
 - Couleurs (26/12) : l'utilisateur n'aime pas le jaune ; l'accent vient de `--teinte` / `--teinte-claire`, posées par `appliquerTeinte`. Aucun jaune en dur pour l'accent ; `tests/test_teintes.py` vérifie contraste et teintes.
 - Test Rust `state_slots_are_where_python_puts_them` : échoue dans `_3dstest/rust_essai` quand `_3dstest` y est une jonction (chemin écrit autrement), passe depuis `C:\pkmn\rust`. Lancer `corpus` depuis le vrai dossier.
+- Avant d'emballer un exe : `git -C github log -3` et dates de `pklab.html` et de `rust/crates`. Un autre agent peut modifier la page en même temps ; l'exe 110l a été envoyé avec une page en cours de modification (26/12).
