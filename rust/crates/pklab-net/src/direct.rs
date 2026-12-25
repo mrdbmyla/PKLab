@@ -581,6 +581,10 @@ impl AutomaticMovement {
         (local?.zone == peer.zone && self.connected()).then(|| peer.clone())
     }
 
+    pub fn peer_pose(&self) -> Option<&Pose> {
+        self.peer.as_ref().filter(|_| self.connected())
+    }
+
     pub fn is_battling(&self) -> bool {
         self.peer_battle && self.connected()
     }

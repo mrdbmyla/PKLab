@@ -63,7 +63,7 @@ pub(super) fn moved(address: u32, by: i32) -> u32 {
 }
 
 impl Reader {
-    pub(super) fn new(game: &'static Game, shiny_threshold: u32) -> Self {
+    pub fn new(game: &'static Game, shiny_threshold: u32) -> Self {
         Self {
             game,
             shiny_threshold,

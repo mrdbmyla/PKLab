@@ -1,7 +1,8 @@
 use crate::app::{remember, App};
 use crate::library::{self, gba_key, gba_title, gbc_key, nds_title, title_id};
 use crate::py::{self, Broken, Outcome};
-use crate::{files, settings, states};
+use crate::trades::PENDING;
+use crate::{files, states};
 use chrono::Datelike;
 use pklab_live::paths::normal_case;
 use pklab_rom::report::side_threshold;
@@ -395,10 +396,6 @@ fn trade_pending(app: &App, path: &str) -> Outcome<bool> {
     Ok(false)
 }
 
-pub fn has_pending_trade(app: &App, path: &str) -> Outcome<bool> {
-    trade_pending(app, path)
-}
-
 pub fn change(
     app: &App,
     data: &Value,
@@ -419,13 +416,13 @@ pub fn change(
             ));
         }
         if trade_pending(app, path)? {
-            return Ok(refused("coop_trade_pending"));
+            return Ok(refused(PENDING));
         }
     }
     let done = action(app, data)?;
     let changed = done.get("changed").is_none_or(py::truthy);
     if let (Some(path), true, true) = (path, done.get("ok") == Some(&Value::Bool(true)), changed) {
-        settings::record_edit(app, path);
+        app.edits.record(path);
     }
     Ok(done)
 }

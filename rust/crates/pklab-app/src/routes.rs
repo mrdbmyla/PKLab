@@ -3,7 +3,8 @@ use crate::http::{Call, Method, Reply};
 use crate::live::Launch;
 use crate::paths::VERSION;
 use crate::py::{self, Broken, Outcome};
-use crate::{library, saves, screens, settings, social, states, statics, tools};
+use crate::trades::PENDING;
+use crate::{coop, library, saves, screens, social, states, statics, tools, trades};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::atomic::Ordering;
@@ -216,101 +217,6 @@ fn crash(app: &App, call: &Call) -> Reply {
     }
 }
 
-fn coop(app: &App, data: &Value) -> Value {
-    let refused = |error: &str| json!({"ok": false, "error": error});
-    let action = match py::field(data, "action") {
-        Value::String(action) => action.as_str(),
-        _ => return refused("invalid"),
-    };
-    match action {
-        "collision" => {
-            if let Some(enabled) = data.get("enabled") {
-                let enabled = enabled == &Value::Bool(true);
-                if let Err(error) = settings::set_collision(app, enabled) {
-                    return refused(&error.to_string());
-                }
-            }
-            json!({"ok": true, "collision": settings::collision(app)})
-        }
-        _ if !cfg!(windows) => json!({"ok": true, "available": false, "sessions": []}),
-        "talk" => json!({"ok": true}),
-        "partners" => json!({"ok": true, "partners": []}),
-        "spectate_list" => json!({"ok": true, "session": null, "battles": []}),
-        "spectate_chat" => refused("spectate_unavailable"),
-        "validate" => validate(data),
-        "list" | "create" | "join" | "invite" | "kick" | "close" => refused(coop_refusal(data)),
-        _ if action.starts_with("soul_") => refused("coop_soul_duo"),
-        _ => match action.strip_prefix("trade_") {
-            Some("begin" | "state" | "inventory" | "offer" | "prepare" | "cancel" | "resolve") => {
-                refused("identity")
-            }
-            _ => refused("invalid"),
-        },
-    }
-}
-
-fn is_paused(game: &str) -> bool {
-    ["X", "Y", "OR", "AS", "S", "M", "US", "UM"]
-        .iter()
-        .any(|name| game.strip_prefix("POKEMON ") == Some(name))
-}
-
-fn coop_refusal(data: &Value) -> &'static str {
-    if !matches!(py::field(data, "action").as_str(), Some("create" | "join")) {
-        return "identity";
-    }
-    match data.get("game") {
-        None => "identity",
-        Some(Value::String(game)) if is_paused(game) => "coop_3ds_paused",
-        Some(Value::String(game)) if is_game(game) => "identity",
-        Some(_) => "coop_incompatible_rom",
-    }
-}
-
-fn is_game(game: &str) -> bool {
-    pklab_rom::gen5::rom::paths(game).is_some()
-        || pklab_rom::gen4::rom::paths(game).is_some()
-        || [
-            "EMERALD",
-            "FIRERED",
-            "LEAFGREEN",
-            "RUBY",
-            "SAPPHIRE",
-            "GOLD",
-            "SILVER",
-            "CRYSTAL",
-        ]
-        .contains(&game)
-}
-
-fn coop_identity(rom: &str) -> Result<(&'static str, &'static str), &'static str> {
-    if !Path::new(rom).is_file() {
-        return Err("coop_rom_required");
-    }
-    let found = pklab_rom::rom_finder::identify_file(Path::new(rom));
-    let (engine, game) = found.ok_or("coop_incompatible_rom")?;
-    if engine == "azahar" {
-        return Err("coop_3ds_paused");
-    }
-    Ok((game, engine))
-}
-
-fn validate(data: &Value) -> Value {
-    let rom = py::field(data, "rom").as_str().ok_or("coop_rom_required");
-    let known = rom.and_then(|rom| {
-        let (game, engine) = coop_identity(rom)?;
-        if matches!(game, "POKEMON B2" | "POKEMON W2") {
-            let verified = pklab_rom::bw2_coop_rom::verified_bw2_rom(Path::new(rom));
-            verified.ok().flatten().ok_or("coop_incompatible_rom")?;
-        }
-        Ok((game, engine))
-    });
-    match known {
-        Ok((game, engine)) => json!({"ok": true, "game": game, "engine": engine}),
-        Err(error) => json!({"ok": false, "error": error}),
-    }
-}
-
 fn launch(app: &App, data: &Value) -> Outcome<Value> {
     let text = |key: &str| {
         let text = data.get(key).map_or_else(String::new, py::shown);
@@ -357,8 +263,11 @@ fn start(
         return refused("Choisis une copie de la ROM dans le dossier roms de PKLab Test.");
     }
     if let Some(save) = states::battery(app, engine, rom) {
-        if saves::has_pending_trade(app, &py::text(&save))? {
-            return refused("identity");
+        if let Err(error) = trades::before_launch(app, &save) {
+            return refused(&error);
+        }
+        if load_state && trades::waiting(app, &save) {
+            return refused(PENDING);
         }
     }
     let mut coop_session = None;
@@ -372,8 +281,8 @@ fn start(
         if !cfg!(windows) {
             return refused("La coop exige Windows");
         }
-        match coop_identity(rom) {
-            Err(error) => return refused(error),
+        match coop::identity(rom) {
+            Err(error) => return refused(&error.to_string()),
             Ok((_, needed)) if needed != engine => return refused("coop_incompatible_rom"),
             Ok(_) => coop_session = known,
         }
@@ -484,7 +393,7 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         | "/api/shiny4-reset"
         | "/api/shiny4-quit" => json!({"ok": true}),
         "/api/coop/battle-video" => return Ok(Reply::error(404)),
-        "/api/coop" => coop(app, &data),
+        "/api/coop" => coop::answer(app, &data)?,
         "/api/social" => social::answer(app, &data)?,
         "/api/lang" => {
             let lang = data.get("lang").map_or_else(String::new, py::shown);

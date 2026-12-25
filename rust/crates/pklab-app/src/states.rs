@@ -2,7 +2,6 @@ use crate::app::App;
 use crate::library::title_id;
 use crate::live::AZAHAR;
 use crate::py;
-use crate::settings;
 use pklab_save::bw2_coop_state::recover_state;
 use pklab_save::melonds_states;
 use serde_json::{json, Value};
@@ -96,7 +95,7 @@ pub fn resume(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
     };
     let stamp = stamp(&state)?;
     let save = py::text(&battery(app, engine, rom)?);
-    let edited = settings::edited_at(app, &save);
+    let edited = app.edits.at(&save);
     (stamp >= edited || !Path::new(&save).is_file()).then_some(state)
 }
 

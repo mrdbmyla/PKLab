@@ -10,6 +10,8 @@
 )]
 
 pub mod app;
+pub mod coop;
+pub mod crew;
 pub mod desktop;
 pub mod discord;
 pub mod dual;
@@ -36,6 +38,7 @@ pub mod stage;
 pub mod states;
 pub mod statics;
 pub mod tools;
+pub mod trades;
 #[cfg(windows)]
 mod win;
 pub mod window;

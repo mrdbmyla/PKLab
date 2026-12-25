@@ -12,6 +12,7 @@
 pub mod cartridge;
 pub mod controls;
 pub mod game;
+pub mod guest;
 pub mod host;
 pub mod hunt;
 pub mod keymap;
@@ -23,7 +24,8 @@ pub mod sound;
 
 pub use cartridge::{Cartridge, Core, Model};
 pub use controls::{Controls, Keys};
-pub use game::{Edit, Event, Game, Image, Link, Speed, Stats};
+pub use game::{Edit, Event, Game, Image, Link, Scene, Speed, Stats};
+pub use guest::{Guest, Sight};
 pub use host::Station;
 pub use hunt::Hunt;
 pub use keymap::{Button, Keymap};

@@ -13,6 +13,7 @@ use serde_json::json;
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -209,6 +210,7 @@ struct Room {
     exp: Mutex<ExpGames>,
     exp_retry: Mutex<f64>,
     output: Mutex<Option<Arc<Vec<u8>>>>,
+    fighting: AtomicBool,
 }
 
 fn game_key(reading: &Reading) -> Option<&'static str> {
@@ -244,6 +246,8 @@ impl Room {
         }
         let mut host = locked(&self.host);
         let done = work(&mut state, &setup.settings(), &mut **host);
+        let fighting = state.in_battle(unix_now());
+        self.fighting.store(fighting, Ordering::Relaxed);
         let output = state.output();
         let mut known = locked(&self.output);
         if known.as_ref().map(|known| known.as_slice()) != output {
@@ -368,6 +372,20 @@ fn request(link: &Link, text: String) -> Result<(), String> {
     link.call(move |cabin| cabin.request(&text))?.map(drop)
 }
 
+#[derive(Clone)]
+pub struct Glance(Arc<Room>);
+
+impl Glance {
+    pub fn in_battle(&self) -> bool {
+        self.0.fighting.load(Ordering::Relaxed)
+    }
+
+    pub fn party_at(&self) -> Option<u32> {
+        let mut state = locked(&self.0.state);
+        state.watch.player().map(|(_, party)| party)
+    }
+}
+
 pub struct Live {
     room: Arc<Room>,
     stop: Option<Sender<()>>,
@@ -390,6 +408,7 @@ impl Live {
             exp: Mutex::new(ExpGames::open(exp_games.to_owned())),
             exp_retry: Mutex::new(0.0),
             output: Mutex::default(),
+            fighting: AtomicBool::default(),
         });
         let (stop, stopped) = channel();
         let shared = Arc::clone(&room);
@@ -414,6 +433,10 @@ impl Live {
         *locked(&self.room.target) = link.clone();
         *locked(&self.room.exp_retry) = 0.0;
         state.forget();
+    }
+
+    pub fn glance(&self) -> Glance {
+        Glance(Arc::clone(&self.room))
     }
 
     pub fn output(&self) -> Option<Arc<Vec<u8>>> {

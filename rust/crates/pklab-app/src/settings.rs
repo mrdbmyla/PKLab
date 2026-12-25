@@ -1,10 +1,13 @@
-use crate::app::App;
+use crate::app::{held, App};
 use crate::files;
+use crate::log::Log;
+use crate::paths::Paths;
 use crate::py;
 use pklab_data::pyjson::dumps;
 use serde_json::{json, Map, Value};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 fn read(path: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
@@ -71,29 +74,44 @@ fn save_key(path: &str) -> String {
     pklab_live::paths::normal_case(&py::real(path))
 }
 
-fn load_edits(app: &App) -> Map<String, Value> {
-    match read(&app.paths.file("save-editor-edits.json")) {
-        Some(Value::Object(edits)) => edits,
-        _ => Map::new(),
+pub struct Edits {
+    path: PathBuf,
+    log: Log,
+    known: Mutex<Option<Map<String, Value>>>,
+}
+
+impl Edits {
+    pub fn new(paths: &Paths) -> Self {
+        Self {
+            path: paths.file("save-editor-edits.json"),
+            log: Log::new(paths.file("detection.log")),
+            known: Mutex::default(),
+        }
     }
-}
 
-pub fn edited_at(app: &App, save: &str) -> u64 {
-    let mut edits = app.edits();
-    let edits = edits.get_or_insert_with(|| load_edits(app));
-    let at = edits.get(&save_key(save)).and_then(Value::as_u64);
-    at.unwrap_or(0)
-}
+    fn load(&self) -> Map<String, Value> {
+        match read(&self.path) {
+            Some(Value::Object(edits)) => edits,
+            _ => Map::new(),
+        }
+    }
 
-pub fn record_edit(app: &App, save: &str) {
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
-    let now = now.map_or(0, |since| since.as_nanos() as u64);
-    let mut edits = app.edits();
-    let edits = edits.get_or_insert_with(|| load_edits(app));
-    edits.insert(save_key(save), now.into());
-    let text = dumps(&Value::Object(edits.clone()));
-    let path = app.paths.file("save-editor-edits.json");
-    if let Err(error) = files::write(&path, text.as_bytes()) {
-        app.log.ignored(&error);
+    pub fn at(&self, save: &str) -> u64 {
+        let mut edits = held(&self.known);
+        let edits = edits.get_or_insert_with(|| self.load());
+        let at = edits.get(&save_key(save)).and_then(Value::as_u64);
+        at.unwrap_or(0)
+    }
+
+    pub fn record(&self, save: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |since| since.as_nanos() as u64);
+        let mut edits = held(&self.known);
+        let edits = edits.get_or_insert_with(|| self.load());
+        edits.insert(save_key(save), now.into());
+        let text = dumps(&Value::Object(edits.clone()));
+        if let Err(error) = files::write(&self.path, text.as_bytes()) {
+            self.log.ignored(&error);
+        }
     }
 }

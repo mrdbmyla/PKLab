@@ -4,13 +4,15 @@ use crate::live::Live;
 use crate::log::Log;
 use crate::paths::{Paths, VERSION};
 use crate::py;
+use crate::settings::Edits;
+use crate::trades;
 use pklab_live::tracker::Tracker;
 use pklab_net::client::SocialClient;
 use pklab_net::crash::Reporter;
+use pklab_net::trade::Trades;
 use pklab_rom::rom_index::RomIndex;
 use pklab_rom::run::Resources;
 use pklab_save::data::{ItemPockets, SpeciesNames, SpeciesTable};
-use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -70,7 +72,7 @@ pub fn held<T: ?Sized>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 
 pub struct App {
     pub paths: Paths,
-    pub log: Log,
+    pub log: Arc<Log>,
     pub speech: Speech,
     pub index: Arc<RomIndex>,
     pub tracker: Mutex<Tracker>,
@@ -84,9 +86,10 @@ pub struct App {
     pub names: Kept<SpeciesNames>,
     pub deleting: Mutex<()>,
     pub trading: Mutex<()>,
+    pub edits: Arc<Edits>,
+    pub trades: Trades,
     picked: Mutex<Picked>,
     launching: Mutex<()>,
-    edits: Mutex<Option<Map<String, Value>>>,
 }
 
 impl App {
@@ -103,9 +106,11 @@ impl App {
         } else {
             pklab_rom::system::drives()
         };
+        let edits = Arc::new(Edits::new(&paths));
+        let trades = trades::open(&paths, &social, live.booth(), Arc::clone(&edits));
         let index = RomIndex::new(paths.file("rom_index.json"), paths.rom_folders(), drives);
         Self {
-            log: Log::new(paths.file("detection.log")),
+            log: Arc::new(Log::new(paths.file("detection.log"))),
             speech: Speech::new(paths.resource("data")),
             tracker: Mutex::new(Tracker::new(&paths.base)),
             crashes: Arc::new(crashes),
@@ -120,9 +125,10 @@ impl App {
             names: Kept::default(),
             deleting: Mutex::default(),
             trading: Mutex::default(),
+            edits,
+            trades,
             picked: Mutex::default(),
             launching: Mutex::default(),
-            edits: Mutex::default(),
         }
     }
 
@@ -132,10 +138,6 @@ impl App {
 
     pub fn launching(&self) -> MutexGuard<'_, ()> {
         held(&self.launching)
-    }
-
-    pub fn edits(&self) -> MutexGuard<'_, Option<Map<String, Value>>> {
-        held(&self.edits)
     }
 
     pub fn journal<T>(&self, rom: &str, mut work: impl FnMut(&mut Tracker) -> T) -> T {

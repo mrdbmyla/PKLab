@@ -1,4 +1,5 @@
 use crate::app::{held, App};
+use crate::crew::{Boarding, Crew, Deck};
 use crate::gate::{Loading, Moment, Rule};
 use crate::http::{Call, Method, Reply};
 use crate::hunt::{self, Seat};
@@ -8,7 +9,8 @@ use crate::pads::{PadDesk, Pads};
 use crate::prefs::Prefs;
 use crate::py;
 use crate::stage::{pieces, Area, Drawer, Stage};
-use crate::{dual, gate, screens, settings, states};
+use crate::trades::{self, Booth, Table};
+use crate::{coop, dual, gate, screens, settings, states};
 use chrono::{Local, Timelike};
 use pklab_live::live::State;
 use pklab_live::minimap;
@@ -37,6 +39,8 @@ const OLD_STATE: &str =
     "Cet état rapide est plus ancien que ta sauvegarde modifiée dans PKLab. Crée un nouvel état.";
 const SETTINGS: &str = "Touches et écrans";
 const NOT_PLAYING: &str = "Aucun jeu en cours";
+const HUNT_FIRST: &str = "Termine la chasse ×4 avant de lancer une autre partie coop";
+const NO_COOP_HUNT: &str = "La chasse ×4 n'est pas disponible pendant une partie coop.";
 const NO_GAME: &str = "Aucun jeu détecté";
 const CHEATS: [(&str, &str); 6] = [
     ("master_ball", "Master Ball"),
@@ -73,6 +77,7 @@ struct Session {
     cartridge: Cartridge,
     link: Link,
     seat: Seat,
+    crew: Option<Crew>,
     huntable: bool,
     kept: Option<usize>,
     pace: Mutex<Pace>,
@@ -101,6 +106,7 @@ pub struct Player {
     prefs: Mutex<Option<Prefs>>,
     desk: Arc<PadDesk>,
     pads: Mutex<Option<Pads>>,
+    booth: Arc<Booth>,
 }
 
 fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
@@ -494,7 +500,7 @@ impl Player {
         Self {
             stage,
             silent,
-            rule: gate::open(),
+            rule: gate::settled(),
             opener: Box::new(Cartridge::open),
             session: Mutex::default(),
             sound: Mutex::new(Sound {
@@ -504,6 +510,7 @@ impl Player {
             prefs: Mutex::default(),
             desk: Arc::default(),
             pads: Mutex::default(),
+            booth: Arc::default(),
         }
     }
 
@@ -610,6 +617,11 @@ impl Player {
         if let Some(speakers) = &session.speakers {
             speakers.play(Some(session.link.track()));
         }
+        let hunting = session.seat.hunt().is_some();
+        self.booth.change(|table| {
+            table.link = session.link.clone();
+            table.hunting = hunting;
+        });
         self.stage.show(links);
     }
 
@@ -637,6 +649,9 @@ impl Player {
         }
         if !session.huntable || session.link.is_stopped() {
             return Err(hunt::NO_GAME.into());
+        }
+        if session.crew.is_some() {
+            return Err(NO_COOP_HUNT.into());
         }
         session.awake()?;
         let allowed = Loading {
@@ -704,9 +719,10 @@ impl Player {
         } = session;
         drop(speakers);
         drop(reader);
-        let game = seat.alone()?;
-        let link = game.link().clone();
-        let closed = game.close();
+        let game = seat.alone();
+        let closed = game.map(|game| (game.link().clone(), game.close()));
+        self.booth.set(None);
+        let (link, closed) = closed?;
         self.tell(app, &link.events());
         let lost = closed.err()?;
         let kept = lost.data.and_then(|data| keep_lost(app, &save, &data));
@@ -721,9 +737,19 @@ impl Player {
     }
 
     fn play(&self, app: &App, launch: &Launch, state: Option<PathBuf>) -> Result<String, String> {
-        if launch.coop_session.is_some() {
-            return Err("coop_direct_unreachable".into());
-        }
+        let hunting = |session: &Session| session.seat.hunt().is_some();
+        let boarding = match launch.coop_session {
+            Some(_) if held(&self.session).as_ref().is_some_and(hunting) => {
+                return Err(HUNT_FIRST.into());
+            }
+            Some(session) => {
+                let (rom, collide) = (Path::new(launch.rom), settings::collision(app));
+                let (game, _) = coop::identity(launch.rom).map_err(|error| error.to_string())?;
+                let boarding = Boarding::open(&app.social, session, game, rom, collide);
+                Some(boarding.map_err(|error| error.to_string())?)
+            }
+            None => None,
+        };
         let save = states::battery(app, launch.engine, launch.rom).ok_or("ROM introuvable")?;
         let state = match state {
             Some(path) => {
@@ -786,8 +812,17 @@ impl Player {
         if let Some(speakers) = &speakers {
             speakers.play(Some(game.track()));
         }
+        let crew = match boarding {
+            Some(boarding) => {
+                let log = Arc::clone(&app.log);
+                let log = Arc::new(move |line: &str| log.write(line));
+                Some(boarding.sail(game.link(), reader.glance(), log)?)
+            }
+            None => None,
+        };
         let session = Session {
             run,
+            crew,
             playing: Playing {
                 engine: launch.engine.into(),
                 rom: launch.rom.into(),
@@ -811,6 +846,13 @@ impl Player {
         session.apply(*held(&self.sound));
         self.follow(&prefs, Some(&session));
         self.stage.show(session.seat.links());
+        self.booth.set(Some(Table {
+            save: session.save.clone(),
+            run: session.run.clone(),
+            link: session.link.clone(),
+            glance: session.reader.glance(),
+            hunting: false,
+        }));
         *held(&self.session) = Some(session);
         Ok(launch.rom.into())
     }
@@ -1056,6 +1098,16 @@ impl Live for Player {
             .map(|session| session.playing.clone())
     }
 
+    fn deck(&self) -> Option<Arc<Deck>> {
+        let session = held(&self.session);
+        let deck = session.as_ref()?.crew.as_ref()?.deck();
+        Some(deck).filter(|deck| !deck.is_closed())
+    }
+
+    fn booth(&self) -> Arc<Booth> {
+        Arc::clone(&self.booth)
+    }
+
     fn output(&self) -> Option<Arc<Vec<u8>>> {
         held(&self.session).as_ref()?.reader.output()
     }
@@ -1094,7 +1146,11 @@ impl Live for Player {
     }
 
     fn save_state(&self, app: &App) -> Result<(), String> {
+        let _alone = app.launching();
         match held(&self.session).as_ref() {
+            Some(session) if trades::waiting(app, &session.save) => {
+                Err(app.say(trades::SAVE_FIRST))
+            }
             Some(session) => session.save_state(app),
             None => Ok(()),
         }
@@ -1107,6 +1163,7 @@ impl Live for Player {
         }
         let playing = self.playing().ok_or_else(|| app.say(NOT_PLAYING))?;
         let state = quick_state(app, &playing)?;
+        let _alone = app.launching();
         let session = held(&self.session);
         let session = session.as_ref().filter(|now| now.playing == playing);
         let session = session.ok_or_else(|| app.say(NOT_PLAYING))?;

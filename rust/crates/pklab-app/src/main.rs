@@ -4,7 +4,7 @@ use pklab_app::paths::Paths;
 use pklab_app::play::Player;
 use pklab_app::stage::Stage;
 use pklab_app::window::{self, Shell};
-use pklab_app::{desktop, discord, server, App};
+use pklab_app::{desktop, discord, server, trades, App};
 use pklab_net::client::SocialClient;
 use std::sync::Arc;
 use std::time::Duration;
@@ -50,6 +50,7 @@ fn run() -> Result<(), String> {
     });
     app.live.start(&app);
     app.index.start(false);
+    trades::watch(&app);
     let stop = Arc::new(Notify::new());
     let presence = app
         .paths

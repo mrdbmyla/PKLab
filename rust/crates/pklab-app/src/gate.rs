@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::play::FOREIGN_STATE;
+use crate::trades;
 use pklab_play::Link;
 use std::path::Path;
 
@@ -25,6 +26,15 @@ pub type Rule = Box<dyn Fn(&App, &Loading) -> Result<(), String> + Send + Sync>;
 
 pub fn open() -> Rule {
     Box::new(|_, _| Ok(()))
+}
+
+pub fn settled() -> Rule {
+    Box::new(|app, loading| {
+        if trades::waiting(app, loading.save) {
+            return Err(app.say(trades::SAVE_FIRST));
+        }
+        Ok(())
+    })
 }
 
 pub fn new_run() -> Result<String, String> {

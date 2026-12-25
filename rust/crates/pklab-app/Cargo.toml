@@ -22,6 +22,7 @@ http-body-util = "0.1"
 httpdate = "1"
 indexmap = "2"
 percent-encoding = "2"
+pklab-coop = { path = "../pklab-coop" }
 pklab-data = { path = "../pklab-data" }
 pklab-live = { path = "../pklab-live" }
 pklab-net = { path = "../pklab-net" }

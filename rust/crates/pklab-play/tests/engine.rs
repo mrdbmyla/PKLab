@@ -1,10 +1,11 @@
+use pklab_coop::partner::Screen;
 use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::live::{Host, Odds, Place, State, Throw};
 use pklab_live::maps::SharedBundle;
 use pklab_live::tracker::Tracker;
 use pklab_play::{
-    Cartridge, Cheat, Controls, Core, Edit, Event, Game, Hunt, Keymap, Link, Live, Model, Setup,
-    Speed,
+    Cartridge, Cheat, Controls, Core, Edit, Event, Game, Guest, Hunt, Keymap, Link, Live, Model,
+    Setup, Sight, Speed,
 };
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -381,6 +382,58 @@ fn the_picture_and_the_sound_are_shared_without_the_core() {
     let mut out = [1.0; 64];
     game.track().fill(&mut out, 2, 48_000);
     assert_eq!(out, [0.0; 64]);
+}
+
+struct Painter;
+
+impl Guest for Painter {
+    fn keys(&mut self, _: &mut dyn Core, keys: u32) -> u32 {
+        keys & !SAVED
+    }
+
+    fn paint(&mut self, _: &mut dyn Core, _: Sight, screen: &mut Screen) {
+        screen.blend(0, 0, [0xAA, 0xBB, 0xCC, 255]);
+    }
+}
+
+struct Clumsy;
+
+impl Guest for Clumsy {
+    fn keys(&mut self, _: &mut dyn Core, _: u32) -> u32 {
+        panic!("invité en panne")
+    }
+
+    fn paint(&mut self, _: &mut dyn Core, _: Sight, _: &mut Screen) {}
+}
+
+#[test]
+fn a_guest_paints_in_console_colors_and_may_hold_a_key() {
+    let bench = Bench::new();
+    let game = bench.start();
+    assert!(game.post(|scene| scene.board(Some(Box::new(Painter)))));
+    until(|| game.image().pixels.first() == Some(&0xFFCC_BBAA));
+    assert_eq!(game.image().pixels.get(1), Some(&0xFF11_2233));
+    let saved = save_byte(&game);
+    game.keys().hold(SAVED);
+    let seen = game.image().number;
+    until(|| game.image().number > seen + 5);
+    assert_eq!(save_byte(&game), saved);
+}
+
+#[test]
+fn a_broken_guest_leaves_and_the_game_goes_on() {
+    let bench = Bench::new();
+    let game = bench.start();
+    game.post(|scene| scene.board(Some(Box::new(Clumsy))));
+    until(|| {
+        let events = game.events();
+        events
+            .iter()
+            .any(|event| matches!(event, Event::Trouble(_)))
+    });
+    let seen = game.image().number;
+    until(|| game.image().number > seen + 5);
+    assert!(!game.is_stopped());
 }
 
 #[test]

@@ -643,7 +643,7 @@ fn a_hunt_is_left_where_it_started() {
     let bench = Bench::new();
     let rom = gold(&bench, "Or");
     bench.launch(&rom, false);
-    until("sauvegarde ?crite", || {
+    until("sauvegarde écrite", || {
         bench.first_byte("Or.sav") == Some(0x42)
     });
     let first = bench.stage.link().unwrap();
@@ -681,7 +681,7 @@ fn the_kept_game_becomes_the_only_one() {
     let bench = Bench::new();
     let rom = gold(&bench, "Or");
     bench.launch(&rom, false);
-    until("sauvegarde ?crite", || {
+    until("sauvegarde écrite", || {
         bench.first_byte("Or.sav") == Some(0x42)
     });
     let first = bench.stage.link().unwrap();
@@ -713,13 +713,55 @@ fn the_kept_game_becomes_the_only_one() {
 #[test]
 fn a_refused_hunt_leaves_the_game_running() {
     let bench = Bench::ruled(Box::new(|_, loading| match loading.moment {
-        gate::Moment::Hunt => Err("?change en cours".into()),
+        gate::Moment::Hunt => Err("échange en cours".into()),
         _ => Ok(()),
     }));
     let rom = gold(&bench, "Or");
     bench.launch(&rom, false);
     let reply = bench.post("shiny4-start", json!({}));
-    assert_eq!(reply["error"], "?change en cours");
+    assert_eq!(reply["error"], "échange en cours");
     assert_eq!(bench.stage.links().len(), 1);
     assert!(!bench.stage.link().unwrap().is_stopped());
+}
+
+#[test]
+fn a_trade_waiting_for_the_save_keeps_states_hunt_and_launch_safe() {
+    let bench = Bench::with(|player| player);
+    let rom = bench.cartridge("Un", &BUTTONS);
+    let live = &bench.app.live;
+    bench.launch(&rom, false);
+    live.save_state(&bench.app).unwrap();
+    let save = bench.file("Un.sav");
+    until("sauvegarde écrite", || save.is_file());
+    let journal = bench.folder.path().join("coop-trades");
+    let journal = journal.join(format!("{}.json", "a".repeat(32)));
+    fs::create_dir_all(journal.parent().unwrap()).unwrap();
+    let record = |live: bool| {
+        let save = py::real(&py::text(&save));
+        let record = json!({
+            "trade": "a".repeat(32), "session": "b".repeat(32), "peer": "C", "game": "GOLD",
+            "generic": true, "live": live, "prepared": true, "revision": 1, "save": save,
+        });
+        fs::write(&journal, record.to_string()).unwrap();
+    };
+    record(true);
+    let wait = "Un échange attend ta sauvegarde. Sauvegarde dans le jeu, puis réessaie.";
+    assert_eq!(live.save_state(&bench.app).unwrap_err(), wait);
+    assert_eq!(live.load_state(&bench.app).unwrap_err(), wait);
+    let before = fs::read(&journal).unwrap();
+    bench.post("stop", json!({}));
+    let reply = bench.launch(&rom, true);
+    assert_eq!(reply["error"], "coop_trade_pending");
+    assert_eq!(bench.launch(&rom, false)["ok"], true);
+    bench.post("stop", json!({}));
+    record(false);
+    let reply = bench.launch(&rom, false);
+    assert_eq!(
+        (&reply["ok"], &reply["error"]),
+        (&json!(false), &json!("identity"))
+    );
+    record(true);
+    assert_eq!(fs::read(&journal).unwrap(), before);
+    fs::remove_file(&journal).unwrap();
+    assert_eq!(bench.launch(&rom, true)["ok"], true);
 }

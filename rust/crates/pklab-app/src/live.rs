@@ -1,5 +1,7 @@
 use crate::app::App;
+use crate::crew::Deck;
 use crate::http::{Call, Reply};
+use crate::trades::Booth;
 use pklab_live::tracker::Tracker;
 use std::sync::Arc;
 
@@ -54,6 +56,14 @@ pub trait Live: Send + Sync {
 
     fn in_game(&self) -> bool {
         false
+    }
+
+    fn deck(&self) -> Option<Arc<Deck>> {
+        None
+    }
+
+    fn booth(&self) -> Arc<Booth> {
+        Arc::default()
     }
 
     fn journal(&self, _rom: &str, _work: &mut dyn FnMut(&mut Tracker)) -> bool {

@@ -173,6 +173,9 @@ class Python:
         peer = move.exchange(sequence, pose, battle=battle, watching=watching)
         return {"peer": peer, "route": move.route(), "battling": move.is_battling(), "watched": move.is_watched()}
 
+    def do_move_raw(self, id):
+        return self.moves[id].peer
+
     def do_move_wait(self, id, ms):
         return self.moves[id].wait_for_host(ms / 1000)
 

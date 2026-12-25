@@ -1,9 +1,11 @@
 use crate::cartridge::{Cartridge, Core, Model};
 use crate::controls::Keys;
+use crate::guest::{Guest, Sight};
 use crate::luck::{seed_game_boy, Luck};
 use crate::pace::Pacer;
 use crate::sound::Track;
 use crate::{locked, unix_now};
+use pklab_coop::partner::Screen;
 use pklab_emu::save_file::{SaveFile, Saved};
 use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::request::Answer;
@@ -269,6 +271,7 @@ pub(crate) struct Cabin {
     spare: Option<Arc<Image>>,
     shown: Option<Instant>,
     started: Option<Instant>,
+    guest: Option<Box<dyn Guest>>,
 }
 
 impl Cabin {
@@ -299,6 +302,7 @@ impl Cabin {
         }
         let shared = Arc::clone(&self.shared);
         let keys = shared.keys.for_frame();
+        let keys = self.ask_guest(keys);
         let touch = *locked(&shared.touch);
         let lid = shared.lid.load(Ordering::Relaxed);
         let has_stick = shared.model == Model::Nintendo3Ds;
@@ -331,6 +335,46 @@ impl Cabin {
         self.listen();
         self.show(now);
         self.keep_save();
+    }
+
+    fn ask_guest(&mut self, keys: u32) -> u32 {
+        let Some(mut guest) = self.guest.take().filter(|_| self.core.broken.is_none()) else {
+            return keys;
+        };
+        let core = &mut *self.core.core;
+        let asked = catch_unwind(AssertUnwindSafe(|| guest.keys(core, keys)));
+        match asked {
+            Ok(keys) => {
+                self.guest = Some(guest);
+                keys
+            }
+            Err(panic) => {
+                self.event(Event::Trouble(reason(&*panic)));
+                keys
+            }
+        }
+    }
+
+    fn paint_guest(&mut self, image: &mut Image) {
+        let Some(mut guest) = self.guest.take() else {
+            return;
+        };
+        let sight = locked(&self.shared.reading)
+            .as_ref()
+            .map(|(_, reading)| Sight::of(reading));
+        let core = &mut *self.core.core;
+        let mut screen = Screen {
+            width: image.width as usize,
+            height: image.height as usize,
+            pixels: &mut image.pixels,
+        };
+        let painted = catch_unwind(AssertUnwindSafe(|| {
+            guest.paint(core, sight.unwrap_or_default(), &mut screen);
+        }));
+        match painted {
+            Ok(()) => self.guest = Some(guest),
+            Err(panic) => self.event(Event::Trouble(reason(&*panic))),
+        }
     }
 
     fn look(&mut self) {
@@ -368,7 +412,7 @@ impl Cabin {
 
     fn show(&mut self, now: Instant) {
         let fast = self.shared.speed.load(Ordering::Relaxed) != 1;
-        if fast && self.shown.is_some_and(|at| now - at < SHOW_EVERY) {
+        if fast && self.guest.is_none() && self.shown.is_some_and(|at| now - at < SHOW_EVERY) {
             return;
         }
         self.shown = Some(now);
@@ -388,6 +432,7 @@ impl Cabin {
             }));
         });
         if drawn.is_ok() {
+            self.paint_guest(&mut image);
             image.number = self.shared.frames.load(Ordering::Relaxed);
             let old = std::mem::replace(&mut *locked(&self.shared.image), Arc::new(image));
             self.spare = Some(old);
@@ -614,7 +659,7 @@ impl Cabin {
         let loaded = self.core.load_save_data(save);
         loaded.map_err(|error| error.to_string())?;
         if !same(self.core.save_data()) {
-            return Err("La sauvegarde n'a pas pu ?tre reprise".into());
+            return Err("La sauvegarde n'a pas pu être reprise".into());
         }
         Ok(())
     }
@@ -624,6 +669,31 @@ impl Cabin {
             error,
             data: self.core.save_data(),
         })
+    }
+}
+
+pub struct Scene<'a>(&'a mut Cabin);
+
+impl Scene<'_> {
+    pub fn model(&self) -> Model {
+        self.0.shared.model
+    }
+
+    pub fn read(&mut self, address: u32, length: usize) -> Option<Vec<u8>> {
+        let mut out = vec![0; length];
+        self.0.read(address, &mut out).ok().map(|()| out)
+    }
+
+    pub fn write(&mut self, address: u32, data: &[u8]) -> bool {
+        self.0.poke(address, data.to_vec()).is_ok()
+    }
+
+    pub fn request(&mut self, text: &str) -> Option<String> {
+        self.0.request(text).ok()
+    }
+
+    pub fn board(&mut self, guest: Option<Box<dyn Guest>>) {
+        self.0.guest = guest;
     }
 }
 
@@ -652,6 +722,11 @@ impl Link {
         self.jobs.send(job).map_err(|_| GONE)?;
         let answer = answer.recv_timeout(ANSWER_WITHIN);
         answer.map_err(|_| GONE.to_string())
+    }
+
+    pub fn post(&self, work: impl FnOnce(&mut Scene) + Send + 'static) -> bool {
+        let job: Job = Box::new(move |cabin| work(&mut Scene(cabin)));
+        self.jobs.send(job).is_ok()
     }
 
     pub(crate) fn copy(&self) -> Result<Arc<Vec<u8>>, String> {
@@ -842,6 +917,7 @@ fn prepare(
         spare: None,
         shown: None,
         started: None,
+        guest: None,
     };
     cabin.save_mark = cabin.core.mark();
     if let Some(origin) = origin {

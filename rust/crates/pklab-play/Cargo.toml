@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+pklab-coop = { path = "../pklab-coop" }
 pklab-emu = { path = "../pklab-emu" }
 pklab-live = { path = "../pklab-live" }
 pklab-rom = { path = "../pklab-rom" }

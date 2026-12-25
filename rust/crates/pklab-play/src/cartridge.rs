@@ -1,3 +1,4 @@
+use pklab_coop::gb::device::Device;
 use pklab_emu::ctr::{use_fast_cores, Nintendo3Ds, Options};
 use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator, Error};
 use pklab_live::console::Console;
@@ -42,6 +43,10 @@ pub trait Core: Emulator {
         None
     }
 
+    fn device(&mut self) -> Option<&mut dyn Device> {
+        None
+    }
+
     fn is_stopped(&self) -> bool {
         false
     }
@@ -73,10 +78,18 @@ impl Core for GameBoy {
     fn console(&mut self) -> Option<&mut dyn Console> {
         Some(self)
     }
+
+    fn device(&mut self) -> Option<&mut dyn Device> {
+        Some(self)
+    }
 }
 
 impl Core for GameBoyAdvance {
     fn console(&mut self) -> Option<&mut dyn Console> {
+        Some(self)
+    }
+
+    fn device(&mut self) -> Option<&mut dyn Device> {
         Some(self)
     }
 }

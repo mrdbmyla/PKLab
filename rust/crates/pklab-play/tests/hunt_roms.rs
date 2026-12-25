@@ -59,7 +59,7 @@ fn alone(rom: &Path) -> Vec<u8> {
     if !changed.is_empty() {
         let shown = changed.get(..12).unwrap_or(&changed);
         println!(
-            "{} seul ?crit {} octets : {shown:?}",
+            "{} seul écrit {} octets : {shown:?}",
             rom.display(),
             changed.len()
         );
@@ -110,10 +110,10 @@ fn one(rom: &Path, alone: &[u8], reload: bool, keep: bool) -> Result<(), String>
     game.close().map_err(|lost| lost.error)?;
     let after = std::fs::read(&path).unwrap();
     if dead > 0 {
-        return Err(format!("{dead} parties arr?t?es"));
+        return Err(format!("{dead} parties arrêtées"));
     }
     if cartridge_part(alone) != cartridge_part(&after) {
-        return Err("sauvegarde chang?e".into());
+        return Err("sauvegarde changée".into());
     }
     Ok(())
 }
