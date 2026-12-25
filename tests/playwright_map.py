@@ -87,10 +87,11 @@ class Map(unittest.TestCase):
         page.wait_for_function(f"{width} > {small}")
 
     def test_keyboard_languages_and_missing_picture(self):
-        for lang, text in (("fr", "Retour au jeu"), ("en", "Back to game"), ("es", "Volver al juego")):
+        for lang, text, sheet in (("fr", "Retour au jeu", "Fiche"), ("en", "Back to game", "Info"), ("es", "Volver al juego", "Ficha")):
             page = self.show(area(20, 20, 5, 5), lang=lang)
             page.locator("#minimapWrap").press("Enter")
             expect(page.locator("#mapModalClose")).to_contain_text(text)
+            expect(page.locator(".enc-stats-btn").first).to_have_text(sheet)
             page.keyboard.press("Escape")
             expect(page.locator("#mapModal")).to_be_hidden()
         page = self.show({**area(20, 20, 5, 5), "image": None})

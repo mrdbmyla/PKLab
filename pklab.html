@@ -7764,7 +7764,7 @@ function renderModalEncounters(encounters) {
             const lvl = m.minLevel === m.maxLevel ? `Nv.${m.minLevel}` : `Nv.${m.minLevel}-${m.maxLevel}`;
             const spriteUrl = `/data/sprites/${m.species}.png`;
             const statsBtn = m.species >= 1 && m.species <= 807
-                ? `<button class="stats-btn enc-stats-btn" type="button" data-fiche-id="${m.species}">Fiche</button>` : "";
+                ? `<button class="stats-btn enc-stats-btn" type="button" data-fiche-id="${m.species}" title="${BT.sheet}" translate="no">${BT.sheet_}</button>` : "";
             const got = (lastMinimapData && lastMinimapData.owned || []).includes(m.species)
                 ? `<img class="enc-owned" src="/data/ui/balls/poke_ball.png" alt="${CT.got}" title="${CT.got}">` : "";
             return `<div class="enc-row"><img class="enc-sprite" src="${spriteUrl}" alt="" loading="lazy" onerror="${SPRITE_FALLBACK}"><span class="enc-name">${m.name}${got}<span class="enc-level">${lvl}</span></span><span class="enc-rate" style="--p:${Math.min(1, m.rate / 100)}">${m.rate}%</span>${statsBtn}</div>`;
