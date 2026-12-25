@@ -230,7 +230,7 @@ Répartition provisoire, à ajuster pendant le portage. 113 modules.
 | `ctr_hero.py` | 992 | pklab-live | à faire | sert seulement à la coop |
 | `ctr_maps.py` | 358 | pklab-live | porté | cartes de 8 ROMs, 0 écart rapporté ; `world_of` reste à porter pour la coop |
 | `ctr_rom.py` | 610 | pklab-rom | porté | sorties identiques à Python sur vraies ROMs FR ; copies NON testées en jeu |
-| `discord_presence.py` | 161 | pklab-app | à faire | |
+| `discord_presence.py` | 161 | pklab-app | porté | `discord.rs` ; relu face à Python, affichage dans un vrai Discord NON vu |
 | `ds_water.py` | 125 | pklab-live | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
 | `engine.py` | 237 | pklab-data | en partie | 2G à 5G dans pklab-live ; identique à Python et aux ponts Lua à mémoire égale (2G/3G) ; branché dans l'application |
 | `games.py` | 72 | pklab-data | porté | 4G/5G identique à Python sur images de RAM et ROMs FR ; branché dans l'application |
