@@ -599,3 +599,115 @@ fn an_unwritable_save_is_told_and_kept_elsewhere() {
         .iter()
         .any(|text| text.contains("non-ecrite")));
 }
+
+fn gold(bench: &Bench, name: &str) -> String {
+    let rom = bench.cartridge(name, &ONCE);
+    let mut raw = fs::read(&rom).unwrap();
+    raw[0x104..0x108].copy_from_slice(&[0xCE, 0xED, 0x66, 0x66]);
+    raw[0x134..0x13F].copy_from_slice(b"POKEMON_GLD");
+    let sum = raw[0x134..0x14D]
+        .iter()
+        .fold(0_u8, |sum, byte| sum.wrapping_sub(*byte).wrapping_sub(1));
+    raw[0x14D] = sum;
+    fs::write(&rom, raw).unwrap();
+    rom
+}
+
+#[test]
+fn only_a_known_game_can_be_hunted() {
+    let bench = Bench::new();
+    let start = || bench.post("shiny4-start", json!({}));
+    assert_eq!(start()["ok"], false);
+    let rom = bench.cartridge("Un", &ONCE);
+    bench.launch(&rom, false);
+    assert_eq!(bench.get("shiny4-status")["available"], false);
+    assert_eq!(start()["ok"], false);
+    assert_eq!(bench.stage.links().len(), 1);
+    assert_eq!(bench.post("shiny4-keep", json!({"i": 0}))["ok"], false);
+}
+
+#[test]
+fn a_hunt_is_left_where_it_started() {
+    let bench = Bench::new();
+    let rom = gold(&bench, "Or");
+    bench.launch(&rom, false);
+    until("sauvegarde ?crite", || {
+        bench.first_byte("Or.sav") == Some(0x42)
+    });
+    let first = bench.stage.link().unwrap();
+    assert_eq!(bench.get("shiny4-status")["available"], true);
+    bench.post("volume", json!({"volume": 50}));
+    let reply = bench.post("shiny4-start", json!({}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(bench.post("shiny4-start", json!({}))["ok"], true);
+    let status = bench.get("shiny4-status");
+    assert_eq!(status["active"], true);
+    assert_eq!(status["slots"].as_array().unwrap().len(), 4);
+    let four = bench.stage.links();
+    assert_eq!(four.len(), 4);
+    let quiet: Vec<bool> = four.iter().map(|link| link.track().is_muted()).collect();
+    assert_eq!(quiet, [false, true, true, true]);
+    assert_eq!(
+        bench.post("quick-state", json!({"action": "save"}))["ok"],
+        false
+    );
+    assert!(!bench.file("Or.ss1").exists());
+    assert_eq!(bench.post("fast-forward", json!({"speed": 5}))["ok"], true);
+    assert_eq!(bench.post("shiny4-reset", json!({}))["ok"], true);
+    assert_eq!(bench.post("shiny4-quit", json!({}))["ok"], true);
+    assert_eq!(bench.get("shiny4-status")["active"], false);
+    assert_eq!(bench.stage.links().len(), 1);
+    assert!(four.iter().all(|link| link.is_stopped()));
+    assert!(!first.is_stopped() && !first.is_paused());
+    bench.post("stop", json!({}));
+    assert_eq!(bench.first_byte("Or.sav"), Some(0x42));
+    assert!(bench.warned().is_empty(), "{:?}", bench.warned());
+}
+
+#[test]
+fn the_kept_game_becomes_the_only_one() {
+    let bench = Bench::new();
+    let rom = gold(&bench, "Or");
+    bench.launch(&rom, false);
+    until("sauvegarde ?crite", || {
+        bench.first_byte("Or.sav") == Some(0x42)
+    });
+    let first = bench.stage.link().unwrap();
+    assert_eq!(bench.post("shiny4-start", json!({}))["ok"], true);
+    let four = bench.stage.links();
+    assert_eq!(bench.post("shiny4-keep", json!({"i": -1}))["ok"], false);
+    assert_eq!(bench.post("shiny4-keep", json!({"i": 9}))["ok"], false);
+    let reply = bench.post("shiny4-keep", json!({"i": 2}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let status = bench.get("shiny4-status");
+    assert_eq!(
+        (&status["active"], &status["kept"]),
+        (&json!(false), &json!(2))
+    );
+    let ended: Vec<bool> = four.iter().map(|link| link.is_stopped()).collect();
+    assert_eq!(ended, [true, true, false, true]);
+    assert!(first.is_stopped());
+    assert!(!four[2].track().is_muted());
+    assert_eq!(bench.stage.links().len(), 1);
+    assert_eq!(
+        bench.post("quick-state", json!({"action": "save"}))["ok"],
+        true
+    );
+    bench.post("stop", json!({}));
+    assert!(four[2].is_stopped());
+    assert_eq!(bench.first_byte("Or.sav"), Some(0x42));
+}
+
+#[test]
+fn a_refused_hunt_leaves_the_game_running() {
+    let bench = Bench::ruled(Box::new(|_, loading| match loading.moment {
+        gate::Moment::Hunt => Err("?change en cours".into()),
+        _ => Ok(()),
+    }));
+    let rom = gold(&bench, "Or");
+    bench.launch(&rom, false);
+    let reply = bench.post("shiny4-start", json!({}));
+    assert_eq!(reply["error"], "?change en cours");
+    assert_eq!(bench.stage.links().len(), 1);
+    assert!(!bench.stage.link().unwrap().is_stopped());
+}

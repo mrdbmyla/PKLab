@@ -1,27 +1,36 @@
 use crate::app::{held, App};
 use crate::gate::{Loading, Moment, Rule};
 use crate::http::{Call, Method, Reply};
+use crate::hunt::{self, Seat};
 use crate::live::{no_emulator, Launch, Live, Playing};
 use crate::log::Log;
 use crate::pads::{PadDesk, Pads};
 use crate::prefs::Prefs;
 use crate::py;
 use crate::stage::{pieces, Area, Drawer, Stage};
-use crate::{dual, gate, screens, states};
+use crate::{dual, gate, screens, settings, states};
+use chrono::{Local, Timelike};
 use pklab_live::live::State;
+use pklab_live::minimap;
+use pklab_live::nds::{maps4, maps5};
 use pklab_live::paths::normal_case;
 use pklab_live::tracker::Tracker;
 use pklab_play::live::{Cheat, Live as Reader};
-use pklab_play::{Cartridge, Event, Game, Model, Setup, Speakers, Speed, Station};
+use pklab_play::{Cartridge, Event, Game, Hunt, Link, Model, Setup, Speakers, Speed, Station};
 use pklab_rom::report::{side_path, side_threshold};
+use pklab_rom::rom_finder::identify_file;
 use pklab_save::file::create_dated;
 use pklab_save::melonds_states;
-use serde_json::{json, Value};
+use pklab_update::fetch::{self, Failure};
+use serde_json::{json, Map, Value};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub const FOREIGN_STATE: &str = "État rapide incompatible ou non vérifié. Charge ta sauvegarde normale ou crée un nouvel état dans PKLab.";
+const DOWNLOAD_STEP: Duration = Duration::from_secs(20);
+const DOWNLOAD_MAX: u64 = 64 << 20;
 const QUIT: &str = "Sauvegarder en Save State 1 avant de quitter ?";
 const NO_STATE: &str = "Aucun état rapide pour ce jeu. Crée-en un d'abord.";
 const OLD_STATE: &str =
@@ -58,7 +67,12 @@ struct Session {
     save: PathBuf,
     speakers: Option<Speakers>,
     reader: Reader,
-    game: Game,
+    maps4: maps4::Maps,
+    cartridge: Cartridge,
+    link: Link,
+    seat: Seat,
+    huntable: bool,
+    kept: Option<usize>,
     pace: Mutex<Pace>,
     pulse: Mutex<Pulse>,
 }
@@ -116,16 +130,36 @@ fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
             Model::NintendoDs => dual::ratio(&prefs.screens),
             _ => 1.5,
         }),
+        season: identify_file(Path::new(rom)).and_then(|(_, game)| settings::season(app, game)),
         ..Setup::default()
     }
 }
 
+fn download(url: &str) -> Result<Option<Vec<u8>>, String> {
+    let mut reply = match fetch::get(url, "*/*", DOWNLOAD_STEP) {
+        Ok(reply) => reply,
+        Err(Failure::Status(404)) => return Ok(None),
+        Err(Failure::Status(status)) => return Err(format!("{url} : HTTP {status}")),
+        Err(Failure::Link(error)) => return Err(format!("{url} : {error}")),
+    };
+    let wanted = reply.announced;
+    let mut data = Vec::new();
+    let mut bounded = (&mut reply).take(DOWNLOAD_MAX + 1);
+    bounded
+        .read_to_end(&mut data)
+        .map_err(|error| format!("{url} : {error}"))?;
+    let size = data.len() as u64;
+    if size > DOWNLOAD_MAX || wanted != 0 && size != wanted {
+        return Err(format!("{url} : {size} octets reçus sur {wanted}"));
+    }
+    Ok(Some(data))
+}
+
 fn station(app: &App, rom: &str) -> Station {
     let log = Log::new(app.paths.file("detection.log"));
-    let fetch = |_: &str| Err("téléchargement des cartes pas encore branché".to_string());
     Station::new(
         &app.paths.base,
-        Arc::new(fetch),
+        Arc::new(download),
         Arc::new(move |line: &str| log.write(line)),
     )
     .with_rom(Path::new(rom))
@@ -211,8 +245,51 @@ fn keep_lost(app: &App, save: &Path, data: &[u8]) -> Option<PathBuf> {
 }
 
 impl Session {
+    fn minimap(&self, app: &App) -> Value {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let now = now.unwrap_or_default().as_secs_f64();
+        let hour = Local::now().hour() as u8;
+        let (shown, game) = self.reader.with_state(|state| {
+            let hour = state.clock().map_or(hour, |(_, hour)| hour);
+            let shown = state.bundle().zip(state.place()).map(|(source, place)| {
+                let source = held(source).clone();
+                minimap::shown(&source, place, &self.maps4, hour, state.owned(now))
+            });
+            (shown.unwrap_or_else(|| Ok(Map::new())), state.map_game())
+        });
+        let mut shown = shown.unwrap_or_else(|error| {
+            app.log.write(&format!("[Carte] {error}"));
+            Map::new()
+        });
+        let game = game.and_then(maps5::MapGame::of);
+        if let Some(game) = game.filter(|_| shown.contains_key("season")) {
+            let chosen = settings::season(app, game.key).is_some();
+            shown.insert("seasonChosen".into(), chosen.into());
+        }
+        shown.into()
+    }
+
+    fn choose_season(&self, app: &App, season: &Value) -> bool {
+        let game = self.detected().1;
+        let Some(game) = game.as_str().and_then(maps5::MapGame::of) else {
+            return false;
+        };
+        let chosen = season.as_u64().and_then(|season| u8::try_from(season).ok());
+        let chosen = chosen.filter(|season| *season <= 3);
+        if chosen.is_none() && !season.is_null() {
+            return false;
+        }
+        if let Err(error) = settings::set_season(app, game.key, chosen) {
+            app.log.write(&format!("[Saison] {error}"));
+            return false;
+        }
+        self.reader.set_up(|setup| setup.season = chosen);
+        self.reader.with_state(|state| state.redraw());
+        true
+    }
+
     fn detected(&self) -> (bool, Value) {
-        if self.game.model() == Model::NintendoDs {
+        if self.link.model() == Model::NintendoDs {
             let key = self
                 .reader
                 .with_state(|state| state.watch.player().map(|(reader, _)| reader.game.key));
@@ -227,7 +304,7 @@ impl Session {
     }
 
     fn known_game(&self) -> Value {
-        if self.game.model() == Model::NintendoDs {
+        if self.link.model() == Model::NintendoDs {
             return self.detected().1;
         }
         let output = self.reader.output();
@@ -274,8 +351,9 @@ impl Session {
 
     fn just_froze(&self) -> bool {
         let mut pulse = held(&self.pulse);
-        let frames = self.game.stats().frames;
-        if frames != pulse.frames || self.game.is_paused() || self.game.is_stopped() {
+        let frames = self.link.stats().frames;
+        let idle = self.link.is_paused() || self.link.is_stopped();
+        if frames != pulse.frames || idle || self.seat.hunt().is_some() {
             *pulse = Pulse {
                 frames,
                 since: Instant::now(),
@@ -289,12 +367,17 @@ impl Session {
     }
 
     fn apply(&self, sound: Sound) {
-        let track = self.game.track();
-        track.set_volume(f32::from(sound.volume) / 100.0);
-        track.set_muted(sound.muted);
+        for (i, link) in self.seat.links().iter().enumerate() {
+            let track = link.track();
+            track.set_volume(f32::from(sound.volume) / 100.0);
+            track.set_muted(sound.muted || i > 0);
+        }
     }
 
     fn save_state(&self, app: &App) -> Result<(), String> {
+        if self.seat.hunt().is_some() {
+            return Err(app.say(hunt::NO_STATE));
+        }
         self.awake().map_err(|error| app.say(&error))?;
         let rom = Path::new(&self.playing.rom);
         let state = if self.playing.engine == "melonds" {
@@ -306,8 +389,8 @@ impl Session {
             keep_mgba_state(&state)?;
             state
         };
-        self.game.save_state_file(&state)?;
-        let image = self.game.image();
+        self.link.save_state_file(&state)?;
+        let image = self.link.image();
         let shot = screens::Image::shown(&image.pixels, image.width as usize);
         let kept = shot
             .encode()
@@ -318,8 +401,12 @@ impl Session {
         Ok(())
     }
 
+    fn running(&self) -> bool {
+        self.seat.hunt().is_some() || !self.link.is_stopped()
+    }
+
     fn speed(&self) -> u32 {
-        match self.game.speed() {
+        match self.link.speed() {
             Speed::Times(times) => times,
             Speed::Unlimited => UNLIMITED,
         }
@@ -329,15 +416,18 @@ impl Session {
         let known = Speed::STEPS
             .into_iter()
             .find(|step| i64::from(*step) == times);
-        let Some(times) = known.filter(|_| !self.game.is_stopped()) else {
+        let Some(times) = known.filter(|_| self.running()) else {
             return false;
         };
-        self.game.set_speed(if times == UNLIMITED {
+        let speed = if times == UNLIMITED {
             Speed::Unlimited
         } else {
             Speed::Times(times)
-        });
-        *held(&self.pace) = Pace::new(self.game.stats().frames);
+        };
+        for link in self.seat.links() {
+            link.set_speed(speed);
+        }
+        *held(&self.pace) = Pace::new(self.link.stats().frames);
         true
     }
 
@@ -345,7 +435,7 @@ impl Session {
         let mut pace = held(&self.pace);
         let spent = pace.since.elapsed();
         if spent >= COUNTED {
-            let frames = self.game.stats().frames;
+            let frames = self.link.stats().frames;
             let made = frames.saturating_sub(pace.frames) as f64;
             *pace = Pace {
                 shown: Some((made / spent.as_secs_f64()).round() as u64),
@@ -405,7 +495,7 @@ impl Player {
         let Some(session) = session else {
             return;
         };
-        let model = session.game.model();
+        let model = session.link.model();
         self.stage.controls.set_keymap(prefs.keymap(model));
         if model == Model::NintendoDs {
             let ratio = dual::ratio(&prefs.screens);
@@ -417,7 +507,7 @@ impl Player {
         let prefs = self.prefs(app);
         let model = held(&self.session)
             .as_ref()
-            .map(|session| match session.game.model() {
+            .map(|session| match session.link.model() {
                 Model::NintendoDs => "ds",
                 _ => "gb",
             });
@@ -448,8 +538,17 @@ impl Player {
     }
 
     fn news(&self, app: &App) {
-        let (events, frozen) = match held(&self.session).as_ref() {
-            Some(session) => (session.game.events(), session.just_froze()),
+        let (events, frozen) = match held(&self.session).as_mut() {
+            Some(session) => {
+                self.settle(app, session);
+                let hunting = session.seat.hunt().is_some();
+                let events = if hunting {
+                    vec![]
+                } else {
+                    session.link.events()
+                };
+                (events, session.just_froze())
+            }
             None => return,
         };
         self.tell(app, &events);
@@ -466,18 +565,113 @@ impl Player {
         }
     }
 
+    fn seat(&self, session: &mut Session, seat: Seat) {
+        session.seat = seat;
+        let links = session.seat.links();
+        if let Some(link) = links.first() {
+            session.link = link.clone();
+        }
+        session.apply(*held(&self.sound));
+        session.reader.follow(&session.link);
+        *held(&session.pace) = Pace::new(session.link.stats().frames);
+        if let Some(speakers) = &session.speakers {
+            speakers.play(Some(session.link.track()));
+        }
+        self.stage.show(links);
+    }
+
+    fn settle(&self, app: &App, session: &mut Session) {
+        let Some(hunt) = session.seat.hunt() else {
+            return;
+        };
+        for note in hunt.notes() {
+            app.log.write(&note);
+        }
+        let kept = hunt.status().kept;
+        if let Some((index, game)) = kept.zip(hunt.take_kept()) {
+            session.kept = Some(index);
+            self.seat(session, Seat::One(game));
+            app.desktop.attract();
+        }
+    }
+
+    fn hunt(&self, app: &App) -> Result<(), String> {
+        let _alone = app.launching();
+        let mut session = held(&self.session);
+        let session = session.as_mut().ok_or(hunt::NO_GAME)?;
+        if session.seat.hunt().is_some() {
+            return Ok(());
+        }
+        if !session.huntable || session.link.is_stopped() {
+            return Err(hunt::NO_GAME.into());
+        }
+        session.awake()?;
+        let allowed = Loading {
+            run: &session.run,
+            moment: Moment::Hunt,
+            engine: &session.playing.engine,
+            rom: &session.playing.rom,
+            save: &session.save,
+            state: &session.save,
+            data: &[],
+        };
+        gate::allowed(app, &self.rule, &allowed)?;
+        let Seat::One(game) = session.seat.take() else {
+            return Err(hunt::NO_GAME.into());
+        };
+        self.tell(app, &game.events());
+        let threshold = side_threshold(Path::new(&session.playing.rom));
+        let threshold = u32::try_from(threshold).unwrap_or(8);
+        let luck = app.paths.file("shiny4_hasard.json");
+        match Hunt::start(game, &session.cartridge, threshold, Some(&luck)) {
+            Ok(hunt) => {
+                session.kept = None;
+                self.seat(session, Seat::Four(hunt));
+                Ok(())
+            }
+            Err((game, error)) => {
+                session.seat = Seat::One(game);
+                Err(error)
+            }
+        }
+    }
+
+    fn keep(&self, app: &App, index: Option<usize>) -> Result<(), String> {
+        let _alone = app.launching();
+        let mut session = held(&self.session);
+        let session = session.as_mut().ok_or(hunt::NO_HUNT)?;
+        let hunt = session.seat.hunt().ok_or(hunt::NO_HUNT)?;
+        hunt.keep(index.ok_or(hunt::NO_HUNT)?)?;
+        self.settle(app, session);
+        Ok(())
+    }
+
+    fn leave_hunt(&self, app: &App) -> Result<(), String> {
+        let _alone = app.launching();
+        let mut session = held(&self.session);
+        let Some(session) = session.as_mut() else {
+            return Ok(());
+        };
+        if session.seat.hunt().is_some() {
+            let game = session.seat.take().alone().ok_or(NO_GAME)?;
+            self.seat(session, Seat::One(game));
+        }
+        Ok(())
+    }
+
     fn end(&self, app: &App) -> Option<String> {
         let session = held(&self.session).take()?;
-        self.stage.show(None);
+        self.stage.show(vec![]);
         let Session {
             save,
             speakers,
             reader,
-            game,
+            seat,
             ..
         } = session;
         drop(speakers);
         drop(reader);
+        let game = seat.alone()?;
         let link = game.link().clone();
         let closed = game.close();
         self.tell(app, &link.events());
@@ -538,10 +732,12 @@ impl Player {
             gate::load(app, &self.rule, &game, &loading)?;
         }
         let prefs = self.prefs(app);
+        let station = station(app, launch.rom);
+        let maps4 = station.gen4_maps();
         let reader = Reader::start(
             game.link(),
             State::new(Tracker::new(&app.paths.base)),
-            Box::new(station(app, launch.rom)),
+            Box::new(station),
             setup(app, launch.rom, cartridge.model, &prefs),
             &app.paths.file("multi_exp.json"),
         )?;
@@ -565,17 +761,22 @@ impl Player {
             save,
             speakers,
             reader,
+            maps4,
+            huntable: hunt::supported(launch.engine, launch.rom),
+            kept: None,
+            cartridge,
+            link: game.link().clone(),
             pace: Mutex::new(Pace::new(game.stats().frames)),
             pulse: Mutex::new(Pulse {
                 frames: 0,
                 since: Instant::now(),
                 told: false,
             }),
-            game,
+            seat: Seat::One(game),
         };
         session.apply(*held(&self.sound));
         self.follow(&prefs, Some(&session));
-        self.stage.show(Some(session.game.link().clone()));
+        self.stage.show(session.seat.links());
         *held(&self.session) = Some(session);
         Ok(launch.rom.into())
     }
@@ -629,7 +830,7 @@ impl Player {
         let choice = match app.desktop.choose(&app.say(QUIT)) {
             None => "cancel",
             Some(false) => "nosave",
-            Some(true) => match self.save_state(app) {
+            Some(true) => match self.leave_hunt(app).and_then(|()| self.save_state(app)) {
                 Ok(()) => "save",
                 Err(error) => {
                     app.desktop.warn(&error);
@@ -669,19 +870,26 @@ impl Player {
                 let session = held(&self.session);
                 let session = session.as_ref()?;
                 Some(json!({
-                    "available": !session.game.is_stopped(), "speed": session.speed(),
+                    "available": session.running(), "speed": session.speed(),
                     "speeds": Speed::STEPS, "fps": session.pace(), "autoReset": false,
                 }))
+            }
+            "/api/minimap" => {
+                let session = held(&self.session);
+                Some(session.as_ref()?.minimap(app))
             }
             "/api/shiny4-status" => {
                 let session = held(&self.session);
                 let session = session.as_ref()?;
-                Some(json!({
-                    "active": false, "found": null, "loading": false, "kept": null, "slots": [],
-                    "timing": {"last": 0.0, "max": 0.0, "n": 0}, "speed": session.speed(),
-                    "online": false, "available": false,
-                    "quickState": session.playing.engine == "melonds",
-                }))
+                let hunt = session.seat.hunt();
+                let on_ds = session.playing.engine == "melonds";
+                let around = hunt::Around {
+                    kept: session.kept,
+                    speed: session.speed(),
+                    available: session.huntable && session.running(),
+                    quick_state: on_ds && hunt.is_none() && session.running(),
+                };
+                Some(hunt::status(hunt, &around))
             }
             _ => None,
         }
@@ -706,6 +914,32 @@ impl Player {
             "/api/volume" => self.volume(&data),
             "/api/game-settings" => self.change_settings(app, &data),
             "/api/quick-state" => self.quick(app, &data),
+            "/api/shiny4-start" => {
+                self.playing()?;
+                let done = self.hunt(app);
+                json!({"ok": done.is_ok(), "error": done.err()})
+            }
+            "/api/shiny4-keep" => {
+                self.playing()?;
+                let index = data.get("i").and_then(whole);
+                let done = self.keep(app, index.and_then(|index| usize::try_from(index).ok()));
+                json!({"ok": done.is_ok(), "error": done.err()})
+            }
+            "/api/shiny4-quit" => {
+                let done = self.leave_hunt(app);
+                json!({"ok": done.is_ok(), "error": done.err()})
+            }
+            "/api/shiny4-reset" => {
+                let session = held(&self.session);
+                if let Some(hunt) = session.as_ref()?.seat.hunt() {
+                    hunt.reload();
+                }
+                json!({"ok": true})
+            }
+            "/api/season5" => {
+                let session = held(&self.session);
+                json!({"ok": session.as_ref()?.choose_season(app, py::field(&data, "season"))})
+            }
             "/api/fast-forward" => {
                 let times = whole(data.get("speed").unwrap_or(&json!(1))).unwrap_or(1);
                 let session = held(&self.session);
@@ -721,7 +955,7 @@ impl Player {
             "/api/redetect" => {
                 let session = held(&self.session);
                 let session = session.as_ref()?;
-                session.reader.follow(session.game.link());
+                session.reader.follow(&session.link);
                 json!({"ok": true})
             }
             "/api/nds-quick-state" => {
@@ -796,9 +1030,7 @@ impl Live for Player {
 
     fn in_game(&self) -> bool {
         let session = held(&self.session);
-        session
-            .as_ref()
-            .is_some_and(|session| !session.game.is_stopped())
+        session.as_ref().is_some_and(Session::running)
     }
 
     fn journal(&self, rom: &str, work: &mut dyn FnMut(&mut Tracker)) -> bool {
@@ -835,6 +1067,10 @@ impl Live for Player {
     }
 
     fn load_state(&self, app: &App) -> Result<(), String> {
+        let hunting = |session: &Session| session.seat.hunt().map(Hunt::reload).is_some();
+        if held(&self.session).as_ref().is_some_and(hunting) {
+            return Ok(());
+        }
         let playing = self.playing().ok_or_else(|| app.say(NOT_PLAYING))?;
         let state = quick_state(app, &playing)?;
         let session = held(&self.session);
@@ -851,7 +1087,7 @@ impl Live for Player {
             state: &state,
             data: &data,
         };
-        gate::load(app, &self.rule, &session.game, &loading)
+        gate::load(app, &self.rule, &session.link, &loading)
     }
 
     fn stop(&self, app: &App) -> Option<String> {

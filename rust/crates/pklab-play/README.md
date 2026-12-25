@@ -38,12 +38,12 @@ Un seul `Game` par fichier `.sav`. Fermer la partie avant que l'éditeur ne modi
 ## Lecture en direct et actions
 
 ```rust
-let station = Station::new(base, fetch, log).with_rom(rom).with_folders(dossiers).with_capture(chances);
+let station = Station::new(base, fetch, log).with_rom(rom).with_folders(dossiers);
 let live = Live::start(&game, State::new(Tracker::new(base)), Box::new(station), setup, &base.join("multi_exp.json"))?;
 live.output()                                              // JSON de /pokemon_battle_data.json, None avant la première lecture
 ```
 
-- `fetch` : télécharge une adresse, `Ok(None)` si elle n'existe pas. `chances` : reçoit un `Throw`, à brancher sur `pklab_rom::capture` ; sans lui, aucune chance n'est affichée.
+- `fetch` : télécharge une adresse, `Ok(None)` si elle n'existe pas. Les chances de capture viennent de `pklab_rom::capture`.
 - `Setup` : fiche, table des types, seuil shiny, types modifiés, saison, proportions. Modifiable à chaud par `set_up(|setup| …)`.
 - `with_state(|state| …)` : carte (`bundle`, `place`), journal (`tracker`), combat (`in_battle`). Ne pas y appeler d'autre méthode de `Live`.
 - Actions : `heal()`, `give(Cheat::{MasterBall, RareCandy, Money, Repel})`, `toggle_exp_all()`, `exp_all()`. Les erreurs sont en français, prêtes à afficher.

@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 use crate::app::held;
 use crate::dual::Screens;
-use crate::stage::{pieces, Area, Stage, Wanted};
+use crate::stage::{grid, pieces, Area, Stage, Wanted};
 use pklab_play::Image;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -251,30 +251,31 @@ fn turned(pixels: &[u32], width: usize, rotation: u8, bytes: &mut Vec<u8>) -> (u
     (wide, tall)
 }
 
+fn blacken(own: &HWND) -> winsafe::SysResult<()> {
+    let (right, bottom) = size_of(own);
+    let black = winsafe::HBRUSH::GetStockObject(co::STOCK_BRUSH::BLACK)?;
+    let all = RECT {
+        left: 0,
+        top: 0,
+        right,
+        bottom,
+    };
+    own.GetDC()?.FillRect(all, &black)
+}
+
 impl Brush {
     fn draw(
         &mut self,
         own: &HWND,
         image: &Image,
+        cell: Area,
         screens: &Screens,
-        stale: bool,
     ) -> winsafe::SysResult<()> {
-        let size = size_of(own);
-        let screen = own.GetDC()?;
-        let empty = image.width == 0 || image.height == 0;
-        if stale || empty {
-            let black = winsafe::HBRUSH::GetStockObject(co::STOCK_BRUSH::BLACK)?;
-            let all = RECT {
-                left: 0,
-                top: 0,
-                right: size.0,
-                bottom: size.1,
-            };
-            screen.FillRect(all, &black)?;
-        }
-        if empty {
+        if image.width == 0 || image.height == 0 {
             return Ok(());
         }
+        let size = (cell.width, cell.height);
+        let screen = own.GetDC()?;
         screen.SetStretchBltMode(co::STRETCH_MODE::COLORONCOLOR)?;
         let width = image.width as usize;
         for piece in pieces((image.width, image.height), size, screens) {
@@ -282,7 +283,12 @@ impl Brush {
             let pixels = image.pixels.get(first..first + piece.rows * width);
             let pixels = pixels.unwrap_or_default();
             let (wide, tall) = turned(pixels, width, piece.rotation, &mut self.bytes);
-            self.stretch(&screen, (wide as i32, tall as i32), piece.shown)?;
+            let shown = Area {
+                x: cell.x + piece.shown.x,
+                y: cell.y + piece.shown.y,
+                ..piece.shown
+            };
+            self.stretch(&screen, (wide as i32, tall as i32), shown)?;
         }
         Ok(())
     }
@@ -334,22 +340,29 @@ impl Brush {
 fn paint(raw: isize, stage: &Stage) {
     let own = window(raw);
     let mut brush = Brush::default();
-    let mut drawn = 0;
+    let mut drawn = vec![];
     while own.IsWindow() {
-        let link = stage.link().filter(|_| stage.layout().shown());
-        let Some(link) = link else {
+        let links = stage.links();
+        let model = links.first().map(|link| link.model());
+        let Some(model) = model.filter(|_| stage.layout().shown()) else {
             std::thread::sleep(REST);
             continue;
         };
-        let image = link.image();
-        let stale = STALE.swap(false, Ordering::Relaxed);
-        if stale || image.number != drawn {
-            drawn = image.number;
-            if brush.draw(&own, &image, &stage.screens(), stale).is_err() {
+        if STALE.swap(false, Ordering::Relaxed) || drawn.len() != links.len() {
+            let _ = blacken(&own);
+            drawn = vec![None; links.len()];
+        }
+        let (cells, screens) = grid(links.len(), model, size_of(&own), stage.screens());
+        for ((link, cell), drawn) in links.iter().zip(cells).zip(&mut drawn) {
+            let image = link.image();
+            if *drawn == Some(image.number) {
+                continue;
+            }
+            *drawn = Some(image.number);
+            if brush.draw(&own, &image, cell, &screens).is_err() {
                 brush = Brush::default();
             }
         }
-        drop(image);
         std::thread::sleep(LOOK);
     }
 }

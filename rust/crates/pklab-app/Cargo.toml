@@ -27,6 +27,7 @@ pklab-live = { path = "../pklab-live" }
 pklab-play = { path = "../pklab-play" }
 pklab-rom = { path = "../pklab-rom" }
 pklab-save = { path = "../pklab-save" }
+pklab-update = { path = "../pklab-update" }
 regex = "1"
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 serde_json.workspace = true

@@ -17,6 +17,7 @@ pub mod dual;
 pub mod files;
 pub mod gate;
 pub mod http;
+pub mod hunt;
 pub mod lang;
 pub mod library;
 pub mod live;

@@ -26,6 +26,7 @@ struct Toy {
     pixels: Vec<u32>,
     alive: Arc<AtomicUsize>,
     clocked: bool,
+    bare: bool,
 }
 
 impl Toy {
@@ -40,6 +41,7 @@ impl Toy {
             pixels: vec![0x0011_2233; 4],
             alive: Arc::clone(alive),
             clocked: false,
+            bare: false,
         }
     }
 }
@@ -111,7 +113,9 @@ impl Emulator for Toy {
         let (save, frames) = data
             .split_at_checked(SIZE)
             .ok_or(Error::BadState("court"))?;
-        self.save = save.to_vec();
+        if !self.bare {
+            self.save = save.to_vec();
+        }
         self.frames = u32::from_le_bytes(frames.try_into().map_err(|_| Error::BadState("court"))?);
         self.stopped = false;
         Ok(())
@@ -425,6 +429,24 @@ fn a_hunt_never_writes_the_save_until_a_game_is_kept() {
     bench.press(KEY_SAVE);
     kept.close().unwrap();
     assert_eq!((bench.first(), bench.files()), (9, 1));
+}
+
+#[test]
+fn a_hunt_carries_the_save_that_a_state_leaves_out() {
+    let mut bench = Bench::new();
+    let counted = Arc::clone(&bench.alive);
+    bench.cartridge = Cartridge::with_core(Model::GameBoyAdvance, move || {
+        let mut toy = Toy::new(&counted);
+        toy.bare = true;
+        Ok(Box::new(toy))
+    });
+    let hunt = bench.hunt();
+    hunt.reload();
+    until(|| !hunt.status().loading);
+    hunt.keep(3).unwrap();
+    hunt.take_kept().unwrap().close().unwrap();
+    assert_eq!(std::fs::read(bench.path()).unwrap(), vec![7; SIZE]);
+    assert_eq!(bench.files(), 1);
 }
 
 #[test]

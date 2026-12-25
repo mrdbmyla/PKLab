@@ -8,6 +8,8 @@ const PANEL: f64 = 320.0;
 const TOUCH: (i32, i32) = (256, 192);
 const DUAL: (u32, u32) = (256, 384);
 const EDGE: f64 = 1e-6;
+const STACKED: u8 = 1;
+const SIDE: u8 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Drawer {
@@ -159,6 +161,47 @@ fn touched(at: (i32, i32), size: (i32, i32), stay: bool, screens: &Screens) -> O
     Some((cell(x, TOUCH.0)?, cell(y, TOUCH.1)?))
 }
 
+pub fn grid(
+    count: usize,
+    model: Model,
+    size: (i32, i32),
+    screens: Screens,
+) -> (Vec<Area>, Screens) {
+    let whole = Area {
+        x: 0,
+        y: 0,
+        width: size.0,
+        height: size.1,
+    };
+    if count < 2 {
+        return (vec![whole; count], screens);
+    }
+    let shapes: &[((u32, u32), u8)] = match model {
+        Model::NintendoDs => &[(DUAL, STACKED), ((512, 192), SIDE)],
+        Model::GameBoyAdvance => &[((240, 160), 0)],
+        _ => &[((160, 144), 0)],
+    };
+    let fitted = shapes.iter().map(|(shape, layout)| {
+        let area = fit((shape.0 * 2, shape.1 * 2), size.0, size.1);
+        let per_dot = f64::from(area.width) / f64::from(shape.0);
+        (per_dot, area, *layout)
+    });
+    let best = fitted.max_by(|a, b| a.0.total_cmp(&b.0));
+    let (area, layout) = best.map_or((whole, 0), |(_, area, layout)| (area, layout));
+    let (width, height) = ((area.width / 2).max(1), (area.height / 2).max(1));
+    let cells = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(column, row)| Area {
+        x: area.x + column * width,
+        y: area.y + row * height,
+        width,
+        height,
+    });
+    let screens = Screens {
+        layout,
+        ..Screens::default()
+    };
+    (cells.into_iter().take(count).collect(), screens)
+}
+
 type Hook = Box<dyn Fn() + Send + Sync>;
 type Wished = Box<dyn Fn(Wanted) + Send + Sync>;
 
@@ -173,8 +216,8 @@ pub struct Stage {
     pub controls: Controls,
     layout: Mutex<Layout>,
     screens: Mutex<Screens>,
-    link: Mutex<Option<Link>>,
-    touching: Mutex<bool>,
+    links: Mutex<Vec<Link>>,
+    touching: Mutex<Option<usize>>,
     changed: Mutex<Option<Hook>>,
     wished: Mutex<Option<Wished>>,
 }
@@ -224,14 +267,18 @@ impl Stage {
     }
 
     pub fn link(&self) -> Option<Link> {
-        held(&self.link).clone()
+        held(&self.links).first().cloned()
     }
 
-    pub fn show(&self, link: Option<Link>) {
+    pub fn links(&self) -> Vec<Link> {
+        held(&self.links).clone()
+    }
+
+    pub fn show(&self, links: Vec<Link>) {
+        self.lift();
         self.controls
-            .aim(link.iter().map(|link| link.keys()).collect());
-        *held(&self.link) = link;
-        *held(&self.touching) = false;
+            .aim(links.iter().map(|link| link.keys()).collect());
+        *held(&self.links) = links;
         self.arrange(|layout| {
             layout.visible = true;
             layout.drawer = None;
@@ -245,29 +292,47 @@ impl Stage {
     }
 
     pub fn press(&self, at: (i32, i32), size: (i32, i32)) {
-        self.touch(at, size, false);
+        let links = self.links();
+        let Some(model) = links.first().map(|link| link.model()) else {
+            return;
+        };
+        let (cells, _) = grid(links.len(), model, size, self.screens());
+        let index = cells.iter().position(|cell| {
+            let (x, y) = (at.0 - cell.x, at.1 - cell.y);
+            (0..cell.width).contains(&x) && (0..cell.height).contains(&y)
+        });
+        if let Some(index) = index {
+            self.touch(index, at, size, false);
+        }
     }
 
     pub fn slide(&self, at: (i32, i32), size: (i32, i32)) {
-        if *held(&self.touching) {
-            self.touch(at, size, true);
+        let index = *held(&self.touching);
+        if let Some(index) = index {
+            self.touch(index, at, size, true);
         }
     }
 
     pub fn lift(&self) {
-        *held(&self.touching) = false;
-        if let Some(link) = self.link() {
+        *held(&self.touching) = None;
+        for link in self.links() {
             link.set_touch(None);
         }
     }
 
-    fn touch(&self, at: (i32, i32), size: (i32, i32), stay: bool) {
-        let link = self
-            .link()
+    fn touch(&self, index: usize, at: (i32, i32), size: (i32, i32), stay: bool) {
+        let links = self.links();
+        let link = links
+            .get(index)
             .filter(|link| link.model() == Model::NintendoDs && !self.layout().blocked());
-        let point = touched(at, size, stay, &self.screens());
+        let (cells, screens) = grid(links.len(), Model::NintendoDs, size, self.screens());
+        let Some(cell) = cells.get(index) else {
+            return;
+        };
+        let at = (at.0 - cell.x, at.1 - cell.y);
+        let point = touched(at, (cell.width, cell.height), stay, &screens);
         if let Some((link, point)) = link.zip(point) {
-            *held(&self.touching) = true;
+            *held(&self.touching) = Some(index);
             link.set_touch(Some(point));
         }
     }
@@ -340,6 +405,22 @@ mod tests {
         assert_eq!(fit((160, 144), 1216, 842), area(140, 0, 936, 842));
         assert_eq!(fit((256, 384), 1216, 842), area(327, 0, 561, 842));
         assert_eq!(fit((0, 0), 0, 0), area(0, 0, 1, 1));
+    }
+
+    #[test]
+    fn four_games_share_the_place_without_overlap() {
+        let screens = Screens::default();
+        let grid = |model, size| grid(4, model, size, screens);
+        let (cells, _) = grid(Model::GameBoyAdvance, (1216, 842));
+        assert_eq!(cells[0], area(0, 15, 608, 405));
+        assert_eq!(cells[3], area(608, 420, 608, 405));
+        let (cells, tall) = grid(Model::NintendoDs, (1024, 1536));
+        assert_eq!((cells[3], tall.layout), (area(512, 768, 512, 768), STACKED));
+        let (cells, wide) = grid(Model::NintendoDs, (2048, 768));
+        assert_eq!((cells[1], wide.layout), (area(1024, 0, 1024, 384), SIDE));
+        let shown = pieces(DUAL, (1024, 384), &wide);
+        assert_eq!(shown[0].shown, area(0, 0, 512, 384));
+        assert_eq!(shown[1].shown, area(512, 0, 512, 384));
     }
 
     #[test]

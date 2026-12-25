@@ -19,6 +19,7 @@ pub mod gen3;
 pub mod json;
 pub mod live;
 pub mod maps;
+pub mod minimap;
 pub mod mon;
 pub mod nds;
 pub mod paths;

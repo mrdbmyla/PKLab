@@ -14,6 +14,7 @@ const HEARTBEAT: f64 = 0.5;
 const EMPTY_BEFORE_CLEAR: u32 = 4;
 const IN_BATTLE_FOR: f64 = 5.0;
 const PRESSURE: &str = "Pression";
+const OWNED_FOR: f64 = 5.0;
 const LAST_AREA: i64 = 999;
 const CATCH_EVERY: f64 = 1.0;
 const TRAINER_EVERY: f64 = 2.0;
@@ -179,6 +180,7 @@ pub struct State {
     clock: Option<(u8, u8)>,
     pub ctr: ctr::Reader,
     shifts: BTreeMap<&'static str, u8>,
+    owned: Option<(BTreeSet<u16>, f64)>,
 }
 
 fn glance(mon: &Mon) -> Glance {
@@ -342,6 +344,7 @@ impl State {
             clock: None,
             ctr: ctr::Reader::default(),
             shifts: BTreeMap::new(),
+            owned: None,
         }
     }
 
@@ -358,6 +361,20 @@ impl State {
         self.ctr = ctr::Reader::default();
         self.held = (None, None);
         self.held_at = 0.0;
+        self.owned = None;
+    }
+
+    pub fn redraw(&mut self) {
+        self.minimap.map = None;
+    }
+
+    pub fn clock(&self) -> Option<(u8, u8)> {
+        self.clock
+    }
+
+    pub fn owned(&self, now: f64) -> Option<&BTreeSet<u16>> {
+        let (owned, seen) = self.owned.as_ref()?;
+        (now - seen < OWNED_FOR).then_some(owned)
     }
 
     pub fn output(&self) -> Option<&[u8]> {
@@ -733,6 +750,7 @@ impl State {
             catch,
         } = scene;
         self.battle = battle.map(|battle| (battle, now));
+        self.owned = catch.owned.clone().map(|owned| (owned, now));
         players.retain(|player| player.mon.hp_max.is_some_and(|most| most > 1));
         let visible = visible_foes(&entries, battle);
         let visible: Vec<(usize, &str, &Mon)> = entries

@@ -1,6 +1,6 @@
 use crate::cartridge::{Cartridge, Model};
 use crate::controls::Keys;
-use crate::game::{Game, Link, Reading, Speed};
+use crate::game::{Cabin, Game, Link, Origin, Reading, Speed};
 use crate::live::{Draft, FRESH};
 use crate::luck::{confirm, follows};
 use crate::{locked, unix_now};
@@ -141,7 +141,7 @@ struct Room {
     links: Vec<Link>,
     table: Mutex<Option<Table>>,
     board: Mutex<Board>,
-    state: Arc<Vec<u8>>,
+    origin: Arc<Origin>,
     luck: Mutex<Option<PathBuf>>,
     threshold: AtomicU32,
     keep_found: AtomicBool,
@@ -296,8 +296,8 @@ impl Room {
         self.loading.store(true, Ordering::Relaxed);
         self.reload.store(false, Ordering::Relaxed);
         for (i, link) in self.links.iter().enumerate() {
-            let state = Arc::clone(&self.state);
-            let loaded = link.call(move |cabin| cabin.load_state(&state));
+            let origin = Arc::clone(&self.origin);
+            let loaded = link.call(move |cabin| cabin.go_back(&origin));
             if let Err(error) = loaded.and_then(|done| done) {
                 self.note(format!("état refusé dans la partie {} : {error}", i + 1));
             }
@@ -479,14 +479,14 @@ impl Hunt {
         let was_paused = primary.is_paused();
         let speed = primary.speed();
         let prepare = || {
-            let state = Arc::new(primary.state()?);
+            let origin = Arc::new(primary.call(Cabin::origin)??);
             primary.set_paused(true);
             primary.flush()?;
             let mut starting = vec![];
             for _ in 0..GAMES {
-                let (cartridge, state) = (cartridge.clone(), Arc::clone(&state));
+                let (cartridge, origin) = (cartridge.clone(), Arc::clone(&origin));
                 starting.push(std::thread::spawn(move || {
-                    Game::launch(&cartridge, None, Some(state), true)
+                    Game::launch(&cartridge, None, Some(origin), true)
                 }));
             }
             let mut games = vec![];
@@ -500,10 +500,10 @@ impl Hunt {
             }
             match failed {
                 Some(error) => Err(error),
-                None => Ok((state, games)),
+                None => Ok((origin, games)),
             }
         };
-        let (state, games): (_, Vec<Game>) = match prepare() {
+        let (origin, games): (_, Vec<Game>) = match prepare() {
             Ok(ready) => ready,
             Err(error) => {
                 primary.set_paused(was_paused);
@@ -519,7 +519,7 @@ impl Hunt {
             links: games.iter().map(|game| game.link().clone()).collect(),
             table: Mutex::new(Some(Table { primary, games })),
             board: Mutex::default(),
-            state,
+            origin,
             luck: Mutex::new(luck.map(Path::to_owned)),
             threshold: AtomicU32::new(shiny_threshold),
             keep_found: AtomicBool::new(true),

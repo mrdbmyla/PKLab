@@ -63,6 +63,13 @@ impl Desktop for Arc<Shell> {
     }
 
     #[cfg(windows)]
+    fn attract(&self) {
+        if let Some(own) = self.handle.get() {
+            crate::win::flash(*own);
+        }
+    }
+
+    #[cfg(windows)]
     fn notify(&self, title: &str, body: &str) -> bool {
         let Some(own) = self.handle.get().copied() else {
             return false;

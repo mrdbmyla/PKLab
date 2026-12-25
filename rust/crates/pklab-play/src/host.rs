@@ -5,20 +5,20 @@ use pklab_live::gen2::maps::Cache;
 use pklab_live::gen3::{self, maps::Log};
 use pklab_live::live::{map_species_name, Host, Odds, Place, Throw};
 use pklab_live::maps::{SharedBundle, Worker};
+use pklab_live::mon::{Genes, Mon, Sex};
 use pklab_live::nds::{maps4, maps5, Game as DsGame, Texts};
 use pklab_live::tracker::Trainer;
-use serde_json::Value;
+use pklab_rom::capture::{self, Fighter, Gender};
+use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub type Fetch = Arc<dyn Fn(&str) -> Result<Option<Vec<u8>>, String> + Send + Sync>;
-pub type Capture = Box<dyn FnMut(&Throw) -> Result<Odds, String> + Send>;
 
 pub struct Station {
     rom: Option<PathBuf>,
     folders: Vec<PathBuf>,
     log: Log,
-    capture: Capture,
     worker: Worker,
     gen2: Cache,
     gen3: gen3::maps::Maps,
@@ -35,7 +35,6 @@ impl Station {
             rom: None,
             folders: vec![],
             log,
-            capture: Box::new(|_| Ok(None)),
             worker: Worker::default(),
             gen2: Cache::default(),
             gen3: gen3::maps::Maps::new(base, Box::new(found)),
@@ -69,9 +68,44 @@ impl Station {
         self
     }
 
-    pub fn with_capture(mut self, capture: Capture) -> Self {
-        self.capture = capture;
-        self
+    pub fn gen4_maps(&self) -> maps4::Maps {
+        self.gen4.clone()
+    }
+}
+
+#[derive(Default)]
+struct Land {
+    cave: Option<bool>,
+    encounters: Option<Map<String, Value>>,
+    raw: Option<Value>,
+}
+
+impl Land {
+    fn read(bundle: &Map<String, Value>) -> Self {
+        let raw = bundle.get("gen4Raw");
+        let raw = raw.filter(|raw| raw.as_object().is_some_and(|raw| !raw.is_empty()));
+        Self {
+            cave: bundle.get("cave").and_then(Value::as_bool),
+            encounters: bundle.get("encounters").and_then(Value::as_object).cloned(),
+            raw: raw.cloned(),
+        }
+    }
+}
+
+fn fighter(mon: &Mon) -> Fighter {
+    Fighter {
+        species: mon.species,
+        level: mon.level,
+        form: mon.form,
+        pid: mon.pid,
+        attack_speed: match mon.genes {
+            Some(Genes::Dvs(spread)) => Some((spread.atk, spread.spe)),
+            _ => None,
+        },
+        gender: mon.sex.map(|sex| match sex {
+            Sex::Male => Gender::Male,
+            Sex::Female => Gender::Female,
+        }),
     }
 }
 
@@ -113,7 +147,47 @@ impl Host for Station {
     }
 
     fn odds(&mut self, throw: &Throw) -> Result<Odds, String> {
-        (self.capture)(throw)
+        let mut land = Land::default();
+        if let Some(bundle) = throw.bundle {
+            let bundle = bundle.lock().unwrap_or_else(PoisonError::into_inner);
+            land = Land::read(&bundle);
+        }
+        let now = Local::now();
+        let local = (now.month() as u8, now.hour() as u8);
+        let clock = throw.clock.unwrap_or(local);
+        let (month, hour) = match throw.gen {
+            4 => (local.0, clock.1),
+            5 => clock,
+            _ => (
+                local.0,
+                ctr::maps::game_hour(throw.game, local.1, throw.shift),
+            ),
+        };
+        if let Some((game, raw)) = maps4::MapGame::of(throw.game).zip(land.raw.as_ref()) {
+            land.encounters = self.gen4.encounters(game, raw, hour)?;
+        }
+        let odds = capture::odds(&capture::Throw {
+            gen: throw.gen,
+            game: throw.game,
+            rom: self.rom.as_deref(),
+            foe: fighter(throw.foe),
+            hp: throw.foe.hp,
+            hp_max: throw.foe.hp_max.unwrap_or(0),
+            lead: throw.lead.map(fighter),
+            status: throw.status,
+            balls: throw.balls.map(Vec::as_slice),
+            owned: throw.owned,
+            turns: throw.turns,
+            fishing: throw.fishing,
+            contest: throw.contest,
+            safari: throw.safari,
+            underwater: throw.underwater.as_ref().and_then(Value::as_bool),
+            encounters: land.encounters.as_ref(),
+            cave: land.cave,
+            hour,
+            month,
+        });
+        odds.map_err(|error| error.to_string())
     }
 
     fn log(&mut self, message: &str) {

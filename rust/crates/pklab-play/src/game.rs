@@ -214,6 +214,11 @@ impl Emulator for Guarded {
     }
 }
 
+pub(crate) struct Origin {
+    state: Vec<u8>,
+    save: Option<Vec<u8>>,
+}
+
 enum Probe {
     None,
     Gen2(gen2::Reader),
@@ -517,6 +522,34 @@ impl Cabin {
         Ok(())
     }
 
+    pub(crate) fn origin(&mut self) -> Result<Origin, String> {
+        let state = self.core.save_state().map_err(|error| error.to_string())?;
+        let save = self.core.save_data();
+        Ok(Origin { state, save })
+    }
+
+    pub(crate) fn go_back(&mut self, origin: &Origin) -> Result<(), String> {
+        if let Some(save) = &origin.save {
+            let _ = self.core.load_save_data(save);
+        }
+        self.load_state(&origin.state)?;
+        let Some(save) = &origin.save else {
+            return Ok(());
+        };
+        let same = |found: Option<Vec<u8>>| {
+            found.is_some_and(|found| without_clock(&found) == without_clock(save))
+        };
+        if same(self.core.save_data()) {
+            return Ok(());
+        }
+        let loaded = self.core.load_save_data(save);
+        loaded.map_err(|error| error.to_string())?;
+        if !same(self.core.save_data()) {
+            return Err("La sauvegarde n'a pas pu ?tre reprise".into());
+        }
+        Ok(())
+    }
+
     fn finish(&mut self) -> Result<(), Lost> {
         self.flush().map_err(|error| Lost {
             error,
@@ -694,7 +727,7 @@ impl std::ops::Deref for Game {
 fn prepare(
     cartridge: &Cartridge,
     save: Option<&Path>,
-    state: Option<&[u8]>,
+    origin: Option<&Origin>,
     shared: &Arc<Shared>,
 ) -> Result<Cabin, String> {
     let build = catch_unwind(AssertUnwindSafe(|| cartridge.build()));
@@ -730,8 +763,8 @@ fn prepare(
         started: None,
     };
     cabin.save_mark = cabin.core.mark();
-    if let Some(state) = state {
-        cabin.load_state(state)?;
+    if let Some(origin) = origin {
+        cabin.go_back(origin)?;
     }
     Ok(cabin)
 }
@@ -744,7 +777,7 @@ impl Game {
     pub(crate) fn launch(
         cartridge: &Cartridge,
         save: Option<&Path>,
-        state: Option<Arc<Vec<u8>>>,
+        origin: Option<Arc<Origin>>,
         paused: bool,
     ) -> Result<Self, String> {
         let shared = Arc::new(Shared {
@@ -769,8 +802,7 @@ impl Game {
         let (cartridge, save) = (cartridge.clone(), save.map(Path::to_owned));
         let inside = Arc::clone(&shared);
         let work = move || {
-            let state = state.as_ref().map(|state| state.as_slice());
-            let mut cabin = match prepare(&cartridge, save.as_deref(), state, &inside) {
+            let mut cabin = match prepare(&cartridge, save.as_deref(), origin.as_deref(), &inside) {
                 Ok(cabin) => cabin,
                 Err(error) => {
                     let _ = tell.send(Err(error));

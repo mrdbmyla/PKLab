@@ -16,6 +16,8 @@ pub trait Desktop: Send + Sync {
 
     fn warn(&self, _text: &str) {}
 
+    fn attract(&self) {}
+
     fn choose(&self, _text: &str) -> Option<bool> {
         Some(false)
     }

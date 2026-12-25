@@ -1,12 +1,13 @@
 use crate::app::App;
 use crate::play::FOREIGN_STATE;
-use pklab_play::Game;
+use pklab_play::Link;
 use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moment {
     Launch,
     Playing,
+    Hunt,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -32,12 +33,16 @@ pub fn new_run() -> Result<String, String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-pub fn load(app: &App, rule: &Rule, game: &Game, loading: &Loading) -> Result<(), String> {
+pub fn allowed(app: &App, rule: &Rule, loading: &Loading) -> Result<(), String> {
     rule(app, loading).inspect_err(|error| {
         app.log
             .write(&format!("[Partie] état non autorisé : {error}"));
-    })?;
-    game.load_state(loading.data.to_vec()).map_err(|error| {
+    })
+}
+
+pub fn load(app: &App, rule: &Rule, link: &Link, loading: &Loading) -> Result<(), String> {
+    allowed(app, rule, loading)?;
+    link.load_state(loading.data.to_vec()).map_err(|error| {
         app.log.write(&format!("[Partie] état refusé : {error}"));
         app.say(FOREIGN_STATE)
     })

@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
-const OWN: [(&str, &str, &str); 12] = [
+const OWN: [(&str, &str, &str); 13] = [
     (
         "Touches et écrans",
         "Controls and screens",
@@ -65,6 +65,11 @@ const OWN: [(&str, &str, &str); 12] = [
         "Elle est gardée dans ce fichier :",
         "It is kept in this file:",
         "Se guarda en este archivo:",
+    ),
+    (
+        "Quitte le ×4 avant de créer un état rapide.",
+        "Leave ×4 before creating a quick state.",
+        "Sal del ×4 antes de crear un estado rápido.",
     ),
 ];
 
