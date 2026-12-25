@@ -13,8 +13,12 @@ use std::sync::atomic::Ordering;
 const SPEEDS: [u8; 6] = [1, 2, 5, 10, 20, 100];
 pub const COOP_MAX: i64 = 8192;
 pub const BATTLE_VIDEO: &str = "/api/coop/battle-video";
-const LINKS: [(&str, &str); 9] = [
+const LINKS: [(&str, &str); 13] = [
     ("author", "https://github.com/mrdbmyla"),
+    ("source", "https://github.com/mrdbmyla/PKLab"),
+    ("rgba", "https://github.com/portlandhodl/rgba"),
+    ("dust", "https://github.com/kelpsyberry/dust"),
+    ("zakuro", "https://github.com/fearkov/zakuro"),
     ("issues", "https://github.com/mrdbmyla/PKLab/issues"),
     ("mgba", "https://mgba.io"),
     ("melonds", "https://melonds.kuribo64.net"),
