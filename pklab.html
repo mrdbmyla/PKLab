@@ -55,6 +55,34 @@ try {
     const f = localStorage.getItem("pklab.fond");
     if (f === "noir" || f === "clair") document.documentElement.dataset.fond = f;
 } catch (e) {  }
+const TEINTES_JEU = {
+    "POKEMON D": ["#5fb4ff", "#1866aa"], "POKEMON P": ["#ff9fd0", "#bc1b6d"], "POKEMON PL": ["#ee6a62", "#bf251b"], "POKEMON HG": ["#f2925a", "#a14a17"],
+    "POKEMON SS": ["#b9cdf5", "#4d6390"], "POKEMON B": ["#ff9d66", "#a14817"], "POKEMON W": ["#5ad0ff", "#146b8d"], "POKEMON B2": ["#6fd6ff", "#14698c"],
+    "POKEMON W2": ["#ffb59c", "#ac3e19"], "RUBY": ["#ff7a5c", "#b5361a"], "SAPPHIRE": ["#59a8ff", "#1a63b5"], "EMERALD": ["#5fe39a", "#14713e"],
+    "FIRERED": ["#ff8446", "#a44617"], "LEAFGREEN": ["#a5e06a", "#426d17"], "GOLD": ["#e39a6b", "#9a4e1d"], "SILVER": ["#cfdaea", "#4a6489"],
+    "CRYSTAL": ["#8fe3f5", "#126c80"], "POKEMON X": ["#7fc4ff", "#1866a9"], "POKEMON Y": ["#ff5c74", "#c21c34"], "POKEMON OR": ["#ff6f3c", "#ad3f19"],
+    "POKEMON AS": ["#4fd0ff", "#146b8a"], "POKEMON S": ["#ffa04a", "#965215"], "POKEMON M": ["#c9a6ff", "#7a36e2"], "POKEMON US": ["#ff8a3c", "#9d4c16"],
+    "POKEMON UM": ["#8fa6ff", "#3054e1"]
+};
+const TEINTES = {
+    "violet": ["#a892ff", "#6444e4"], "magenta": ["#f06fd8", "#b21995"], "rose": ["#ff8dbb", "#be1b5d"], "corail": ["#ff8a66", "#ae3c19"],
+    "turquoise": ["#45d6c4", "#186f64"], "menthe": ["#74dfa0", "#1a723e"], "glacier": ["#74b8ff", "#1964b1"], "argent": ["#d5dcea", "#4d638f"]
+};
+let teinteJeu = null;
+function teinteChoisie() {
+    let k = null;
+    try { k = localStorage.getItem("pklab.teinte"); } catch (e) {  }
+    return Object.hasOwn(TEINTES, k) ? k : "jeu";
+}
+function appliquerTeinte(game) {
+    if (game !== undefined) teinteJeu = game;
+    const k = teinteChoisie();
+    const pair = k !== "jeu" ? TEINTES[k] : Object.hasOwn(TEINTES_JEU, teinteJeu) ? TEINTES_JEU[teinteJeu] : TEINTES.violet;
+    pair.forEach((hex, i) => document.documentElement.style.setProperty(i ? "--teinte-claire" : "--teinte",
+        [1, 3, 5].map(p => parseInt(hex.slice(p, p + 2), 16)).join(", ")));
+}
+try { teinteJeu = (JSON.parse(localStorage.getItem("pklab_last_launch")) || {}).game || null; } catch (e) {  }
+appliquerTeinte();
 
 function pklabBaseZoom() { return Math.min(1.6, Math.max(1, 1 + (window.innerWidth - 1600) / 3200)); }
 function pklabZoom() {
@@ -1617,19 +1645,18 @@ if (I18N) {
     #libraryScreen > #alphaRibbon { position: absolute; top: 0; right: 0; width: 120px; max-width: none; height: 120px; overflow: hidden;
         z-index: 5; pointer-events: none; }
     #alphaRibbon button { pointer-events: auto; position: absolute; top: 24px; right: -44px; width: 190px; transform: rotate(45deg);
-        background: #f2b22e; color: #1a1300; border: 0; cursor: pointer; padding: 6px 0; text-align: center;
+        background: var(--accent); color: var(--accent-tx); border: 0; cursor: pointer; padding: 6px 0; text-align: center;
         font-family: var(--cond); font-size: 17px; font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: .1em;
         box-shadow: 0 3px 10px rgba(0, 0, 0, .45); transition: filter .15s; }
     #alphaRibbon button:hover { filter: brightness(1.12); }
     #alphaRibbon button small { display: block; font-size: 10.5px; letter-spacing: .04em; font-weight: 700; margin-top: -2px; opacity: .8; }
     #libraryHeader { padding-right: 78px; }
     #welcomeAlpha { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -6px 0 18px; padding: 9px 14px; font-size: 13px;
-        line-height: 1.45; color: var(--text-dim); background: color-mix(in srgb, #f2b22e 12%, var(--card-bg)); border-left: 4px solid #f2b22e; clip-path: var(--cut); }
-    #welcomeAlpha .al-tag { font-family: var(--cond); font-size: 18px; font-weight: 800; font-style: italic; text-transform: uppercase; color: #f2b22e; white-space: nowrap; }
+        line-height: 1.45; color: var(--text-dim); background: color-mix(in srgb, var(--accent) 12%, var(--card-bg)); border-left: 4px solid var(--accent); clip-path: var(--cut); }
+    #welcomeAlpha .al-tag { font-family: var(--cond); font-size: 18px; font-weight: 800; font-style: italic; text-transform: uppercase; color: var(--accent); white-space: nowrap; }
     #welcomeAlpha .al-txt { flex: 1 1 320px; } #welcomeAlpha b { color: var(--text); }
-    #welcomeAlpha .al-btn { background: #f2b22e; color: #1a1300; border: 0; cursor: pointer; font-family: var(--cond); font-size: 14px;
+    #welcomeAlpha .al-btn { background: var(--accent); color: var(--accent-tx); border: 0; cursor: pointer; font-family: var(--cond); font-size: 14px;
         font-weight: 800; font-style: italic; text-transform: uppercase; padding: 4px 13px; clip-path: var(--cut); }
-    html[data-fond="clair"] #welcomeAlpha { border-left-color: #a87400; } html[data-fond="clair"] #welcomeAlpha .al-tag { color: #a87400; }
     #majPanel .maj-left { flex: none; display: flex; flex-direction: column; justify-content: center; min-width: 0; }
     .maj-news { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px;
         border-left: 2px solid var(--plate); padding-left: 18px; font-size: 13px; }
@@ -1654,7 +1681,7 @@ if (I18N) {
     #majBtn .mb-ver { font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; font-weight: 600; font-style: normal; text-transform: none;
         background: var(--bg); color: var(--text-dim); padding: 1px 6px; letter-spacing: 0; }
     #skipLibraryBtn { display: none !important; }
-    #majBtn #majDot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: #f2b22e; padding: 0;
+    #majBtn #majDot { position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); padding: 0;
         box-shadow: 0 0 0 2px var(--bg); }
     #majBtn #majDot[hidden] { display: none; }
     #libraryScreen #majBtn.hot { background: #3fbf6a; border-color: #3fbf6a; color: #0b1a10; animation: majPulse 1.3s ease-in-out infinite; }
@@ -1714,12 +1741,18 @@ if (I18N) {
     #setModal .st-body button:hover { border-color: var(--text-dim); }
     #setModal .st-body button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
     #setModal .st-body button[aria-pressed="true"]::after { content: "\2713"; position: absolute; right: 14px; bottom: 11px; color: var(--accent); font-weight: 800; }
-    .st-mini { --m: #14161e; --n: #262a37; --o: #e0b050; height: 92px; display: grid; grid-template: 12px 1fr / 26% 1fr 1fr 1fr; gap: 7px; padding: 9px; border-radius: 4px; background: var(--m); }
+    .st-mini { --m: #14161e; --n: #262a37; --o: rgb(var(--teinte)); height: 92px; display: grid; grid-template: 12px 1fr / 26% 1fr 1fr 1fr; gap: 7px; padding: 9px; border-radius: 4px; background: var(--m); }
     .st-mini i { border-radius: 3px; background: var(--n); }
     .st-mini i:first-child { grid-column: 1 / -1; }
     .st-mini i:nth-child(3) { background: var(--o); }
     .st-mini.noir { --m: #0a0a0c; --n: #202024; }
-    .st-mini.clair { --m: #f4f5f7; --n: #cfd3da; --o: #a87400; }
+    .st-mini.clair { --m: #f4f5f7; --n: #cfd3da; --o: rgb(var(--teinte-claire)); }
+    .st-teintes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    #setModal .st-teintes button { position: relative; display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 34px 12px 14px; cursor: pointer; background: var(--plate); color: var(--text);
+        border: 1px solid var(--card-border); border-radius: 7px; font: 600 15px Hanken, sans-serif; text-align: left; }
+    .st-teintes i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--p); }
+    html[data-fond="clair"] .st-teintes i { background: var(--pc); }
+    .st-teintes [data-teinte="jeu"] i { background: conic-gradient(#ff7a5c, #ff9fd0, #a892ff, #59a8ff, #45d6c4, #a5e06a, #ff7a5c) !important; }
     .st-auto { display: inline-flex; align-items: center; gap: 14px; cursor: pointer; font-size: 15px; font-weight: 600; }
     .st-auto input { appearance: none; position: relative; flex: none; width: 48px; height: 28px; margin: 0; border: 1px solid var(--text-dim); border-radius: 14px; background: var(--plate); cursor: pointer; transition: background .15s; }
     .st-auto input::before { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-dim); transition: transform .15s; }
@@ -1752,9 +1785,9 @@ if (I18N) {
     #setBtn:hover svg { transform: rotate(60deg); }
 
     #libraryScreen #majBtn { --hc: #3fbf6a; } #libraryScreen #aboutBtn { --hc: #3d8bff; }
-    #libraryScreen #helpBtn { --hc: #f2b22e; } #libraryScreen #setBtn { --hc: #9b6bff; }
+    #libraryScreen #helpBtn { --hc: var(--accent); } #libraryScreen #setBtn { --hc: #9b6bff; }
     html[data-fond="clair"] #libraryScreen #majBtn { --hc: #23803c; } html[data-fond="clair"] #libraryScreen #aboutBtn { --hc: #2463c9; }
-    html[data-fond="clair"] #libraryScreen #helpBtn { --hc: #a87400; } html[data-fond="clair"] #libraryScreen #setBtn { --hc: #6a3fd0; }
+    html[data-fond="clair"] #libraryScreen #setBtn { --hc: #6a3fd0; }
     #libraryScreen :is(#majBtn, #aboutBtn, #helpBtn, #setBtn) { clip-path: none; height: 34px; display: inline-flex; align-items: center; gap: 7px;
         padding: 0 13px; font-size: 14px; background: var(--plate); color: var(--text); border-color: transparent;
         transition: background .15s, color .15s; }
@@ -1988,7 +2021,7 @@ if (I18N) {
     html #libraryScreen { display: grid !important; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); column-gap: 24px; padding: 0 22px !important; }
     html #libraryScreen[hidden] { display: none !important; }
     html #libraryScreen > #libRail { grid-column: 1 / -1; grid-row: 1; width: auto; height: auto; flex-direction: row; align-items: center; gap: 8px; padding: 14px 96px 12px 0; background: none; border: 0; }
-    #libRail .lr-logo { order: 0; width: 60px; height: 60px; margin: 0; padding: 4px; border-radius: 6px; background: var(--plate); border: 1px solid var(--card-border); filter: drop-shadow(0 0 10px rgba(255,176,32,.3)); transition: transform .3s; }
+    #libRail .lr-logo { order: 0; width: 60px; height: 60px; margin: 0; padding: 4px; border-radius: 6px; background: var(--plate); border: 1px solid var(--card-border); filter: drop-shadow(0 0 10px rgba(var(--accent-rgb),.3)); transition: transform .3s; }
     #libRail .lr-logo:hover { transform: rotate(-10deg) scale(1.06); }
     #libRail .lr-sp { order: 1; }
     #libRail #aboutBtn { order: 2; } #libRail #majBtn { order: 3; } #libRail #setBtn { order: 4; } #libRail #helpBtn { order: 5; }
@@ -2070,7 +2103,7 @@ if (I18N) {
     #libMain > * { grid-column: 1 / -1; min-width: 0; }
     html #libraryScreen #libraryHeader { grid-row: 1; position: relative; display: flex; align-items: center; gap: 20px; min-height: 160px; padding: 20px 22px; border-radius: 7px; border: 1px solid var(--card-border);
         background: radial-gradient(circle at 10% 50%, rgba(var(--accent-rgb), .16), transparent 45%), var(--window); }
-    #libraryHeader::before { content: ""; flex: none; width: 116px; height: 116px; background: url("/favicon.png") center / contain no-repeat; filter: drop-shadow(0 0 26px rgba(255,176,32,.45)); animation: lab-floaty 5s ease-in-out infinite; }
+    #libraryHeader::before { content: ""; flex: none; width: 116px; height: 116px; background: url("/favicon.png") center / contain no-repeat; filter: drop-shadow(0 0 26px rgba(var(--accent-rgb),.45)); animation: lab-floaty 5s ease-in-out infinite; }
     #libraryHeader h1 { font: 700 38px var(--cond); letter-spacing: -.5px; margin: 0 0 8px; }
     #libraryHeader h1 #gameCount { font: 600 15px var(--mono); color: var(--accent); padding: 2px 9px; border: 1px solid var(--card-border); border-radius: 6px; }
     #libraryHeader p { color: var(--text-dim); font-size: 14px; line-height: 1.6; }
@@ -2191,7 +2224,7 @@ if (I18N) {
     html #columns .accordion-header { padding: 12px 14px; font: 700 16px var(--cond); }
     html #columns .accordion-header .cat-icon-sm { width: 28px; height: 28px; border-radius: 7px; background: var(--plate-hover); display: inline-grid; place-items: center; color: var(--accent); }
     html #columns .accordion-body { padding: 0 14px 14px; }
-    html #libraryScreen #libRail .lr-logo { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 0 8px rgba(255,176,32,.35)); }
+    html #libraryScreen #libRail .lr-logo { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(0 0 8px rgba(var(--accent-rgb),.35)); }
     html #libraryScreen { grid-template-columns: 320px minmax(0, 1fr); column-gap: 18px; }
     html #libraryScreen > #libRail { padding-top: 10px; padding-bottom: 8px; }
     html #libraryScreen #libRail :is(#majBtn, #aboutBtn, #helpBtn, #setBtn) { height: 36px; min-width: 36px; font-size: 13px; }
@@ -4725,10 +4758,18 @@ function saveLastLaunch(engineKey, rom, label, game) {
     try {
         localStorage.setItem("pklab_last_launch", JSON.stringify({ engineKey, rom, label, game: game || null, ts: Date.now() }));
     } catch (e) {  }
+    renderResumeBanner();
+}
+function retenirJeu(game) {
+    const last = loadLastLaunch();
+    if (!last || (last.game && !last.vu) || last.game === game || !GAMES.some(g => g.value === game)) return;
+    try { localStorage.setItem("pklab_last_launch", JSON.stringify({ ...last, game, vu: true })); } catch (e) {  }
+    renderResumeBanner();
 }
 function showLastShot(last) {
     const head = document.getElementById("libraryHeader");
     if (!head) return;
+    appliquerTeinte(last ? last.game : null);
     const art = last && GAMES.some(g => g.value === last.game) ? `url("/data/fonds/${encodeURIComponent(last.game.replace(/ /g, "_"))}.jpg")` : "none";
     document.getElementById("libraryScreen").style.setProperty("--art", art);
     if (!last || (!last.rom && !last.game)) { head.classList.remove("has-shot"); return; }
@@ -7475,6 +7516,7 @@ const poll = guardedRefresh(async (current, signal) => {
         currentGameKey = data.game || currentGameKey;
         currentRomFiche = data.romFiche || null;
         showStatus("Jeu : " + gameLabel(data.game) + " - connecté", true);
+        retenirJeu(data.game);
 
         renderTeams(data);
         checkForShinyAlert(data.mons);
@@ -8510,13 +8552,19 @@ function fullPage(modal, opener) {
 
 (() => {
     const T = {
-        fr: { title: "Paramètres", lang: "Langue", langP: "La page se recharge quand tu en changes.", fond: "Couleur du fond", fondP: "Appliquée tout de suite, partout dans PKLab.",
+        fr: { title: "Paramètres", lang: "Langue", langP: "La page se recharge quand tu en changes.", teinte: "Couleur de PKLab", teinteP: "« Selon le jeu » suit l'image de l'accueil, donc le dernier jeu lancé.",
+              teintes: { jeu: "Selon le jeu", violet: "Violet", magenta: "Magenta", rose: "Rose", corail: "Corail", turquoise: "Turquoise", menthe: "Vert menthe", glacier: "Bleu glacier", argent: "Argent" },
+              fond: "Couleur du fond", fondP: "Appliquée tout de suite, partout dans PKLab.",
               names: { bleu: "Bleu nuit", noir: "Noir", clair: "Clair" }, crash: "Rapports d'erreur", crashP: "Ils aident à corriger les bugs. Il faut un profil social.", send: "Envoyer les rapports d'erreur",
               crashX: "PKLab envoie l'erreur, la pile d'appels, sa version et ton système. Le rapport reste relié à ton profil pendant 30 jours." },
-        en: { title: "Settings", lang: "Language", langP: "The page reloads when you change it.", fond: "Background color", fondP: "Applied right away, everywhere in PKLab.",
+        en: { title: "Settings", lang: "Language", langP: "The page reloads when you change it.", teinte: "PKLab color", teinteP: "“Match the game” follows the home screen picture, so the last game you launched.",
+              teintes: { jeu: "Match the game", violet: "Purple", magenta: "Magenta", rose: "Pink", corail: "Coral", turquoise: "Turquoise", menthe: "Mint green", glacier: "Ice blue", argent: "Silver" },
+              fond: "Background color", fondP: "Applied right away, everywhere in PKLab.",
               names: { bleu: "Night blue", noir: "Black", clair: "Light" }, crash: "Error reports", crashP: "They help fix bugs. A social profile is needed.", send: "Send error reports",
               crashX: "PKLab sends the error, the call stack, its version and your system. The report stays linked to your profile for 30 days." },
-        es: { title: "Ajustes", lang: "Idioma", langP: "La página se recarga al cambiarlo.", fond: "Color de fondo", fondP: "Se aplica al momento, en todo PKLab.",
+        es: { title: "Ajustes", lang: "Idioma", langP: "La página se recarga al cambiarlo.", teinte: "Color de PKLab", teinteP: "«Según el juego» sigue la imagen de inicio, es decir, el último juego abierto.",
+              teintes: { jeu: "Según el juego", violet: "Violeta", magenta: "Magenta", rose: "Rosa", corail: "Coral", turquoise: "Turquesa", menthe: "Verde menta", glacier: "Azul hielo", argent: "Plata" },
+              fond: "Color de fondo", fondP: "Se aplica al momento, en todo PKLab.",
               names: { bleu: "Azul noche", noir: "Negro", clair: "Claro" }, crash: "Informes de errores", crashP: "Ayudan a corregir errores. Hace falta un perfil social.", send: "Enviar los informes de errores",
               crashX: "PKLab envía el error, la pila de llamadas, su versión y tu sistema. El informe queda vinculado a tu perfil durante 30 días." },
     };
@@ -8535,6 +8583,8 @@ function fullPage(modal, opener) {
         <section class="st-row"><div><h2>${t.lang}</h2><p>${t.langP}</p></div><div class="st-langs" role="group" aria-label="${t.lang}">${Object.keys(LANGS).map(l =>
           `<button type="button" data-lang="${l}" lang="${l}" aria-pressed="${l === PKLAB_LANG}">${flagOf(l)}${LANGS[l].name}</button>`).join("")}</div></section>
         <section class="st-row"><div><h2>${t.fond}</h2><p>${t.fondP}</p></div><div class="st-fond"></div></section>
+        <section class="st-row"><div><h2>${t.teinte}</h2><p>${t.teinteP}</p></div><div class="st-teintes" role="group" aria-label="${t.teinte}">${Object.keys(t.teintes).map(k =>
+          `<button type="button" data-teinte="${k}" aria-pressed="${k === teinteChoisie()}"${TEINTES[k] ? ` style="--p:${TEINTES[k][0]};--pc:${TEINTES[k][1]}"` : ""}><i aria-hidden="true"></i><span>${t.teintes[k]}</span></button>`).join("")}</div></section>
         <section class="st-row"><div><h2>${t.crash}</h2><p>${t.crashP}</p></div><div>
           <label class="st-auto"><input type="checkbox" role="switch" id="crashEnabled" aria-describedby="crashHelp" disabled>${t.send}</label>
           <p id="crashHelp" style="margin-top:12px">${t.crashX}</p>
@@ -8576,6 +8626,13 @@ function fullPage(modal, opener) {
             b.innerHTML = `<div class="st-mini ${k}" aria-hidden="true">${"<i></i>".repeat(5)}</div><span>${t.names[k]}</span>`;
         });
     }
+    modal.querySelector(".st-teintes").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-teinte]");
+        if (!b) return;
+        try { localStorage.setItem("pklab.teinte", b.dataset.teinte); } catch (e) {  }
+        appliquerTeinte();
+        modal.querySelectorAll(".st-teintes button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    });
     modal.querySelector(".st-langs").addEventListener("click", (e) => {
         const b = e.target.closest("button[data-lang]");
         if (!b || b.dataset.lang === PKLAB_LANG) return;
