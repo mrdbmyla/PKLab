@@ -10,7 +10,7 @@ use crate::prefs::Prefs;
 use crate::py;
 use crate::stage::{pieces, Area, Drawer, Stage};
 use crate::trades::{self, Booth, Table};
-use crate::{coop, dual, gate, screens, settings, spectate, states};
+use crate::{coop, dual, gate, screens, settings, shortage, spectate, states};
 use chrono::{Local, Timelike};
 use pklab_live::live::State;
 use pklab_live::minimap;
@@ -681,6 +681,9 @@ impl Player {
         let goes_on = session.crew.as_ref().is_some_and(Crew::can_rest);
         if goes_on && trades::waiting(app, &session.save) {
             return Err(hunt::TRADE_FIRST.into());
+        }
+        if session.link.model() == Model::Nintendo3Ds {
+            shortage::check(&app.paths.base)?;
         }
         session.awake()?;
         let allowed = Loading {

@@ -84,6 +84,29 @@ fn writes_even_if_the_data_never_settles() {
 }
 
 #[test]
+fn the_asked_backup_is_made_before_the_first_write_only() {
+    let folder = tempfile::tempdir().unwrap();
+    let (path, backup) = (folder.path().join("jeu.sav"), folder.path().join("garde"));
+    fs::write(&path, [1; 64]).unwrap();
+    let mut core = Fake(vec![0; 64], true);
+    let mut file = SaveFile::open(&path, &mut core).unwrap();
+    file.back_up_first(backup.clone());
+    assert_eq!(file.flush(&mut core), Ok(Saved::Unchanged));
+    assert!(!backup.exists());
+    fs::create_dir(&backup).unwrap();
+    core.0[0] = 2;
+    assert!(file.flush(&mut core).is_err());
+    assert_eq!(fs::read(&path).unwrap(), [1; 64]);
+    fs::remove_dir(&backup).unwrap();
+    for byte in [2, 3] {
+        core.0[0] = byte;
+        assert_eq!(file.flush(&mut core), Ok(Saved::Written));
+        assert_eq!(fs::read(&path).unwrap(), core.0);
+    }
+    assert_eq!(fs::read(&backup).unwrap(), [1; 64]);
+}
+
+#[test]
 fn a_bad_file_is_never_overwritten() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("jeu.sav");

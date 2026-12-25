@@ -128,8 +128,46 @@ fn placed(size: (i32, i32), screens: &Screens) -> Placed {
         .unwrap_or_default()
 }
 
+fn triple(part: u32) -> (u32, u32) {
+    (TRIPLE.0, 240 + 240 / part)
+}
+
+fn reduced(size: (i32, i32), part: u32) -> Vec<Piece> {
+    let shape = triple(part);
+    let whole = fit(shape, size.0, size.1);
+    let top = (i64::from(whole.height) * 240 / i64::from(shape.1)) as i32;
+    let width = whole.width / part as i32;
+    let piece = |first_row, shown| Piece {
+        first_row,
+        rows: 240,
+        shown,
+        rotation: 0,
+    };
+    vec![
+        piece(
+            0,
+            Area {
+                height: top,
+                ..whole
+            },
+        ),
+        piece(
+            240,
+            Area {
+                x: whole.x + (whole.width - width) / 2,
+                y: whole.y + top,
+                width,
+                height: whole.height - top,
+            },
+        ),
+    ]
+}
+
 pub fn pieces(image: (u32, u32), size: (i32, i32), screens: &Screens) -> Vec<Piece> {
     let rows = image.1 as usize;
+    if image == TRIPLE && screens.layout > 0 {
+        return reduced(size, screens.layout.into());
+    }
     if image != DUAL {
         return vec![Piece {
             first_row: 0,
@@ -200,13 +238,17 @@ fn pointed(
     is_inside.then_some((x?, dot(y, image.1, shown.height)?))
 }
 
-fn touched_3ds(at: (i32, i32), size: (i32, i32), stay: bool) -> Option<(u16, u16)> {
-    let shown = fit(TRIPLE, size.0, size.1);
-    let dot = |at: i32, whole: u32, shown: i32| {
-        (f64::from(at) * f64::from(whole) / f64::from(shown) + EDGE).floor() as i32
+fn touched_3ds(at: (i32, i32), size: (i32, i32), stay: bool, part: u8) -> Option<(u16, u16)> {
+    let part = u32::from(part.max(1));
+    let shape = triple(part);
+    let shown = fit(shape, size.0, size.1);
+    let dot = |at: i32, whole: u32, shown: i32, start: f64| {
+        let at = f64::from(at) * f64::from(whole) / f64::from(shown);
+        ((at - start) * f64::from(part) + EDGE).floor() as i32
     };
-    let x = dot(at.0 - shown.x, TRIPLE.0, shown.width) - TRIPLE_TOUCH.x;
-    let y = dot(at.1 - shown.y, TRIPLE.1, shown.height) - TRIPLE_TOUCH.y;
+    let middle = f64::from(TRIPLE.0 / 2);
+    let x = dot(at.0 - shown.x, shape.0, shown.width, middle) + TRIPLE_TOUCH.width / 2;
+    let y = dot(at.1 - shown.y, shape.1, shown.height, 240.0);
     let (wide, tall) = (TRIPLE_TOUCH.width, TRIPLE_TOUCH.height);
     if !stay && !((0..wide).contains(&x) && (0..tall).contains(&y)) {
         return None;
@@ -227,13 +269,22 @@ pub fn grid(
         width: size.0,
         height: size.1,
     };
+    let mut part = 0;
     if count < 2 {
+        let screens = match model {
+            Model::Nintendo3Ds => Screens::default(),
+            _ => screens,
+        };
         return (vec![whole; count], screens);
+    }
+    if model == Model::Nintendo3Ds {
+        let fits = |part: &u8| 240 + 240 / i32::from(*part) <= size.1 / 2;
+        part = [2, 3].into_iter().find(fits).unwrap_or(4);
     }
     let shapes: &[((u32, u32), u8)] = match model {
         Model::NintendoDs => &[(DUAL, STACKED), ((512, 192), SIDE)],
         Model::GameBoyAdvance => &[((240, 160), 0)],
-        Model::Nintendo3Ds => &[(TRIPLE, 0)],
+        Model::Nintendo3Ds => &[(triple(part.into()), part)],
         _ => &[((160, 144), 0)],
     };
     let fitted = shapes.iter().map(|(shape, layout)| {
@@ -396,7 +447,7 @@ impl Stage {
         let size = (cell.width, cell.height);
         let point = match link.model() {
             Model::NintendoDs => touched(at, size, stay, &screens),
-            Model::Nintendo3Ds => touched_3ds(at, size, stay),
+            Model::Nintendo3Ds => touched_3ds(at, size, stay, screens.layout),
             _ => None,
         };
         if let Some(point) = point {
@@ -524,12 +575,37 @@ mod tests {
     #[test]
     fn the_bottom_screen_of_a_3ds_is_narrower_than_the_top_one() {
         let size = (1000, 960);
+        let touched_3ds = |at, size, stay| super::touched_3ds(at, size, stay, 0);
         assert_eq!(touched_3ds((180, 480), size, false), Some((0, 0)));
         assert_eq!(touched_3ds((819, 959), size, false), Some((319, 239)));
         assert_eq!(touched_3ds((179, 600), size, false), None);
         assert_eq!(touched_3ds((820, 600), size, false), None);
         assert_eq!(touched_3ds((500, 479), size, false), None);
         assert_eq!(touched_3ds((0, 9000), size, true), Some((0, 239)));
+    }
+
+    #[test]
+    fn four_3ds_games_show_a_large_top_screen_like_python() {
+        let grid = |size| grid(4, Model::Nintendo3Ds, size, Screens::default());
+        let (cells, half) = grid((1600, 1440));
+        assert_eq!((cells[3], half.layout), (area(800, 720, 800, 720), 2));
+        assert_eq!(grid((1600, 700)).1.layout, 3);
+        assert_eq!(grid((1600, 600)).1.layout, 4);
+        let shown = pieces(TRIPLE, (800, 720), &half);
+        assert_eq!(shown[0].shown, area(0, 0, 800, 480));
+        assert_eq!(shown[1].shown, area(200, 480, 400, 240));
+        assert_eq!((shown[1].first_row, shown[1].rows), (240, 240));
+        let touched = |at, stay| touched_3ds(at, (800, 720), stay, half.layout);
+        assert_eq!(touched((240, 480), false), Some((0, 0)));
+        assert_eq!(touched((559, 719), false), Some((319, 239)));
+        assert_eq!(touched((239, 600), false), None);
+        assert_eq!(touched((400, 479), false), None);
+        let ds = Screens {
+            layout: SIDE,
+            ..Screens::default()
+        };
+        let (_, alone) = super::grid(1, Model::Nintendo3Ds, (800, 960), ds);
+        assert_eq!(pieces(TRIPLE, (800, 960), &alone).len(), 1);
     }
 
     #[test]

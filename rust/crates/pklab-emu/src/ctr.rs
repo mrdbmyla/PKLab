@@ -1,6 +1,6 @@
 use crate::{Emulator, Error, Frame};
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use std::fs::{create_dir_all, File, OpenOptions};
+use std::fs::{copy, create_dir_all, read_dir, remove_dir_all, File, OpenOptions};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -27,6 +27,7 @@ const CLOCK_SLACK: u64 = 2_000;
 const STATE_MAGIC: &[u8; 8] = b"PKLAB3DS";
 const STATE_VERSION: u32 = 1;
 const STATE_HEADER: usize = 24;
+const OUTSIDE: [&str; 2] = ["extdata", "nand"];
 
 pub struct Options {
     pub data_dir: PathBuf,
@@ -111,6 +112,20 @@ fn field<const N: usize>(data: &[u8], offset: usize) -> [u8; N] {
     data.get(offset..offset + N)
         .and_then(|bytes| bytes.try_into().ok())
         .unwrap_or([0; N])
+}
+
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
+    create_dir_all(to)?;
+    for entry in read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else {
+            copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 fn axis(value: i16) -> f32 {
@@ -226,6 +241,25 @@ impl Nintendo3Ds {
             return Ok(());
         }
         save.delete().map_err(|_| self.storage())
+    }
+
+    pub fn outside(&self) -> &Path {
+        &self.system.services.fs.user_dir
+    }
+
+    pub fn copy_outside(&mut self, from: &Path) -> Result<(), Error> {
+        let to = self.outside();
+        let done = OUTSIDE.iter().try_for_each(|name| {
+            let (from, to) = (from.join(name), to.join(name));
+            if to.exists() {
+                remove_dir_all(&to)?;
+            }
+            if from.is_dir() {
+                copy_folder(&from, &to)?;
+            }
+            Ok(())
+        });
+        done.map_err(|error: std::io::Error| Error::Storage(error.to_string()))
     }
 
     fn storage(&mut self) -> Error {

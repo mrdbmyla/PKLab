@@ -78,6 +78,14 @@ pub trait Core: Emulator {
 
     fn stand_for(&mut self, _header: &[u8]) {}
 
+    fn outside(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn copy_outside(&mut self, _from: &Path) -> Result<(), Error> {
+        Ok(())
+    }
+
     fn adopt_save(&mut self, _exists: bool, _format: Option<[u8; 16]>) -> Result<(), Error> {
         Ok(())
     }
@@ -144,6 +152,14 @@ impl Core for Nintendo3Ds {
 
     fn save_format(&self) -> Option<[u8; 16]> {
         Nintendo3Ds::save_format(self)
+    }
+
+    fn outside(&self) -> Option<PathBuf> {
+        Some(Nintendo3Ds::outside(self).to_owned())
+    }
+
+    fn copy_outside(&mut self, from: &Path) -> Result<(), Error> {
+        Nintendo3Ds::copy_outside(self, from)
     }
 
     fn adopt_save(&mut self, exists: bool, format: Option<[u8; 16]>) -> Result<(), Error> {

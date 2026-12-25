@@ -109,13 +109,13 @@ impl Draft {
     }
 }
 
-struct CtrDraft {
+pub(crate) struct CtrDraft {
     link: Link,
     edits: Vec<Edit>,
 }
 
 impl CtrDraft {
-    fn new(link: &Link) -> Self {
+    pub fn new(link: &Link) -> Self {
         Self {
             link: link.clone(),
             edits: vec![],

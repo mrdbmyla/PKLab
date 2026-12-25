@@ -160,6 +160,10 @@ impl Bench {
         std::fs::read(self.path()).unwrap()[0]
     }
 
+    fn old(&self) -> Option<Vec<u8>> {
+        std::fs::read(self.folder.path().join("jeu.sav.avant_shiny4_garde")).ok()
+    }
+
     fn files(&self) -> usize {
         std::fs::read_dir(self.folder.path()).unwrap().count()
     }
@@ -483,7 +487,62 @@ fn a_hunt_never_writes_the_save_until_a_game_is_kept() {
     until(|| bench.first() == 8);
     bench.press(KEY_SAVE);
     kept.close().unwrap();
-    assert_eq!((bench.first(), bench.files()), (9, 1));
+    assert_eq!((bench.first(), bench.files()), (9, 2));
+    assert_eq!(bench.old(), Some(vec![7; SIZE]));
+}
+
+#[test]
+fn every_console_keeps_the_save_and_the_state_of_before_the_hunt() {
+    for (model, end) in [
+        (Model::GameBoy, "ss1"),
+        (Model::GameBoyAdvance, "ss1"),
+        (Model::NintendoDs, "ml1"),
+        (Model::Nintendo3Ds, "00.cst"),
+    ] {
+        let mut bench = Bench::new();
+        let counted = Arc::clone(&bench.alive);
+        bench.cartridge = Cartridge::with_core(model, move || Ok(Box::new(Toy::new(&counted))));
+        let state = bench.folder.path().join(format!("jeu.{end}"));
+        let copy = bench
+            .folder
+            .path()
+            .join(format!("jeu.{end}.avant_shiny4_garde"));
+        std::fs::write(&state, b"ancien").unwrap();
+        let hunt = bench.hunt();
+        hunt.keep(1).unwrap();
+        let kept = hunt.take_kept().unwrap();
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!((bench.old(), copy.exists()), (None, false));
+        bench.controls.aim(vec![kept.keys()]);
+        for byte in [8, 9] {
+            bench.press(KEY_SAVE);
+            until(|| bench.first() == byte);
+            kept.save_state_file(&state).unwrap();
+            assert_eq!(bench.old(), Some(vec![7; SIZE]));
+            assert_eq!(std::fs::read(&copy).unwrap(), b"ancien");
+        }
+        kept.close().unwrap();
+        assert_eq!(bench.files(), 4);
+    }
+}
+
+#[test]
+fn a_state_whose_backup_fails_is_not_replaced() {
+    let bench = Bench::new();
+    let state = bench.folder.path().join("jeu.ml1");
+    let copy = bench.folder.path().join("jeu.ml1.avant_shiny4_garde");
+    let hunt = bench.hunt();
+    hunt.keep(0).unwrap();
+    let kept = hunt.take_kept().unwrap();
+    kept.save_state_file(&state).unwrap();
+    assert!(!copy.exists());
+    std::fs::write(&state, b"autre").unwrap();
+    std::fs::create_dir(&copy).unwrap();
+    assert!(kept.save_state_file(&state).is_err());
+    assert_eq!(std::fs::read(&state).unwrap(), b"autre");
+    std::fs::remove_dir(&copy).unwrap();
+    kept.save_state_file(&state).unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"autre");
 }
 
 #[test]
@@ -529,7 +588,8 @@ fn a_save_changed_outside_during_the_hunt_is_not_lost() {
     hunt.keep(0).unwrap();
     let kept = hunt.take_kept().unwrap();
     kept.close().unwrap();
-    assert_eq!((bench.first(), bench.files()), (8, 2));
+    assert_eq!((bench.first(), bench.files()), (8, 3));
+    assert_eq!(bench.old(), Some(vec![55; SIZE]));
 }
 
 #[test]

@@ -1,3 +1,5 @@
+pub mod ctr;
+
 use crate::cartridge::{Cartridge, Model};
 use crate::controls::Keys;
 use crate::game::{Cabin, Game, Link, Origin, Reading, Speed};
@@ -156,6 +158,7 @@ struct Room {
 struct Watcher {
     reader: Option<nds::Reader>,
     retry: f64,
+    ctr: ctr::Watcher,
 }
 
 impl Watcher {
@@ -191,6 +194,9 @@ impl Watcher {
     fn look(&mut self, link: &Link, threshold: u32) -> Look {
         if link.model() == Model::NintendoDs {
             return self.look_ds(link, threshold);
+        }
+        if link.model() == Model::Nintendo3Ds {
+            return self.ctr.look(link);
         }
         let reading = link.reading();
         let Some((_, reading)) = reading.filter(|(at, _)| unix_now() - at <= FRESH) else {
@@ -292,6 +298,23 @@ impl Room {
         self.note("hasard différent dans les 4 parties".into());
     }
 
+    fn seed_ctr(&self) {
+        self.links.iter().for_each(|link| link.set_paused(false));
+        for (i, link) in self.links.iter().enumerate() {
+            if !ctr::reseed(link) {
+                self.note(format!(
+                    "hasard Azahar introuvable dans la fenêtre {}",
+                    i + 1
+                ));
+            }
+        }
+    }
+
+    fn is_3ds(&self) -> bool {
+        let first = self.links.first();
+        first.is_some_and(|link| link.model() == Model::Nintendo3Ds)
+    }
+
     fn load_all(&self, generator: &mut Option<Generator>, watchers: &mut [Watcher]) {
         self.loading.store(true, Ordering::Relaxed);
         self.reload.store(false, Ordering::Relaxed);
@@ -308,6 +331,7 @@ impl Room {
                 generator.before = None;
                 self.seed_ds(generator);
             }
+            None if self.is_3ds() => self.seed_ctr(),
             None => {
                 self.seed_all("premier hasard");
                 self.links.iter().for_each(|link| link.set_paused(false));
@@ -686,6 +710,19 @@ mod tests {
         let caught = look(&[mon(1, false), mon(9, true)], &[], true);
         let looks = [loaded, caught.clone(), caught.clone(), caught];
         assert_eq!(run(&looks).found, Some(0));
+    }
+
+    #[test]
+    fn a_new_party_shiny_waits_for_the_end_of_the_fight_like_python() {
+        let calm = look(&[mon(1, false)], &[], true);
+        let fight = look(&[mon(1, false), mon(9, true)], &[mon(8, false)], true);
+        let looks = [calm, fight.clone(), fight.clone(), fight.clone(), fight];
+        let mut board = run(&looks);
+        assert_eq!(board.found, None);
+        let after = look(&[mon(1, false), mon(9, true)], &[], true);
+        board.update(0, after.clone(), false, 1010.0);
+        board.update(0, after, false, 1011.0);
+        assert_eq!(board.found, Some(0));
     }
 
     #[test]

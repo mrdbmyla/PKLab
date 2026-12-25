@@ -1,4 +1,4 @@
-use pklab_play::hunt::Seen;
+use pklab_play::hunt::{ctr, Seen};
 use pklab_play::{Game, Hunt, Link};
 use pklab_rom::rom_finder::identify_file;
 use serde_json::{json, Value};
@@ -59,6 +59,7 @@ pub fn supported(engine: &str, rom: &str) -> bool {
     match engine {
         "melonds" => true,
         "mgba" => identify_file(Path::new(rom)).is_some_and(|(_, game)| GB_GAMES.contains(&game)),
+        "azahar" => identify_file(Path::new(rom)).is_some_and(|(_, game)| ctr::supported(game)),
         _ => false,
     }
 }

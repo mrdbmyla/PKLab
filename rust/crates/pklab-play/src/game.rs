@@ -31,6 +31,7 @@ const SECTOR: usize = 512;
 const LOUDEST: u32 = 20;
 const INTERVALS: usize = 1200;
 const GONE: &str = "La partie est fermée";
+const HUNT_BACKUP: &str = ".avant_shiny4_garde";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speed {
@@ -117,6 +118,7 @@ pub(crate) struct Shared {
     paused: AtomicBool,
     lid: AtomicBool,
     sleeping: AtomicBool,
+    old_state: AtomicBool,
     stopped: AtomicBool,
     closing: AtomicBool,
 }
@@ -248,6 +250,8 @@ impl Emulator for Guarded {
 pub(crate) struct Origin {
     state: Vec<u8>,
     save: Option<Vec<u8>>,
+    format: Option<[u8; 16]>,
+    outside: Option<PathBuf>,
 }
 
 enum Probe {
@@ -639,10 +643,33 @@ impl Cabin {
     pub(crate) fn origin(&mut self) -> Result<Origin, String> {
         let state = self.core.save_state().map_err(|error| error.to_string())?;
         let save = self.core.save_data();
-        Ok(Origin { state, save })
+        let more = |core: &mut dyn Core| (core.save_format(), core.outside());
+        let (format, outside) = self.core.protect(more)?;
+        Ok(Origin {
+            state,
+            save,
+            format,
+            outside,
+        })
+    }
+
+    fn join(&mut self, origin: &Origin) -> Result<(), String> {
+        if let Some(outside) = &origin.outside {
+            let copied = self.core.protect(|core| core.copy_outside(outside))?;
+            copied.map_err(|error| error.to_string())?;
+        }
+        self.go_back(origin)
     }
 
     pub(crate) fn go_back(&mut self, origin: &Origin) -> Result<(), String> {
+        let (is_new, format) = (origin.save.is_none(), origin.format);
+        let adopted = self.core.protect(|core| {
+            if is_new {
+                core.adopt_save(false, None)?;
+            }
+            core.adopt_save(true, format)
+        })?;
+        adopted.map_err(|error| error.to_string())?;
         if let Some(save) = &origin.save {
             let _ = self.core.load_save_data(save);
         }
@@ -852,6 +879,13 @@ impl Link {
             std::fs::create_dir_all(folder).map_err(shown)?;
         }
         let pending = Pending::write(path, &state).map_err(shown)?;
+        if self.shared.old_state.load(Ordering::Relaxed) && path.is_file() {
+            let old = std::fs::read(path).map_err(shown)?;
+            let backup = with_suffix(path, HUNT_BACKUP);
+            let copy = Pending::write(&backup, &old).map_err(shown)?;
+            copy.replace(&backup).map_err(shown)?;
+            self.shared.old_state.store(false, Ordering::Relaxed);
+        }
         pending.replace(path).map_err(shown)
     }
 
@@ -921,7 +955,7 @@ fn prepare(
     };
     cabin.save_mark = cabin.core.mark();
     if let Some(origin) = origin {
-        cabin.go_back(origin)?;
+        cabin.join(origin)?;
     }
     Ok(cabin)
 }
@@ -952,6 +986,7 @@ impl Game {
             paused: AtomicBool::new(paused),
             lid: AtomicBool::new(false),
             sleeping: AtomicBool::new(false),
+            old_state: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             closing: AtomicBool::new(false),
         });
@@ -1007,6 +1042,9 @@ impl Game {
         let held = Arc::new(Mutex::new(None));
         let taken = Arc::clone(&held);
         self.call(move |cabin| {
+            if let Some((path, save)) = &mut cabin.save {
+                save.back_up_first(with_suffix(path, HUNT_BACKUP));
+            }
             let _ = cabin.flush();
             *locked(&taken) = cabin.save.take();
         })?;
@@ -1018,7 +1056,9 @@ impl Game {
                     cabin.save = Some(save);
                 }
             });
-        })
+        })?;
+        chosen.shared.old_state.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     fn shut(&mut self) -> Result<(), Lost> {

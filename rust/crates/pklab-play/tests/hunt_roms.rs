@@ -99,6 +99,7 @@ fn one(rom: &Path, alone: &[u8], reload: bool, keep: bool) -> Result<(), String>
         .iter()
         .filter(|slot| slot.dead)
         .count();
+    let held = std::fs::read(&path).unwrap();
     let game = if keep {
         hunt.keep(2)?;
         hunt.take_kept()
@@ -109,6 +110,11 @@ fn one(rom: &Path, alone: &[u8], reload: bool, keep: bool) -> Result<(), String>
     std::thread::sleep(Duration::from_secs(2));
     game.close().map_err(|lost| lost.error)?;
     let after = std::fs::read(&path).unwrap();
+    let old = std::fs::read(folder.path().join("jeu.sav.avant_shiny4_garde")).ok();
+    println!("écrite {}, copie {}", after != held, old.is_some());
+    if old != (keep && after != held).then_some(held) {
+        return Err("copie de secours fausse".into());
+    }
     if dead > 0 {
         return Err(format!("{dead} parties arrêtées"));
     }

@@ -23,6 +23,7 @@ pub struct SaveFile {
     seen: Vec<u8>,
     frames: u32,
     waited: u32,
+    backup: Option<PathBuf>,
 }
 
 fn text(error: impl Display) -> String {
@@ -53,7 +54,12 @@ impl SaveFile {
             written,
             frames: 0,
             waited: 0,
+            backup: None,
         })
+    }
+
+    pub fn back_up_first(&mut self, backup: PathBuf) {
+        self.backup = Some(backup);
     }
 
     pub fn after_frame(&mut self, core: &mut dyn Emulator) -> Result<Saved, String> {
@@ -95,6 +101,11 @@ impl SaveFile {
         }
         let pending = Pending::write(&self.path, &data).map_err(text)?;
         let found = read(&self.path)?;
+        if let Some((backup, old)) = self.backup.as_ref().zip(found.as_ref()) {
+            let kept = Pending::write(backup, old).and_then(|pending| pending.replace(backup));
+            kept.map_err(text)?;
+            self.backup = None;
+        }
         let missing = found.is_none() && self.disk.is_some();
         if let Some(other) = found.filter(|found| self.disk.as_ref() != Some(found)) {
             if other != data {

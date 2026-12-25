@@ -38,6 +38,7 @@ pub mod saves;
 pub mod screens;
 pub mod server;
 pub mod settings;
+mod shortage;
 pub mod social;
 pub mod soul;
 pub mod spectate;
