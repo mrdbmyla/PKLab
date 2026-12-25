@@ -193,12 +193,39 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 ## Défaut connu du cœur `rgba`, à corriger
 - `rgba-gba/src/memory.rs` : `patch16` et `patch32` comparent l'adresse complète à la taille de la ROM et faussent `rom_size` ; `patch8` ignore la ROM. Ne touche que les codes de triche et le débogueur de `rgba`, que PKLab n'appelle pas.
 
+## Comparaison finale (25/12/2026)
+
+Livrable `_3dstest/rust_exe_110b/PKLab.exe`, sha256 `359BEC67…`, face à `_3dstest/exe_107ze/PKLab.exe`. Même PC, muet, bureau caché, 7 ouvertures alternées (`compare_fen.py`). Mémoire privée de tous les processus, WebView2 et émulateurs compris.
+
+| | Python 1.0.7 | Rust 1.1.0 |
+|---|---|---|
+| Taille de l'exe | 93,0 Mo | 49,3 Mo |
+| Page chargée, médiane (min à max) | 4,54 s (4,50 à 4,60) | 0,63 s (0,62 à 0,73) |
+| Première ouverture après la copie | 5,58 s | 3,62 s |
+| Mémoire, bibliothèque | 578 Mo | 502 Mo |
+| Mémoire, Émeraude / Or / Platine | 640 / 513 / 854 Mo | 466 / 329 / 550 Mo |
+| Vitesse normale | 60 i/s | 60 i/s |
+| Vitesse maximale, Émeraude / Or / Platine | 1 100 / 2 183 / 392 i/s | 695 / 2 923 / 270 i/s |
+
+Rust est plus lent en accéléré sur GBA et DS. Vitesse maximale 3DS NON comparée ici.
+
+### Composants non Rust du livrable
+- `aws-lc` (C et assembleur) : chiffrement des connexions.
+- SQLite (C), par `libsqlite3-sys`.
+- `WebView2Loader.dll` (Microsoft), embarquée, et le moteur WebView2 de Windows ; WebKitGTK et GTK sous Linux.
+- `pklab.html` et ses scripts (JavaScript), gardés tels quels.
+- Cinq générateurs de données restent en Python, jamais livrés au joueur.
+
+### Contrôles du livrable
+- Page : 55 tests Playwright sur 55, 734 fichiers servis identiques au disque.
+- Migration Python, Rust, Python sur une copie : aucun fichier disparu, équipes identiques sous Rust, réglages et profil gardés. Les états rapides DS ne passent pas d'une version à l'autre, dans les deux sens.
+
 ## Modules Python
 Répartition provisoire, à ajuster pendant le portage. 113 modules.
 
 | Module | Lignes | Destination | État | Preuve ou raison |
 |---|---|---|---|---|
-| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop (Noire 2/Blanche 2, dialogues et spectateur compris) et mise à jour branchés ; ouverture irrégulière (0,7 à 9 s), cause non prouvée |
+| `app.py` | 8317 | pklab-app | en partie | fenêtre, API locale, bibliothèque, éditeur, outils ROM ; 10 jeux GB/GBA/DS lancés, joués et sauvegardés dans la fenêtre (muet, bureau caché) ; 13 jeux depuis ; vitesse, états rapides, triches, touches, manettes et écrans DS branchés (vraie manette NON testée) ; cartes, chances de capture, chasse x4, 3DS, réseau, coop (Noire 2/Blanche 2, dialogues et spectateur compris) et mise à jour branchés ; livrable ouvert 7 fois : 3,6 s juste après la copie, puis 0,6 à 0,7 s ; les 9 s d'avant ne sont pas revenues, cause non prouvée |
 | `azahar_moves.py` | 17 | pklab-live | porté | attaques, PP, statuts, stades ; 0 écart rapporté |
 | `azahar_reader.py` | 709 | pklab-live | porté | 25 430 lectures et 4 840 actes comparés, 0 écart rapporté ; branché au cœur 3DS intégré ; pilotage d'Azahar externe sans objet |
 | `azahar_screens.py` | 142 | pklab-live | sans objet | retrouve l'image dans la fenêtre d'Azahar ; le cœur 3DS est intégré et place lui-même ses écrans |
