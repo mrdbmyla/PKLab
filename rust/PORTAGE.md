@@ -217,6 +217,7 @@ Rust est plus lent en accéléré sur GBA et DS. Vitesse maximale 3DS NON compar
 - Cinq générateurs de données restent en Python, jamais livrés au joueur.
 
 ### Contrôles du livrable
+- Lancement isolé (`propre_fen.py`) : PATH réduit à Windows, aucun dossier d'émulateur ; Émeraude, Or, Platine et Y à 60 i/s, seuls processus `PKLab.exe` et WebView2, aucune bibliothèque hors Windows. Sur ce PC : NON essayé sur une machine vierge.
 - Page : 55 tests Playwright sur 55, 734 fichiers servis identiques au disque.
 - Migration Python, Rust, Python sur une copie : aucun fichier disparu, équipes identiques sous Rust, réglages et profil gardés. Les états rapides DS ne passent pas d'une version à l'autre, dans les deux sens.
 
