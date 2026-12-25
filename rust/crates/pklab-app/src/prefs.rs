@@ -50,6 +50,7 @@ pub struct Prefs {
     own: Map<String, Value>,
 }
 
+const SWAP_CHOSEN: &str = "swapChosen";
 pub const ON_3DS: &str = "screens3ds";
 
 fn mgba_folder() -> PathBuf {
@@ -171,6 +172,7 @@ impl Prefs {
         for (name, value) in saved("screens").as_object().into_iter().flatten() {
             set_screen(&mut screens, name, &value.to_string());
         }
+        screens.swapped = saved("screens").get(SWAP_CHOSEN) == Some(&json!(true));
         let mut screens_3ds = Screens::default();
         for (name, value) in saved(ON_3DS).as_object().into_iter().flatten() {
             set_screen(&mut screens_3ds, name, &value.to_string());
@@ -280,7 +282,10 @@ impl Prefs {
                         return Err(refused());
                     }
                 }
-                let shown = screens_json(screens);
+                let mut shown = screens_json(screens);
+                if let Some(shown) = shown.as_object_mut() {
+                    shown.insert(SWAP_CHOSEN.into(), json!(screens.swapped));
+                }
                 next.own.insert(part.into(), shown);
             }
             _ => return Err(refused()),

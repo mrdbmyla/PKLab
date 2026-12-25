@@ -388,6 +388,17 @@ fn every_state_goes_through_the_same_gate_and_each_run_is_new() {
 }
 
 #[test]
+fn an_inversion_kept_from_melonds_by_an_older_version_is_forgotten() {
+    let bench = Bench::new();
+    let old = json!({"screens": {"ScreenSwap": true, "IntegerScaling": true}});
+    let file = bench.folder.path().join("reglages_jeu.json");
+    fs::write(file, old.to_string()).unwrap();
+    let screens = bench.get("game-settings")["settings"]["screens"].clone();
+    assert_eq!(screens["ScreenSwap"], false);
+    assert_eq!(screens["IntegerScaling"], true);
+}
+
+#[test]
 fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     let bench = Bench::new();
     let melon = bench.folder.path().join("melonds");
