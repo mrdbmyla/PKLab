@@ -341,8 +341,10 @@ fn a_bad_game_or_save_never_starts() {
     std::fs::create_dir(&folder).unwrap();
     assert!(refused(&bench.cartridge, &folder).is_some());
     assert_eq!(bench.first(), 7);
-    assert!(Cartridge::open(Path::new("rien.nds")).is_err());
-    assert!(Model::of(Path::new("jeu.3ds")).is_err());
+    assert!(Cartridge::open(Path::new("rien.nds"), Path::new("consoles")).is_err());
+    assert!(Cartridge::open(Path::new("rien.3ds"), Path::new("consoles")).is_err());
+    assert_eq!(Model::of(Path::new("jeu.3DS")), Ok(Model::Nintendo3Ds));
+    assert!(Model::of(Path::new("jeu.zip")).is_err());
 }
 
 #[test]

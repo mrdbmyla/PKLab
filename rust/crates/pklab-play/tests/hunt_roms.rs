@@ -45,7 +45,7 @@ fn alone(rom: &Path) -> Vec<u8> {
     let path = folder.path().join("jeu.sav");
     let before = std::fs::read(rom.with_extension("sav")).unwrap();
     std::fs::write(&path, &before).unwrap();
-    let cartridge = Cartridge::open(rom).unwrap();
+    let cartridge = Cartridge::open(rom, Path::new("consoles")).unwrap();
     let game = Game::start(&cartridge, Some(&path)).unwrap();
     game.set_speed(Speed::Unlimited);
     std::thread::sleep(Duration::from_secs(4));
@@ -72,7 +72,7 @@ fn one(rom: &Path, alone: &[u8], reload: bool, keep: bool) -> Result<(), String>
     let path = folder.path().join("jeu.sav");
     let before = std::fs::read(rom.with_extension("sav")).unwrap();
     std::fs::write(&path, &before).unwrap();
-    let cartridge = Cartridge::open(rom)?;
+    let cartridge = Cartridge::open(rom, Path::new("consoles"))?;
     let game = Game::start(&cartridge, Some(&path))?;
     game.set_speed(Speed::Unlimited);
     std::thread::sleep(Duration::from_secs(2));

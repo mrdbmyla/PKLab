@@ -1,10 +1,11 @@
 use crate::cartridge::Model;
 use crate::game::{Edit, Link, Reading};
 use crate::{locked, unix_now};
+use pklab_live::ctr;
 use pklab_live::engine::{Chart, TypeOverrides};
 use pklab_live::gen3;
 use pklab_live::json::dumps;
-use pklab_live::live::{Host, Settings, State};
+use pklab_live::live::{CtrAct, Host, Settings, State};
 use pklab_live::nds::{self, MainRam};
 use pklab_live::request::heal_request;
 use pklab_save::file::Pending;
@@ -106,6 +107,67 @@ impl Draft {
     }
 }
 
+struct CtrDraft {
+    link: Link,
+    edits: Vec<Edit>,
+}
+
+impl CtrDraft {
+    fn new(link: &Link) -> Self {
+        Self {
+            link: link.clone(),
+            edits: vec![],
+        }
+    }
+
+    fn apply(&mut self) -> Result<bool, String> {
+        let edits = std::mem::take(&mut self.edits);
+        if edits.is_empty() {
+            return Ok(true);
+        }
+        self.link.swap(edits)
+    }
+}
+
+fn overlay(at: u32, out: &mut [u8], from: u32, data: &[u8]) {
+    for (i, byte) in data.iter().enumerate() {
+        let place = (from as usize + i).checked_sub(at as usize);
+        if let Some(cell) = place.and_then(|place| out.get_mut(place)) {
+            *cell = *byte;
+        }
+    }
+}
+
+impl ctr::Memory for CtrDraft {
+    fn read(&mut self, spans: &[ctr::Span]) -> Vec<Option<Vec<u8>>> {
+        let wanted = spans.to_vec();
+        let found = self.link.call(move |cabin| cabin.spans(&wanted));
+        let found = found.and_then(|found| found);
+        let mut found = found.unwrap_or_else(|_| vec![None; spans.len()]);
+        for ((at, _), out) in spans.iter().zip(&mut found) {
+            for edit in &self.edits {
+                if let Some(out) = out {
+                    overlay(*at, out, edit.at, &edit.new);
+                }
+            }
+        }
+        found
+    }
+
+    fn write(&mut self, address: u32, data: &[u8]) -> bool {
+        let old = self.read(&[(address, data.len())]).pop().flatten();
+        let Some(old) = old else {
+            return false;
+        };
+        self.edits.push(Edit {
+            at: address,
+            old,
+            new: data.to_vec(),
+        });
+        true
+    }
+}
+
 struct ExpGames {
     path: PathBuf,
     games: BTreeSet<String>,
@@ -195,6 +257,9 @@ impl Room {
         if link.model() == Model::NintendoDs {
             return self.tick_ds(&link);
         }
+        if link.model() == Model::Nintendo3Ds {
+            return self.tick_ctr(&link);
+        }
         let Some((at, reading)) = link.reading() else {
             return Ok(EVERY);
         };
@@ -237,6 +302,46 @@ impl Room {
         } else {
             EVERY
         })
+    }
+
+    fn tick_ctr(&self, link: &Link) -> Result<Duration, String> {
+        let (mut draft, now) = (CtrDraft::new(link), unix_now());
+        let found = self.with_state(link, |state, settings, host| {
+            state.ctr(&mut draft, link.title(), settings, host, now);
+            let game = state.ctr.game().filter(|_| state.has_team())?.key;
+            let mut retry = locked(&self.exp_retry);
+            if self.wants_exp(Some(game)) && now >= *retry {
+                *retry = now + EXP_RETRY;
+                state.ctr.keep_exp_all(&mut draft);
+            }
+            Some(game)
+        });
+        draft.apply()?;
+        Ok(if found.flatten().is_some() {
+            EVERY
+        } else {
+            LOCATE_EVERY
+        })
+    }
+
+    fn act_ctr(&self, act: CtrAct) -> Result<Option<bool>, String> {
+        let link = self.target();
+        for _ in 0..ATTEMPTS {
+            let mut draft = CtrDraft::new(&link);
+            let (done, game) = {
+                let mut state = locked(&self.state);
+                let done = state.ctr_act(&mut draft, act, unix_now());
+                let done = done.map_err(|failure| failure.to_string())?;
+                (done, state.ctr.game().map(|game| game.key))
+            };
+            if draft.apply()? {
+                if let Some((on, game)) = done.zip(game) {
+                    locked(&self.exp).set(game, on)?;
+                }
+                return Ok(done);
+            }
+        }
+        Err(NOT_WRITTEN.into())
     }
 
     fn act_ds(
@@ -323,7 +428,14 @@ impl Live {
         change(&mut locked(&self.room.setup));
     }
 
+    fn on_3ds(&self) -> bool {
+        self.room.target().model() == Model::Nintendo3Ds
+    }
+
     pub fn heal(&self) -> Result<(), String> {
+        if self.on_3ds() {
+            return self.room.act_ctr(CtrAct::Heal).map(drop);
+        }
         if locked(&self.room.state).in_battle(unix_now()) {
             return Err(IN_BATTLE.into());
         }
@@ -346,6 +458,9 @@ impl Live {
     }
 
     pub fn give(&self, cheat: Cheat) -> Result<(), String> {
+        if self.on_3ds() {
+            return self.room.act_ctr(CtrAct::Give(cheat)).map(drop);
+        }
         if self.room.target().model() == Model::NintendoDs {
             return self
                 .room
@@ -370,10 +485,19 @@ impl Live {
     }
 
     pub fn exp_all(&self) -> bool {
+        if self.on_3ds() {
+            let mut draft = CtrDraft::new(&self.room.target());
+            let mut state = locked(&self.room.state);
+            return state.ctr.exp_all(&mut draft).unwrap_or(false);
+        }
         self.room.wants_exp(self.exp_game())
     }
 
     pub fn toggle_exp_all(&self) -> Result<bool, String> {
+        if self.on_3ds() {
+            let on = self.room.act_ctr(CtrAct::ToggleExpAll)?;
+            return on.ok_or_else(|| NOT_WRITTEN.into());
+        }
         let game = self.exp_game().ok_or(NO_GAME)?;
         let on = !self.room.wants_exp(Some(game));
         if self.room.target().model() != Model::NintendoDs {

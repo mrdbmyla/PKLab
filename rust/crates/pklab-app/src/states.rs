@@ -68,7 +68,7 @@ pub fn state1(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
 }
 
 pub fn is_own(state: &[u8]) -> bool {
-    state.starts_with(b"PKLABNDS")
+    state.starts_with(b"PKLABNDS") || state.starts_with(b"PKLAB3DS")
 }
 
 pub fn made_here(state: &Path) -> bool {
@@ -88,6 +88,8 @@ pub fn resume(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
     let _alone = app.launching();
     let state = if engine == "melonds" {
         recover_state(state.as_deref());
+        state.filter(|state| made_here(state))?
+    } else if engine == "azahar" {
         state.filter(|state| made_here(state))?
     } else {
         state?

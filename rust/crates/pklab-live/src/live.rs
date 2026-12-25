@@ -393,6 +393,10 @@ impl State {
         self.minimap.bundle.as_ref()
     }
 
+    pub fn has_team(&self) -> bool {
+        !self.players.is_empty()
+    }
+
     pub fn in_battle(&self, now: f64) -> bool {
         self.battle
             .is_some_and(|(_, seen)| now - seen < IN_BATTLE_FOR)

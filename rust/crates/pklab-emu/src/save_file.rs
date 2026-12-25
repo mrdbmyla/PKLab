@@ -86,6 +86,9 @@ impl SaveFile {
     }
 
     fn write(&mut self, data: Vec<u8>) -> Result<Saved, String> {
+        if let Some(folder) = self.path.parent() {
+            std::fs::create_dir_all(folder).map_err(text)?;
+        }
         let pending = Pending::write(&self.path, &data).map_err(text)?;
         let found = read(&self.path)?;
         let missing = found.is_none() && self.disk.is_some();

@@ -145,6 +145,10 @@ impl Nintendo3Ds {
             samples: Arc::clone(&microphone),
             position: 0.0,
         }));
+        if options.gpu && !system.gpu.draws_on_gpu() {
+            let slow = "no graphics card with Vulkan was found, the game will be very slow";
+            system.host_errors.push(slow.into());
+        }
         Ok(Self {
             wants_gpu: system.gpu.draws_on_gpu(),
             gpu_tries: GPU_TRIES,
@@ -197,6 +201,36 @@ impl Nintendo3Ds {
 
     pub fn set_pictures(&mut self, on: bool) {
         self.pictures = on;
+    }
+
+    pub fn is_mapped(&self, address: u32, size: usize) -> bool {
+        let size = u32::try_from(size).unwrap_or(u32::MAX);
+        self.system.memory.is_mapped(address, size)
+    }
+
+    pub fn save_format(&self) -> Option<[u8; 16]> {
+        self.save().format_info().map(FormatInfo::encode)
+    }
+
+    pub fn set_save_format(&mut self, format: [u8; 16]) -> Result<(), Error> {
+        let save = self.save();
+        match FormatInfo::decode(&format).filter(|_| !save.exists()) {
+            Some(info) => save.format(info).map_err(|_| self.storage()),
+            None => Ok(()),
+        }
+    }
+
+    pub fn forget_save(&mut self) -> Result<(), Error> {
+        let save = self.save();
+        if !save.exists() {
+            return Ok(());
+        }
+        save.delete().map_err(|_| self.storage())
+    }
+
+    fn storage(&mut self) -> Error {
+        self.system.note_host_errors();
+        Error::Storage(self.system.host_errors.join("; "))
     }
 
     fn save(&self) -> HostArchive {
@@ -278,7 +312,7 @@ impl Nintendo3Ds {
                 }
             });
         self.system.note_host_errors();
-        done.map_err(|_| Error::Storage(self.system.host_errors.join("; ")))
+        done.map_err(|_| self.storage())
     }
 }
 
@@ -357,15 +391,26 @@ impl Emulator for Nintendo3Ds {
     }
 
     fn save_data(&mut self) -> Option<Vec<u8>> {
-        let main = self.save().open_file("/main", false).ok()?;
-        let mut out = vec![0; host_archive::size_of(&main) as usize];
-        let read = host_archive::read_at(&main, 0, &mut out);
-        self.system.note_host_errors();
-        (read == out.len()).then_some(out)
+        let main = self.save().committed_file("main");
+        match std::fs::read(&main) {
+            Ok(data) => Some(data),
+            Err(error) => {
+                if error.kind() != std::io::ErrorKind::NotFound {
+                    let error = format!("{}: {error}", main.display());
+                    self.system.host_errors.push(error);
+                }
+                None
+            }
+        }
     }
 
     fn load_save_data(&mut self, data: &[u8]) -> Result<(), Error> {
-        let expected = self.save_data().map_or(0, |save| save.len());
+        let known = self.save_data();
+        if known.as_deref() == Some(data) {
+            self.save().discard();
+            return Ok(());
+        }
+        let expected = known.map_or(0, |save| save.len());
         if data.is_empty() || data.len() > SAVE_LIMIT || (expected != 0 && data.len() != expected) {
             return Err(Error::BadSaveSize {
                 expected,

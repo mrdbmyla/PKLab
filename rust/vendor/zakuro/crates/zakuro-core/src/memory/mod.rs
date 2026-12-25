@@ -572,10 +572,24 @@ impl Memory {
 
     /// what the title has at vaddr, zeroes where nothing is mapped, w/o leaving a trace
     pub fn peek(&self, vaddr: VAddr, out: &mut [u8]) {
-        for (i, byte) in out.iter_mut().enumerate() {
-            let at = vaddr.wrapping_add(i as u32);
-            *byte = self.page_read(at).map_or(0, |page| page[(at & PAGE_MASK) as usize]);
+        let mut at = vaddr;
+        let mut rest = out;
+        while !rest.is_empty() {
+            let from = (at & PAGE_MASK) as usize;
+            let (part, next) = rest.split_at_mut(rest.len().min(PAGE_SIZE as usize - from));
+            match self.page_read(at) {
+                Some(page) => part.copy_from_slice(&page[from..from + part.len()]),
+                None => part.fill(0),
+            }
+            at = at.wrapping_add(part.len() as u32);
+            rest = next;
         }
+    }
+
+    /// is all of it mapped
+    pub fn is_mapped(&self, vaddr: VAddr, size: u32) -> bool {
+        let Some(last) = size.checked_sub(1).and_then(|size| vaddr.checked_add(size)) else { return false };
+        (vaddr >> PAGE_BITS..=last >> PAGE_BITS).all(|page| self.page_read(page << PAGE_BITS).is_some())
     }
 
     /// changes what the title has at vaddr, its code too, bytes where nothing is mapped go nowhere

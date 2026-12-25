@@ -518,9 +518,9 @@ fn a_stuck_game_never_holds_the_page_nor_the_way_out() {
     let freed = Arc::new(Mutex::new(false));
     let end = Arc::clone(&freed);
     let bench = Bench::with(|player| {
-        player.with_opener(Box::new(move |path| {
+        player.with_opener(Box::new(move |path, consoles| {
             if !path.ends_with("Fige.gbc") {
-                return Cartridge::open(path);
+                return Cartridge::open(path, consoles);
             }
             let freed = Arc::clone(&end);
             Ok(Cartridge::with_core(Model::GameBoy, move || {

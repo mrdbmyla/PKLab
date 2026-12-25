@@ -177,12 +177,11 @@ impl Prefs {
     }
 
     pub fn keymap(&self, model: Model) -> Keymap {
-        let keys = if model == Model::NintendoDs {
-            &self.ds
-        } else {
-            &self.gb
-        };
-        keys.clone()
+        match model {
+            Model::NintendoDs => self.ds.clone(),
+            Model::Nintendo3Ds => self.ds.clone().with_stick(),
+            _ => self.gb.clone(),
+        }
     }
 
     pub fn pad_masks(&self) -> Vec<(String, u32)> {

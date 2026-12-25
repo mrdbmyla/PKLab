@@ -2986,6 +2986,7 @@ dependencies = [
  "pklab-save",
  "serde_json",
  "tempfile",
+ "zakuro-fs",
 ]
 
 [[package]]

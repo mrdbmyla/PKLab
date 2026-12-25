@@ -104,7 +104,7 @@ impl PadDesk {
             .filter(|(input, _)| inputs.contains(input.as_str()));
         let sticks = STICKS.iter().filter(|(name, _)| inputs.contains(name));
         let sticks = sticks.filter_map(|(_, at)| crate::prefs::BUTTONS.get(*at));
-        let sticks = sticks.fold(0, |mask, (_, button)| mask | button.mask());
+        let sticks = sticks.fold(0, |mask, (_, button)| mask | button.stick());
         buttons.fold(sticks, |mask, (_, button)| mask | button)
     }
 }
@@ -175,12 +175,12 @@ mod tests {
             ("South".into(), Key::B.mask()),
         ]);
         let held = Held::from(["LeftTrigger2", "StickLeft", "East"]);
-        assert_eq!(desk.mask(&held), Key::A.mask() | Key::Left.mask());
+        assert_eq!(desk.mask(&held), Key::A.mask() | Key::Left.stick());
         let up: Vec<_> = stick(0.48, 0.5).collect();
         assert_eq!(up, ["StickUp"]);
-        assert_eq!(desk.mask(&Held::from(["StickUp"])), Key::Up.mask());
-        assert_eq!(desk.mask(&Held::from(["StickDown"])), Key::Down.mask());
-        assert_eq!(desk.mask(&Held::from(["StickRight"])), Key::Right.mask());
+        assert_eq!(desk.mask(&Held::from(["StickUp"])), Key::Up.stick());
+        assert_eq!(desk.mask(&Held::from(["StickDown"])), Key::Down.stick());
+        assert_eq!(desk.mask(&Held::from(["StickRight"])), Key::Right.stick());
         desk.listen();
         assert_eq!(desk.mask(&held), 0);
     }

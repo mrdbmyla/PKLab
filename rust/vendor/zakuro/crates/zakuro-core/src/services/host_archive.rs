@@ -20,7 +20,7 @@ pub struct FormatInfo {
 }
 
 impl FormatInfo {
-    fn encode(self) -> [u8; 16] {
+    pub fn encode(self) -> [u8; 16] {
         let mut out = [0u8; 16];
         out[0..4].copy_from_slice(&self.total_size.to_le_bytes());
         out[4..8].copy_from_slice(&self.directories.to_le_bytes());
@@ -29,7 +29,7 @@ impl FormatInfo {
         out
     }
 
-    fn decode(data: &[u8]) -> Option<FormatInfo> {
+    pub fn decode(data: &[u8]) -> Option<FormatInfo> {
         let word = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?));
         Some(FormatInfo {
             total_size: word(0)?,
@@ -320,6 +320,12 @@ impl HostArchive {
     pub fn keep_copy(&self) -> Result<(), ResultCode> {
         self.commit()?;
         publish(&self.root).and_then(|()| self.keep(false)).map_err(|error| io_error("keeping a copy of", &self.root, error))
+    }
+
+    /// what a file of a save holds once the last commit counts, w/o what the title is still writing
+    pub fn committed_file(&self, name: &str) -> PathBuf {
+        let committed = beside(&self.root, COMMITTED);
+        if committed.is_dir() { committed.join(name) } else { self.root.join(name) }
     }
 
     /// forgets what was written since the last commit

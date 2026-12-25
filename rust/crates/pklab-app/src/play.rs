@@ -2,7 +2,7 @@ use crate::app::{held, App};
 use crate::gate::{Loading, Moment, Rule};
 use crate::http::{Call, Method, Reply};
 use crate::hunt::{self, Seat};
-use crate::live::{no_emulator, Launch, Live, Playing};
+use crate::live::{Launch, Live, Playing};
 use crate::log::Log;
 use crate::pads::{PadDesk, Pads};
 use crate::prefs::Prefs;
@@ -51,9 +51,11 @@ const SILENCE: Duration = Duration::from_secs(5);
 const UNLIMITED: u32 = 100;
 const PREVIEW: (i32, i32) = (240, 160);
 const COUNTED: Duration = Duration::from_millis(700);
+const CONSOLES: &str = "console3ds";
+const TROUBLE: &str = "La console 3DS signale un problème :";
 const PNG: &[u8] = b"\x89PNG";
 
-type Opener = Box<dyn Fn(&Path) -> Result<Cartridge, String> + Send + Sync>;
+type Opener = Box<dyn Fn(&Path, &Path) -> Result<Cartridge, String> + Send + Sync>;
 
 struct Pulse {
     frames: u64,
@@ -128,6 +130,7 @@ fn setup(app: &App, rom: &str, model: Model, prefs: &Prefs) -> Setup {
         ratio: Some(match model {
             Model::GameBoy => 10.0 / 9.0,
             Model::NintendoDs => dual::ratio(&prefs.screens),
+            Model::Nintendo3Ds => 5.0 / 6.0,
             _ => 1.5,
         }),
         season: identify_file(Path::new(rom)).and_then(|(_, game)| settings::season(app, game)),
@@ -192,6 +195,7 @@ fn told(app: &App, event: &Event) -> Option<String> {
             );
             return Some(format!("{text} {error}"));
         }
+        Event::Trouble(error) => return Some(format!("{} {error}", app.say(TROUBLE))),
         Event::Stopped(reason) => {
             let text = app.say(
                 "Le jeu s'est arrêté. Ta dernière sauvegarde est gardée. Retourne à la bibliothèque pour le relancer.",
@@ -219,7 +223,7 @@ fn quick_state(app: &App, playing: &Playing) -> Result<PathBuf, String> {
     let known = states::state1(app, engine, rom).filter(|state| state.is_file());
     let known = known.ok_or_else(|| app.say(NO_STATE))?;
     states::resume(app, engine, rom).ok_or_else(|| {
-        let usable = engine != "melonds" || states::made_here(&known);
+        let usable = engine == "mgba" || states::made_here(&known);
         app.say(if usable { OLD_STATE } else { FOREIGN_STATE })
     })
 }
@@ -234,6 +238,26 @@ fn keep_mgba_state(state: &Path) -> Result<(), String> {
     create_dated(&prefix, ".ss1", &old, None)
         .map(drop)
         .map_err(|error| error.to_string())
+}
+
+fn keep_azahar_state(state: &Path) -> Result<(), String> {
+    let old = match std::fs::read(state) {
+        Ok(old) if !states::is_own(&old) => old,
+        _ => return Ok(()),
+    };
+    let stem = state.file_stem().unwrap_or_default().to_string_lossy();
+    let prefix = state.with_file_name(format!("{stem}.azahar-"));
+    create_dated(&prefix, ".cst", &old, None)
+        .map(drop)
+        .map_err(|error| error.to_string())
+}
+
+fn engine_of(model: Model) -> &'static str {
+    match model {
+        Model::NintendoDs => "melonds",
+        Model::Nintendo3Ds => "azahar",
+        _ => "mgba",
+    }
 }
 
 fn keep_lost(app: &App, save: &Path, data: &[u8]) -> Option<PathBuf> {
@@ -319,7 +343,11 @@ impl Session {
             return json!([]);
         }
         let fighting = self.reader.with_state(|state| state.in_battle(py::now()));
-        let shown = CHEATS.iter().map(|(key, label)| match *key {
+        let mut cheats = CHEATS;
+        if self.link.model() == Model::Nintendo3Ds {
+            cheats.sort_by_key(|(key, _)| *key == "heal");
+        }
+        let shown = cheats.iter().map(|(key, label)| match *key {
             "exp_share" => json!({"key": key, "label": label, "on": self.reader.exp_all()}),
             "heal" if fighting => json!({"key": key, "label": label, "off": true}),
             _ => json!({"key": key, "label": label}),
@@ -384,6 +412,11 @@ impl Session {
             melonds_states::slot(&app.paths.base, rom, true)
                 .map_err(|error| error.to_string())?
                 .ok_or("dossier des états introuvable")?
+        } else if self.playing.engine == "azahar" {
+            let state = states::state1(app, "azahar", &self.playing.rom);
+            let state = state.ok_or("dossier des états introuvable")?;
+            keep_azahar_state(&state)?;
+            state
         } else {
             let state = py::with(py::stem(&self.playing.rom), ".ss1");
             keep_mgba_state(&state)?;
@@ -508,7 +541,7 @@ impl Player {
         let model = held(&self.session)
             .as_ref()
             .map(|session| match session.link.model() {
-                Model::NintendoDs => "ds",
+                Model::NintendoDs | Model::Nintendo3Ds => "ds",
                 _ => "gb",
             });
         let preview = pieces((256, 384), PREVIEW, &prefs.screens);
@@ -700,13 +733,14 @@ impl Player {
             None => None,
         };
         let run = gate::new_run()?;
-        let cartridge = (self.opener)(Path::new(launch.rom))?;
+        let consoles = app.paths.file(CONSOLES);
+        let cartridge = (self.opener)(Path::new(launch.rom), &consoles)?;
         let is_ds = cartridge.model == Model::NintendoDs;
-        if is_ds != (launch.engine == "melonds") {
+        if engine_of(cartridge.model) != launch.engine {
             return Err("ROM introuvable".into());
         }
         let foreign = |(_, data): &(PathBuf, Vec<u8>)| !states::is_own(data);
-        if is_ds && state.as_ref().is_some_and(foreign) {
+        if launch.engine != "mgba" && state.as_ref().is_some_and(foreign) {
             return Err(FOREIGN_STATE.into());
         }
         if let Some(lost) = self.end(app) {
@@ -1047,12 +1081,9 @@ impl Live for Player {
     }
 
     fn launch(&self, app: &App, launch: &Launch) -> Result<String, String> {
-        if launch.engine == "azahar" {
-            return no_emulator(app, launch);
-        }
         let state = if !launch.load_state {
             None
-        } else if launch.engine == "melonds" {
+        } else if launch.engine != "mgba" {
             Some(states::resume(app, launch.engine, launch.rom).ok_or(FOREIGN_STATE)?)
         } else {
             states::state1(app, launch.engine, launch.rom)

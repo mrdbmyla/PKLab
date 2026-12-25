@@ -5,7 +5,7 @@ use crate::pace::Pacer;
 use crate::sound::Track;
 use crate::{locked, unix_now};
 use pklab_emu::save_file::{SaveFile, Saved};
-use pklab_emu::{Emulator, Error, Frame};
+use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::request::Answer;
 use pklab_live::{gen2, gen3, nds};
 use pklab_save::file::{create_dated, with_suffix, Pending};
@@ -61,6 +61,7 @@ pub enum Event {
     Conflict(Vec<PathBuf>),
     SaveFailed(String),
     StateBackup(PathBuf),
+    Trouble(String),
     Stopped(String),
 }
 
@@ -101,6 +102,7 @@ pub(crate) enum Reading {
 
 pub(crate) struct Shared {
     model: Model,
+    title: AtomicU64,
     keys: Arc<Keys>,
     touch: Mutex<Option<(u16, u16)>>,
     image: Mutex<Arc<Image>>,
@@ -147,6 +149,33 @@ impl Guarded {
             reason
         })
     }
+}
+
+fn pushed(keys: u32) -> (i16, i16) {
+    let along = |plus: u32, minus: u32| match (keys & plus != 0, keys & minus != 0) {
+        (true, false) => i16::MAX,
+        (false, true) => -i16::MAX,
+        _ => 0,
+    };
+    (
+        along(key::STICK_RIGHT, key::STICK_LEFT),
+        along(key::STICK_UP, key::STICK_DOWN),
+    )
+}
+
+fn without_stick(keys: u32) -> u32 {
+    let sticks = [
+        (key::STICK_RIGHT, key::RIGHT),
+        (key::STICK_LEFT, key::LEFT),
+        (key::STICK_UP, key::UP),
+        (key::STICK_DOWN, key::DOWN),
+    ];
+    let sticks = sticks.iter().filter(|(stick, _)| keys & stick != 0);
+    sticks.fold(keys & 0xFFFF, |keys, (_, cross)| keys | cross)
+}
+
+fn note_path(save: &Path) -> Option<PathBuf> {
+    Some(save.parent()?.with_extension("metadata"))
 }
 
 fn without_clock(data: &[u8]) -> &[u8] {
@@ -272,11 +301,25 @@ impl Cabin {
         let keys = shared.keys.for_frame();
         let touch = *locked(&shared.touch);
         let lid = shared.lid.load(Ordering::Relaxed);
+        let has_stick = shared.model == Model::Nintendo3Ds;
         let ran = self.core.protect(|core| {
             core.set_touch(touch);
             core.set_lid_closed(lid);
-            core.run_frame(keys);
-            (core.is_stopped(), core.is_sleeping())
+            if has_stick {
+                let (x, y) = pushed(keys);
+                core.set_circle_pad(x, y);
+                core.run_frame(keys & 0xFFFF);
+            } else {
+                core.run_frame(without_stick(keys));
+            }
+            let troubles = core.take_errors();
+            (troubles, core.is_stopped(), core.is_sleeping())
+        });
+        let ran = ran.map(|(troubles, stopped, sleeping)| {
+            for trouble in troubles {
+                self.event(Event::Trouble(trouble));
+            }
+            (stopped, sleeping)
         });
         match ran {
             Ok((false, sleeping)) => shared.sleeping.store(sleeping, Ordering::Relaxed),
@@ -339,7 +382,7 @@ impl Cabin {
             image.pixels.extend(frame.pixels.iter().map(|pixel| {
                 0xFF00_0000
                     | match model {
-                        Model::NintendoDs => pixel & 0xFF_FFFF,
+                        Model::NintendoDs | Model::Nintendo3Ds => pixel & 0xFF_FFFF,
                         _ => pixel.swap_bytes() >> 8,
                     }
             }));
@@ -374,8 +417,21 @@ impl Cabin {
         };
         self.save_error = None;
         self.save_mark = self.core.mark();
+        self.note_format();
         self.event(event);
         Ok(())
+    }
+
+    fn note_format(&mut self) {
+        let format = self.core.protect(|core| core.save_format()).ok().flatten();
+        let note = self.save.as_ref().and_then(|(path, _)| note_path(path));
+        let Some((format, note)) = format.zip(note).filter(|(_, note)| !note.exists()) else {
+            return;
+        };
+        let written = Pending::write(&note, &format).and_then(|pending| pending.replace(&note));
+        if let Err(error) = written {
+            self.event(Event::Trouble(error.to_string()));
+        }
     }
 
     fn keep_save(&mut self) {
@@ -459,6 +515,19 @@ impl Cabin {
         for wanted in self.wanted.drain(..) {
             let _ = wanted.send(done.clone().map(|()| Arc::clone(&self.copy)));
         }
+    }
+
+    pub(crate) fn spans(&mut self, spans: &[(u32, usize)]) -> Result<Vec<Option<Vec<u8>>>, String> {
+        self.core.protect(|core| {
+            let read = |&(address, size): &(u32, usize)| {
+                core.is_mapped(address, size).then(|| {
+                    let mut out = vec![0; size];
+                    core.read(address, &mut out);
+                    out
+                })
+            };
+            spans.iter().map(read).collect()
+        })
     }
 
     pub(crate) fn poke(&mut self, address: u32, data: Vec<u8>) -> Result<(), String> {
@@ -600,6 +669,11 @@ impl Link {
         Arc::ptr_eq(&self.shared, &other.shared)
     }
 
+    pub fn title(&self) -> Option<u64> {
+        let title = self.shared.title.load(Ordering::Relaxed);
+        (title != 0).then_some(title)
+    }
+
     pub fn model(&self) -> Model {
         self.shared.model
     }
@@ -737,6 +811,13 @@ fn prepare(
         with_clock: false,
         broken: None,
     };
+    let title = core.core.title().unwrap_or(0);
+    shared.title.store(title, Ordering::Relaxed);
+    let exists = save.is_some_and(Path::is_file);
+    let note = save.filter(|_| exists).and_then(note_path);
+    let note = note.and_then(|note| std::fs::read(note).ok()?.try_into().ok());
+    let adopted = core.protect(|core| core.adopt_save(exists, note))?;
+    adopted.map_err(|error| error.to_string())?;
     let save = match save {
         Some(path) => Some((path.to_owned(), SaveFile::open(path, &mut core)?)),
         None => None,
@@ -782,6 +863,7 @@ impl Game {
     ) -> Result<Self, String> {
         let shared = Arc::new(Shared {
             model: cartridge.model,
+            title: AtomicU64::new(0),
             keys: Arc::default(),
             touch: Mutex::default(),
             image: Mutex::default(),

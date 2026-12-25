@@ -95,6 +95,8 @@ fn compiled_and_interpreted_runs_agree() {
 fn memory_access_stays_inside_the_title() {
     let folder = TempDir::new().unwrap();
     let mut core = start(&folder);
+    assert!(core.is_mapped(CODE, 4) && !core.is_mapped(CODE, 1 << 30));
+    assert!(!core.is_mapped(0, 4) && !core.is_mapped(u32::MAX, 4) && !core.is_mapped(CODE, 0));
     core.run_frame(0);
     let mut out = [7; 64];
     for address in [0, 0x0800_0000, 0x3000_0000, 0xFFFF_FFE0] {

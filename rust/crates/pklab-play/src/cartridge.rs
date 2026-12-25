@@ -1,7 +1,10 @@
-use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator};
+use pklab_emu::ctr::{use_fast_cores, Nintendo3Ds, Options};
+use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator, Error};
 use pklab_live::console::Console;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Once};
+
+const CONSOLES: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -9,6 +12,7 @@ pub enum Model {
     GameBoy,
     GameBoyAdvance,
     NintendoDs,
+    Nintendo3Ds,
 }
 
 impl Model {
@@ -18,7 +22,7 @@ impl Model {
             "gb" | "gbc" => Ok(Self::GameBoy),
             "gba" => Ok(Self::GameBoyAdvance),
             "nds" => Ok(Self::NintendoDs),
-            "3ds" | "cci" | "cxi" => Err("Les jeux 3DS ne sont pas encore branchés".into()),
+            "3ds" | "cci" | "cxi" => Ok(Self::Nintendo3Ds),
             _ => Err("Type de jeu inconnu".into()),
         }
     }
@@ -28,6 +32,7 @@ impl Model {
             Self::GameBoy => 4_194_304.0 / 70_224.0,
             Self::GameBoyAdvance => 16_777_216.0 / 280_896.0,
             Self::NintendoDs => 33_513_982.0 / 560_190.0,
+            Self::Nintendo3Ds => 59.83,
         }
     }
 }
@@ -46,6 +51,22 @@ pub trait Core: Emulator {
     }
 
     fn set_lid_closed(&mut self, _closed: bool) {}
+
+    fn title(&self) -> Option<u64> {
+        None
+    }
+
+    fn is_mapped(&self, _address: u32, _size: usize) -> bool {
+        true
+    }
+
+    fn save_format(&self) -> Option<[u8; 16]> {
+        None
+    }
+
+    fn adopt_save(&mut self, _exists: bool, _format: Option<[u8; 16]>) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 impl Core for GameBoy {
@@ -74,6 +95,43 @@ impl Core for NintendoDs {
     }
 }
 
+impl Core for Nintendo3Ds {
+    fn is_stopped(&self) -> bool {
+        Nintendo3Ds::is_stopped(self)
+    }
+
+    fn title(&self) -> Option<u64> {
+        Some(self.title_id())
+    }
+
+    fn is_mapped(&self, address: u32, size: usize) -> bool {
+        Nintendo3Ds::is_mapped(self, address, size)
+    }
+
+    fn save_format(&self) -> Option<[u8; 16]> {
+        Nintendo3Ds::save_format(self)
+    }
+
+    fn adopt_save(&mut self, exists: bool, format: Option<[u8; 16]>) -> Result<(), Error> {
+        if !exists {
+            return self.forget_save();
+        }
+        format.map_or(Ok(()), |format| self.set_save_format(format))
+    }
+}
+
+fn open_3ds(rom: &Path, folder: &Path) -> Result<Nintendo3Ds, Error> {
+    static FAST: Once = Once::new();
+    FAST.call_once(|| {
+        use_fast_cores(true);
+    });
+    let consoles = (1..=CONSOLES).map(|number| folder.join(number.to_string()));
+    consoles
+        .map(|console| Nintendo3Ds::open(rom, Options::new(console)))
+        .find(|opened| !matches!(opened, Err(Error::SaveInUse)))
+        .unwrap_or(Err(Error::SaveInUse))
+}
+
 type Build = Arc<dyn Fn() -> Result<Box<dyn Core>, String> + Send + Sync>;
 
 #[derive(Clone)]
@@ -83,7 +141,7 @@ pub struct Cartridge {
     build: Build,
 }
 
-fn boxed<T: Core + 'static>(core: Result<T, pklab_emu::Error>) -> Result<Box<dyn Core>, String> {
+fn boxed<T: Core + 'static>(core: Result<T, Error>) -> Result<Box<dyn Core>, String> {
     match core {
         Ok(core) => Ok(Box::new(core)),
         Err(error) => Err(error.to_string()),
@@ -91,13 +149,22 @@ fn boxed<T: Core + 'static>(core: Result<T, pklab_emu::Error>) -> Result<Box<dyn
 }
 
 impl Cartridge {
-    pub fn open(path: &Path) -> Result<Self, String> {
+    pub fn open(path: &Path, consoles: &Path) -> Result<Self, String> {
         let model = Model::of(path)?;
+        if model == Model::Nintendo3Ds {
+            std::fs::File::open(path).map_err(|error| error.to_string())?;
+            let (rom, folder) = (path.to_owned(), consoles.to_owned());
+            return Ok(Self {
+                model,
+                path: Some(path.to_owned()),
+                build: Arc::new(move || boxed(open_3ds(&rom, &folder))),
+            });
+        }
         let rom = Arc::new(std::fs::read(path).map_err(|error| error.to_string())?);
         let build: Build = match model {
             Model::GameBoy => Arc::new(move || boxed(GameBoy::new(rom.to_vec()))),
             Model::GameBoyAdvance => Arc::new(move || boxed(GameBoyAdvance::new(rom.to_vec()))),
-            Model::NintendoDs => Arc::new(move || boxed(NintendoDs::new(Arc::clone(&rom)))),
+            _ => Arc::new(move || boxed(NintendoDs::new(Arc::clone(&rom)))),
         };
         Ok(Self {
             model,

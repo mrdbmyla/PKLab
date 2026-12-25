@@ -18,6 +18,10 @@ pub mod key {
     pub const L: u32 = 1 << 9;
     pub const X: u32 = 1 << 10;
     pub const Y: u32 = 1 << 11;
+    pub const STICK_RIGHT: u32 = 1 << 16;
+    pub const STICK_LEFT: u32 = 1 << 17;
+    pub const STICK_UP: u32 = 1 << 18;
+    pub const STICK_DOWN: u32 = 1 << 19;
 }
 
 #[derive(Debug, PartialEq, Eq)]

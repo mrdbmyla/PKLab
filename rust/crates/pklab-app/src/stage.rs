@@ -7,6 +7,13 @@ const BAR: f64 = 48.0;
 const PANEL: f64 = 320.0;
 const TOUCH: (i32, i32) = (256, 192);
 const DUAL: (u32, u32) = (256, 384);
+const TRIPLE: (u32, u32) = (400, 480);
+const TRIPLE_TOUCH: Area = Area {
+    x: 40,
+    y: 240,
+    width: 320,
+    height: 240,
+};
 const EDGE: f64 = 1e-6;
 const STACKED: u8 = 1;
 const SIDE: u8 = 2;
@@ -161,6 +168,21 @@ fn touched(at: (i32, i32), size: (i32, i32), stay: bool, screens: &Screens) -> O
     Some((cell(x, TOUCH.0)?, cell(y, TOUCH.1)?))
 }
 
+fn touched_3ds(at: (i32, i32), size: (i32, i32), stay: bool) -> Option<(u16, u16)> {
+    let shown = fit(TRIPLE, size.0, size.1);
+    let dot = |at: i32, whole: u32, shown: i32| {
+        (f64::from(at) * f64::from(whole) / f64::from(shown) + EDGE).floor() as i32
+    };
+    let x = dot(at.0 - shown.x, TRIPLE.0, shown.width) - TRIPLE_TOUCH.x;
+    let y = dot(at.1 - shown.y, TRIPLE.1, shown.height) - TRIPLE_TOUCH.y;
+    let (wide, tall) = (TRIPLE_TOUCH.width, TRIPLE_TOUCH.height);
+    if !stay && !((0..wide).contains(&x) && (0..tall).contains(&y)) {
+        return None;
+    }
+    let cell = |at: i32, cells: i32| u16::try_from(at.clamp(0, cells - 1)).ok();
+    Some((cell(x, wide)?, cell(y, tall)?))
+}
+
 pub fn grid(
     count: usize,
     model: Model,
@@ -179,6 +201,7 @@ pub fn grid(
     let shapes: &[((u32, u32), u8)] = match model {
         Model::NintendoDs => &[(DUAL, STACKED), ((512, 192), SIDE)],
         Model::GameBoyAdvance => &[((240, 160), 0)],
+        Model::Nintendo3Ds => &[(TRIPLE, 0)],
         _ => &[((160, 144), 0)],
     };
     let fitted = shapes.iter().map(|(shape, layout)| {
@@ -322,16 +345,21 @@ impl Stage {
 
     fn touch(&self, index: usize, at: (i32, i32), size: (i32, i32), stay: bool) {
         let links = self.links();
-        let link = links
-            .get(index)
-            .filter(|link| link.model() == Model::NintendoDs && !self.layout().blocked());
-        let (cells, screens) = grid(links.len(), Model::NintendoDs, size, self.screens());
+        let Some(link) = links.get(index).filter(|_| !self.layout().blocked()) else {
+            return;
+        };
+        let (cells, screens) = grid(links.len(), link.model(), size, self.screens());
         let Some(cell) = cells.get(index) else {
             return;
         };
         let at = (at.0 - cell.x, at.1 - cell.y);
-        let point = touched(at, (cell.width, cell.height), stay, &screens);
-        if let Some((link, point)) = link.zip(point) {
+        let size = (cell.width, cell.height);
+        let point = match link.model() {
+            Model::NintendoDs => touched(at, size, stay, &screens),
+            Model::Nintendo3Ds => touched_3ds(at, size, stay),
+            _ => None,
+        };
+        if let Some(point) = point {
             *held(&self.touching) = Some(index);
             link.set_touch(Some(point));
         }
@@ -436,6 +464,17 @@ mod tests {
             touched((300 + 256, 384), (1112, 768), false),
             Some((128, 0))
         );
+    }
+
+    #[test]
+    fn the_bottom_screen_of_a_3ds_is_narrower_than_the_top_one() {
+        let size = (1000, 960);
+        assert_eq!(touched_3ds((180, 480), size, false), Some((0, 0)));
+        assert_eq!(touched_3ds((819, 959), size, false), Some((319, 239)));
+        assert_eq!(touched_3ds((179, 600), size, false), None);
+        assert_eq!(touched_3ds((820, 600), size, false), None);
+        assert_eq!(touched_3ds((500, 479), size, false), None);
+        assert_eq!(touched_3ds((0, 9000), size, true), Some((0, 239)));
     }
 
     #[test]
