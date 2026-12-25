@@ -4726,7 +4726,7 @@ function saveLastLaunch(engineKey, rom, label, game) {
 function showLastShot(last) {
     const head = document.getElementById("libraryHeader");
     if (!head) return;
-    const art = last && GAMES.some(g => g.value === last.game) ? `url("/boxart/${encodeURIComponent(last.game.replace(/ /g, "_"))}.png")` : "none";
+    const art = last && GAMES.some(g => g.value === last.game) ? `url("/data/fonds/${encodeURIComponent(last.game.replace(/ /g, "_"))}.jpg")` : "none";
     document.getElementById("libraryScreen").style.setProperty("--art", art);
     if (!last || (!last.rom && !last.game)) { head.classList.remove("has-shot"); return; }
     let url = `/api/last-screen?rom=${encodeURIComponent(last.rom)}&t=${Date.now()}`;

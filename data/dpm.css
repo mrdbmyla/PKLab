@@ -24,10 +24,10 @@ button, input, select { font-family: Hanken, sans-serif !important; }
 /* illustration de fond */
 html #libraryScreen { isolation: isolate; background: var(--bg) !important; }
 html #libraryScreen::before {
-  content: ""; position: absolute; z-index: -1; top: 0; right: 0; width: 76%; height: 300px; pointer-events: none;
-  background: var(--art, none) right -240px top 47% / 1150px auto no-repeat; opacity: .8;
-  -webkit-mask: linear-gradient(90deg, #0000 46%, #000 76%), linear-gradient(#000 45%, #0000); -webkit-mask-composite: source-in;
-  mask: linear-gradient(90deg, #0000 46%, #000 76%), linear-gradient(#000 45%, #0000); mask-composite: intersect;
+  content: ""; position: absolute; z-index: -1; top: 0; right: 0; width: 76%; height: 340px; pointer-events: none;
+  background: var(--art, none) right top / auto 100% no-repeat;
+  -webkit-mask: linear-gradient(270deg, #000 380px, #0000 780px), linear-gradient(#000 58%, #0000 96%); -webkit-mask-composite: source-in;
+  mask: linear-gradient(270deg, #000 380px, #0000 780px), linear-gradient(#000 58%, #0000 96%); mask-composite: intersect;
 }
 html #libraryScreen #libraryHeader.has-shot { background: none !important; border-color: transparent; animation: none !important; padding-left: 2px !important; }
 html #libraryScreen #libraryHeader.has-shot :is(h1, p) { text-shadow: 0 0 14px var(--bg), 0 0 4px var(--bg); }
@@ -35,6 +35,7 @@ html #libraryScreen #libraryHeader.has-shot :is(h1, p) { text-shadow: 0 0 14px v
 html #libraryHeader h1::after { background: var(--accent) !important; }
 #libraryHeader h1 #gameCount { background: color-mix(in srgb, var(--bg) 80%, transparent); border: 0; color: var(--text-dim); text-shadow: none; }
 #libraryHeader p { color: var(--text) !important; }
+html #libraryScreen #libraryHeader.has-shot p { width: fit-content; margin-left: -8px; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 88%, transparent); text-shadow: none; }
 html #libraryHeader #pickRomBtn { color: var(--accent); }
 
 /* barre du haut de la bibliotheque */
@@ -175,8 +176,8 @@ html[data-fond="clair"] .resist-section .section-title { color: #1c6b2e; }
 html #socialDialog:not(.social-battle-live) #socialClose { background: var(--plate); color: var(--text); }
 
 /* le decor de la bibliotheque bouge lentement */
-@keyframes shot-pan { from { background-position: right -240px top 40%; } to { background-position: right -240px top 56%; } }
-html #libraryScreen::before { animation: shot-pan 22s ease-in-out infinite alternate; }
+@keyframes art-pan { to { background-position: right -28px top; } }
+html #libraryScreen::before { animation: art-pan 22s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { html #libraryScreen::before { animation: none; } }
 
 /* jaquettes en relief : tranche, reflet et ombre portee */
