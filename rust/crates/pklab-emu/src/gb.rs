@@ -41,6 +41,10 @@ impl Emulator for GameBoy {
         self.settle();
     }
 
+    fn skip_picture(&mut self) {
+        self.0.video.frameskip_counter = i32::from(!self.0.model_has_sgb());
+    }
+
     fn frame(&self) -> Frame<'_> {
         let (width, height) = self.0.base_video_size();
         Frame {

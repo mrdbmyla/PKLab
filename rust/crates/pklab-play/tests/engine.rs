@@ -17,6 +17,7 @@ const CLOCK: usize = 16;
 const SAVED: u32 = key::A;
 const PANIC: u32 = key::B;
 const STOP: u32 = key::X;
+const SLOW: u32 = key::Y;
 
 struct Toy {
     save: Vec<u8>,
@@ -28,6 +29,8 @@ struct Toy {
     alive: Arc<AtomicUsize>,
     clocked: bool,
     bare: bool,
+    dated: Option<Arc<AtomicUsize>>,
+    skips: bool,
 }
 
 impl Toy {
@@ -43,6 +46,8 @@ impl Toy {
             alive: Arc::clone(alive),
             clocked: false,
             bare: false,
+            dated: None,
+            skips: false,
         }
     }
 }
@@ -56,6 +61,17 @@ impl Drop for Toy {
 impl Emulator for Toy {
     fn run_frame(&mut self, keys: u32) {
         self.frames += 1;
+        if let Some(hidden) = &self.dated {
+            if std::mem::take(&mut self.skips) {
+                hidden.fetch_add(1, Ordering::SeqCst);
+                self.pixels.fill(0);
+            } else {
+                self.pixels.fill(self.frames);
+            }
+        }
+        if keys & SLOW != 0 && self.frames.is_multiple_of(4) {
+            std::thread::sleep(Duration::from_millis(40));
+        }
         let pressed = keys & !self.held;
         self.held = keys;
         if pressed & SAVED != 0 {
@@ -63,6 +79,10 @@ impl Emulator for Toy {
         }
         self.stopped |= pressed & STOP != 0;
         assert!(pressed & PANIC == 0, "panne voulue");
+    }
+
+    fn skip_picture(&mut self) {
+        self.skips = true;
     }
 
     fn frame(&self) -> Frame<'_> {
@@ -688,4 +708,46 @@ fn no_action_is_accepted_without_a_known_player() {
     assert!(!live.exp_all());
     assert_eq!(game.read(0, 64).unwrap(), before);
     assert_eq!(std::fs::read(&path).unwrap(), b"[\"B2\"]");
+}
+
+#[test]
+fn a_fast_game_only_draws_the_pictures_it_shows() {
+    let bench = Bench::new();
+    let alive = Arc::clone(&bench.alive);
+    let hidden = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&hidden);
+    let cartridge = Cartridge::with_core(Model::NintendoDs, move || {
+        let mut toy = Toy::new(&alive);
+        toy.dated = Some(Arc::clone(&counted));
+        Ok(Box::new(toy))
+    });
+    let game = Game::start(&cartridge, None).unwrap();
+    let look = |time: u64| {
+        let end = Instant::now() + Duration::from_millis(time);
+        while Instant::now() < end {
+            let image = game.image();
+            let dated = image.pixels.first().map(|pixel| pixel & 0xFF_FFFF);
+            assert!(dated.is_none_or(|dated| u64::from(dated) == image.number & 0xFF_FFFF));
+        }
+    };
+    game.keys().hold(SLOW);
+    look(300);
+    assert_eq!(hidden.load(Ordering::SeqCst), 0);
+    game.keys().hold(0);
+    game.set_speed(Speed::Unlimited);
+    look(300);
+    let (made, skipped) = (game.stats().frames, hidden.load(Ordering::SeqCst) as u64);
+    assert!(skipped > made * 9 / 10, "{skipped}/{made}");
+    for _ in 0..20 {
+        game.set_paused(true);
+        std::thread::sleep(Duration::from_millis(40));
+        assert_eq!(game.image().number, game.stats().frames);
+        game.set_paused(false);
+        look(5);
+    }
+    game.set_speed(Speed::Times(1));
+    std::thread::sleep(Duration::from_millis(50));
+    let before = hidden.load(Ordering::SeqCst);
+    look(300);
+    assert_eq!(hidden.load(Ordering::SeqCst), before);
 }

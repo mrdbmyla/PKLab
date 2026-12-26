@@ -297,3 +297,81 @@ fn bad_roms_are_refused() {
     assert!(GameBoyAdvance::new(vec![0; 0x1000]).is_err());
     assert!(GameBoy::new(vec![0; 16]).is_err());
 }
+
+fn dice(seed: &mut u32) -> u32 {
+    *seed = seed.wrapping_mul(0x41C6_4E6D).wrapping_add(0x6073);
+    *seed >> 8
+}
+
+fn skipping_changes_nothing<T: Emulator>(mut start: impl FnMut() -> T, scribble: fn(&mut T, u32)) {
+    let (mut whole, mut skipping) = (start(), start());
+    let (mut heard, mut kept) = (vec![], vec![]);
+    let mut seed = 7;
+    let mut pictures = std::collections::HashSet::new();
+    for number in 0..240 {
+        for _ in 0..12 {
+            let roll = dice(&mut seed);
+            scribble(&mut whole, roll);
+            scribble(&mut skipping, roll);
+        }
+        let hidden = number % 4 != 0 && number < 200;
+        if hidden {
+            skipping.skip_picture();
+        }
+        let before = skipping.frame().pixels.to_vec();
+        whole.run_frame(number % 7);
+        skipping.run_frame(number % 7);
+        whole.take_audio(&mut heard);
+        skipping.take_audio(&mut kept);
+        if hidden {
+            assert!(skipping.frame().pixels == before, "{number}");
+        } else {
+            assert!(skipping.frame().pixels == whole.frame().pixels, "{number}");
+            pictures.insert(before);
+        }
+        assert!(whole.save_state() == skipping.save_state(), "{number}");
+    }
+    assert!(heard == kept && whole.save_data() == skipping.save_data());
+    assert!(pictures.len() > 20, "{}", pictures.len());
+}
+
+#[test]
+fn a_skipped_gba_picture_changes_nothing_else() {
+    skipping_changes_nothing(emerald, |core, roll| {
+        let value = (roll >> 8) as i32;
+        let (address, value) = match roll % 8 {
+            0 => (0x0400_0000, value & 0x1F40 | (roll >> 4 & 3) as i32),
+            1 => (0x0400_0028 + (roll >> 3 & 6), value),
+            2 => (0x0400_0040 + (roll >> 3 & 6), value),
+            3 => (0x0500_0000 + (roll >> 3 & 0x3FE), value),
+            4 => (0x0700_0000 + (roll >> 3 & 0x3FE), value),
+            _ => (0x0600_0000 + (roll >> 3 & 0xFFFE), value),
+        };
+        core.0.store16(address, value, &mut 0);
+    });
+}
+
+#[test]
+fn a_skipped_gb_picture_changes_nothing_else() {
+    let start = || GameBoy::new(gbc_rom()).unwrap();
+    skipping_changes_nothing(start, |core, roll| {
+        let value = (roll >> 12) as u8;
+        let (address, value) = match roll % 8 {
+            0 => (0xFF40, value | 0x80),
+            1 => (0xFF42 + (roll >> 3 & 1) as u16, value),
+            2 => (0xFF4A + (roll >> 3 & 1) as u16, value),
+            3 => (0xFF68 + (roll >> 3 & 3) as u16, value),
+            4 => (0xFE00 + (roll >> 3 & 0x9F) as u16, value),
+            _ => (0x8000 + (roll >> 3 & 0x1FFF) as u16, value),
+        };
+        core.0.store8(address, value);
+    });
+}
+
+#[test]
+fn a_super_game_boy_never_skips_a_picture() {
+    let mut core = GameBoy::new(gbc_rom()).unwrap();
+    core.0.model = rgba_gb::GbModel::Sgb;
+    core.skip_picture();
+    assert_eq!(core.0.video.frameskip_counter, 0);
+}

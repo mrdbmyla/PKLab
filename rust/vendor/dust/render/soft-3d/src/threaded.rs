@@ -14,7 +14,7 @@ use std::{
     panic::{self, AssertUnwindSafe},
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     thread,
 };
@@ -32,6 +32,16 @@ struct SharedData {
     scene: Arc<Mutex<Scene>>,
     processing_scanline: AtomicU8,
     stopped: AtomicBool,
+    pending: AtomicBool,
+    eager: Arc<AtomicBool>,
+    worker: OnceLock<thread::Thread>,
+}
+
+impl SharedData {
+    fn launch(&self) {
+        self.processing_scanline.store(u8::MAX, Ordering::Release);
+        self.worker.get().unwrap().unpark();
+    }
 }
 
 unsafe impl Sync for SharedData {}
@@ -76,12 +86,14 @@ impl RendererTx for Tx {
         tex_pal: &Bytes<0x1_8000>,
         state: &CoreRenderingState,
     ) {
+        self.wait_for_frame_end();
         unsafe { &mut *self.shared_data.rendering_data.get() }.copy_vram(texture, tex_pal, state);
 
-        self.shared_data
-            .processing_scanline
-            .store(u8::MAX, Ordering::Release);
-        self.thread.as_ref().unwrap().thread().unpark();
+        let eager = self.shared_data.eager.load(Ordering::Relaxed);
+        self.shared_data.pending.store(!eager, Ordering::Relaxed);
+        if eager {
+            self.shared_data.launch();
+        }
     }
 
     fn skip_rendering(&mut self) {}
@@ -111,6 +123,10 @@ impl Rx {
         Arc::clone(&self.shared_data.scene)
     }
 
+    pub fn eager(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.shared_data.eager)
+    }
+
     fn wait_for_line(&self, line: u8) {
         while {
             let processing_scanline = self.shared_data.processing_scanline.load(Ordering::Acquire);
@@ -127,6 +143,9 @@ impl SoftRendererRx for Rx {
     }
 
     fn read_scanline(&mut self) -> &Scanline<u32> {
+        if self.shared_data.pending.swap(false, Ordering::Relaxed) {
+            self.shared_data.launch();
+        }
         self.wait_for_line(self.next_scanline);
         let result =
             unsafe { &(&*self.shared_data.scanline_buffer.get())[self.next_scanline as usize] };
@@ -158,16 +177,17 @@ pub fn init() -> (Tx, Rx) {
             })),
             processing_scanline: AtomicU8::new(SCREEN_HEIGHT as u8),
             stopped: AtomicBool::new(false),
+            pending: AtomicBool::new(false),
+            eager: Arc::new(AtomicBool::new(true)),
+            worker: OnceLock::new(),
         }
     });
     let rx = Rx {
         next_scanline: 0,
         shared_data: Arc::clone(&shared_data),
     };
-    (
-        Tx {
-            shared_data: Arc::clone(&shared_data),
-            thread: Some(
+    let owner = Arc::clone(&shared_data);
+    let worker =
                 thread::Builder::new()
                     .name("3D rendering".to_owned())
                     .spawn(move || {
@@ -216,8 +236,12 @@ pub fn init() -> (Tx, Rx) {
                             }
                         }
                     })
-                    .expect("couldn't spawn 3D rendering thread"),
-            ),
+                    .expect("couldn't spawn 3D rendering thread");
+    let _ = owner.worker.set(worker.thread().clone());
+    (
+        Tx {
+            shared_data: owner,
+            thread: Some(worker),
         },
         rx,
     )

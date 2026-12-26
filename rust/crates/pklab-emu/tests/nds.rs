@@ -470,3 +470,54 @@ fn a_prepared_copy_shares_the_states_of_its_original() {
     let mut other = start(rom(b"CPUF", &none, &none, &[]));
     assert!(other.load_state(&coop.save_state().unwrap()).is_err());
 }
+
+fn painting(capture: u32) -> Vec<u8> {
+    let mut arm9 = Program::default();
+    for (address, value) in [
+        (0x0400_0304, 0x820F),
+        (0x0400_0240, 0x80),
+        (0x0400_0000, 0x0001_0000),
+        (0x0400_1000, 0x0001_0000),
+    ] {
+        arm9.set(0, value);
+        arm9.store(0, address);
+    }
+    arm9.set(5, 0);
+    arm9.set(6, 0x0500_0000);
+    arm9.set(7, capture);
+    arm9.set(8, 0x0400_0064);
+    arm9.0
+        .extend([0xE285_5001, 0xE1C6_50B0, 0xE588_7000, 0xEAFF_FFFB]);
+    rom(b"ADAF", &arm9, &Program::default(), &[])
+}
+
+#[test]
+fn a_skipped_ds_picture_changes_nothing_else() {
+    let mut ends = vec![];
+    for capture in [0, 0x8030_0000] {
+        let (mut whole, mut skipping) = (start(painting(capture)), start(painting(capture)));
+        let (mut heard, mut kept) = (vec![], vec![]);
+        for number in 0..40 {
+            let hidden = number % 4 != 0 && number < 32;
+            if hidden {
+                skipping.skip_picture();
+            }
+            let before = skipping.frame().pixels.to_vec();
+            whole.run_frame(0);
+            skipping.run_frame(0);
+            whole.take_audio(&mut heard);
+            skipping.take_audio(&mut kept);
+            if !hidden {
+                assert!(skipping.frame().pixels == whole.frame().pixels, "{number}");
+            } else if capture == 0 {
+                assert!(skipping.frame().pixels == before, "{number}");
+            }
+            assert!(whole.save_state() == skipping.save_state(), "{number}");
+        }
+        assert_eq!(heard, kept);
+        let picture = whole.frame().pixels.to_vec();
+        assert!(picture.iter().any(|pixel| *pixel != picture[0]));
+        ends.push(whole.save_state().unwrap());
+    }
+    assert!(ends[0] != ends[1]);
+}

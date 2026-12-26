@@ -13,6 +13,7 @@ use dust_core::{audio, rtc, spi::tsc, SaveContents, SaveReloadContents};
 pub use dust_soft_3d::threaded::Scene;
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub const SAVE_SIZE: usize = 0x8_0000;
@@ -34,6 +35,9 @@ pub struct NintendoDs {
     audio: Arc<Mutex<Vec<i16>>>,
     microphone: Arc<Mutex<Vec<i16>>>,
     scene: Arc<Mutex<Scene>>,
+    drawing: Arc<AtomicBool>,
+    eager: Arc<AtomicBool>,
+    drew: bool,
     touch: Option<(u8, u8)>,
     lid_closed: bool,
     cartridge: u32,
@@ -222,7 +226,8 @@ impl NintendoDs {
         let audio = Arc::new(Mutex::new(Vec::new()));
         let microphone = Arc::new(Mutex::new(Vec::new()));
         let (tx, rx) = dust_soft_3d::threaded::init();
-        let scene = rx.scene();
+        let (scene, eager) = (rx.scene(), rx.eager());
+        let drawing = Arc::new(AtomicBool::new(true));
         let mut builder = Builder::new(
             firmware::generate().ok_or(Error::BadRom)?,
             Some(Box::new(cartridge)),
@@ -230,7 +235,10 @@ impl NintendoDs {
             Box::new(Speaker(Arc::clone(&audio))),
             Some(Box::new(Microphone(Arc::clone(&microphone)))),
             Box::new(SystemClock(clock)),
-            Box::new(dust_soft_2d::sync::Renderer::new(Box::new(rx))),
+            Box::new(dust_soft_2d::sync::Renderer::new(
+                Box::new(rx),
+                Arc::clone(&drawing),
+            )),
             Box::new(tx),
             None,
         );
@@ -244,6 +252,9 @@ impl NintendoDs {
             audio,
             microphone,
             scene,
+            drawing,
+            eager,
+            drew: true,
             touch: None,
             lid_closed: false,
             cartridge: id,
@@ -314,8 +325,16 @@ impl Emulator for NintendoDs {
             None => {}
         }
         lock(&self.scene).lines = 0;
+        let draws = self.drawing.load(Ordering::Relaxed);
+        self.eager.store(draws && self.drew, Ordering::Relaxed);
+        self.drew = draws;
         let output = catch_unwind(AssertUnwindSafe(|| self.core.run()));
         self.stopped = !matches!(output, Ok(RunOutput::FrameFinished));
+        self.drawing.store(true, Ordering::Relaxed);
+    }
+
+    fn skip_picture(&mut self) {
+        self.drawing.store(false, Ordering::Relaxed);
     }
 
     fn frame(&self) -> Frame<'_> {

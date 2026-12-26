@@ -179,10 +179,6 @@ impl Core for Nintendo3Ds {
 }
 
 fn open_3ds(rom: &Path, folder: &Path) -> Result<Nintendo3Ds, Error> {
-    static FAST: Once = Once::new();
-    FAST.call_once(|| {
-        use_fast_cores(true);
-    });
     let consoles = (1..=CONSOLES).map(|number| folder.join(number.to_string()));
     consoles
         .map(|console| Nintendo3Ds::open(rom, Options::new(console)))
@@ -208,7 +204,11 @@ fn boxed<T: Core + 'static>(core: Result<T, Error>) -> Result<Box<dyn Core>, Str
 
 impl Cartridge {
     pub fn open(path: &Path, consoles: &Path) -> Result<Self, String> {
+        static FAST: Once = Once::new();
         let model = Model::of(path)?;
+        FAST.call_once(|| {
+            use_fast_cores(true);
+        });
         if model == Model::Nintendo3Ds {
             std::fs::File::open(path).map_err(|error| error.to_string())?;
             let (rom, folder) = (path.to_owned(), consoles.to_owned());

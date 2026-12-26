@@ -28,6 +28,7 @@ Ajout et réglages :
 13. `#![allow(warnings)]` en tête des caisses de dust, pour ne pas noyer les vérifications de PKLab.
 
 14. Mise en veille (`HALTCNT` = 3) : l'image en cours se termine, puis `run` rend la main sans avancer tant qu'aucune interruption autorisée n'arrive sur l'ARM7. Réveil par le capot (`set_lid_closed`), les touches de `KEYCNT` ou les alarmes 1 et 2 de l'horloge (GBATEK). Les autres modes de `INT1` ne sont pas faits.
+15. Image sautée en vitesse accélérée (`render/soft-2d/src/sync.rs`) : la 2D n'est pas dessinée, sauf l'écran A pendant une capture d'image. La 3D (`threaded.rs`) ne démarre alors que si une ligne est lue ; elle repart d'avance après deux images dessinées de suite.
 
 Fonctions du BIOS non écrites : 12h, 13h et 15h. Elles lisent leurs données en appelant des fonctions du jeu, ce que le BIOS remplacé par dust ne sait pas faire.
 

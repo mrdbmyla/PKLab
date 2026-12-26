@@ -57,6 +57,7 @@ pub struct Frame<'a> {
 
 pub trait Emulator {
     fn run_frame(&mut self, keys: u32);
+    fn skip_picture(&mut self) {}
     fn frame(&self) -> Frame<'_>;
     fn audio_rate(&self) -> u32;
     fn take_audio(&mut self, out: &mut Vec<i16>);

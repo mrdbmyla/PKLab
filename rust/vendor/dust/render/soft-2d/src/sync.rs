@@ -6,6 +6,10 @@ use crate::common::{
     rgb5_to_rgb6_64, BgObjPixel, ObjPixel, WindowPixel,
 };
 use core::cell::UnsafeCell;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use dust_core::{
     gpu::{
         engine_2d::{Engine2d, EngineA, EngineB, Renderer as RendererTrait, Role},
@@ -35,12 +39,16 @@ pub struct Renderer {
     renderer_3d_rx: Box<dyn engine_3d::SoftRendererRx>,
     buffers: [Buffers; 2],
     framebuffer: Box<[[Scanline<u32>; SCREEN_HEIGHT]; 2]>,
+    drawing: Arc<AtomicBool>,
 }
 
 unsafe impl Send for Renderer {}
 
 impl Renderer {
-    pub fn new(renderer_3d_rx: Box<dyn engine_3d::SoftRendererRx>) -> Self {
+    pub fn new(
+        renderer_3d_rx: Box<dyn engine_3d::SoftRendererRx>,
+        drawing: Arc<AtomicBool>,
+    ) -> Self {
         macro_rules! buffers {
             () => {
                 Buffers {
@@ -57,6 +65,7 @@ impl Renderer {
             renderer_3d_rx,
             buffers: [buffers!(), buffers!()],
             framebuffer: unsafe { Box::new_zeroed().assume_init() },
+            drawing,
         }
     }
 
@@ -276,9 +285,17 @@ impl RendererTrait for Renderer {
         engines: (&mut Engine2d<EngineA>, &mut Engine2d<EngineB>),
         vram: &mut Vram,
     ) {
-        self.render_scanline::<EngineA, { EngineA::BG_VRAM_LEN }, { EngineA::OBJ_VRAM_LEN }>(
-            line, vcount, engines.0, vram,
-        );
+        let drawing = self.drawing.load(Ordering::Relaxed);
+        if drawing || engines.0.capture_enabled_in_frame() {
+            self.render_scanline::<EngineA, { EngineA::BG_VRAM_LEN }, { EngineA::OBJ_VRAM_LEN }>(
+                line, vcount, engines.0, vram,
+            );
+        } else if engines.0.engine_3d_enabled_in_frame() {
+            self.renderer_3d_rx.skip_scanline();
+        }
+        if !drawing {
+            return;
+        }
         self.render_scanline::<EngineB, { EngineB::BG_VRAM_LEN }, { EngineB::OBJ_VRAM_LEN }>(
             line, vcount, engines.1, vram,
         );

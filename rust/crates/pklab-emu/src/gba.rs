@@ -79,6 +79,10 @@ impl Emulator for GameBoyAdvance {
         self.settle();
     }
 
+    fn skip_picture(&mut self) {
+        self.0.video.frameskip_counter = 1;
+    }
+
     fn frame(&self) -> Frame<'_> {
         let (width, height) = self.0.base_video_size();
         Frame {

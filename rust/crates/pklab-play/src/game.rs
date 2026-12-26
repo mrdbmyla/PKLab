@@ -206,6 +206,10 @@ impl Emulator for Guarded {
         let _ = self.protect(|core| core.run_frame(keys));
     }
 
+    fn skip_picture(&mut self) {
+        self.core.skip_picture();
+    }
+
     fn frame(&self) -> Frame<'_> {
         self.core.frame()
     }
@@ -284,6 +288,7 @@ pub(crate) struct Cabin {
     samples: Vec<i16>,
     spare: Option<Arc<Image>>,
     shown: Option<Instant>,
+    hidden: bool,
     started: Option<Instant>,
     guest: Option<Box<dyn Guest>>,
     home: Option<PathBuf>,
@@ -321,9 +326,14 @@ impl Cabin {
         let touch = *locked(&shared.touch);
         let lid = shared.lid.load(Ordering::Relaxed);
         let has_stick = shared.model == Model::Nintendo3Ds;
+        self.hidden = self.hides(now);
+        let hidden = self.hidden;
         let ran = self.core.protect(|core| {
             core.set_touch(touch);
             core.set_lid_closed(lid);
+            if hidden {
+                core.skip_picture();
+            }
             if has_stick {
                 let (x, y) = pushed(keys);
                 core.set_circle_pad(x, y);
@@ -425,9 +435,15 @@ impl Cabin {
         self.samples = samples;
     }
 
+    fn hides(&self, now: Instant) -> bool {
+        self.shared.speed.load(Ordering::Relaxed) != 1
+            && !self.shared.paused.load(Ordering::Relaxed)
+            && self.guest.is_none()
+            && self.shown.is_some_and(|at| now - at < SHOW_EVERY)
+    }
+
     fn show(&mut self, now: Instant) {
-        let fast = self.shared.speed.load(Ordering::Relaxed) != 1;
-        if fast && self.guest.is_none() && self.shown.is_some_and(|at| now - at < SHOW_EVERY) {
+        if self.hidden {
             return;
         }
         self.shown = Some(now);
@@ -546,7 +562,8 @@ impl Cabin {
     fn run(&mut self, jobs: &Receiver<Job>) {
         let mut pacer = Pacer::new();
         while !self.shared.closing.load(Ordering::Relaxed) {
-            if self.is_stopped() || self.shared.paused.load(Ordering::Relaxed) {
+            let paused = self.shared.paused.load(Ordering::Relaxed);
+            if self.is_stopped() || paused && !self.hidden {
                 match jobs.recv_timeout(PAUSED_CHECK) {
                     Ok(job) => {
                         self.serve(job);
@@ -995,6 +1012,7 @@ fn prepare(
         samples: vec![],
         spare: None,
         shown: None,
+        hidden: false,
         started: None,
         guest: None,
         home: None,
