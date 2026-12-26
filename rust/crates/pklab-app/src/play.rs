@@ -6,9 +6,9 @@ use crate::hunt::{self, Seat};
 use crate::live::{Launch, Live, Playing};
 use crate::log::Log;
 use crate::pads::{PadDesk, Pads};
-use crate::prefs::Prefs;
+use crate::prefs::{self, Prefs};
 use crate::py;
-use crate::stage::{areas_3ds, pieces, ratio_3ds, Area, Drawer, Stage};
+use crate::stage::{areas_3ds, pieces, ratio_3ds, Area, Drawer, KeyShortcut, Stage};
 use crate::trades::{self, Booth, Table};
 use crate::{coop, dual, gate, screens, settings, shortage, spectate, states};
 use chrono::{Local, Timelike};
@@ -54,6 +54,19 @@ const CHEATS: [(&str, &str); 6] = [
 const FROZEN: &str = "Le jeu ne répond plus. Ta dernière sauvegarde est gardée. Retourne à la bibliothèque pour le relancer.";
 const SILENCE: Duration = Duration::from_secs(5);
 const UNLIMITED: u32 = 100;
+
+fn stepped_speed(current: u32, up: bool) -> u32 {
+    let at = Speed::STEPS
+        .iter()
+        .position(|step| *step == current)
+        .unwrap_or_default();
+    let next = if up {
+        (at + 1).min(Speed::STEPS.len() - 1)
+    } else {
+        at.saturating_sub(1)
+    };
+    Speed::STEPS.get(next).copied().unwrap_or(1)
+}
 const PREVIEW: (i32, i32) = (240, 160);
 const COUNTED: Duration = Duration::from_millis(700);
 const CONSOLES: &str = "console3ds";
@@ -497,6 +510,10 @@ impl Session {
         true
     }
 
+    fn step_speed(&self, up: bool) {
+        self.set_speed(i64::from(stepped_speed(self.speed(), up)));
+    }
+
     fn pace(&self) -> Option<u64> {
         let mut pace = held(&self.pace);
         let spent = pace.since.elapsed();
@@ -559,6 +576,27 @@ impl Player {
 
     fn follow(&self, prefs: &Prefs, session: Option<&Session>) {
         self.desk.bind(prefs.pad_masks());
+        self.desk.bind_actions(
+            prefs::ACTIONS
+                .iter()
+                .zip(&prefs.shortcuts)
+                .filter_map(|((_, wanted), shortcut)| {
+                    shortcut.pad.as_ref().map(|input| (input.clone(), *wanted))
+                })
+                .collect(),
+        );
+        self.stage.set_key_shortcuts(
+            prefs::ACTIONS
+                .iter()
+                .zip(&prefs.shortcuts)
+                .filter_map(|((_, wanted), shortcut)| {
+                    shortcut.key.map(|code| KeyShortcut {
+                        code,
+                        wanted: *wanted,
+                    })
+                })
+                .collect(),
+        );
         let model = session.map(|session| session.link.model());
         self.stage.set_screens(prefs.screens_of(model));
         let Some(session) = session else {
@@ -1203,7 +1241,7 @@ impl Live for Player {
     fn start(&self, app: &Arc<App>) {
         let _ = self.app.set(Arc::downgrade(app));
         self.follow(&self.prefs(app), None);
-        match Pads::start(Arc::clone(&self.desk), self.stage.controls.clone()) {
+        match Pads::start(Arc::clone(&self.desk), Arc::clone(&self.stage)) {
             Ok(pads) => *held(&self.pads) = Some(pads),
             Err(error) => app.log.ignored(&error),
         }
@@ -1334,8 +1372,28 @@ impl Live for Player {
         Ok(())
     }
 
+    fn adjust_speed(&self, _app: &App, up: bool) {
+        if let Some(session) = held(&self.session).as_ref() {
+            session.step_speed(up);
+        }
+    }
+
     fn stop(&self, app: &App) -> Option<String> {
         let _alone = app.launching();
         self.end(app)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn speed_shortcuts_move_one_step_and_stay_within_limits() {
+        assert_eq!(stepped_speed(1, false), 1);
+        assert_eq!(stepped_speed(1, true), 2);
+        assert_eq!(stepped_speed(5, true), 10);
+        assert_eq!(stepped_speed(20, false), 10);
+        assert_eq!(stepped_speed(100, true), 100);
     }
 }

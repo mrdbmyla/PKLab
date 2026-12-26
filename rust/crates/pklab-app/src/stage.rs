@@ -2,6 +2,8 @@ use crate::app::held;
 use crate::dual::{place, whole, Matrix, Placed, Screens};
 use crate::parley::Ear;
 use pklab_play::{Controls, Link, Model};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 const BAR: f64 = 48.0;
@@ -501,6 +503,14 @@ type Wished = Box<dyn Fn(Wanted) + Send + Sync>;
 pub enum Wanted {
     SaveState,
     LoadState,
+    SpeedUp,
+    SpeedDown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyShortcut {
+    pub code: u16,
+    pub wanted: Wanted,
 }
 
 #[derive(Default)]
@@ -513,6 +523,9 @@ pub struct Stage {
     touching: Mutex<Option<usize>>,
     changed: Mutex<Option<Hook>>,
     wished: Mutex<Option<Wished>>,
+    key_shortcuts: Mutex<Vec<KeyShortcut>>,
+    pressed_shortcuts: Mutex<BTreeSet<u16>>,
+    shortcut_focus: AtomicBool,
 }
 
 impl Stage {
@@ -528,6 +541,47 @@ impl Stage {
         if let Some(hook) = held(&self.wished).as_ref() {
             hook(wanted);
         }
+    }
+
+    pub fn set_key_shortcuts(&self, shortcuts: Vec<KeyShortcut>) {
+        *held(&self.key_shortcuts) = shortcuts;
+        held(&self.pressed_shortcuts).clear();
+    }
+
+    pub fn set_shortcut_focus(&self, focused: bool) {
+        self.shortcut_focus.store(focused, Ordering::Relaxed);
+        if !focused {
+            held(&self.pressed_shortcuts).clear();
+        }
+    }
+
+    pub fn shortcut_focus(&self) -> bool {
+        self.shortcut_focus.load(Ordering::Relaxed)
+    }
+
+    pub fn shortcut_key(&self, code: u16, down: bool) -> bool {
+        let wanted = {
+            let shortcuts = held(&self.key_shortcuts);
+            let Some(shortcut) = shortcuts.iter().find(|shortcut| shortcut.code == code) else {
+                if !down {
+                    held(&self.pressed_shortcuts).remove(&code);
+                }
+                return false;
+            };
+            if down {
+                if !held(&self.pressed_shortcuts).insert(code) {
+                    return true;
+                }
+                Some(shortcut.wanted)
+            } else {
+                held(&self.pressed_shortcuts).remove(&code);
+                None
+            }
+        };
+        if let Some(wanted) = wanted {
+            self.wish(wanted);
+        }
+        true
     }
 
     pub fn tell(&self) {
@@ -646,6 +700,7 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
 
     fn area(x: i32, y: i32, width: i32, height: i32) -> Area {
         Area {
@@ -923,5 +978,22 @@ mod tests {
         assert_eq!(blue(1), ((2, 3), vec![4, 1, 5, 2, 6, 3]));
         assert_eq!(blue(2), ((3, 2), vec![6, 5, 4, 3, 2, 1]));
         assert_eq!(blue(3), ((2, 3), vec![3, 6, 2, 5, 1, 4]));
+    }
+
+    #[test]
+    fn a_keyboard_shortcut_fires_once_until_released() {
+        let stage = Stage::default();
+        let fired = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&fired);
+        stage.on_wish(Box::new(move |wanted| held(&recorded).push(wanted)));
+        stage.set_key_shortcuts(vec![KeyShortcut {
+            code: 65,
+            wanted: Wanted::SaveState,
+        }]);
+        assert!(stage.shortcut_key(65, true));
+        assert!(stage.shortcut_key(65, true));
+        assert!(stage.shortcut_key(65, false));
+        assert!(stage.shortcut_key(65, true));
+        assert_eq!(*held(&fired), [Wanted::SaveState, Wanted::SaveState]);
     }
 }

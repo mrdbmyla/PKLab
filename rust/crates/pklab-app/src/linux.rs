@@ -267,9 +267,7 @@ fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation
         .insert(event.hardware_keycode(), code)
         .is_some();
     stage.ear.key(code, true);
-    if code != F1 {
-        stage.controls.key(code, true);
-    } else if !repeated {
+    if code == F1 && !repeated {
         stage.wish(if event.state().contains(ModifierType::SHIFT_MASK) {
             Wanted::SaveState
         } else {
@@ -278,6 +276,12 @@ fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation
     }
     if event.state().contains(ModifierType::MOD1_MASK) {
         return Propagation::Proceed;
+    }
+    if stage.shortcut_key(code, true) {
+        return Propagation::Stop;
+    }
+    if code != F1 {
+        stage.controls.key(code, true);
     }
     if let Some(letter) = key.to_unicode() {
         stage.ear.letter(letter);
@@ -350,19 +354,21 @@ fn listen(own: &gtk::DrawingArea, stage: &Arc<Stage>, focus: &Rc<Focus>) {
         let known = keys.borrow_mut().remove(&event.hardware_keycode());
         if let Some(code) = known.or_else(|| code(event.keyval())) {
             scene.ear.key(code, false);
-            if code != F1 {
+            if code != F1 && !scene.shortcut_key(code, false) {
                 scene.controls.key(code, false);
             }
         }
         Propagation::Proceed
     });
-    let kept = Rc::clone(focus);
+    let (scene, kept) = (Arc::clone(stage), Rc::clone(focus));
     own.connect_focus_in_event(move |_, _| {
         kept.chosen.set(true);
+        scene.set_shortcut_focus(true);
         Propagation::Proceed
     });
     let (scene, kept) = (Arc::clone(stage), Rc::clone(focus));
     own.connect_focus_out_event(move |own, _| {
+        scene.set_shortcut_focus(false);
         if is_active(own) {
             if kept.taken_by_page(own) {
                 scene.tell();

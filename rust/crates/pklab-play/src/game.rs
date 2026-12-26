@@ -651,19 +651,35 @@ impl Cabin {
 
     pub(crate) fn load_state(&mut self, state: &[u8]) -> Result<(), String> {
         let before = self.save.as_ref().and_then(|_| self.core.save_data());
-        let loaded = self.core.load_state(state);
-        loaded.map_err(|error| error.to_string())?;
+        if self.save.is_some() && before.is_none() {
+            return Err("sauvegarde indisponible avant le chargement de l’état".into());
+        }
+        let prefix = self
+            .save
+            .as_ref()
+            .map(|(path, _)| with_suffix(&path.with_extension(""), ".avant-etat-"));
+        let backup = backup_before_load(
+            before.as_deref(),
+            |before| {
+                let prefix = prefix.as_ref().ok_or("dossier de sauvegarde introuvable")?;
+                create_dated(prefix, ".sav", before, None).map_err(|error| error.to_string())
+            },
+            || {
+                self.core
+                    .load_state(state)
+                    .map_err(|error| error.to_string())
+            },
+        )?;
         locked(&self.shared.reading).take();
         self.shared.track.clear();
         self.shared.stopped.store(false, Ordering::Relaxed);
-        if let Some(((path, _), before)) = self.save.as_ref().zip(before) {
+        if let Some(before) = before {
             if self.core.save_data().as_ref() != Some(&before) {
-                let prefix = with_suffix(&path.with_extension(""), ".avant-etat-");
-                let copy = create_dated(&prefix, ".sav", &before, None);
-                self.event(match copy {
-                    Ok(copy) => Event::StateBackup(copy),
-                    Err(error) => Event::SaveFailed(error.to_string()),
-                });
+                if let Some(backup) = backup {
+                    self.event(Event::StateBackup(backup));
+                }
+            } else if let Some(backup) = backup {
+                let _ = std::fs::remove_file(backup);
             }
         }
         Ok(())
@@ -1126,8 +1142,62 @@ impl Game {
     }
 }
 
+fn backup_before_load(
+    before: Option<&[u8]>,
+    backup: impl FnOnce(&[u8]) -> Result<PathBuf, String>,
+    load: impl FnOnce() -> Result<(), String>,
+) -> Result<Option<PathBuf>, String> {
+    let copy = before.map(backup).transpose()?;
+    if let Err(error) = load() {
+        if let Some(copy) = &copy {
+            let _ = std::fs::remove_file(copy);
+        }
+        return Err(error);
+    }
+    Ok(copy)
+}
+
 impl Drop for Game {
     fn drop(&mut self) {
         let _ = self.shut();
+    }
+}
+
+#[cfg(test)]
+mod state_backup_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_before_image_stops_state_loading() {
+        let loaded = std::cell::Cell::new(false);
+        let result = backup_before_load(
+            Some(&[1, 2, 3]),
+            |_| Err("disk full".to_string()),
+            || {
+                loaded.set(true);
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err("disk full".into()));
+        assert!(!loaded.get());
+    }
+
+    #[test]
+    fn the_before_image_is_written_before_loading_the_state() {
+        let order = std::cell::RefCell::new(Vec::new());
+        let result = backup_before_load(
+            Some(&[1, 2, 3]),
+            |_| {
+                order.borrow_mut().push("backup");
+                Ok(PathBuf::from("before.sav"))
+            },
+            || {
+                order.borrow_mut().push("load");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(result, Some(PathBuf::from("before.sav")));
+        assert_eq!(*order.borrow(), ["backup", "load"]);
     }
 }

@@ -298,17 +298,31 @@ pub fn run(
         let _ = proxy.send_event(Wish::Arrange);
     }));
     let worker = Arc::clone(app);
-    stage.on_wish(Box::new(move |wanted| {
-        let app = Arc::clone(&worker);
-        std::thread::spawn(move || {
-            let done = match wanted {
-                Wanted::SaveState => app.live.save_state(&app),
-                Wanted::LoadState => app.live.load_state(&app),
-            };
-            if let Err(error) = done {
-                app.desktop.warn(&error);
+    let (wishes, requests) = channel::<Wanted>();
+    std::thread::Builder::new()
+        .name("pklab-raccourcis".into())
+        .spawn(move || {
+            for wanted in requests {
+                let done = match wanted {
+                    Wanted::SaveState => worker.live.save_state(&worker),
+                    Wanted::LoadState => worker.live.load_state(&worker),
+                    Wanted::SpeedUp => {
+                        worker.live.adjust_speed(&worker, true);
+                        Ok(())
+                    }
+                    Wanted::SpeedDown => {
+                        worker.live.adjust_speed(&worker, false);
+                        Ok(())
+                    }
+                };
+                if let Err(error) = done {
+                    worker.desktop.warn(&error);
+                }
             }
-        });
+        })
+        .map_err(|error| error.to_string())?;
+    stage.on_wish(Box::new(move |wanted| {
+        let _ = wishes.send(wanted);
     }));
     #[cfg(windows)]
     let mut canvas = crate::win::Canvas::new(handle, stage)

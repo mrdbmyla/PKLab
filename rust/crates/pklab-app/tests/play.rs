@@ -416,6 +416,7 @@ fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     );
     assert_eq!(settings["screens"]["ScreenLayout"], 2);
     assert_eq!(settings["gb"].get("X"), None);
+    assert_eq!(settings["shortcuts"]["save"]["key"], Value::Null);
     assert_eq!(shown["preview"].as_array().unwrap().len(), 2);
     let after = set(json!({"action": "set", "part": "ds", "button": "A", "code": 0x5A}));
     assert_eq!(after["ok"], true, "{after}");
@@ -424,12 +425,35 @@ fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     let pad = set(json!({"action": "set", "part": "pad", "button": "A", "input": "South"}));
     let pad = &pad["settings"]["pad"];
     assert_eq!((&pad["A"], &pad["B"]), (&json!("South"), &json!("East")));
+    let stick = set(json!({"action": "set", "part": "pad", "button": "A", "input": "StickLeft"}));
+    assert_eq!(stick["settings"]["pad"]["A"], "StickLeft");
+    let shortcut = set(json!({
+        "action": "set", "part": "shortcuts", "shortcut": "speedUp", "device": "key", "code": 85
+    }));
+    assert_eq!(shortcut["settings"]["shortcuts"]["speedUp"]["key"], 85);
+    let shortcut = set(json!({
+        "action": "set", "part": "shortcuts", "shortcut": "speedUp", "device": "pad", "input": "StickRight"
+    }));
+    assert_eq!(
+        shortcut["settings"]["shortcuts"]["speedUp"]["pad"],
+        "StickRight"
+    );
+    let duplicate = set(json!({
+        "action": "set", "part": "shortcuts", "shortcut": "speedDown", "device": "key", "code": 85
+    }));
+    assert_eq!(duplicate["ok"], false);
+    let duplicate = set(json!({
+        "action": "set", "part": "shortcuts", "shortcut": "load", "device": "pad", "input": "StickRight"
+    }));
+    assert_eq!(duplicate["ok"], false);
     for wrong in [
         json!({"action": "set", "part": "ds", "button": "A", "code": 0x70}),
+        json!({"action": "set", "part": "shortcuts", "shortcut": "save", "device": "key", "code": 16}),
         json!({"action": "set", "part": "gb", "button": "X", "code": 0x41}),
         json!({"action": "set", "part": "ds", "button": "Z", "code": 0x41}),
         json!({"action": "set", "part": "ds", "button": "A", "code": 70000}),
         json!({"action": "set", "part": "pad", "button": "A", "input": "Nez"}),
+        json!({"action": "set", "part": "pad", "button": "A", "input": "StickDiagonal"}),
         json!({"action": "set", "part": "screens", "screens": {"ScreenSizing": 3}}),
         json!({"action": "set", "part": "autre"}),
         json!([]),
@@ -456,13 +480,20 @@ fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     let settings = again.get("game-settings")["settings"].clone();
     assert_eq!(
         (&settings["ds"]["A"], &settings["pad"]["A"]),
-        (&json!(0x5A), &json!("South"))
+        (&json!(0x5A), &json!("StickLeft"))
     );
     assert_eq!(settings["screens"]["ScreenSwap"], true);
     assert_eq!(settings["screens3ds"]["ScreenLayout"], 1);
+    assert_eq!(settings["shortcuts"]["speedUp"]["key"], 85);
+    assert_eq!(settings["shortcuts"]["speedUp"]["pad"], "StickRight");
     let back = set(json!({"action": "reset", "part": "ds"}));
     assert_eq!(back["settings"]["ds"]["A"], 74);
-    assert_eq!(back["settings"]["pad"]["A"], "South");
+    assert_eq!(back["settings"]["pad"]["A"], "StickLeft");
+    let defaults = set(json!({"action": "reset", "part": "shortcuts"}));
+    assert_eq!(
+        defaults["settings"]["shortcuts"]["speedUp"]["key"],
+        Value::Null
+    );
     assert_eq!(
         fs::read_to_string(melon.join("melonDS.toml")).unwrap(),
         theirs

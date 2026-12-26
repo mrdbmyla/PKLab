@@ -1,5 +1,6 @@
 use crate::app::App;
 use crate::dual::Screens;
+use crate::stage::Wanted;
 use crate::{files, pads, py};
 use pklab_play::{Button, Keymap, Model};
 use serde_json::{json, Map, Value};
@@ -10,6 +11,12 @@ const UNBOUND: u16 = u16::MAX;
 const F1: u16 = 0x70;
 const ESCAPE: u16 = 0x1B;
 const ALWAYS: &str = "Cette touche est déjà réservée par PKLab.";
+pub const ACTIONS: [(&str, Wanted); 4] = [
+    ("speedUp", Wanted::SpeedUp),
+    ("speedDown", Wanted::SpeedDown),
+    ("save", Wanted::SaveState),
+    ("load", Wanted::LoadState),
+];
 
 pub const BUTTONS: [(&str, Button); 12] = [
     ("A", Button::A),
@@ -45,9 +52,16 @@ pub struct Prefs {
     pub ds: Keymap,
     pub gb: Keymap,
     pub pad: Vec<String>,
+    pub shortcuts: Vec<Shortcut>,
     pub screens: Screens,
     pub screens_3ds: Screens,
     own: Map<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Shortcut {
+    pub key: Option<u16>,
+    pub pad: Option<String>,
 }
 
 const SWAP_CHOSEN: &str = "swapChosen";
@@ -145,6 +159,41 @@ fn read_keys(keys: &mut Keymap, saved: &Value) {
     }
 }
 
+fn read_shortcuts(saved: &Value) -> Vec<Shortcut> {
+    ACTIONS
+        .iter()
+        .map(|(name, _)| {
+            let shortcut = saved.get(name).unwrap_or(&Value::Null);
+            let key = shortcut
+                .get("key")
+                .and_then(Value::as_u64)
+                .and_then(|code| u16::try_from(code).ok())
+                .filter(|code| allowed_shortcut_key(*code));
+            let pad = shortcut
+                .get("pad")
+                .and_then(Value::as_str)
+                .filter(|input| pads::known(input))
+                .map(str::to_string);
+            Shortcut { key, pad }
+        })
+        .collect()
+}
+
+fn allowed_shortcut_key(code: u16) -> bool {
+    (8..255).contains(&code)
+        && !matches!(code, F1 | ESCAPE | 0x09 | 0x10 | 0x11 | 0x12 | 0x5B | 0x5C)
+}
+
+fn shortcuts_json(shortcuts: &[Shortcut]) -> Value {
+    let values = ACTIONS.iter().zip(shortcuts).map(|((name, _), shortcut)| {
+        (
+            (*name).to_string(),
+            json!({"key": shortcut.key, "pad": shortcut.pad}),
+        )
+    });
+    Value::Object(values.collect())
+}
+
 impl Prefs {
     pub fn load(app: &App) -> Self {
         let own = std::fs::read(app.paths.file(FILE)).ok();
@@ -160,6 +209,7 @@ impl Prefs {
         let mut screens = melon_screens(&settings);
         let mut pad: Vec<String> = PAD.map(String::from).to_vec();
         let saved = |name: &str| own.get(name).unwrap_or(&Value::Null);
+        let shortcuts = read_shortcuts(saved("shortcuts"));
         read_keys(&mut ds, saved("ds"));
         read_keys(&mut gb, saved("gb"));
         for (name, input) in saved("pad").as_object().into_iter().flatten() {
@@ -181,6 +231,7 @@ impl Prefs {
             ds,
             gb,
             pad,
+            shortcuts,
             screens,
             screens_3ds,
             own,
@@ -215,7 +266,8 @@ impl Prefs {
     pub fn json(&self) -> Value {
         json!({
             "ds": keys_json(&self.ds, true), "gb": keys_json(&self.gb, false),
-            "pad": self.pad_json(), "screens": screens_json(&self.screens),
+            "pad": self.pad_json(), "shortcuts": shortcuts_json(&self.shortcuts),
+            "screens": screens_json(&self.screens),
             ON_3DS: screens_json(&self.screens_3ds),
         })
     }
@@ -226,7 +278,7 @@ impl Prefs {
         let part = text("part");
         let mut next = self.clone();
         match (text("action"), part) {
-            ("reset", "ds" | "gb" | "pad" | "screens" | ON_3DS) => {
+            ("reset", "ds" | "gb" | "pad" | "shortcuts" | "screens" | ON_3DS) => {
                 let mut own = self.own.clone();
                 own.remove(part);
                 next = Self::build(app, own);
@@ -268,6 +320,57 @@ impl Prefs {
                 }
                 let shown = next.pad_json();
                 next.own.insert(part.into(), shown);
+            }
+            ("set", "shortcuts") => {
+                let name = text("shortcut");
+                let Some(at) = ACTIONS.iter().position(|(known, _)| *known == name) else {
+                    return Err(refused());
+                };
+                let device = text("device");
+                let mut shortcut = next.shortcuts.get(at).cloned().ok_or_else(refused)?;
+                match device {
+                    "key" => {
+                        let code = data
+                            .get("code")
+                            .and_then(Value::as_u64)
+                            .and_then(|code| u16::try_from(code).ok())
+                            .filter(|code| allowed_shortcut_key(*code));
+                        if data.get("code").is_some_and(Value::is_null) {
+                            shortcut.key = None;
+                        } else {
+                            let code = code.ok_or_else(refused)?;
+                            if next
+                                .shortcuts
+                                .iter()
+                                .enumerate()
+                                .any(|(other, item)| other != at && item.key == Some(code))
+                            {
+                                return Err(refused());
+                            }
+                            shortcut.key = Some(code);
+                        }
+                    }
+                    "pad" => {
+                        let input = data.get("input").and_then(Value::as_str);
+                        if data.get("input").is_some_and(Value::is_null) {
+                            shortcut.pad = None;
+                        } else {
+                            let input = input
+                                .filter(|input| pads::known(input))
+                                .ok_or_else(refused)?;
+                            if next.shortcuts.iter().enumerate().any(|(other, item)| {
+                                other != at && item.pad.as_deref() == Some(input)
+                            }) {
+                                return Err(refused());
+                            }
+                            shortcut.pad = Some(input.to_string());
+                        }
+                    }
+                    _ => return Err(refused()),
+                }
+                *next.shortcuts.get_mut(at).ok_or_else(refused)? = shortcut;
+                next.own
+                    .insert(part.into(), shortcuts_json(&next.shortcuts));
             }
             ("set", "screens" | ON_3DS) => {
                 let screens = if part == ON_3DS {
@@ -313,5 +416,28 @@ mod tests {
             ..Screens::default()
         };
         assert_eq!(found, wanted);
+    }
+
+    #[test]
+    fn shortcut_settings_round_trip_and_reject_unknown_inputs() {
+        let shortcuts = ACTIONS
+            .iter()
+            .map(|(name, _)| ((*name).to_string(), json!({"key": null, "pad": null})))
+            .collect::<Map<_, _>>();
+        let mut saved = Value::Object(shortcuts);
+        saved["speedUp"] = json!({"key": 65, "pad": "StickLeft"});
+        let parsed = read_shortcuts(&saved);
+        assert_eq!(
+            parsed[0],
+            Shortcut {
+                key: Some(65),
+                pad: Some("StickLeft".into()),
+            }
+        );
+        assert_eq!(shortcuts_json(&parsed), saved);
+        saved["speedUp"] = json!({"key": 112, "pad": "StickDiagonal"});
+        assert_eq!(read_shortcuts(&saved)[0], Shortcut::default());
+        saved["speedUp"] = json!({"key": 16, "pad": null});
+        assert_eq!(read_shortcuts(&saved)[0], Shortcut::default());
     }
 }

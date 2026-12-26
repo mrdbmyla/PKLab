@@ -1,6 +1,6 @@
 use crate::app::held;
+use crate::stage::{Stage, Wanted};
 use gilrs::{Axis, Button, Gamepad, GilrsBuilder};
-use pklab_play::Controls;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -39,7 +39,7 @@ const STICKS: [(&str, usize); 4] = [
 ];
 
 pub fn known(input: &str) -> bool {
-    INPUTS.iter().any(|(name, _)| *name == input)
+    INPUTS.iter().any(|(name, _)| *name == input) || STICKS.iter().any(|(name, _)| *name == input)
 }
 
 type Held = BTreeSet<&'static str>;
@@ -53,6 +53,7 @@ struct Seen {
 #[derive(Default)]
 pub struct PadDesk {
     bound: Mutex<Vec<(String, u32)>>,
+    actions: Mutex<Vec<(String, Wanted)>>,
     seen: Mutex<Seen>,
     listened: Mutex<Option<Instant>>,
 }
@@ -84,6 +85,10 @@ impl PadDesk {
         *held(&self.bound) = bound;
     }
 
+    pub fn bind_actions(&self, actions: Vec<(String, Wanted)>) {
+        *held(&self.actions) = actions;
+    }
+
     pub fn listen(&self) -> (Vec<&'static str>, Vec<String>) {
         *held(&self.listened) = Some(Instant::now());
         let seen = held(&self.seen);
@@ -99,13 +104,33 @@ impl PadDesk {
             return 0;
         }
         let buttons = held(&self.bound);
-        let buttons = buttons
-            .iter()
-            .filter(|(input, _)| inputs.contains(input.as_str()));
-        let sticks = STICKS.iter().filter(|(name, _)| inputs.contains(name));
+        let actions = held(&self.actions);
+        let bound = buttons.iter().filter(|(input, _)| {
+            inputs.contains(input.as_str()) && !actions.iter().any(|(action, _)| action == input)
+        });
+        let sticks = STICKS.iter().filter(|(name, _)| {
+            inputs.contains(name)
+                && !actions.iter().any(|(action, _)| action.as_str() == *name)
+                && !buttons
+                    .iter()
+                    .any(|(assigned, _)| assigned.as_str() == *name)
+        });
         let sticks = sticks.filter_map(|(_, at)| crate::prefs::BUTTONS.get(*at));
         let sticks = sticks.fold(0, |mask, (_, button)| mask | button.stick());
-        buttons.fold(sticks, |mask, (_, button)| mask | button)
+        bound.fold(sticks, |mask, (_, button)| mask | button)
+    }
+
+    fn actions_pressed(&self, inputs: &Held, before: &Held, focused: bool) -> Vec<Wanted> {
+        if self.listening() || !focused {
+            return Vec::new();
+        }
+        held(&self.actions)
+            .iter()
+            .filter(|(input, _)| {
+                inputs.contains(input.as_str()) && !before.contains(input.as_str())
+            })
+            .map(|(_, wanted)| *wanted)
+            .collect()
     }
 }
 
@@ -115,7 +140,7 @@ pub struct Pads {
 }
 
 impl Pads {
-    pub fn start(desk: Arc<PadDesk>, controls: Controls) -> std::io::Result<Self> {
+    pub fn start(desk: Arc<PadDesk>, stage: Arc<Stage>) -> std::io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let run = move || {
@@ -124,6 +149,8 @@ impl Pads {
                 return;
             };
             let mut sent = 0;
+            let mut before = Held::new();
+            let mut primed = false;
             while !stopped.load(Ordering::Relaxed) {
                 while pads.next_event().is_some() {}
                 let now = Seen {
@@ -134,14 +161,22 @@ impl Pads {
                         .collect(),
                 };
                 let mask = desk.mask(&now.held);
+                if primed {
+                    for wanted in desk.actions_pressed(&now.held, &before, stage.shortcut_focus()) {
+                        stage.wish(wanted);
+                    }
+                } else {
+                    primed = true;
+                }
+                before.clone_from(&now.held);
                 *held(&desk.seen) = now;
                 if mask != sent {
                     sent = mask;
-                    controls.pad(mask);
+                    stage.controls.pad(mask);
                 }
                 std::thread::sleep(EVERY);
             }
-            controls.pad(0);
+            stage.controls.pad(0);
         };
         let thread = std::thread::Builder::new()
             .name("pklab-manettes".into())
@@ -186,8 +221,46 @@ mod tests {
     }
 
     #[test]
+    fn stick_directions_can_be_assigned_in_settings() {
+        assert!(known("StickUp"));
+        assert!(known("StickDown"));
+        assert!(known("StickLeft"));
+        assert!(known("StickRight"));
+        assert!(!known("StickDiagonal"));
+    }
+
+    #[test]
+    fn remapped_stick_direction_does_not_also_move_the_game() {
+        let desk = PadDesk::default();
+        desk.bind(vec![("StickLeft".into(), Key::A.mask())]);
+        assert_eq!(desk.mask(&Held::from(["StickLeft"])), Key::A.mask());
+        desk.bind(Vec::new());
+        assert_eq!(desk.mask(&Held::from(["StickLeft"])), Key::Left.stick());
+    }
+
+    #[test]
+    fn a_held_pad_shortcut_fires_only_on_its_press_edge() {
+        let desk = PadDesk::default();
+        desk.bind(vec![("South".into(), Key::A.mask())]);
+        desk.bind_actions(vec![("South".into(), Wanted::SaveState)]);
+        let south = Held::from(["South"]);
+        assert_eq!(
+            desk.actions_pressed(&south, &Held::new(), true),
+            [Wanted::SaveState]
+        );
+        assert!(desk.actions_pressed(&south, &south, true).is_empty());
+        assert!(desk.actions_pressed(&Held::new(), &south, true).is_empty());
+        assert_eq!(
+            desk.actions_pressed(&south, &Held::new(), true),
+            [Wanted::SaveState]
+        );
+        assert_eq!(desk.mask(&south), 0);
+        assert!(desk.actions_pressed(&south, &Held::new(), false).is_empty());
+    }
+
+    #[test]
     fn the_reader_stops_without_a_pad() {
-        let pads = Pads::start(Arc::default(), Controls::default()).unwrap();
+        let pads = Pads::start(Arc::default(), Arc::new(Stage::default())).unwrap();
         std::thread::sleep(Duration::from_millis(30));
         drop(pads);
     }

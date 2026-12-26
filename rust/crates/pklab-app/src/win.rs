@@ -168,6 +168,8 @@ fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize
                 });
             }
         }
+        co::WM::KEYDOWN if stage.shortcut_key(key, true) => {}
+        co::WM::KEYUP if stage.shortcut_key(key, false) => {}
         co::WM::KEYDOWN => stage.controls.key(key, true),
         co::WM::KEYUP => stage.controls.key(key, false),
         co::WM::CHAR => {
@@ -183,8 +185,12 @@ fn heard(stage: &Stage, own: &HWND, message: co::WM, first: usize, second: isize
             stage.controls.key(key, false);
             return false;
         }
-        co::WM::SETFOCUS => CHOSEN.store(true, Ordering::Relaxed),
+        co::WM::SETFOCUS => {
+            CHOSEN.store(true, Ordering::Relaxed);
+            stage.set_shortcut_focus(true);
+        }
         co::WM::KILLFOCUS => {
+            stage.set_shortcut_focus(false);
             if is_active(own.GetParent().ok()) {
                 if taken_by_page() {
                     stage.tell();
@@ -484,6 +490,7 @@ impl Canvas {
         );
         if !std::mem::replace(&mut self.shown, true) {
             CHOSEN.store(true, Ordering::Relaxed);
+            self.stage.set_shortcut_focus(true);
             wake();
         }
         self.focus();
