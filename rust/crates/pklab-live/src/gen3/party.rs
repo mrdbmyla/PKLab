@@ -27,6 +27,7 @@ pub struct RawMon {
     pub moves: [u16; 4],
     pub pp: [u8; 4],
     pub status: u32,
+    pub egg: bool,
 }
 
 impl RawMon {
@@ -174,6 +175,7 @@ pub(super) fn decode(console: &mut dyn Console, at: u32) -> Option<RawMon> {
         moves: [m1, m2, m3, m4],
         pp: raw.pp(),
         status: console.load32(at.wrapping_add(0x50)),
+        egg: genes & (1 << 30) != 0,
     })
 }
 

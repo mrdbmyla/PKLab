@@ -173,6 +173,7 @@ fn snapshot2(raw: &Value) -> gen2::Snapshot {
         time_of_day: number(&raw["tod"]),
         battle,
         battle_type,
+        capture_success: false,
         player: list(raw, "player").map(mon2).collect(),
         exp_all: yes("expAll"),
         enemy: list(raw, "enemy").map(mon2).collect(),
@@ -210,6 +211,7 @@ fn mon3(raw: &Value) -> gen3::Shown {
             moves: numbers(&raw["moves"]),
             pp: numbers(&raw["pp"]),
             status: number(&raw["status"]),
+            egg: false,
         },
         stages: raw.get("stages").map(numbers),
         announced: raw.get("announced").is_some(),
@@ -230,6 +232,7 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
             trainer: trainer.as_bool().unwrap(),
             safari: raw["safari"].as_bool().unwrap(),
         }),
+        capture_success: false,
         player: list(raw, "player").map(mon3).collect(),
         exp_all: raw["expAll"].as_bool().unwrap(),
         enemy: list(raw, "enemy").map(mon3).collect(),
@@ -240,8 +243,7 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
     }
 }
 
-#[test]
-fn wild_battle_uses_the_new_map_on_the_first_frame() {
+fn handheld_encounter(battle_ongoing: bool) -> Value {
     let folder = tempfile::tempdir().unwrap();
     let mut state = State::new(Tracker::new(folder.path()));
     let mut host = Echo::default();
@@ -269,6 +271,7 @@ fn wild_battle_uses_the_new_map_on_the_first_frame() {
             moves: [0; 4],
             pp: [0; 4],
             status: 0,
+            egg: false,
         },
         stages: None,
         announced: false,
@@ -283,6 +286,7 @@ fn wild_battle_uses_the_new_map_on_the_first_frame() {
             map: 1,
         }),
         fight: None,
+        capture_success: false,
         player: vec![mon(1)],
         exp_all: false,
         enemy: vec![],
@@ -299,10 +303,25 @@ fn wild_battle_uses_the_new_map_on_the_first_frame() {
     snapshot.position.as_mut().unwrap().map = 3;
     snapshot.enemy.push(mon(2));
     state.gen3(&snapshot, &settings, &mut host, 3.0);
+    if !battle_ongoing {
+        snapshot.enemy.clear();
+    }
+    snapshot.capture_success = battle_ongoing;
     snapshot.player.push(mon(2));
     state.gen3(&snapshot, &settings, &mut host, 4.0);
-    let found = state.tracker.soul_status(rom, "run", ask(), 4.0).unwrap();
+    state.tracker.soul_status(rom, "run", ask(), 4.0).unwrap()
+}
+
+#[test]
+fn wild_battle_uses_the_new_map_on_the_first_frame() {
+    let found = handheld_encounter(true);
     assert_eq!(found["encounters"][0]["area"], "z4");
+}
+
+#[test]
+fn a_matching_party_arrival_after_an_escape_is_not_a_soul_capture() {
+    let found = handheld_encounter(false);
+    assert_eq!(found["encounters"], json!([]));
 }
 
 fn replay(case: &Value, folder: &std::path::Path) -> Vec<(Value, u64)> {

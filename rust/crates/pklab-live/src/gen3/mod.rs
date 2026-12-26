@@ -77,6 +77,7 @@ pub struct Snapshot {
     pub frame: u32,
     pub position: Option<Position>,
     pub fight: Option<Fight>,
+    pub capture_success: bool,
     pub player: Vec<Shown>,
     pub exp_all: bool,
     pub enemy: Vec<Shown>,
@@ -170,6 +171,7 @@ impl Reader {
             frame: console.frame_count(),
             position: None,
             fight: None,
+            capture_success: false,
             player: vec![],
             exp_all: false,
             enemy: vec![],
@@ -192,7 +194,8 @@ impl Reader {
     ) {
         let first = self.first_block(console, config);
         let (player, enemy_at) = self.player_party(console, config, first, now);
-        let battling = self.in_battle(console, config) != Some(false);
+        let in_battle = self.in_battle(console, config);
+        let battling = in_battle != Some(false);
         let enemy = if battling {
             party::read_party(console, enemy_at)
         } else {
@@ -208,6 +211,10 @@ impl Reader {
         if !enemy.is_empty() {
             let flags = console.load32(config.battle_flags);
             if flags & 4 != 0 && flags < 0x1000_0000 {
+                let excluded = (1 << 1) | (1 << 3) | (1 << 9);
+                out.capture_success = in_battle == Some(true)
+                    && flags & excluded == 0
+                    && party::byte(console, config.battle_outcome) == 7;
                 out.fight = Some(Fight {
                     trainer: flags & 8 != 0,
                     safari: flags & 0x80 != 0,

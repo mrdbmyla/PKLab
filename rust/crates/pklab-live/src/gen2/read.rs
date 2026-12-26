@@ -189,6 +189,12 @@ impl Reader {
         let ram = &mut Ram(console);
         let player = read_party(ram, layout);
         let (enemy, battle) = read_enemy(ram, layout);
+        let battle_type = ram.u8(layout.battle_type);
+        let capture_success = battle == Some(Battle::Wild)
+            && battle_type != 3
+            && enemy
+                .first()
+                .is_some_and(|mon| mon.species == ram.u8(layout.wild_caught));
         let [group, map, y, x] = ram.bytes(layout.map);
         let position = Position { x, y, group, map };
         Snapshot(Some(Field {
@@ -198,7 +204,8 @@ impl Reader {
             look: self.look.seen(),
             time_of_day: ram.u8(layout.time_of_day),
             battle,
-            battle_type: ram.u8(layout.battle_type),
+            battle_type,
+            capture_success,
             player,
             exp_all,
             enemy,

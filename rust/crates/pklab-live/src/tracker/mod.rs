@@ -1,3 +1,4 @@
+mod handheld;
 mod record;
 mod soul;
 mod store;
@@ -47,6 +48,7 @@ pub struct Seen<'a> {
     pub game: Option<&'a str>,
     pub trainer: Option<&'a Trainer>,
     pub soul: SoulPlace<'a>,
+    pub handheld_capture: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -68,6 +70,7 @@ struct Battle {
     new_route: Option<String>,
     stale: Vec<String>,
     soul: SoulBattle,
+    handheld: Option<handheld::HandheldBattle>,
 }
 
 fn filled(text: Option<&str>) -> Option<&str> {
@@ -255,7 +258,8 @@ impl Tracker {
         if self.session.battle.is_none() {
             self.add_late_levels(&seen.party, now)?;
         }
-        self.follow_party(&seen.party, now)?;
+        self.follow_party(seen, now)?;
+        self.soul_handheld_capture(seen)?;
         self.soul_boxes(seen, now)?;
         self.expire_routes(now)?;
         self.soul_expires(now)
@@ -302,6 +306,7 @@ impl Tracker {
                     new_route: None,
                     stale: vec![],
                     soul: SoulBattle::default(),
+                    handheld: handheld::HandheldBattle::start(seen),
                 };
                 let record = Record::new(kind, seen.area, self.game.as_deref(), now);
                 self.session.battle = Some((battle, record));
@@ -453,13 +458,17 @@ impl Tracker {
         Ok(())
     }
 
-    fn follow_party(&mut self, party: &[&Mon], now: f64) -> Result<()> {
+    fn follow_party(&mut self, seen: &Seen, now: f64) -> Result<()> {
+        let party = &seen.party;
         for (mon, soul_id) in party.iter().zip(party_identities(party)) {
             let id = identity(mon);
             let known = self.journal_list("seen")?.iter().any(|seen| *seen == id);
             if !known {
                 self.journal()?.list("seen")?.push(id.clone().into());
-                self.new_mon(mon, &id, soul_id.as_deref(), now)?;
+                let caught = soul_id
+                    .as_deref()
+                    .filter(|_| seen.handheld_capture.is_none());
+                self.new_mon(mon, &id, caught, now)?;
             }
             let hp_id = soul_id.as_ref().unwrap_or(&id);
             let before = self.session.hp.get(hp_id).copied();

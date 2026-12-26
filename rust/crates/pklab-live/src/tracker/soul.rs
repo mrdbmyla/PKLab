@@ -353,6 +353,33 @@ impl Tracker {
         Ok(())
     }
 
+    pub(super) fn soul_handheld_capture(&mut self, seen: &Seen) -> Result<()> {
+        let Some((battle, _)) = self.session.battle.as_mut() else {
+            return Ok(());
+        };
+        let area = battle
+            .soul
+            .area_in(self.soul.session.as_deref())
+            .map(String::from);
+        let Some((area, capture)) = area.zip(battle.handheld.as_mut()) else {
+            return Ok(());
+        };
+        if battle.kind != BattleKind::Wild {
+            return Ok(());
+        }
+        let Some((mon, id)) = capture.receipt(seen) else {
+            return Ok(());
+        };
+        let entry = self.soul_run()?.and_then(|run| run.get_mut(&area));
+        if let Some(entry) = entry.filter(|entry| is(entry, "pending")) {
+            set(entry, "st", "alive".into());
+            set(entry, "id", id.into());
+            set(entry, "sp", mon.species.into());
+            self.dirty = true;
+        }
+        Ok(())
+    }
+
     pub(super) fn soul_follows(&mut self, id: &str, before: Option<u16>, hp: u16) -> Result<()> {
         if hp > 0 {
             self.soul.revived.remove(id);

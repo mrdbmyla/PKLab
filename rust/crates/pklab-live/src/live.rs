@@ -127,6 +127,7 @@ struct Catch {
 struct Console<'a> {
     zone: Option<u16>,
     boxes: Option<(&'a [u8], u32)>,
+    handheld_capture: Option<bool>,
 }
 
 struct Scene {
@@ -483,14 +484,18 @@ impl State {
             group: at.group,
             map: at.map.into(),
         });
+        let console = Console {
+            handheld_capture: Some(field.is_some_and(|field| field.capture_success)),
+            ..Console::default()
+        };
         if self.needs_battle_map(battle) {
             self.minimap.pending = place;
             self.follow_map(game, place, host, |host, place| {
                 host.gen2_map(game, place, time)
             });
-            self.publish(scene, settings, host, now);
+            self.publish_from(console, scene, settings, host, now);
         } else {
-            self.publish(scene, settings, host, now);
+            self.publish_from(console, scene, settings, host, now);
             self.follow_map(game, place, host, |host, place| {
                 host.gen2_map(game, place, time)
             });
@@ -552,12 +557,16 @@ impl State {
             group: at.group,
             map: at.map.into(),
         });
+        let console = Console {
+            handheld_capture: Some(snapshot.capture_success),
+            ..Console::default()
+        };
         if self.needs_battle_map(battle) {
             self.minimap.pending = place;
             self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
-            self.publish(scene, settings, host, now);
+            self.publish_from(console, scene, settings, host, now);
         } else {
-            self.publish(scene, settings, host, now);
+            self.publish_from(console, scene, settings, host, now);
             self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
         }
     }
@@ -624,6 +633,7 @@ impl State {
         let console = Console {
             zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
             boxes: Some((ram, at)),
+            ..Console::default()
         };
         self.publish_from(console, scene, settings, host, now);
         self.clock = clock;
@@ -864,6 +874,7 @@ impl State {
             game: Some(game),
             trainer: trainer.as_ref(),
             soul,
+            handheld_capture: console.handheld_capture,
         };
         if let Err(error) = self.tracker.update(settings.rom, &seen, now) {
             host.log(&format!("[Journal] {error}"));
