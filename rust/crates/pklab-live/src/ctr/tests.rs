@@ -826,6 +826,9 @@ impl Host for Here {
         zone: u16,
         _: Option<u8>,
     ) -> Result<Option<SharedBundle>, String> {
+        if zone == 0xFFFF {
+            return Ok(None);
+        }
         let bundle = json!({"displayName": "Route", "soulArea": zone});
         let bundle = bundle.as_object().unwrap().clone();
         Ok(Some(Arc::new(Mutex::new(bundle))))
@@ -934,6 +937,28 @@ fn a_capture_sent_to_the_boxes_takes_the_zone() {
             };
             assert_eq!(run.met(), wanted);
         }
+    }
+}
+
+#[test]
+fn a_zone_blanked_before_the_battle_is_kept() {
+    for layout in LAYOUTS {
+        let mut run = Run::new(layout);
+        run.battle.ram.put(run.battle.game.zone, &[0xFF, 0xFF]);
+        run.plays(3);
+        run.battle.groups(&["a", "x"], 0);
+        run.plays(3);
+        let wild = Sample {
+            pid: 77,
+            species: 13,
+            ..MON
+        };
+        put_away(&mut run.battle, 31, wild);
+        run.plays(1);
+        run.battle.groups(&[], 0);
+        run.battle.ram.put(run.battle.game.zone, &[6, 0]);
+        run.plays(6);
+        assert_eq!(run.met(), row("alive"));
     }
 }
 
