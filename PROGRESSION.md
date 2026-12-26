@@ -1,17 +1,15 @@
 # PKLab — 26/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
-## Soul Link partout (26/12, EN COURS, Rust seulement)
-- Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES », avec toutes les IA disponibles (Qwen, Claude, Codex).
-- Fait : K.O. automatique du Pokémon lié sur les 9 jeux DS (fa563c5), jamais en combat, menu ou script (Noire 2/Blanche 2 gardent leur règle d'origine, hors combat seulement) ; jamais le dernier Pokémon vivant (f9d4cd3). 24 tests nds OK, clippy OK. NON testé en jeu hors Noire 2/Blanche 2.
-- Fait, 3DS tranches 1 à 5 (c0b5dca à 9f1f915) : écriture gardée, œufs, captures au PC, fuites, K.O. En jeu sur banc sans fenêtre : Y, RO, Soleil, Ultra-Soleil. NON testé : X, SA, Lune, UL, hordes, appels à l'aide, relance après K.O., deux joueurs. Banc : D:\pklab_cache\banc3ds.
-- En cours, Claude, dans C:\pkmn\rust et data : tranches 6 à 8 (session 3DS limitée au Soul Link, page, règles légendaires et types), puis essai à deux avec relais local.
-- 2G/3G : fini sur la branche soul-gb (jusqu'à 482e28d), 5 défauts corrigés. En jeu sur banc sans fenêtre, 8 ROM françaises : K.O., refus, soin, captures (équipe de 2 et pleine), fuite. NON testé : autres langues, cadeaux, œufs, échanges, concours, Métamorph, vitesse accélérée. Banc : D:\pklab_cache\gbbanc\lance.py.
-- Fusion de main (0717cb0) dans soul-gb faite dans D:\pklab_cache\wt_gb : 69c5d3e, 477 tests OK, clippy OK. PAS encore ramenée dans main ni dans C:\pkmn\rust.
-- En cours, Claude, dans wt_gb : essais DS en jeu (banc D:\pklab_cache\dsbanc).
-- Boîtes 3DS en mémoire vérifiées sur états rapides : Y 0x08C861B8, RO 0x08C9A144 (31x30), Soleil 0x330D9838, Ultra-Soleil 0x33015AB0 (32x30), pas de 232 octets. Relais : pas de mise à jour nécessaire d'après le code ; version réellement en ligne NON vérifiée.
-- Ensuite : fusion, relecture croisée des écritures mémoire, essais en jeu avec joueur simulé, exe, envoi.
-- Disque C presque plein (6 Go) : toujours CARGO_TARGET_DIR sur D:\pklab_cache (rust_target, rust_target_gb). C:\pkmn\_3dstest\rust_target occupe 148 Go, cache de compilation, suppression à demander à l'utilisateur.
+## Soul Link partout (26/12, code fini, exe en essai, Rust seulement)
+- Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES ». Tout est dans main (a8906f8) et C:\pkmn\rust : 812 tests Rust OK, clippy OK. Rien de poussé.
+- 2G/3G, en jeu sur banc sans fenêtre, 8 ROM françaises : K.O., refus, soin, captures (équipe de 2 et pleine), fuite. NON testé : autres langues, cadeaux, œufs, échanges, concours, Métamorph, vitesse accélérée. Banc : D:\pklab_cache\gbbanc\lance.py.
+- DS, en jeu : Diamant, Perle, Platine, SoulSilver, Blanche, Noire 2, Blanche 2 : K.O., refus, soin, captures, fuite, sauvegarde et relance. Corrigé : zone perdue pendant l'écran du surnom en Noire/Blanche (0167b4e). Noire 2/Blanche 2 : K.O. aussi permis menu ouvert (voulu). NON testé : Noire, HeartGold (pas de ROM), dresseurs. Banc : D:\pklab_cache\dsbanc (t2, t6, t7, t8, t9, t12, t14).
+- 3DS : Y, RO, Soleil, Ultra-Soleil sur banc ; partie à deux (joueur simulé, relais local) en vraie fenêtre sur RO et Ultra-Soleil. Session 3DS limitée au Soul Link. NON testé : X, SA, Lune, UL, hordes, œufs. Banc : D:\pklab_cache\banc3ds et D:\pklab_cache\e2e.
+- Relecture par une session Claude neuve (Codex sans quota) : aucune corruption trouvée ; deux défauts corrigés (1ccac0f) : anciens Soul Link 2G qui ne transmettaient plus les morts, œufs DS liables et mis K.O. Vérifiés par tests seulement.
+- Limites : capture au PC non reconnue si le surnom dure plus de 3 min ; état rapide chargé en plein combat en 7G : zone parfois fausse ; relais en ligne : pas de mise à jour nécessaire d'après le code, version réelle NON vérifiée ; deux vrais joueurs par Internet NON testé.
+- Exe candidat : C:\pkmn\_3dstest\rust_exe_110r\PKLab.exe, sha256 6A05F424, code a8906f8, PAS encore envoyé. En cours, Claude : essai de cet exe, un jeu par famille, puis page_fen et demandes_fen. Ensuite : envoi par envoi_exe.js.
+- Compilation : CARGO_TARGET_DIR sur D:\pklab_cache, cargo -j 4. Copies git D:\pklab_cache\wt_gb et wt_tout : fusionnées, supprimables à la fin.
 
 ## Portage en Rust (25/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
 - Commité, NON poussé (`git log origin/main..`) : données, sauvegardes, ROMs, lecture en direct, émulateurs GB/GBA/DS/3DS, moteur de partie, chasse x4 (3DS comprise), réseau, relais (NON déployé), fenêtre `pklab-app`, mise à jour branchée (f57b728), coop à deux 2G à 5G : marche, décors DS, échanges, dialogues dans le jeu (f69e943).
