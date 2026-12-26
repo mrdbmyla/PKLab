@@ -156,6 +156,96 @@ fn an_absent_pokemon_is_searched_three_times_only() {
     assert_eq!(scans, [10.0, 12.0, 14.0, 14.0, 14.0]);
 }
 
+const ROOT4: u32 = BASE + 0x27_0000;
+const DUEL: u32 = BASE + 0x30_0000;
+const SECOND: u32 = BASE + 0x31_0000;
+const FIGHTERS: u32 = BASE + 0x32_0000;
+
+fn put_team(ram: &mut [u8], at: u32, pids: &[u32]) {
+    put32(ram, at - 4, pids.len() as u32);
+    for (at, pid) in (at..).step_by(236).zip(pids) {
+        put(ram, at, &stored(*pid, 25, 40, |_| {}));
+    }
+}
+
+fn put_fighter(ram: &mut [u8], slot: u32, pid: u32) {
+    let at = FIGHTERS + slot * 0xC0;
+    put(ram, at, &25_u16.to_le_bytes());
+    put(ram, at + 0x0C, &33_u16.to_le_bytes());
+    put(ram, at + 0x19, &[6; 7]);
+    for (by, value) in [(0x4C, 40), (0x50, 40), (0x68, pid)] {
+        put32(ram, at + by, value);
+    }
+}
+
+fn duel4(kind: u32, foes: &[u32], second: &[u32]) -> (Vec<u8>, Reader) {
+    let game = Game::of("POKEMON PL").unwrap();
+    let super::Battle::Pointed {
+        foes: pointer,
+        inside,
+        flag,
+    } = game.battle
+    else {
+        panic!("4G");
+    };
+    let mut ram = vec![0; SIZE];
+    put32(&mut ram, game.root, ROOT4);
+    put_team(&mut ram, ROOT4 + game.party, &[1, 2, 3]);
+    put32(&mut ram, ROOT4 + pointer, DUEL);
+    put32(&mut ram, ROOT4 + flag, 1);
+    let words = [kind, 0, DUEL + inside - 8, 0, SECOND];
+    for (at, word) in (DUEL..).step_by(4).zip(words) {
+        put32(&mut ram, at, word);
+    }
+    put_team(&mut ram, DUEL + inside, foes);
+    put_team(&mut ram, SECOND + 8, second);
+    (ram, Reader::new(game, 8))
+}
+
+fn seen4(reader: &mut Reader, ram: &[u8], now: f64) -> [Vec<(u32, bool)>; 2] {
+    let shown = reader
+        .snapshot(ram, &mut || unreachable!(), now)
+        .expect("combat");
+    [shown.foes, shown.party].map(|mons| {
+        let rows = mons.iter().map(|mon| (mon.pid.unwrap(), mon.active));
+        rows.collect()
+    })
+}
+
+#[test]
+fn a_second_trainer_brings_a_second_team() {
+    for (kind, both) in [(0x13, true), (0x4B, true), (0x4A, true), (0x03, false)] {
+        let (mut ram, mut reader) = duel4(kind, &[10, 11], &[20, 21]);
+        let foe = if both { 20 } else { 11 };
+        for (slot, pid) in (0..).zip([1, 10, 2, foe]) {
+            put_fighter(&mut ram, slot, pid);
+        }
+        let [foes, party] = seen4(&mut reader, &ram, 10.0);
+        let wanted = if both {
+            vec![(10, true), (11, false), (20, true), (21, false)]
+        } else {
+            vec![(10, true), (11, true)]
+        };
+        assert_eq!(foes, wanted, "{kind:#x}");
+        assert_eq!(party, [(1, true), (2, true), (3, false)]);
+    }
+}
+
+#[test]
+fn a_late_switch_is_still_seen() {
+    let (mut ram, mut reader) = duel4(1, &[10, 11], &[]);
+    put_fighter(&mut ram, 0, 1);
+    put_fighter(&mut ram, 1, 10);
+    for turn in 0..6 {
+        seen4(&mut reader, &ram, 10.0 + 2.0 * f64::from(turn));
+    }
+    put_fighter(&mut ram, 0, 3);
+    put_fighter(&mut ram, 1, 11);
+    let [foes, party] = seen4(&mut reader, &ram, 30.0);
+    assert_eq!(foes, [(10, false), (11, true)]);
+    assert_eq!(party, [(1, false), (2, false), (3, true)]);
+}
+
 #[test]
 fn exhausted_slots_are_not_searched_again() {
     const FOES: u32 = BASE + 100;

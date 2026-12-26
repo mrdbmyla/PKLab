@@ -4122,7 +4122,7 @@ function drawBands() {
         el.style.setProperty("--u", u + "px");
         el.classList.toggle("nar", side < 274 || (side - 24) / u < 100);
         el.classList.toggle("tiny", side < 214);
-        const [team, box] = el.children, shown = chosen ? [chosen] : list.filter(m => m && m.active).slice(0, FI_MAX);
+        const [team, box] = el.children, actives = list.filter(m => m && m.active).slice(0, FI_MAX), shown = chosen && !actives.includes(chosen) ? [chosen] : actives;
         setBandHtml(team, list.map((m, i) => teamCard(m, name, i)).join(""));
         team.querySelectorAll(".tb-card").forEach((c, i) => { c.classList.toggle("sel", chosen === list[i] && !!chosen); const hit = c.querySelector(".tb-hit"), on = String(!!bandPin && chosen === list[i]); if (hit && hit.getAttribute("aria-pressed") !== on) hit.setAttribute("aria-pressed", on); });
         setHidden(box, !shown.length);
@@ -6511,6 +6511,7 @@ document.getElementById("seTradeRom").addEventListener("click", e => {
 document.getElementById("savePick").addEventListener("click", async () => {
     try {
         const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
+        if (!d.ok && d.error) throw new Error(tr(d.error));
         if (!d.ok) return;
         if (d.path !== sePath && seData && seIsDirty() && !confirm(tr("Annuler les modifications en cours ?"))) return;
         await seLoadList(d.path);
@@ -7123,6 +7124,7 @@ repairFile.addEventListener("change", repairSelect);
 document.getElementById("repairPick").addEventListener("click", async () => {
     try {
         const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
+        if (!d.ok && d.error) throw new Error(tr(d.error));
         if (d.ok) await repairLoadList(d.path);
     } catch (error) {
         repairHint.className = "error";

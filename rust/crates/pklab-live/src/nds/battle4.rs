@@ -3,6 +3,7 @@ use super::reader::{moved, Reader};
 use super::Battle;
 use crate::bytes::{array, u16_at, u32_at};
 use crate::mon::{Mon, Stages};
+use std::collections::BTreeSet;
 
 const FIGHTER: usize = 0x70;
 const PID_AT: u32 = 0x68;
@@ -10,8 +11,7 @@ const LAST_MOVE: u16 = 467;
 const MOST_PP: u8 = 64;
 const MOST_MISSES: u32 = 3;
 const SCAN_EVERY: f64 = 1.0;
-const DOUBLE: u32 = 8;
-const TRAINER: u32 = 1;
+const TWO_TEAMS: u32 = 8 | 16;
 
 fn live_moves(raw: &[u8]) -> Option<([u16; 4], [u8; 4])> {
     let moves = [0x0C, 0x0E, 0x10, 0x12].map(|at| u16_at(raw, at).unwrap_or_default());
@@ -49,15 +49,15 @@ fn follow(view: View, at: u32, mon: &mut Mon) -> bool {
 }
 
 impl Reader {
-    pub(super) fn second_wild(&self, view: View, foes: u32) -> Vec<Mon> {
+    pub(super) fn second_team(&self, view: View, foes: u32) -> Vec<Mon> {
         let Battle::Pointed { inside, .. } = self.game.battle else {
             return vec![];
         };
         let read = || {
             let words = view.words::<5>(foes.wrapping_sub(inside)).ok()?;
             let [kind, _, first, _, other] = words;
-            let wild = first == foes.wrapping_sub(8) && kind & TRAINER == 0 && kind & DOUBLE != 0;
-            if !wild || !in_ram(other) {
+            let paired = first == foes.wrapping_sub(8) && kind & TWO_TEAMS != 0;
+            if !paired || !in_ram(other) {
                 return None;
             }
             self.read_party(view, other.wrapping_add(8)).ok()?
@@ -82,13 +82,16 @@ impl Reader {
         now: f64,
     ) {
         let mut missing = vec![];
+        let slots: BTreeSet<u32> = self.live.values().copied().collect();
         for mon in foes.iter_mut().chain(party) {
             let Some(pid) = mon.pid else {
                 continue;
             };
-            let known = self.live.get(&pid);
-            if !known.is_some_and(|at| follow(view, *at, mon)) {
-                missing.push((pid, mon));
+            match slots.iter().find(|at| follow(view, **at, mon)) {
+                Some(at) => {
+                    self.live.insert(pid, *at);
+                }
+                None => missing.push((pid, mon)),
             }
         }
         missing.retain(|(pid, _)| self.missed.get(pid).copied().unwrap_or(0) < MOST_MISSES);

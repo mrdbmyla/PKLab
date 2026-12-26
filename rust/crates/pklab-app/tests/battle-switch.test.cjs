@@ -80,6 +80,19 @@ test("switching clears the old hover even if one snapshot has no active Pokémon
     assert.deepEqual(ui.sheets(), ["A", "X"]);
 });
 
+test("a double battle keeps both sheets while the mouse rests on an active Pokémon", () => {
+    for (const event of ["pointermove", "click"]) {
+        const ui = battleUi();
+        const party = [{ ...a, active: true }, { ...b, active: true }, { name: "C", id: 9, pid: 12 }];
+        ui.snapshot(party, [x, y]);
+        assert.deepEqual(ui.sheets(), ["AB", "XY"]);
+        ui.interact("opponent", 1, event);
+        assert.deepEqual(ui.sheets(), ["AB", "XY"]);
+        ui.interact("player", 2, event);
+        assert.equal(ui.sheets()[0], "C");
+    }
+});
+
 test("an opponent switch clears only the selection on the opponent side", () => {
     const ui = battleUi();
     ui.snapshot([{ ...a, active: true }, b], [x, { ...y, active: false }]);

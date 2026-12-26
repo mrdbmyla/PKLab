@@ -357,8 +357,8 @@ impl Reader {
         let mut foes = vec![];
         if let Some(at) = foes_at.filter(|_| fighting != Some(false)) {
             foes = self.read_party(view, at)?.unwrap_or_default();
-            if self.game.gen == 4 && foes.len() == 1 {
-                foes.extend(self.second_wild(view, at));
+            if self.game.gen == 4 && !foes.is_empty() {
+                foes.extend(self.second_team(view, at));
             }
         }
         let in_battle = fighting.unwrap_or(!foes.is_empty());
