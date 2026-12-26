@@ -11,7 +11,7 @@ const FIRST_BLOCK_SIZE: u64 = 0x4000;
 const SEARCH_EVERY: f64 = 2.0;
 const MISS_SECONDS: i64 = 3;
 const DEFAULT_OFFSET: u32 = 0x238;
-const FRENCH_SHIFT: u32 = 0x10;
+pub(super) const FRENCH_SHIFT: u32 = 0x10;
 const EMPTY_BEFORE_CLEAR: u32 = 4;
 pub(super) const EMERALD_PARTY: u32 = 0x0202_44EC;
 

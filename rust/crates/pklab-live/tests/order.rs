@@ -350,6 +350,42 @@ fn a_failed_write_restores_the_old_team() {
     assert_eq!(fake.all(), before);
 }
 
+#[test]
+fn gen2_faints_and_reapplies_after_heal_without_fainting_the_last_one() {
+    for game in [CRYSTAL, GOLD] {
+        let mut fake = old_game(&game);
+        let at = game.party + 8;
+        let party = old_party(&mut fake);
+        let all: BTreeSet<_> = party.iter().filter_map(soul_identity).collect();
+        let id = soul_identity(&party[0]).unwrap();
+        let only = BTreeSet::from([id]);
+        let mut reader = gen2::Reader::default();
+        let before = fake.all();
+        assert!(reader.faint_party(&mut fake, &all).unwrap().is_empty());
+        assert_eq!(fake.all(), before);
+        fake.put(game.field + 5, &[1]);
+        assert!(reader.faint_party(&mut fake, &only).is_err());
+        fake.put(game.field + 5, &[0]);
+        assert_eq!(reader.faint_party(&mut fake, &only).unwrap(), only);
+        let fainted = old_party(&mut fake);
+        assert_eq!((fainted[0].hp, fainted[0].status), (0, 0));
+        assert_eq!(fainted[1..], party[1..]);
+        reader.request(&mut fake, "heal:").unwrap();
+        assert!(old_party(&mut fake)[0].hp > 0);
+        assert_eq!(reader.faint_party(&mut fake, &only).unwrap(), only);
+        assert_eq!(old_party(&mut fake)[0].hp, 0);
+        reader.request(&mut fake, "heal:").unwrap();
+        let two = BTreeSet::from([
+            soul_identity(&party[0]).unwrap(),
+            soul_identity(&party[1]).unwrap(),
+        ]);
+        let before = fake.all();
+        fake.stuck = Some(at + 48 + 0x23);
+        assert!(reader.faint_party(&mut fake, &two).is_err());
+        assert_eq!(fake.all(), before);
+    }
+}
+
 const MAIN: u32 = 0x0300_1000;
 const LOCK: u32 = 0x0300_0F2C;
 const SECOND: u32 = 0x0202_0000;
@@ -539,6 +575,49 @@ fn gen3_marks_battles_where_nothing_can_be_caught() {
         let shown = reader.snapshot(&mut fake, 20.0);
         assert_eq!(shown.uncatchable, uncatchable, "{flags:x}");
         assert!(!(shown.uncatchable && shown.capture_success));
+    }
+}
+
+#[test]
+fn gen3_faints_only_the_live_party_in_a_free_overworld() {
+    for game in [EMERALD, FIRE_RED, RUBY, RUBY_FR] {
+        let (mut fake, mut reader) = new_game(&game);
+        fake.rom.resize(0x2380, 0);
+        fake.rom[0x2344..0x2354].copy_from_slice(&[
+            0x10, 0xB5, 0x09, 0x48, 0xC0, 0x79, 0xC0, 0x09, 0x04, 0x1C, 0x00, 0x2C, 0x02, 0xD0,
+            0x00, 0x20,
+        ]);
+        let palette = 0x0202_E000u32;
+        fake.rom[0x236C..0x2370].copy_from_slice(&palette.to_le_bytes());
+        let id = BTreeSet::from(["p24".into()]);
+        let all = BTreeSet::from(["p24".into(), "p48".into(), "p72".into()]);
+        let before = fake.all();
+        assert!(reader
+            .faint_party(&mut fake, &all, 20.0)
+            .unwrap()
+            .is_empty());
+        assert_eq!(fake.all(), before);
+        for at in [LOCK, palette + 7] {
+            fake.put(at, &[0x80]);
+            let before = fake.all();
+            assert!(reader.faint_party(&mut fake, &id, 20.0).is_err());
+            assert_eq!(fake.all(), before);
+            fake.put(at, &[0]);
+        }
+        assert_eq!(reader.faint_party(&mut fake, &id, 20.0).unwrap(), id);
+        let mut raw = [0; 100];
+        fake.read(game.party, &mut raw);
+        let mut expected = new_mon(24);
+        expected[0x56] = 0;
+        assert_eq!(raw.as_slice(), expected);
+        fake.put(game.party + 0x56, &[30]);
+        assert_eq!(reader.faint_party(&mut fake, &id, 20.0).unwrap(), id);
+        fake.put(game.party, &new_mon(48));
+        let before = fake.all();
+        assert!(reader
+            .faint_party(&mut fake, &BTreeSet::from(["p48".into()]), 20.0)
+            .is_err());
+        assert_eq!(fake.all(), before);
     }
 }
 

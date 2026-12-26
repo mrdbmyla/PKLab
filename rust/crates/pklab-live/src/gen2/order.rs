@@ -1,7 +1,9 @@
 use super::read::{in_battle, party_ok, read_party, Ram};
-use super::{finalize, Layout, MON_SIZE};
+use super::{finalize, Game, Layout, Reader, MON_SIZE};
+use crate::console::Console;
 use crate::mon::Mon;
 use crate::order::{is_moved, shuffled, Refusal, Wish, PLACES};
+use std::collections::BTreeSet;
 
 const IN_WORLD: u8 = 2;
 const SCRIPT_BACK: u32 = 6;
@@ -70,4 +72,33 @@ pub(super) fn reorder(ram: &mut Ram, layout: &Layout, wish: &Wish) -> Result<(),
     }
     ram.0.write_save(MAIL_AT, &mail);
     Err(Refusal::Write)
+}
+
+impl Reader {
+    pub fn faint_party(
+        &mut self,
+        console: &mut dyn Console,
+        identities: &BTreeSet<String>,
+    ) -> Result<BTreeSet<String>, Refusal> {
+        let game = Game::detect(console).ok_or(Refusal::Unknown)?;
+        let layout = game.layout();
+        let ram = &mut Ram(console);
+        check(ram, layout)?;
+        if ram.u8(layout.field + 1) != 0 || ram.u8(layout.field + SCRIPT_BACK - 1) != 0 {
+            return Err(Refusal::Busy);
+        }
+        let party = read_party(ram, layout);
+        if party.is_empty() {
+            return Err(Refusal::NoPlayer);
+        }
+        let mons: Vec<_> = party.iter().map(finalize).collect();
+        crate::faint::party::<4>(
+            ram.0,
+            &mons,
+            identities,
+            layout.party + 8 + 0x20,
+            MON_SIZE,
+            1,
+        )
+    }
 }

@@ -13,7 +13,7 @@ use pklab_live::request::Answer;
 use pklab_live::{gen2, gen3, nds};
 use pklab_save::file::{create_dated, with_suffix, Pending};
 use std::any::Any;
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -685,6 +685,21 @@ impl Cabin {
                 _ => Err("jeu non pris en charge".into()),
             }
         })?
+    }
+
+    pub(crate) fn faint_handheld(&mut self, ids: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+        let probe = &mut self.probe;
+        self.core
+            .protect(|core| {
+                let console = core.console()?;
+                match probe {
+                    Probe::Gen2(reader) => reader.faint_party(console, ids).ok(),
+                    Probe::Gen3(reader) => reader.faint_party(console, ids, unix_now()).ok(),
+                    _ => None,
+                }
+            })
+            .ok()
+            .flatten()
     }
 
     pub(crate) fn seed(&mut self, seed: u32) -> Result<(), String> {

@@ -420,6 +420,13 @@ fn request(link: &Link, text: String) -> Result<(), String> {
 }
 
 fn faint_in(link: &Link, identities: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+    if matches!(link.model(), Model::GameBoy | Model::GameBoyAdvance) {
+        let identities = identities.clone();
+        return link
+            .call(move |cabin| cabin.faint_handheld(&identities))
+            .ok()
+            .flatten();
+    }
     for _ in 0..ATTEMPTS {
         let mut draft = Draft::take(link).ok()?;
         let game = nds::Game::detect(&draft.ram)?;
@@ -458,6 +465,10 @@ impl Glance {
         if !pack.is_empty() {
             let done = pack.iter().filter_map(|link| faint_in(link, identities));
             return done.flatten().collect::<BTreeSet<_>>().len();
+        }
+        let link = self.0.target();
+        if matches!(link.model(), Model::GameBoy | Model::GameBoyAdvance) {
+            return faint_in(&link, identities).map_or(0, |done| done.len());
         }
         if self.in_battle() {
             return 0;

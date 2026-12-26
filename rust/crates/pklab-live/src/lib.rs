@@ -15,6 +15,7 @@ mod capture;
 pub mod console;
 pub mod ctr;
 pub mod engine;
+mod faint;
 pub mod gen2;
 pub mod gen3;
 pub mod json;
