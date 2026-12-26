@@ -122,6 +122,28 @@ fn differences(case: &Value, rom: &[u8]) -> Vec<String> {
     }
 }
 
+fn follow(case: &mut Value, changed: &Value) {
+    let text = |key: &str| case[key].as_str().unwrap_or_default();
+    let key = format!("{} {} {}", text("case"), case["seed"], text("lang"));
+    let Some(entry) = changed.get(&key) else {
+        return;
+    };
+    for sum in ["rom", "txt"] {
+        if entry[sum].is_string() {
+            case["sha256"][sum] = entry[sum].clone();
+        }
+    }
+    let Some(journal) = case["summary"]["changes"].as_array_mut() else {
+        return;
+    };
+    for edit in entry["journal"].as_array().into_iter().flatten().rev() {
+        let at = edit[0].as_u64().expect("position") as usize;
+        let gone = edit[1].as_u64().expect("retrait") as usize;
+        let added = edit[2].as_array().expect("ajout").clone();
+        journal.splice(at..at + gone, added);
+    }
+}
+
 fn run(name: &str) {
     let path = root().join(format!("_3dstest/rust_proto/rom/corpus_{name}.jsonl"));
     let place = rom_path(name);
@@ -140,6 +162,11 @@ fn run(name: &str) {
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
     cases.sort_by_key(|c| c["case"].to_string());
+    let changed: Value =
+        serde_json::from_str(include_str!("corpus_rust.json")).expect("surcharges");
+    for case in &mut cases {
+        follow(case, &changed["cas"][name]);
+    }
     let chosen: Vec<&Value> = cases
         .iter()
         .filter(|c| match wanted.as_str() {

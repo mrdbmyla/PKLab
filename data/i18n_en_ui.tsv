@@ -1960,3 +1960,10 @@ NON modifiés dans ce jeu	NOT changed in this game
 Chargement de la liste des starters…	Loading the starter list…
 Impossible de charger la liste des starters.	Could not load the starter list.
 Certains starters mémorisés ne sont pas disponibles dans ce jeu.	Some saved starters are unavailable in this game.
+(3G et 4G ; phase expérimentale)	(Gen 3 and 4; experimental)
+(2G, 3G et 4G ; phase expérimentale)	(Gen 2, 3 and 4; experimental)
+Texte : vitesse « moyen » aussi rapide que « rapide », « lent » accéléré (phase expérimentale)	Text: "medium" speed as quick as "fast", "slow" sped up (experimental)
+Course en intérieur : rien à changer (le jeu l'autorise déjà avec les chaussures)	Indoor running: nothing to change (the game already allows it with the shoes)
+Course en intérieur : NON appliqué (code non localisé en 5G)	Indoor running: NOT applied (code not located in Gen 5)
+Chaussures dès le début : NON appliqué (code non localisé en 5G)	Shoes from the start: NOT applied (code not located in Gen 5)
+Texte rapide : NON appliqué (code non localisé en 5G)	Fast text: NOT applied (code not located in Gen 5)

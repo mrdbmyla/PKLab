@@ -4,11 +4,12 @@ use crate::bytes::{clip, count, find, off_at, put};
 use crate::error::{refuse, Res, RomError};
 use crate::level_cap_ds::{bl, bl_target};
 use crate::nature_ds::{place, store, Edits};
-use crate::nds::code::arm9_read;
+use crate::nds::code::{arm9_head, arm9_read, set_changed, Place};
 use crate::nds::narc::{spans, Narc};
 use crate::nds::text::Messages;
 use crate::nds::{has_title, replace_file};
 use crate::run::Run;
+use crate::rx::Pattern;
 use crate::tables::gen4::{DOUBLES_CODE, DOUBLES_MAGIC, DOUBLES_TAIL, TWO_READY};
 
 pub fn doubles_edits(code: &[u8], load: usize) -> Res<Edits> {
@@ -116,4 +117,94 @@ pub fn shuffle_names(g: &mut Rom4, run: &mut Run) -> Res<()> {
         run.note(format!("Mélangés : {}", done.join(", ")));
     }
     Ok(())
+}
+
+const SHOE_CHECK: Pattern = Pattern {
+    text: r"(?s-u)\x00\x28.\xd0.[\x68\x88\x78]\x01\x28.\xd1\x01\x20\x70\x47\x00\x20\x70\x47",
+    backs: &[],
+};
+
+const TEXT_DELAY: Pattern = Pattern {
+    text: r"(?s-u)\x00\x28\x01\xd1\x08\x20\x08\xbd\x01\x28\x01\xd1\x04\x20\x08\xbd\x01\x20\x08\xbd",
+    backs: &[],
+};
+
+const WALK_ASKS: Pattern = Pattern {
+    text: r"(?s-u)....\x01\x28.\xd1.\xa9\x09\x8a",
+    backs: &[],
+};
+
+fn aligned(pattern: &Pattern, code: &[u8]) -> Res<Vec<usize>> {
+    let hits = pattern.all(code)?.into_iter().map(|hit| hit.start);
+    Ok(hits.filter(|at| at % 2 == 0).collect())
+}
+
+pub fn run_sites(code: &[u8], load: usize, expected: usize) -> Result<Vec<usize>, String> {
+    let said = |error: RomError| error.to_string();
+    let checks = aligned(&SHOE_CHECK, code).map_err(said)?;
+    let [check] = checks[..] else {
+        return Err(format!("test des chaussures : {} résultats", checks.len()));
+    };
+    let mut sites = aligned(&WALK_ASKS, code).map_err(said)?;
+    sites.retain(|&at| {
+        bl_target(clip(code, at, at + 4), load + at).is_ok_and(|to| to == load + check)
+    });
+    if sites.len() != expected {
+        return Err(format!(
+            "appels de la marche : {} au lieu de {expected}",
+            sites.len()
+        ));
+    }
+    Ok(sites)
+}
+
+pub fn running_shoes(code: &mut [u8], load: usize, expected: usize) -> Result<(), String> {
+    for at in run_sites(code, load, expected)? {
+        put(code, at, &[0x01, 0x20, 0xC0, 0x46]).map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+pub fn quick_text(code: &mut [u8]) -> Result<(), usize> {
+    let hits = aligned(&TEXT_DELAY, code).map_err(|_| 0_usize)?;
+    let [at] = hits[..] else {
+        return Err(hits.len());
+    };
+    put(code, at + 4, &[4])
+        .and_then(|()| put(code, at + 12, &[1]))
+        .map_err(|_| 0)
+}
+
+pub fn apply_options(g: &mut Rom4, run: &mut Run) -> Res<()> {
+    let [indoors, shoes, text] =
+        ["runIndoors", "startShoes", "fastText"].map(|key| run.opts.on(key));
+    if !(indoors || shoes || text) {
+        return Ok(());
+    }
+    let (old, _) = arm9_read(&g.rom)?;
+    let load = arm9_head(&g.rom)?.load;
+    let calls = if g.key == "POKEMON PL" { 3 } else { 1 };
+    let mut code = old.clone();
+    if indoors {
+        run.note(match run_sites(&old, load, calls) {
+            Ok(_) => {
+                "Course en intérieur : rien à changer (le jeu l'autorise déjà avec les chaussures)"
+                    .into()
+            }
+            Err(why) => format!("Course en intérieur : NON appliqué ({why})"),
+        });
+    }
+    if shoes {
+        run.note(match running_shoes(&mut code, load, calls) {
+            Ok(()) => "Chaussures de course disponibles dès le début (phase expérimentale)".into(),
+            Err(why) => format!("Chaussures dès le début : NON appliquées ({why})"),
+        });
+    }
+    if text {
+        run.note(match quick_text(&mut code) {
+            Ok(()) => "Texte : vitesse « moyen » aussi rapide que « rapide », « lent » accéléré (phase expérimentale)".into(),
+            Err(count) => format!("Texte rapide : NON appliqué (code introuvable : {count} résultats)"),
+        });
+    }
+    set_changed(&mut g.rom, Place::Arm9, &old, &code)
 }

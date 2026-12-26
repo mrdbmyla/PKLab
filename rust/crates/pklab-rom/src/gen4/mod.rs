@@ -47,6 +47,7 @@ pub fn randomize(g: &mut Rom4, run: &mut Run) -> Res<Sections> {
     if run.opts.on("levelCap") {
         trainers::level_cap(g, run)?;
     }
+    tweaks::apply_options(g, run)?;
     Ok(Sections {
         evolutions,
         tms,

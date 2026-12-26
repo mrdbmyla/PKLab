@@ -3210,8 +3210,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                         <label><input type="checkbox" id="simpleLeague"> Ligue unique <small>(champions, Conseil 4 et Maître ont des Pokémon que personne d'autre n'a)</small></label>
                         <label><input type="checkbox" id="simpleShops"> Magasins aléatoires <small>(objets vendus changés, CT et Poké Ball de base gardés)</small></label>
                         <label><input type="checkbox" id="simpleRun"> Courir partout, même à l'intérieur <small>(3G, phase expérimentale)</small></label>
-                        <label><input type="checkbox" id="simpleShoes"> Chaussures de course dès le début <small>(Rouge Feu / Vert Feuille ; phase expérimentale)</small></label>
-                        <label><input type="checkbox" id="simpleText"> Texte rapide <small>(2G, et 3G : Émeraude, Rouge Feu, Vert Feuille ; phase expérimentale)</small></label>
+                        <label><input type="checkbox" id="simpleShoes"> Chaussures de course dès le début <small>(3G et 4G ; phase expérimentale)</small></label>
+                        <label><input type="checkbox" id="simpleText"> Texte rapide <small>(2G, 3G et 4G ; phase expérimentale)</small></label>
                         <label><input type="checkbox" id="simpleCopySave"> Garder ma sauvegarde actuelle <small>(sinon : nouvelle partie)</small></label>
                     </div>
                 </div>
@@ -3332,8 +3332,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                     <label><input type="checkbox" data-opt="noLegendaries" checked> Sans légendaires</label>
                     <label><input type="checkbox" data-opt="sameStage" checked> Même stade d'évolution <small>(sauvages et dresseurs : non évolué → non évolué, évolué → évolué)</small></label>
                     <label><input type="checkbox" data-opt="runIndoors"> Courir partout, même à l'intérieur <small>(3G, phase expérimentale)</small></label>
-                    <label><input type="checkbox" data-opt="startShoes"> Chaussures de course dès le début <small>(3G : Rouge Feu / Vert Feuille ; phase expérimentale)</small></label>
-                    <label><input type="checkbox" data-opt="fastText"> Texte rapide <small>(2G, et 3G : Émeraude, Rouge Feu, Vert Feuille ; phase expérimentale)</small></label>
+                    <label><input type="checkbox" data-opt="startShoes"> Chaussures de course dès le début <small>(3G et 4G ; phase expérimentale)</small></label>
+                    <label><input type="checkbox" data-opt="fastText"> Texte rapide <small>(2G, 3G et 4G ; phase expérimentale)</small></label>
                     <label><input type="checkbox" id="randoCopySave"> Reprendre la sauvegarde de la ROM d'origine <small>(sinon : nouvelle partie)</small></label>
                     <label>Graine <input id="randoSeed" type="text" inputmode="numeric" placeholder="vide = au hasard"></label>
                 </fieldset>
@@ -5418,7 +5418,7 @@ const RANDO_GAMES = {};
 [["abilities banWonderGuard twoAbilities banTrapping banNegative banUseless fossils fossilSimilar", (g, n) => n > 2],
  ["tutorMoves tutorCompat tutorSanity", g => RANDO_TUTORS.includes(g)], ["doubleBattles", (g, n) => n > 2 && n < 7], ["moveCategory", (g, n) => n > 3],
  ["fullHM keepFieldTMs", (g, n) => n < 7], ["eggs", g => !["POKEMON X", "POKEMON Y"].includes(g)], ["runIndoors", (g, n) => n === 3],
- ["startShoes", g => ["FIRERED", "LEAFGREEN"].includes(g)], ["fastText", (g, n) => n === 2 || ["EMERALD", "FIRERED", "LEAFGREEN"].includes(g)],
+ ["startShoes", (g, n) => n === 3 || n === 4], ["fastText", (g, n) => n <= 4],
  ["starterText", (g, n) => n !== 4 && !["RUBY", "SAPPHIRE", "EMERALD"].includes(g)]].forEach(([keys, ok]) => keys.split(" ").forEach(k => { RANDO_GAMES[k] = ok; }));
 const RANDO_NEEDS = {};
 [["wildSimilar wildTheme wildWater catchEmAll", o => o.wild !== "off"], ["trainerSimilar bossTheme e4Unique", o => o.trainers !== "off"],

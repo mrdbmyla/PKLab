@@ -53,6 +53,15 @@ pub fn randomize(g: &mut Rom5, run: &mut Run) -> Res<Sections> {
     if run.opts.on("levelCap") {
         trainers::level_cap(g, run)?;
     }
+    for (key, name) in [
+        ("runIndoors", "Course en intérieur"),
+        ("startShoes", "Chaussures dès le début"),
+        ("fastText", "Texte rapide"),
+    ] {
+        if run.opts.on(key) {
+            run.note(format!("{name} : NON appliqué (code non localisé en 5G)"));
+        }
+    }
     Ok(Sections {
         evolutions,
         tms,

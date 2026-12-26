@@ -1,8 +1,9 @@
 use super::rom::{Family3, Rom3};
 use super::scan::{class_names, class_table};
-use crate::bytes::{clip, find_all, part, put, put8, u16_at, u8_at};
+use crate::bytes::{clip, find_all, part, put, put8, u16_at, u32_at, u8_at};
 use crate::error::Res;
 use crate::run::Run;
+use crate::rx::Pattern;
 use crate::tables::gen3::TEXT_SIG3;
 
 fn shuffle_rows(rom: &mut [u8], run: &mut Run, places: &[usize], size: usize) -> Res<()> {
@@ -72,9 +73,17 @@ pub fn apply_tweaks(g: &mut Rom3, run: &mut Run) -> Res<()> {
     }
     if run.opts.on("startShoes") {
         if g.family != Family3::FireLeaf {
-            run.note(
-                "Chaussures de course : déjà disponibles dès le début dans ce jeu (rien à changer)",
-            );
+            let flag = if g.family == Family3::RubySapphire {
+                0x86
+            } else {
+                0x8C
+            };
+            run.note(match rse_shoes(&mut g.rom, flag) {
+                Ok(()) => "Chaussures de course disponibles dès le début (phase expérimentale)".into(),
+                Err(count) => format!(
+                    "Chaussures dès le début : NON appliquées (code introuvable : {count} résultats)"
+                ),
+            });
         } else {
             let sites = shoe_sites(&original);
             run.note(if let [at] = sites[..] {
@@ -89,23 +98,66 @@ pub fn apply_tweaks(g: &mut Rom3, run: &mut Run) -> Res<()> {
         }
     }
     if run.opts.on("fastText") {
-        let ruby = g.family == Family3::RubySapphire;
-        let hits = if ruby {
-            Vec::new()
+        if g.family == Family3::RubySapphire {
+            run.note(match rs_fast_text(&mut g.rom) {
+                Ok(()) => "Texte : vitesse « moyen » aussi rapide que « rapide », « lent » accéléré (phase expérimentale)".into(),
+                Err(count) => format!(
+                    "Texte rapide : NON appliqué (table introuvable : {count} résultats)"
+                ),
+            });
         } else {
-            find_all(&original, TEXT_SIG3)
-        };
-        run.note(if let [at] = hits[..] {
-            put(&mut g.rom, at, &[4, 1, 0])?;
-            "Texte : vitesse « rapide » instantanée, « moyen » et « lent » accélérés (phase expérimentale)".into()
-        } else if ruby {
-            "Texte rapide : NON appliqué (pas disponible pour Rubis / Saphir)".into()
-        } else {
-            format!(
-                "Texte rapide : NON appliqué (table introuvable : {} résultats)",
-                hits.len()
-            )
-        });
+            let hits = find_all(&original, TEXT_SIG3);
+            run.note(if let [at] = hits[..] {
+                put(&mut g.rom, at, &[4, 1, 0])?;
+                "Texte : vitesse « rapide » instantanée, « moyen » et « lent » accélérés (phase expérimentale)".into()
+            } else {
+                format!(
+                    "Texte rapide : NON appliqué (table introuvable : {} résultats)",
+                    hits.len()
+                )
+            });
+        }
     }
     Ok(())
+}
+
+const SHOE_TEST: Pattern = Pattern {
+    text: r"(?s-u)\x20\x00\x01.[\xf0-\xf7].[\xf8-\xff]\x00\x06\x00\x28.\xd0",
+    backs: &[],
+};
+
+const RS_DELAY: Pattern = Pattern {
+    text: r"(?s-u).\x49.\x48\x00\x7d\x40\x07\x40\x0f\x40\x18\x00\x78",
+    backs: &[],
+};
+
+pub fn rse_shoes(rom: &mut [u8], flag: u8) -> Result<(), usize> {
+    let hits = SHOE_TEST.all(rom).map_err(|_| 0_usize)?;
+    let sites: Vec<usize> = hits
+        .iter()
+        .filter_map(|hit| hit.start.checked_sub(1))
+        .filter(|at| at % 2 == 0 && rom.get(*at) == Some(&flag))
+        .collect();
+    match sites[..] {
+        [at] => put(rom, at + 12, &[0xC0, 0x46]).map_err(|_| 0),
+        _ => Err(sites.len()),
+    }
+}
+
+pub fn rs_fast_text(rom: &mut [u8]) -> Result<(), usize> {
+    let hits = RS_DELAY.all(rom).map_err(|_| 0_usize)?;
+    let tables: Vec<usize> = hits
+        .iter()
+        .map(|hit| hit.start)
+        .filter(|at| at % 2 == 0)
+        .filter_map(|at| {
+            let literal = ((at + 4) & !3) + 4 * usize::from(*rom.get(at)?);
+            let table = (u32_at(rom, literal).ok()? as usize).checked_sub(0x0800_0000)?;
+            (clip(rom, table, table + 3) == [6, 3, 1]).then_some(table)
+        })
+        .collect();
+    match tables[..] {
+        [at] => put(rom, at, &[3, 1, 1]).map_err(|_| 0),
+        _ => Err(tables.len()),
+    }
 }

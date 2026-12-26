@@ -72,9 +72,9 @@ class Randomizer(unittest.TestCase):
             self.set(page, key, "random")
         no_run = {"runIndoors", "startShoes", "fastText"}
         expected = {"GOLD": {"abilities", "twoAbilities", "tutorMoves", "doubleBattles", "moveCategory", "fossils", "runIndoors", "startShoes"},
-                    "EMERALD": {"moveCategory", "startShoes", "starterText"},
-                    "RUBY": {"moveCategory", "startShoes", "starterText", "tutorMoves", "fastText"},
-                    "POKEMON D": no_run | {"tutorMoves", "starterText"},
+                    "EMERALD": {"moveCategory", "starterText"},
+                    "RUBY": {"moveCategory", "starterText", "tutorMoves"},
+                    "POKEMON D": {"runIndoors", "tutorMoves", "starterText"},
                     "POKEMON B2": no_run,
                     "POKEMON Y": no_run | {"tutorMoves", "eggs"},
                     "POKEMON US": no_run | {"doubleBattles", "fullHM", "keepFieldTMs"}}
