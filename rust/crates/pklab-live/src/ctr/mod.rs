@@ -35,6 +35,7 @@ pub struct Game {
     pub exp_code: u32,
     pub clock: Option<u32>,
     pub dex: (u32, u16),
+    pub boxes: (u32, u32),
 }
 
 const MODDED: u64 = 0x8000_0000;

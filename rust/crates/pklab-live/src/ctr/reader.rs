@@ -1,13 +1,14 @@
 use super::battle::{field, find_table, refresh, TABLE};
-use super::decode::{decode, STATS, STATS_SIZE};
+use super::decode::{decode, EGG, STATS, STATS_SIZE};
 use super::dialogue;
 use super::memory::{block, exactly, Memory};
 use super::Game;
-use crate::bytes::{array, u16_at};
+use crate::bytes::{array, u16_at, u32_at};
 use crate::live::{numbers, Balls};
 use crate::mon::Mon;
 use crate::nds::PARTY_SLOTS;
-use std::collections::BTreeSet;
+use pklab_save::pk::{pk6_decrypt, pk6_sum_ok, PK6_BOX};
+use std::collections::{BTreeSet, HashMap};
 
 pub(super) const SLOT: usize = 0x1E4;
 pub(super) const PARTY_MON: usize = STATS + STATS_SIZE;
@@ -16,6 +17,7 @@ const PARTY: usize = SLOT * (PLACES - 1) + PARTY_MON;
 pub(super) const LIST_BACK: u32 = 0x8C;
 pub(super) const LIST_SIZE: usize = 4 * PLACES + 1;
 pub(super) const HOLDER_BACK: u32 = 0x40;
+const BOX_MONS: usize = 30;
 const DETECT_EVERY: f64 = 1.0;
 const SCAN_EVERY: f64 = 0.5;
 const CLOCK_BACK: u32 = 0x48;
@@ -87,6 +89,30 @@ fn party(raw: &[u8], order: &[usize]) -> Vec<Mon> {
 fn is_wild(foes: &[Mon], me: Option<(u16, u16)>) -> Option<bool> {
     let me = me.filter(|_| !foes.is_empty())?;
     Some(foes.iter().all(|foe| foe.trainer == Some(me)))
+}
+
+impl Game {
+    pub fn boxed_matches(
+        &self,
+        memory: &mut dyn Memory,
+        targets: &HashMap<u32, u16>,
+    ) -> Option<BTreeSet<u32>> {
+        let (at, pages) = self.boxes;
+        let raw = block(memory, at, pages as usize * BOX_MONS * PK6_BOX)?;
+        let mut found = BTreeSet::new();
+        for cell in raw.as_chunks::<PK6_BOX>().0 {
+            let pk = pk6_decrypt(cell);
+            if !pk6_sum_ok(&pk) {
+                return None;
+            }
+            let (species, pid) = (u16_at(&pk, 8)?, u32_at(&pk, 0x18)?);
+            let is_egg = u32_at(&pk, 0x74)? & EGG != 0;
+            if !is_egg && targets.get(&pid) == Some(&species) {
+                found.insert(pid);
+            }
+        }
+        Some(found)
+    }
 }
 
 impl Reader {

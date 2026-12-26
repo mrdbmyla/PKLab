@@ -8,6 +8,8 @@ use pklab_save::pk::{pk45_pack, pk45_unpack, PK45_BOX};
 use regex::bytes::Regex;
 use std::collections::BTreeSet;
 
+const GENES: usize = 0x10;
+const EGG: u32 = 1 << 30;
 const EXP_AT: u32 = 0x0219_0000;
 const EXP_SIZE: usize = 0xD_0000;
 const MASKED: usize = 10;
@@ -245,6 +247,17 @@ impl Reader {
             slots.push((at, raw.to_vec(), identity));
         }
         if !slots.iter().any(|slot| identities.contains(&slot.2)) {
+            return Ok(BTreeSet::new());
+        }
+        let stays = |(_, raw, identity): &(u32, Vec<u8>, String)| {
+            let pk = pk45_unpack(raw).ok();
+            !identities.contains(identity)
+                && pk.is_some_and(|pk| {
+                    let genes = u32_at(&pk.parts[1], GENES).unwrap_or(EGG);
+                    genes & EGG == 0 && u16_at(&pk.tail, 6).is_some_and(|hp| hp > 0)
+                })
+        };
+        if !slots.iter().any(stays) {
             return Ok(BTreeSet::new());
         }
         let mut watched = vec![];

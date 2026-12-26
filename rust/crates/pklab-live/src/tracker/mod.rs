@@ -526,9 +526,6 @@ impl Tracker {
     }
 
     fn new_mon(&mut self, mon: &Mon, id: &str, soul_id: Option<&str>, now: f64) -> Result<()> {
-        if mon.egg {
-            return Ok(());
-        }
         let current = self.session.battle.as_ref().map(|(battle, _)| battle);
         let wild = current
             .filter(|battle| battle.kind == BattleKind::Wild)

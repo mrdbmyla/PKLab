@@ -221,6 +221,37 @@ fn a_run_written_by_python_goes_on() {
 }
 
 #[test]
+fn an_egg_waits_to_hatch_before_it_can_take_a_place() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut play = Play::new(folder.path());
+    play.party[0].egg = true;
+    play.sees(None);
+    let told = play.asks(SoulAsk::default()).unwrap();
+    assert_eq!(told["starters"], json!([{"id": "p2", "species": 4}]));
+    assert_eq!(told["party"].as_array().unwrap().len(), 1);
+    assert_eq!(play.tracker.soul_party(), [4]);
+    let starter = SoulAsk {
+        starter: Some("p1"),
+        ..SoulAsk::default()
+    };
+    let refused = play.asks(starter);
+    assert!(matches!(
+        refused,
+        Err(SoulError::Refused("coop_soul_starter"))
+    ));
+    let team = SoulAsk {
+        team: Some(Team::Auto),
+        ..SoulAsk::default()
+    };
+    let told = play.asks(team).unwrap();
+    assert_eq!(told["encounters"].as_array().unwrap().len(), 1);
+    play.party[0].egg = false;
+    play.sees(None);
+    let told = play.asks(SoulAsk::default()).unwrap();
+    assert_eq!(told["starters"], json!([{"id": "p1", "species": 25}]));
+}
+
+#[test]
 fn a_pokemon_never_takes_two_places() {
     let folder = tempfile::tempdir().unwrap();
     let mut play = Play::new(folder.path());

@@ -3,14 +3,16 @@ use super::maps::Maps;
 use super::reader::{PARTY_MON, SLOT};
 use super::{decode, Game, Memory, Reader, Snapshot, Span};
 use crate::engine::{serialize_mon, Chart, TypeOverrides};
-use crate::live::visible_foes;
+use crate::live::{visible_foes, Host, Odds, Place, Settings, State, Throw};
+use crate::maps::SharedBundle;
 use crate::mon::{Mon, Spread};
 use crate::order::{keys, Refusal, Wish};
-use crate::tracker::BattleKind;
+use crate::tracker::{BattleKind, SoulAsk, Tracker};
 use pklab_rom::ctr::image::Image;
-use pklab_save::pk::pk6_encrypt;
+use pklab_save::pk::{pk6_encrypt, PK6_BOX};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, Mutex};
 
 const AREA: usize = 0x80000;
 const SIZE: u32 = 0x400;
@@ -82,6 +84,7 @@ struct Sample {
     status: u32,
     evs: [u8; 6],
     name: &'static str,
+    egg: bool,
 }
 
 const MON: Sample = Sample {
@@ -94,6 +97,7 @@ const MON: Sample = Sample {
     status: 0,
     evs: [0; 6],
     name: "Pikachu",
+    egg: false,
 };
 
 fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
@@ -105,6 +109,7 @@ fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
     pk[0x0E..0x10].copy_from_slice(&mon.trainer.1.to_le_bytes());
     pk[0x18..0x1C].copy_from_slice(&mon.pid.to_le_bytes());
     pk[0x1E..0x24].copy_from_slice(&mon.evs);
+    pk[0x77] = u8::from(mon.egg) << 6;
     for (at, unit) in (0x40..).step_by(2).zip(mon.name.encode_utf16()) {
         pk[at..at + 2].copy_from_slice(&unit.to_le_bytes());
     }
@@ -270,6 +275,23 @@ impl Battle {
         let foes: Vec<(String, Mon)> = foes.map(|(i, foe)| ((i + 1).to_string(), foe)).collect();
         let shown = visible_foes(&foes, Some(BattleKind::Trainer)).into_iter();
         shown.map(|i| (foes[i].1.species, foes[i].1.hp)).collect()
+    }
+}
+
+#[test]
+fn an_egg_of_the_party_is_known_as_one() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        let egg = Sample {
+            pid: 2,
+            egg: true,
+            ..MON
+        };
+        battle.party(&[MON, egg]);
+        let party = battle.read(10.0).party;
+        let eggs: Vec<bool> = party.iter().map(|mon| mon.egg).collect();
+        assert_eq!(eggs, [false, true]);
+        assert_eq!(party[0].genes, party[1].genes);
     }
 }
 
@@ -740,5 +762,325 @@ fn an_unknown_state_or_list_is_left_alone() {
         battle.order([0, 1, 2, 3, 4, 4], 6);
         let done = battle.reader.reorder(&mut battle.ram, &wish);
         assert_eq!(done, Err(Refusal::Unknown));
+    }
+}
+
+fn storage(battle: &mut Battle) {
+    let (at, pages) = battle.game.boxes;
+    let empty = pk6_encrypt(&[0; PK6_BOX]).unwrap();
+    battle.ram.0.push((at, empty.repeat(30 * pages as usize)));
+}
+
+fn put_away(battle: &mut Battle, place: u32, mon: Sample) {
+    let raw = stored(mon, PK6_BOX);
+    let at = battle.game.boxes.0 + place * PK6_BOX as u32;
+    battle.ram.put(at, &raw[..PK6_BOX]);
+}
+
+#[test]
+fn a_wanted_pokemon_is_found_anywhere_in_the_boxes() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        let game = battle.game;
+        let wanted = HashMap::from([(77, 25), (78, 4), (79, 25), (80, 25)]);
+        assert_eq!(game.boxed_matches(&mut battle.ram, &wanted), None);
+        storage(&mut battle);
+        let found = game.boxed_matches(&mut battle.ram, &wanted);
+        assert_eq!(found, Some(BTreeSet::new()));
+        let last = 30 * game.boxes.1 - 1;
+        let at = |pid| Sample { pid, ..MON };
+        put_away(&mut battle, 3, at(5));
+        put_away(&mut battle, 40, at(78));
+        put_away(
+            &mut battle,
+            41,
+            Sample {
+                egg: true,
+                ..at(79)
+            },
+        );
+        put_away(&mut battle, last, at(77));
+        put_away(&mut battle, 0, at(80));
+        let found = game.boxed_matches(&mut battle.ram, &wanted);
+        assert_eq!(found, Some(BTreeSet::from([77, 80])));
+        let damaged = game.boxes.0 + 500 * PK6_BOX as u32 + 9;
+        battle.ram.put(damaged, &[0xEE]);
+        assert_eq!(game.boxed_matches(&mut battle.ram, &wanted), None);
+    }
+}
+
+struct Here;
+
+impl Host for Here {
+    fn gen2_map(&mut self, _: &str, _: Place, _: u8) -> Result<Option<SharedBundle>, String> {
+        unreachable!()
+    }
+
+    fn gen3_map(&mut self, _: &str, _: Place) -> Result<Option<SharedBundle>, String> {
+        unreachable!()
+    }
+
+    fn ctr_map(
+        &mut self,
+        _: &'static Game,
+        zone: u16,
+        _: Option<u8>,
+    ) -> Result<Option<SharedBundle>, String> {
+        let bundle = json!({"displayName": "Route", "soulArea": zone});
+        let bundle = bundle.as_object().unwrap().clone();
+        Ok(Some(Arc::new(Mutex::new(bundle))))
+    }
+
+    fn odds(&mut self, _: &Throw) -> Result<Odds, String> {
+        Ok(None)
+    }
+
+    fn log(&mut self, message: &str) {
+        assert!(message.contains("[3DS]"), "{message}");
+    }
+}
+
+struct Run {
+    battle: Battle,
+    state: State,
+    now: f64,
+    _folder: tempfile::TempDir,
+}
+
+impl Run {
+    fn new(layout: (&str, u32)) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let mut battle = Battle::new(layout);
+        let wild = |pid| Sample {
+            pid,
+            species: 13,
+            ..MON
+        };
+        battle.add('a', MON);
+        battle.add('x', wild(77));
+        battle.ram.put(battle.game.zone, &[6, 0]);
+        storage(&mut battle);
+        free(&mut battle);
+        let mut state = State::new(Tracker::new(folder.path()));
+        state.in_field = true;
+        let mut run = Self {
+            battle,
+            state,
+            now: 1000.0,
+            _folder: folder,
+        };
+        run.plays(4);
+        assert_eq!(run.met(), json!([]));
+        run
+    }
+
+    fn plays(&mut self, times: usize) {
+        for _ in 0..times {
+            self.now += 0.5;
+            let types = TypeOverrides::new();
+            let settings = Settings {
+                rom: Some("jeu.3ds"),
+                rom_card: None,
+                chart: Chart::Gen6,
+                shiny_threshold: 16,
+                types: &types,
+                season: None,
+                ratio: None,
+            };
+            let title = Some(self.battle.game.title);
+            let ram = &mut self.battle.ram;
+            self.state.ctr(ram, title, &settings, &mut Here, self.now);
+        }
+    }
+
+    fn met(&mut self) -> Value {
+        let ask = SoulAsk {
+            active: true,
+            ..SoulAsk::default()
+        };
+        let tracker = &mut self.state.tracker;
+        let told = tracker.soul_status("jeu.3ds", "f", ask, self.now);
+        told.unwrap()["encounters"].clone()
+    }
+}
+
+fn row(status: &str) -> Value {
+    json!([{"area": "z7", "label": "Route", "species": 13, "status": status}])
+}
+
+#[test]
+fn a_capture_sent_to_the_boxes_takes_the_zone() {
+    for layout in LAYOUTS {
+        for already_there in [false, true] {
+            let mut run = Run::new(layout);
+            let wild = Sample {
+                pid: 77,
+                species: 13,
+                ..MON
+            };
+            if already_there {
+                put_away(&mut run.battle, 200, wild);
+            }
+            run.battle.groups(&["a", "x"], 0);
+            run.plays(3);
+            put_away(&mut run.battle, 31, wild);
+            run.plays(1);
+            run.battle.groups(&[], 0);
+            run.plays(6);
+            let wanted = if already_there {
+                json!([])
+            } else {
+                row("alive")
+            };
+            assert_eq!(run.met(), wanted);
+        }
+    }
+}
+
+#[test]
+fn an_escape_misses_the_zone_once_the_player_walks_again() {
+    for layout in LAYOUTS {
+        let mut run = Run::new(layout);
+        run.battle.groups(&["a", "x"], 0);
+        run.plays(20);
+        assert_eq!(run.met(), json!([]));
+        run.battle.groups(&[], 0);
+        let event = run.battle.game.event;
+        run.battle.ram.put32(event, &[0x0880_3D00]);
+        run.plays(40);
+        assert_eq!(run.met(), json!([]));
+        run.battle.ram.put32(event, &[0]);
+        run.plays(11);
+        assert_eq!(run.met(), json!([]));
+        run.battle.ram.put32(event, &[0x0880_3D00]);
+        run.plays(1);
+        run.battle.ram.put32(event, &[0]);
+        run.plays(11);
+        assert_eq!(run.met(), json!([]));
+        run.plays(4);
+        assert_eq!(run.met(), row("miss"));
+    }
+}
+
+#[test]
+fn a_hunt_never_misses_the_zone() {
+    for layout in LAYOUTS {
+        let mut run = Run::new(layout);
+        run.state.in_field = false;
+        run.battle.groups(&["a", "x"], 0);
+        run.plays(20);
+        run.battle.groups(&[], 0);
+        run.plays(40);
+        assert_eq!(run.met(), json!([]));
+        run.state.in_field = true;
+        run.plays(20);
+        assert_eq!(run.met(), row("miss"));
+    }
+}
+
+fn ids(pids: &[u32]) -> BTreeSet<String> {
+    pids.iter().map(|pid| format!("p{pid}")).collect()
+}
+
+fn hurt(pid: u32) -> Sample {
+    Sample {
+        pid,
+        hp: 5,
+        status: 1,
+        ..MON
+    }
+}
+
+fn team(layout: (&str, u32), mons: &[Sample]) -> Battle {
+    let mut battle = Battle::new(layout);
+    free(&mut battle);
+    battle.party(mons);
+    battle.order([0, 1, 2, 3, 4, 5], mons.len() as u32);
+    battle
+}
+
+#[test]
+fn a_lost_partner_faints_and_nothing_else_moves() {
+    for layout in LAYOUTS {
+        let mut battle = team(layout, &[1, 2, 3, 4].map(hurt));
+        battle.order([2, 0, 3, 1, 4, 5], 4);
+        let before = battle.ram.0.clone();
+        let lost = ids(&[3, 1, 99]);
+        let done = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(done, Ok(ids(&[1, 3])));
+        let party = battle.read(10.0).party;
+        let seen: Vec<_> = party
+            .iter()
+            .map(|mon| (mon.pid, mon.hp, mon.status))
+            .collect();
+        let wanted = [(3, 0, 0), (1, 0, 0), (4, 5, 0x40), (2, 5, 0x40)];
+        assert_eq!(
+            seen,
+            wanted.map(|(pid, hp, status)| (Some(pid), hp, status))
+        );
+        assert!(party
+            .iter()
+            .all(|mon| mon.hp_max == Some(100) && mon.level == Some(50)));
+        for ((at, old), (_, new)) in before.iter().zip(&battle.ram.0) {
+            for (i, _) in old.iter().zip(new).enumerate().filter(|(_, (a, b))| a != b) {
+                let place = (at + i as u32 - battle.game.party) as usize;
+                assert!(matches!(place / SLOT, 0 | 2));
+                assert!(matches!(place % SLOT, 0x158..0x15C | 0x160..0x162));
+            }
+        }
+        let after = battle.ram.0.clone();
+        let again = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(again, Ok(ids(&[])));
+        assert!(battle.ram.0 == after);
+        battle.reader.heal_party(&mut battle.ram).unwrap();
+        assert!(battle.read(11.0).party.iter().all(|mon| mon.hp == 100));
+        let healed = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(healed, Ok(ids(&[1, 3])));
+        assert_eq!(battle.read(12.0).party[0].hp, 0);
+    }
+}
+
+#[test]
+fn nobody_faints_when_the_moment_or_the_team_is_wrong() {
+    let gone = |pid| Sample { hp: 0, ..hurt(pid) };
+    let egg = |pid| Sample {
+        egg: true,
+        ..hurt(pid)
+    };
+    let full = [1, 2, 3, 4].map(hurt);
+    type Change = fn(&mut Battle);
+    let calm: Change = |_| {};
+    let cases: [(&[Sample], &[u32], Change); 11] = [
+        (&full, &[1, 2, 3, 4], calm),
+        (&[hurt(1), gone(2), egg(3)], &[1], calm),
+        (&[hurt(1)], &[1], calm),
+        (&[hurt(1), hurt(2), hurt(1), hurt(3)], &[1], calm),
+        (&[egg(1), hurt(2), hurt(3)], &[1], calm),
+        (&full, &[9], calm),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event, &[0x0880_3D00])
+        }),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event + 0xC, &[1])
+        }),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event + 0x10, &[0])
+        }),
+        (&full, &[1], |battle| battle.order([0, 1, 2, 3, 4, 4], 4)),
+        (&full, &[1], |battle| {
+            battle.add('a', hurt(1));
+            battle.add('x', hurt(12));
+            battle.groups(&["a", "x"], 0);
+        }),
+    ];
+    for layout in LAYOUTS {
+        for (i, (mons, lost, change)) in cases.iter().enumerate() {
+            let mut battle = team(layout, mons);
+            change(&mut battle);
+            let before = battle.ram.0.clone();
+            let done = battle.reader.faint_party(&mut battle.ram, &ids(lost));
+            assert_eq!(done, Ok(ids(&[])), "cas {i}");
+            assert!(battle.ram.0 == before, "cas {i}");
+        }
     }
 }

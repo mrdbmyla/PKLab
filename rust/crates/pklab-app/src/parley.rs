@@ -11,9 +11,11 @@ use pklab_coop::talk::Pose;
 use pklab_coop::text::Font;
 use pklab_coop::toast::{notice, Bubbles, Toasts};
 use pklab_net::client::SocialClient;
+use pklab_play::live::Glance;
+use pklab_play::{Core, Guest, Sight};
 use pklab_wire::clock::monotonic;
 use std::collections::{BTreeSet, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
@@ -113,12 +115,14 @@ struct Tools {
     souls: Toasts<Font>,
 }
 
-fn tools() -> Option<Tools> {
+fn font_file(name: &str) -> Option<Vec<u8>> {
     let folder = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-    let folder = Path::new(&folder).join("Fonts");
-    let read = |name: &str| std::fs::read(PathBuf::from(&folder).join(name)).ok();
-    let (plain, bold) = (read("tahoma.ttf")?, read("tahomabd.ttf")?);
-    let symbols = read("seguisym.ttf");
+    std::fs::read(Path::new(&folder).join("Fonts").join(name)).ok()
+}
+
+fn tools() -> Option<Tools> {
+    let (plain, bold) = (font_file("tahoma.ttf")?, font_file("tahomabd.ttf")?);
+    let symbols = font_file("seguisym.ttf");
     let regular: Vec<&[u8]> = [Some(&plain), symbols.as_ref()]
         .into_iter()
         .flatten()
@@ -404,6 +408,43 @@ impl Parley {
             area: [found.x, top, found.x + wide, top + tall],
             press: Press::Message(peer),
         });
+    }
+}
+
+pub struct Herald {
+    stage: Arc<Stage>,
+    deck: Arc<Deck>,
+    glance: Glance,
+    souls: Option<Toasts<Font>>,
+}
+
+impl Herald {
+    pub fn new(stage: &Arc<Stage>, deck: &Arc<Deck>, glance: &Glance) -> Self {
+        let font = font_file("tahoma.ttf").and_then(|plain| Font::new(&[&plain], 11));
+        Self {
+            stage: Arc::clone(stage),
+            deck: Arc::clone(deck),
+            glance: glance.clone(),
+            souls: font.map(|font| Toasts::new(font, SOUL_LASTS)),
+        }
+    }
+}
+
+impl Guest for Herald {
+    fn keys(&mut self, _: &mut dyn Core, keys: u32) -> u32 {
+        keys
+    }
+
+    fn paint(&mut self, _: &mut dyn Core, _: Sight, screen: &mut Screen) {
+        let Some(souls) = self.souls.as_mut().filter(|_| !self.deck.is_closed()) else {
+            return;
+        };
+        let is_shown = self.stage.layout().shown() && !self.glance.in_battle();
+        let mut notes = is_shown.then(|| self.deck.take_notes());
+        souls.feed(monotonic(), notes.as_mut());
+        if souls.latest().next().is_some() {
+            souls.show(screen, false, false);
+        }
     }
 }
 

@@ -8,6 +8,7 @@ use crate::order::{keys, Refusal, Wish};
 use crate::tracker::{BattleKind, Boxes, Seen, SoulPlace, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -123,10 +124,16 @@ struct Catch {
     safari: bool,
 }
 
+enum Storage<'a> {
+    Ds(&'a [u8]),
+    Ctr(&'static CtrGame, RefCell<&'a mut dyn ctr::Memory>),
+}
+
 #[derive(Default)]
 struct Console<'a> {
     zone: Option<u16>,
-    boxes: Option<(&'a [u8], u32)>,
+    in_field: Option<bool>,
+    boxes: Option<(Storage<'a>, u32)>,
     uncatchable: bool,
     handheld_capture: Option<bool>,
     handheld_boxes: Option<&'a [Mon]>,
@@ -638,7 +645,7 @@ impl State {
         };
         let console = Console {
             zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
-            boxes: Some((ram, at)),
+            boxes: Some((Storage::Ds(ram), at)),
             ..Console::default()
         };
         self.publish_from(console, scene, settings, host, now);
@@ -724,7 +731,12 @@ impl State {
             catch,
         };
         self.clock = None;
-        self.publish(scene, settings, host, now);
+        let console = Console {
+            in_field: Some(self.in_field && battle.is_none() && self.ctr.is_free(memory)),
+            boxes: Some((Storage::Ctr(game, RefCell::new(memory)), game.party)),
+            ..Console::default()
+        };
+        self.publish_from(console, scene, settings, host, now);
         let shown = self.minimap.bundle.is_some() && self.minimap.game == Some(game.key);
         if battle.is_some() && shown {
             return;
@@ -813,10 +825,6 @@ impl State {
         });
     }
 
-    fn publish(&mut self, scene: Scene, settings: &Settings, host: &mut dyn Host, now: f64) {
-        self.publish_from(Console::default(), scene, settings, host, now);
-    }
-
     fn publish_from(
         &mut self,
         console: Console,
@@ -859,9 +867,11 @@ impl State {
             text(bundle, "displayName").filter(|_| same)
         });
         let (source, reader) = (console.boxes, self.watch.reader.as_ref());
-        let matches = |targets: &HashMap<u32, u16>| {
-            let ((ram, party), reader) = source.zip(reader)?;
-            reader.boxed_matches(ram, party, targets)
+        let matches = |targets: &HashMap<u32, u16>| match source.as_ref()? {
+            (Storage::Ds(ram), party) => reader?.boxed_matches(ram, *party, targets),
+            (Storage::Ctr(game, memory), _) => {
+                game.boxed_matches(&mut **memory.borrow_mut(), targets)
+            }
         };
         let has_soul_map = catch.gen > 3 || self.minimap.place.is_some();
         let soul = SoulPlace {
@@ -869,9 +879,9 @@ impl State {
                 .or_else(|| with_bundle(bundle.as_ref().filter(|_| has_soul_map), soul_zone))
                 .filter(|_| !console.uncatchable),
             label: label.as_deref(),
-            in_field: self.in_field,
-            boxes: source.map(|(_, party)| Boxes {
-                party,
+            in_field: console.in_field.unwrap_or(self.in_field),
+            boxes: source.as_ref().map(|(_, party)| Boxes {
+                party: *party,
                 matches: &matches,
             }),
         };
@@ -1220,8 +1230,13 @@ mod tests {
                 },
             };
             self.now += 1.0;
-            self.state
-                .publish(scene, &settings, &mut Fixed(false), self.now);
+            self.state.publish_from(
+                Console::default(),
+                scene,
+                &settings,
+                &mut Fixed(false),
+                self.now,
+            );
             serde_json::from_slice(self.state.output().unwrap()).unwrap()
         }
     }

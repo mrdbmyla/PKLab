@@ -1,13 +1,17 @@
+use super::battle::find_table;
 use super::decode::{crypt, decode, STATS, STATS_SIZE};
 use super::memory::{block, store, Memory};
-use super::reader::{places, Reader, PARTY_MON};
+use super::order::Rest;
+use super::reader::{places, Reader, PARTY_MON, SLOT};
 use super::Game;
 use crate::bytes::{array, u16_at, u32_at};
+use crate::mon::{identity, Mon};
 use crate::nds::Cheat;
 use crate::tables::CTR_EXP_CODE;
 use pklab_save::data::move_pp;
 use pklab_save::pk::{pk6_decrypt, pk6_encrypt, PK6_BOX};
 use regex::bytes::Regex;
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 const CODE: u32 = 0x30_0000;
@@ -181,6 +185,53 @@ impl Reader {
             return Err(Failure::NoParty);
         }
         Ok(())
+    }
+
+    pub fn faint_party(
+        &self,
+        memory: &mut dyn Memory,
+        identities: &BTreeSet<String>,
+    ) -> Result<BTreeSet<String>, Failure> {
+        let game = self.game.ok_or(Failure::NoGame)?;
+        let mut done = BTreeSet::new();
+        let Ok(rest) = Rest::read(memory, game) else {
+            return Ok(done);
+        };
+        let mut team = vec![];
+        for place in &rest.order {
+            let at = game.party + (SLOT * place) as u32;
+            let raw = block(memory, at, PARTY_MON).ok_or(Failure::Read)?;
+            let mon = decode(&raw, STATS).ok_or(Failure::Read)?;
+            team.push((at, identity(&mon), mon, raw));
+        }
+        let stays = |(_, id, mon, _): &(u32, String, Mon, Vec<u8>)| {
+            !identities.contains(id) && !mon.egg && mon.hp > 0
+        };
+        if !team.iter().any(stays) {
+            return Ok(done);
+        }
+        let lost = team.iter().filter(|(_, id, mon, _)| {
+            let twins = team.iter().filter(|(_, other, ..)| other == id).count();
+            identities.contains(id) && twins == 1 && !mon.egg && mon.hp > 0
+        });
+        let mut lost = lost.peekable();
+        if lost.peek().is_none() || find_table(memory, game).is_some() {
+            return Ok(done);
+        }
+        if !rest.guard(memory, game) {
+            return Err(Failure::Write);
+        }
+        for (at, id, _, raw) in lost {
+            let stats = raw.get(STATS..STATS + STATS_SIZE).ok_or(Failure::Read)?;
+            let seed = u32_at(raw, 0).ok_or(Failure::Read)?;
+            let mut stats = crypt(stats, seed);
+            if let [a, b, _, _, hp, ..] = stats.as_chunks_mut::<2>().0 {
+                (*a, *b, *hp) = ([0; 2], [0; 2], [0; 2]);
+            }
+            written(memory, at + STATS as u32, &crypt(&stats, seed))?;
+            done.insert(id.clone());
+        }
+        Ok(done)
     }
 
     pub fn cheat(&self, memory: &mut dyn Memory, cheat: Cheat) -> Done {

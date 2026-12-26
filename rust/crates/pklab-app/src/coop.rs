@@ -1,6 +1,7 @@
 use crate::app::App;
+use crate::crew::{self, is_apart, SOUL_ONLY};
 use crate::py::{self, Outcome};
-use crate::{crew, gate, settings, social, spectate, trades};
+use crate::{gate, settings, social, spectate, trades};
 use pklab_net::client::{expected_rom, CoopRequest};
 use pklab_net::trade_any::gen_of;
 use pklab_wire::error::{refuse, Error, Result};
@@ -17,15 +18,9 @@ pub fn identity(rom: &str) -> Result<(&'static str, &'static str)> {
         return refuse("coop_rom_required");
     }
     let found = pklab_rom::rom_finder::identify_file(Path::new(rom));
-    let Some((engine, game, gen)) = found.and_then(|(engine, game)| {
-        let gen = gen_of(game)?;
-        Some((engine, game, gen))
-    }) else {
+    let Some((engine, game)) = found.filter(|(_, game)| gen_of(game).is_some()) else {
         return refuse("coop_incompatible_rom");
     };
-    if gen > 5 {
-        return refuse("coop_3ds_paused");
-    }
     Ok((game, engine))
 }
 
@@ -40,7 +35,10 @@ fn validate(data: &Value) -> Result<Dict> {
             return refuse("coop_incompatible_rom");
         }
     }
-    Ok(Dict::new().with("game", game).with("engine", engine))
+    Ok(Dict::new()
+        .with("game", game)
+        .with("engine", engine)
+        .with("soulOnly", is_apart(game)))
 }
 
 fn list(app: &App) -> Result<Dict> {
@@ -68,12 +66,7 @@ fn enter(app: &App, action: &str, data: &Value) -> Result<Dict> {
     let game = game.map_or(Some("POKEMON W2"), Value::as_str);
     let expected = game.and_then(expected_rom);
     let Some(expected) = expected else {
-        let paused = game.and_then(gen_of).is_some_and(|gen| gen > 5);
-        return refuse(if paused {
-            "coop_3ds_paused"
-        } else {
-            "coop_incompatible_rom"
-        });
+        return refuse("coop_incompatible_rom");
     };
     let nonce = gate::new_run().map_err(Error::Storage)?;
     let request = CoopRequest {
@@ -86,6 +79,60 @@ fn enter(app: &App, action: &str, data: &Value) -> Result<Dict> {
         ..CoopRequest::default()
     };
     app.social.coop_request(action, request)
+}
+
+fn plan(app: &App, made: Dict) -> Result<Dict> {
+    let row = made.get("session").as_dict();
+    let session = row.and_then(|row| row.get("id").as_str());
+    let session = session.ok_or(Error::Crash("session"))?;
+    let ask = Dict::new()
+        .with("action", "coop_soul_plan")
+        .with("session", session);
+    app.social.request(&ask, None, None).inspect_err(|_| {
+        let request = CoopRequest {
+            session: Some(session),
+            ..CoopRequest::default()
+        };
+        if let Err(error) = app.social.coop_request("coop_close", request) {
+            app.log.write(&format!("[Coop] {error}"));
+        }
+    })
+}
+
+fn create(app: &App, data: &Value) -> Result<Dict> {
+    let is_soul = data.get("soul") == Some(&Value::Bool(true));
+    if !is_soul && text(data, "game").is_some_and(is_apart) {
+        return refuse(SOUL_ONLY);
+    }
+    let made = enter(app, "coop_create", data)?;
+    if !is_soul {
+        return Ok(made);
+    }
+    let planned = plan(app, made.clone())?;
+    Ok(made.merge(planned))
+}
+
+fn join(app: &App, data: &Value) -> Result<Dict> {
+    if text(data, "game").is_some_and(is_apart) {
+        let found = app
+            .social
+            .coop_request("coop_list", CoopRequest::default())?;
+        let session = text(data, "session").unwrap_or_default();
+        let mut rows = found.get("sessions").as_list().unwrap_or(&[]).iter();
+        let row = rows.find_map(|row| {
+            row.as_dict()
+                .filter(|row| row.get("id").equals_str(session))
+        });
+        if row.is_some_and(|row| !row.get("soulPlanned").truthy()) {
+            return refuse(SOUL_ONLY);
+        }
+    }
+    enter(app, "coop_join", data)
+}
+
+fn is_aside(app: &App, data: &Value) -> bool {
+    let deck = app.live.deck().filter(|deck| deck.apart);
+    deck.is_some_and(|deck| text(data, "session") == Some(&deck.session))
 }
 
 fn sent(app: &App, action: &str, data: &Value) -> Result<Dict> {
@@ -142,15 +189,17 @@ fn menu(app: &App, data: &Value) -> Outcome<Result<Dict>> {
             Ok(Dict::new().with("partners", crew::listed(&shown.unwrap_or_default())))
         }
         "spectate_list" => Ok(spectate::list(app)),
+        "spectate_chat" if is_aside(app, data) => refuse(SOUL_ONLY),
         "spectate_chat" => spectate::chat(app, data),
         "validate" => validate(data),
         "list" => list(app),
-        "create" => enter(app, "coop_create", data),
-        "join" => enter(app, "coop_join", data),
+        "create" => create(app, data),
+        "join" => join(app, data),
         "invite" => sent(app, "coop_invite", data),
         "kick" => sent(app, "coop_kick", data),
         "close" => sent(app, "coop_close", data),
         _ if action.starts_with("soul_") => soul(app, action, data),
+        _ if action.starts_with("trade_") && is_aside(app, data) => refuse(SOUL_ONLY),
         _ if action.starts_with("trade_") => trades::menu(app, &social::wire(data)?),
         _ => refuse("invalid"),
     })

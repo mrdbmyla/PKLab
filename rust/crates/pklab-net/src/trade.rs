@@ -289,7 +289,7 @@ impl Trades {
             return refuse("coop_incompatible_rom");
         };
         if gen >= 6 {
-            return refuse("coop_3ds_paused");
+            return refuse("coop_3ds_soul_only");
         }
         if found != game {
             return refuse("coop_incompatible_rom");

@@ -9917,11 +9917,12 @@ document.addEventListener("keydown", e => {
                 <button id="socialHostClose" class="social-icon-btn" type="button" data-social-label="Fermer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </header>
             <div class="social-host-body">
-                <div id="socialHostMode" class="social-host-mode" role="radiogroup" aria-labelledby="socialHostModeLabel">
+                <div id="socialHostMode" class="social-host-mode" role="radiogroup" aria-labelledby="socialHostModeLabel" aria-describedby="socialHostApart">
                     <span id="socialHostModeLabel" class="social-label" data-social-text="Mode"></span>
                     <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="coop" checked><img src="/data/ui/balls/friend_ball.png" alt="" draggable="false"><span><b data-social-text="Coop"></b><small data-social-text="Jusqu’à 4 joueurs"></small></span></label>
                     <label class="social-mode-opt"><input type="radio" name="socialHostMode" value="soul"><img src="/data/ui/balls/love_ball.png" alt="" draggable="false"><span><b>Soul Link</b><small data-social-text="2 à 4 joueurs : les captures d’une même zone sont liées"></small></span></label>
                 </div>
+                <p id="socialHostApart" class="social-muted social-host-apart" data-social-text="Sur 3DS, seul le Soul Link est possible : chacun joue sa partie. Pas de marche à deux, d'échange ni de spectateur." hidden></p>
                 <div id="socialHostRules" class="social-host-rules" hidden>
                     <span class="social-label" data-social-text="Règles Soul Link (optionnelles)"></span>
                     <label><input type="checkbox" name="socialHostRule" value="legend"><span data-social-text="Un seul légendaire par équipe et par joueur"></span></label>
@@ -9934,6 +9935,7 @@ document.addEventListener("keydown", e => {
                 <div id="socialHostFriends" class="social-host-friends"></div>
                 <p class="social-muted" data-social-text="Chaque ami reçoit l’invitation en message privé et peut l’accepter ou la refuser. Chacun joue sur sa ROM et garde sa sauvegarde."></p>
             </div>
+            <p id="socialHostStatus" class="social-host-status" role="alert"></p>
             <footer class="social-host-foot">
                 <button id="socialHostCancel" class="bar-btn" type="button" data-social-text="Annuler"></button>
                 <button id="socialHostSend" class="bar-btn social-primary" type="submit" disabled></button>

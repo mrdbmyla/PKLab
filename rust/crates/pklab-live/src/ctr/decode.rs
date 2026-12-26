@@ -7,6 +7,7 @@ use pklab_save::pk::{pk6_decrypt, pk6_sum_ok, PK6_BOX};
 pub const STATS: usize = 0x158;
 pub const STATS_SIZE: usize = 28;
 pub const LAST_SPECIES: u16 = 807;
+pub(super) const EGG: u32 = 1 << 30;
 const SHINY_THRESHOLD: u32 = 16;
 
 pub(super) fn crypt(data: &[u8], mut seed: u32) -> Vec<u8> {
@@ -38,6 +39,7 @@ pub fn decode(raw: &[u8], stats_at: usize) -> Option<Mon> {
     let pid = u32_at(&pk, 0x18)?;
     let [slot] = array(&pk, 0x15)?;
     let [nature, look, hp_ev, atk_ev, def_ev, spe_ev, spa_ev, spd_ev] = array(&pk, 0x1C)?;
+    let genes = u32_at(&pk, 0x74)?;
     let halves = (pid >> 16) ^ (pid & 0xFFFF);
     Some(Mon {
         species,
@@ -47,7 +49,7 @@ pub fn decode(raw: &[u8], stats_at: usize) -> Option<Mon> {
         hp_max: Some(hp_max),
         ability: slot_ability(species, slot),
         nature: nature_name(nature),
-        genes: Some(Genes::Ivs(individual_values(u32_at(&pk, 0x74)?))),
+        genes: Some(Genes::Ivs(individual_values(genes))),
         evs: Some(Spread {
             hp: hp_ev,
             atk: atk_ev,
@@ -66,6 +68,7 @@ pub fn decode(raw: &[u8], stats_at: usize) -> Option<Mon> {
             1 => Some(Sex::Female),
             _ => None,
         },
+        egg: genes & EGG != 0,
         ..Mon::default()
     })
 }
