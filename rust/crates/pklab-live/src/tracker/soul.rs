@@ -179,7 +179,8 @@ impl Tracker {
 
     pub(super) fn soul_sees(&mut self, party: &[&Mon]) {
         let mut found: Vec<(String, u16)> = vec![];
-        for mon in party.iter().filter(|mon| mon.pid.is_some() && mon.hp > 0) {
+        let alive = |mon: &&&Mon| mon.pid.is_some() && mon.hp > 0 && !mon.egg;
+        for mon in party.iter().filter(alive) {
             let id = identity(mon);
             match found.iter_mut().find(|(known, _)| *known == id) {
                 Some((_, species)) => *species = mon.species,

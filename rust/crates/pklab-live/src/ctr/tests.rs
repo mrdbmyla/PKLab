@@ -82,6 +82,7 @@ struct Sample {
     status: u32,
     evs: [u8; 6],
     name: &'static str,
+    egg: bool,
 }
 
 const MON: Sample = Sample {
@@ -94,6 +95,7 @@ const MON: Sample = Sample {
     status: 0,
     evs: [0; 6],
     name: "Pikachu",
+    egg: false,
 };
 
 fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
@@ -105,6 +107,7 @@ fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
     pk[0x0E..0x10].copy_from_slice(&mon.trainer.1.to_le_bytes());
     pk[0x18..0x1C].copy_from_slice(&mon.pid.to_le_bytes());
     pk[0x1E..0x24].copy_from_slice(&mon.evs);
+    pk[0x77] = u8::from(mon.egg) << 6;
     for (at, unit) in (0x40..).step_by(2).zip(mon.name.encode_utf16()) {
         pk[at..at + 2].copy_from_slice(&unit.to_le_bytes());
     }
@@ -270,6 +273,23 @@ impl Battle {
         let foes: Vec<(String, Mon)> = foes.map(|(i, foe)| ((i + 1).to_string(), foe)).collect();
         let shown = visible_foes(&foes, Some(BattleKind::Trainer)).into_iter();
         shown.map(|i| (foes[i].1.species, foes[i].1.hp)).collect()
+    }
+}
+
+#[test]
+fn an_egg_of_the_party_is_known_as_one() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        let egg = Sample {
+            pid: 2,
+            egg: true,
+            ..MON
+        };
+        battle.party(&[MON, egg]);
+        let party = battle.read(10.0).party;
+        let eggs: Vec<bool> = party.iter().map(|mon| mon.egg).collect();
+        assert_eq!(eggs, [false, true]);
+        assert_eq!(party[0].genes, party[1].genes);
     }
 }
 

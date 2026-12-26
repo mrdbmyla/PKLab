@@ -75,6 +75,7 @@ pub struct Mon {
     pub ability_id: Option<u8>,
     pub pp_max: Option<[u8; 4]>,
     pub sex: Option<Sex>,
+    pub egg: bool,
 }
 
 pub fn identity(mon: &Mon) -> String {
