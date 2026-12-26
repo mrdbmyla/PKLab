@@ -960,3 +960,110 @@ fn an_escape_misses_the_zone_once_the_player_walks_again() {
         assert_eq!(run.met(), row("miss"));
     }
 }
+
+fn ids(pids: &[u32]) -> BTreeSet<String> {
+    pids.iter().map(|pid| format!("p{pid}")).collect()
+}
+
+fn hurt(pid: u32) -> Sample {
+    Sample {
+        pid,
+        hp: 5,
+        status: 1,
+        ..MON
+    }
+}
+
+fn team(layout: (&str, u32), mons: &[Sample]) -> Battle {
+    let mut battle = Battle::new(layout);
+    free(&mut battle);
+    battle.party(mons);
+    battle.order([0, 1, 2, 3, 4, 5], mons.len() as u32);
+    battle
+}
+
+#[test]
+fn a_lost_partner_faints_and_nothing_else_moves() {
+    for layout in LAYOUTS {
+        let mut battle = team(layout, &[1, 2, 3, 4].map(hurt));
+        battle.order([2, 0, 3, 1, 4, 5], 4);
+        let before = battle.ram.0.clone();
+        let lost = ids(&[3, 1, 99]);
+        let done = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(done, Ok(ids(&[1, 3])));
+        let party = battle.read(10.0).party;
+        let seen: Vec<_> = party
+            .iter()
+            .map(|mon| (mon.pid, mon.hp, mon.status))
+            .collect();
+        let wanted = [(3, 0, 0), (1, 0, 0), (4, 5, 0x40), (2, 5, 0x40)];
+        assert_eq!(
+            seen,
+            wanted.map(|(pid, hp, status)| (Some(pid), hp, status))
+        );
+        assert!(party
+            .iter()
+            .all(|mon| mon.hp_max == Some(100) && mon.level == Some(50)));
+        for ((at, old), (_, new)) in before.iter().zip(&battle.ram.0) {
+            for (i, _) in old.iter().zip(new).enumerate().filter(|(_, (a, b))| a != b) {
+                let place = (at + i as u32 - battle.game.party) as usize;
+                assert!(matches!(place / SLOT, 0 | 2));
+                assert!(matches!(place % SLOT, 0x158..0x15C | 0x160..0x162));
+            }
+        }
+        let after = battle.ram.0.clone();
+        let again = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(again, Ok(ids(&[])));
+        assert!(battle.ram.0 == after);
+        battle.reader.heal_party(&mut battle.ram).unwrap();
+        assert!(battle.read(11.0).party.iter().all(|mon| mon.hp == 100));
+        let healed = battle.reader.faint_party(&mut battle.ram, &lost);
+        assert_eq!(healed, Ok(ids(&[1, 3])));
+        assert_eq!(battle.read(12.0).party[0].hp, 0);
+    }
+}
+
+#[test]
+fn nobody_faints_when_the_moment_or_the_team_is_wrong() {
+    let gone = |pid| Sample { hp: 0, ..hurt(pid) };
+    let egg = |pid| Sample {
+        egg: true,
+        ..hurt(pid)
+    };
+    let full = [1, 2, 3, 4].map(hurt);
+    type Change = fn(&mut Battle);
+    let calm: Change = |_| {};
+    let cases: [(&[Sample], &[u32], Change); 11] = [
+        (&full, &[1, 2, 3, 4], calm),
+        (&[hurt(1), gone(2), egg(3)], &[1], calm),
+        (&[hurt(1)], &[1], calm),
+        (&[hurt(1), hurt(2), hurt(1), hurt(3)], &[1], calm),
+        (&[egg(1), hurt(2), hurt(3)], &[1], calm),
+        (&full, &[9], calm),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event, &[0x0880_3D00])
+        }),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event + 0xC, &[1])
+        }),
+        (&full, &[1], |battle| {
+            battle.ram.put32(battle.game.event + 0x10, &[0])
+        }),
+        (&full, &[1], |battle| battle.order([0, 1, 2, 3, 4, 4], 4)),
+        (&full, &[1], |battle| {
+            battle.add('a', hurt(1));
+            battle.add('x', hurt(12));
+            battle.groups(&["a", "x"], 0);
+        }),
+    ];
+    for layout in LAYOUTS {
+        for (i, (mons, lost, change)) in cases.iter().enumerate() {
+            let mut battle = team(layout, mons);
+            change(&mut battle);
+            let before = battle.ram.0.clone();
+            let done = battle.reader.faint_party(&mut battle.ram, &ids(lost));
+            assert_eq!(done, Ok(ids(&[])), "cas {i}");
+            assert!(battle.ram.0 == before, "cas {i}");
+        }
+    }
+}

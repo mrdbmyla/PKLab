@@ -27,6 +27,30 @@ fn free_event(memory: &mut dyn Memory, game: &Game) -> Result<Vec<u8>, Refusal> 
     Ok(event)
 }
 
+pub(super) struct Rest {
+    event: Vec<u8>,
+    list: Vec<u8>,
+    pub order: Vec<usize>,
+}
+
+impl Rest {
+    pub fn read(memory: &mut dyn Memory, game: &Game) -> Result<Self, Refusal> {
+        let event = free_event(memory, game)?;
+        let list = block(memory, game.party - LIST_BACK, LIST_SIZE).ok_or(Refusal::Unknown)?;
+        let order = listed(game, &list).ok_or(Refusal::Unknown)?;
+        Ok(Self { event, list, order })
+    }
+
+    pub fn hold(&self, memory: &mut dyn Memory, game: &Game, list: &[u8]) -> bool {
+        memory.write(game.event - EVENT_BACK, &self.event)
+            && memory.write(game.party - LIST_BACK, list)
+    }
+
+    pub fn guard(&self, memory: &mut dyn Memory, game: &Game) -> bool {
+        self.hold(memory, game, &self.list)
+    }
+}
+
 impl Reader {
     pub fn is_free(&self, memory: &mut dyn Memory) -> bool {
         let game = self.game();
@@ -35,13 +59,9 @@ impl Reader {
 
     pub fn reorder(&self, memory: &mut dyn Memory, wish: &Wish) -> Result<(), Refusal> {
         let game = self.game().ok_or(Refusal::NoPlayer)?;
-        let event_at = game.event - EVENT_BACK;
-        let event = free_event(memory, game)?;
-        let list_at = game.party - LIST_BACK;
-        let list = block(memory, list_at, LIST_SIZE).ok_or(Refusal::Unknown)?;
-        let order = listed(game, &list).ok_or(Refusal::Unknown)?;
+        let rest = Rest::read(memory, game)?;
         let mut party: Vec<Mon> = vec![];
-        for place in &order {
+        for place in &rest.order {
             let raw = block(memory, game.party + (SLOT * place) as u32, PARTY_MON);
             let mon = raw.and_then(|raw| decode(&raw, STATS));
             party.push(mon.ok_or(Refusal::Unknown)?);
@@ -50,11 +70,11 @@ impl Reader {
         if !is_moved(&plan) {
             return Ok(());
         }
-        let words = list.get(..4 * PLACES).ok_or(Refusal::Unknown)?;
+        let words = rest.list.get(..4 * PLACES).ok_or(Refusal::Unknown)?;
         let words = shuffled(words, 4, &plan).ok_or(Refusal::Invalid)?;
-        let count = list.get(4 * PLACES..).ok_or(Refusal::Unknown)?;
+        let count = rest.list.get(4 * PLACES..).ok_or(Refusal::Unknown)?;
         let new = [&words, count].concat();
-        let written = memory.write(event_at, &event) && memory.write(list_at, &new);
+        let written = rest.hold(memory, game, &new);
         written.then_some(()).ok_or(Refusal::Write)
     }
 }

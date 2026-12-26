@@ -426,7 +426,23 @@ fn request(link: &Link, text: String) -> Result<(), String> {
     link.call(move |cabin| cabin.request(&text))?.map(drop)
 }
 
+fn faint_ctr(link: &Link, identities: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+    for _ in 0..ATTEMPTS {
+        let mut draft = CtrDraft::new(link);
+        let mut reader = ctr::Reader::default();
+        reader.watch(link.title(), unix_now())?;
+        let done = reader.faint_party(&mut draft, identities).ok()?;
+        if draft.apply().ok()? {
+            return Some(done);
+        }
+    }
+    None
+}
+
 fn faint_in(link: &Link, identities: &BTreeSet<String>) -> Option<BTreeSet<String>> {
+    if link.model() == Model::Nintendo3Ds {
+        return faint_ctr(link, identities);
+    }
     for _ in 0..ATTEMPTS {
         let mut draft = Draft::take(link).ok()?;
         let game = nds::Game::detect(&draft.ram)?;
@@ -468,6 +484,10 @@ impl Glance {
         }
         if self.in_battle() {
             return 0;
+        }
+        let link = self.0.target();
+        if link.model() == Model::Nintendo3Ds {
+            return faint_ctr(&link, identities).map_or(0, |done| done.len());
         }
         let done = RefCell::default();
         let written = self.0.act_ds(|reader, ram, party| {
@@ -679,16 +699,21 @@ mod tests {
     use crate::{Cartridge, Core, Game};
     use pklab_emu::{Emulator, Error, Frame};
     use pklab_live::ctr::Memory;
+    use pklab_save::pk::pk6_encrypt;
 
     const BASE: u32 = 0x0800_0000;
+    const PARTY: u32 = 0x08CE_1CE8;
+    const SLOT: usize = 0x1E4;
 
     #[derive(Clone)]
-    struct Toy(Vec<u8>);
+    struct Toy(Vec<(u32, Vec<u8>)>);
 
     impl Toy {
-        fn place(&self, address: u32, size: usize) -> Option<std::ops::Range<usize>> {
-            let from = address.checked_sub(BASE)? as usize;
-            Some(from..from + size).filter(|range| range.end <= self.0.len())
+        fn cell(&mut self, address: u32, size: usize) -> Option<&mut [u8]> {
+            self.0.iter_mut().find_map(|(start, data)| {
+                let from = address.checked_sub(*start)? as usize;
+                data.get_mut(from..from + size)
+            })
         }
     }
 
@@ -710,15 +735,15 @@ mod tests {
         fn take_audio(&mut self, _: &mut Vec<i16>) {}
 
         fn read(&mut self, address: u32, out: &mut [u8]) {
-            match self.place(address, out.len()) {
-                Some(range) => out.copy_from_slice(&self.0[range]),
+            match self.cell(address, out.len()) {
+                Some(cell) => out.copy_from_slice(cell),
                 None => out.fill(0),
             }
         }
 
         fn write(&mut self, address: u32, data: &[u8]) {
-            if let Some(range) = self.place(address, data.len()) {
-                self.0[range].copy_from_slice(data);
+            if let Some(cell) = self.cell(address, data.len()) {
+                cell.copy_from_slice(data);
             }
         }
 
@@ -731,12 +756,11 @@ mod tests {
         }
 
         fn save_state(&mut self) -> Result<Vec<u8>, Error> {
-            Ok(self.0.clone())
+            Err(Error::BadState("toy"))
         }
 
-        fn load_state(&mut self, data: &[u8]) -> Result<(), Error> {
-            self.0 = data.to_vec();
-            Ok(())
+        fn load_state(&mut self, _: &[u8]) -> Result<(), Error> {
+            Err(Error::BadState("toy"))
         }
     }
 
@@ -746,15 +770,71 @@ mod tests {
         }
 
         fn is_mapped(&self, address: u32, size: usize) -> bool {
-            self.place(address, size).is_some()
+            self.clone().cell(address, size).is_some()
         }
     }
 
     fn toy() -> Game {
-        let ram: Vec<u8> = (0..64).collect();
+        started(vec![(BASE, (0..64).collect())])
+    }
+
+    fn started(ram: Vec<(u32, Vec<u8>)>) -> Game {
         let build = move || Ok(Box::new(Toy(ram.clone())) as Box<dyn Core>);
         let cartridge = Cartridge::with_core(Model::Nintendo3Ds, build);
         Game::start(&cartridge, None).unwrap()
+    }
+
+    fn stored(pid: u32) -> Vec<u8> {
+        let mut pk = vec![0; 232];
+        pk[..4].copy_from_slice(&pid.to_le_bytes());
+        pk[8] = 25;
+        pk[0x18..0x1C].copy_from_slice(&pid.to_le_bytes());
+        let mut raw = pk6_encrypt(&pk).unwrap();
+        raw.resize(SLOT, 0);
+        raw[0x158..0x174].copy_from_slice(&stats(pid, 40));
+        raw
+    }
+
+    fn stats(pid: u32, hp: u8) -> Vec<u8> {
+        let mut stats = [0; 28];
+        (stats[4], stats[8], stats[10]) = (50, hp, 40);
+        let mut seed = pid;
+        for pair in stats.as_chunks_mut::<2>().0 {
+            seed = seed.wrapping_mul(0x41C6_4E6D).wrapping_add(0x6073);
+            *pair = (u16::from_le_bytes(*pair) ^ (seed >> 16) as u16).to_le_bytes();
+        }
+        stats.to_vec()
+    }
+
+    #[test]
+    fn a_lost_partner_faints_in_a_3ds_game_and_once_more_after_a_heal() {
+        let words = |words: &[u32]| -> Vec<u8> {
+            words.iter().flat_map(|word| word.to_le_bytes()).collect()
+        };
+        let mut list = words(&[0, 1, 2, 3, 4, 5].map(|i| PARTY - 0x40 + SLOT as u32 * i));
+        list.extend([2, 0, 0, 0]);
+        let mut party = [stored(7), stored(8)].concat();
+        party.resize(6 * SLOT, 0);
+        let event = 0x08C6_701C;
+        let state = words(&[4, 0x20, 0, 0, 0, 0, 0, 0, 0, event, 0, 0, 0x5544]);
+        let game = started(vec![
+            (PARTY - 0x8C, list),
+            (PARTY, party),
+            (event - 0x20, state),
+            (0x081F_0000, vec![0; 0x3_0000]),
+        ]);
+        let link = game.link();
+        let ids = |pids: &[u32]| pids.iter().map(|pid| format!("p{pid}")).collect();
+        let hp = || link.read(PARTY + 0x158, 28).unwrap();
+        for _ in 0..2 {
+            assert_eq!(faint_in(link, &ids(&[7])), Some(ids(&[7])));
+            assert_eq!(hp(), stats(7, 0));
+            assert_eq!(faint_in(link, &ids(&[7])), Some(ids(&[])));
+            game_writes(link, PARTY + 0x158, &stats(7, 40));
+        }
+        game_writes(link, event, &[0, 0x3D, 0x80, 8]);
+        assert_eq!(faint_in(link, &ids(&[7])), Some(ids(&[])));
+        assert_eq!(hp(), stats(7, 40));
     }
 
     fn game_writes(link: &Link, at: u32, new: &[u8]) {
