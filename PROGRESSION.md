@@ -1,6 +1,15 @@
 # PKLab — 26/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
+## Soul Link partout (26/12, EN COURS, Rust seulement)
+- Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES », avec toutes les IA disponibles (Qwen, Claude, Codex).
+- Fait : K.O. automatique du Pokémon lié sur les 9 jeux DS (fa563c5), jamais en combat, menu ou script (Noire 2/Blanche 2 gardent leur règle d'origine, hors combat seulement) ; jamais le dernier Pokémon vivant (f9d4cd3). 24 tests nds OK, clippy OK. NON testé en jeu hors Noire 2/Blanche 2.
+- En cours, Claude, dans C:\pkmn\rust : 3DS, tranches 1 à 5 (écriture gardée, œufs, boîtes, « sur la carte », K.O.). Session 3DS encore fermée. Reste ensuite : session limitée au Soul Link (net/client.rs, app/coop.rs, routes.rs, play.rs, crew.rs), page data/social.js, règles légendaires 6G/7G et type Fée (net/soul_link.rs).
+- En cours, Codex, dans la copie git D:\pklab_cache\wt_gb (branche soul-gb, à fusionner dans main) : 2G et 3G (zone, starter 2G, capture prouvée, PC, K.O.).
+- Boîtes 3DS en mémoire vérifiées sur états rapides : Y 0x08C861B8, RO 0x08C9A144 (31x30), Soleil 0x330D9838, Ultra-Soleil 0x33015AB0 (32x30), pas de 232 octets. Relais : pas de mise à jour nécessaire d'après le code ; version réellement en ligne NON vérifiée.
+- Ensuite : fusion, relecture croisée des écritures mémoire, essais en jeu avec joueur simulé, exe, envoi.
+- Disque C presque plein (6 Go) : toujours CARGO_TARGET_DIR sur D:\pklab_cache (rust_target, rust_target_gb). C:\pkmn\_3dstest\rust_target occupe 148 Go, cache de compilation, suppression à demander à l'utilisateur.
+
 ## Portage en Rust (25/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
 - Commité, NON poussé (`git log origin/main..`) : données, sauvegardes, ROMs, lecture en direct, émulateurs GB/GBA/DS/3DS, moteur de partie, chasse x4 (3DS comprise), réseau, relais (NON déployé), fenêtre `pklab-app`, mise à jour branchée (f57b728), coop à deux 2G à 5G : marche, décors DS, échanges, dialogues dans le jeu (f69e943).
 - Commité le 25/12 : image de bibliothèque toutes les 20 s (58b7c42), corbeille Linux sans `gio` (410cc47, partie Linux NON compilée).
