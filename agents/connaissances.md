@@ -313,3 +313,12 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - 4G, remplaçant tardif : après 3 recherches ratées un Pokémon n'était plus jamais cherché, donc jamais actif s'il entrait plus tard. Essayer d'abord les emplacements de combat déjà connus (`self.live.values()`), sans nouvelle recherche en RAM. La référence `live_nds.json.gz` a été corrigée pour cela (33 lectures : `stages`/`active` seulement) ; `oracle/live_nds.py` (Python) redonnerait l'ancien défaut.
 - 3DS, options écrites dans `<ROM>.exefsdir/code.ips` (level cap, natures) : l'émulateur Rust ne les chargeait pas avant 65c65f4. Contrôle sans jouer : ouvrir la ROM avec `Nintendo3Ds::open` et comparer chaque enregistrement IPS à la mémoire (0x100000 + position). Vu sur Y et Ultra-Soleil Hardcore.
 - rfd sous Windows écrit `*.<ext>` : un fichier sans extension (`main` de Checkpoint) n'apparaît que sous « Tous les fichiers » ; ce filtre passe donc en premier pour les sauvegardes.
+
+## Rust : vitesse, options et tests (26/12/2026)
+- Accéléré : ne pas dessiner les images qui ne seront pas montrées rapporte +26 à +75 % (GB, GBA, DS), rien de net en 3DS. Gardes nécessaires : vitesse x1, pause, Super Game Boy, écran A de la DS pendant une capture d'image.
+- Chaussures 4G : patcher les appels du code de marche, pas la fonction de test, qui sert aussi à un script.
+- Test qui compare deux consoles GB avec horloge : `rtc_last_latch` est lu au `reset`. Fixer `rtc_time_fn` PUIS refaire `reset`, sinon échec environ une fois sur cinq (un octet, une seconde).
+- Lancer les tests des cœurs en debug, pas seulement en release : les débordements n'arrêtent qu'en debug.
+- `cargo.py check` s'arrête au premier paquet en échec : finir par `cargo.py test --quiet --no-fail-fast`.
+- Ajouter une traduction utilisée par le rapport change les sommes `txt` anglaises et espagnoles de `corpus_rust.json` : `_3dstest/options/langues.py` les recalcule en vérifiant que ROM et journal sont identiques.
+- Bancs `*_fen.py` : `PKLAB_EXE_ESSAI=D:\PKLabRustTarget\propre\release\PKLab.exe` (l'ancien chemin `rust_target/app` n'existe plus), `PKLAB_EXE_FINAL` = exe à essayer.

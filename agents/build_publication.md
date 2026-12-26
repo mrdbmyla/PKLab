@@ -7,3 +7,4 @@
 - Publier : monter `APP_VERSION` (`app/paths.py`), reconstruire, préparer la release ; l'utilisateur pousse et publie. L'action GitHub « VirusTotal du site » met le site à jour.
 - Fichiers du site modifiés : les recopier dans `C:\pkmn\github\docs` et `C:\pkmn\site_pklab`.
 - Traductions : lignes `FR<TAB>cible` dans `data/i18n_en_ui.tsv` / `i18n_es_ui.tsv` (CRLF), puis `python app/build_i18n.py C:/pkmn/_pokeapi_csv`.
+- Exe Rust : `python -B _3dstest\propre_d.py <dossier exe précédent> <nouveau dossier>` (clone de HEAD et cible sur D:, ressources non suivies reprises de l'exe précédent), puis `demandes_fen.py` et `page_fen.py`, puis envoi.
