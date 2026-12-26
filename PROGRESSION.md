@@ -1,14 +1,16 @@
 # PKLab — 26/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
-## Soul Link partout (26/12, code fini, exe en essai, Rust seulement)
+## Soul Link partout (27/12, fini, Rust seulement)
 - Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES ». Tout est dans main (a8906f8) et C:\pkmn\rust : 812 tests Rust OK, clippy OK. Rien de poussé.
 - 2G/3G, en jeu sur banc sans fenêtre, 8 ROM françaises : K.O., refus, soin, captures (équipe de 2 et pleine), fuite. NON testé : autres langues, cadeaux, œufs, échanges, concours, Métamorph, vitesse accélérée. Banc : D:\pklab_cache\gbbanc\lance.py.
 - DS, en jeu : Diamant, Perle, Platine, SoulSilver, Blanche, Noire 2, Blanche 2 : K.O., refus, soin, captures, fuite, sauvegarde et relance. Corrigé : zone perdue pendant l'écran du surnom en Noire/Blanche (0167b4e). Noire 2/Blanche 2 : K.O. aussi permis menu ouvert (voulu). NON testé : Noire, HeartGold (pas de ROM), dresseurs. Banc : D:\pklab_cache\dsbanc (t2, t6, t7, t8, t9, t12, t14).
 - 3DS : Y, RO, Soleil, Ultra-Soleil sur banc ; partie à deux (joueur simulé, relais local) en vraie fenêtre sur RO et Ultra-Soleil. Session 3DS limitée au Soul Link. NON testé : X, SA, Lune, UL, hordes, œufs. Banc : D:\pklab_cache\banc3ds et D:\pklab_cache\e2e.
 - Relecture par une session Claude neuve (Codex sans quota) : aucune corruption trouvée ; deux défauts corrigés (1ccac0f) : anciens Soul Link 2G qui ne transmettaient plus les morts, œufs DS liables et mis K.O. Vérifiés par tests seulement.
 - Limites : capture au PC non reconnue si le surnom dure plus de 3 min ; état rapide chargé en plein combat en 7G : zone parfois fausse ; relais en ligne : pas de mise à jour nécessaire d'après le code, version réelle NON vérifiée ; deux vrais joueurs par Internet NON testé.
-- Exe candidat : C:\pkmn\_3dstest\rust_exe_110r\PKLab.exe, sha256 6A05F424, code a8906f8, PAS encore envoyé. En cours, Claude : essai de cet exe, un jeu par famille, puis page_fen et demandes_fen. Ensuite : envoi par envoi_exe.js.
+- DERNIER livrable Rust : C:\pkmn\_3dstest\rust_exe_110r\PKLab.exe, sha256 6A05F424, code a8906f8, reçu sur l'ordi principal (LocalSend, code 0). Essayé tel quel en vraie fenêtre, joueur simulé et relais local : Cristal, Émeraude, Platine, Blanche, Rubis Oméga (lier, capture, K.O. dans les deux sens, sauvegarde et relance) ; page_fen 97/97, demandes_fen OK.
+- Une partie lie une seule édition et sa ROM : deux jeux différents sont refusés (coop_incompatible_rom). À ouvrir seulement si l'utilisateur le demande.
+- Défaut connu, NON corrigé : 3G/4G, premier lancement hors ligne sans carte déjà téléchargée = lieu inconnu, donc aucune capture déclarée au Soul Link.
 - Compilation : CARGO_TARGET_DIR sur D:\pklab_cache, cargo -j 4. Copies git D:\pklab_cache\wt_gb et wt_tout : fusionnées, supprimables à la fin.
 
 ## Portage en Rust (25/12, EN COURS, mission : PROMPT_RUST.md, suivi : rust/PORTAGE.md)
@@ -50,7 +52,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Incident du 24/12 (08 h 19 à 08 h 32) : un banc d'essai a envoyé par erreur 6 inscriptions (pseudo « N », aucune donnée de l'utilisateur) au vrai relais social.pklab.fr. 3 acceptées et 1 refusée observées, 2 autres sans doute acceptées : jusqu'à 5 profils « N » vides y restent probablement. NON nettoyé, à décider par l'utilisateur. Garde ajoutée aux bancs, NON commitée.
 
 ## Dernière étape
-- DERNIER livrable Rust (26/12, 17 h 21) : `C:\pkmn\_3dstest\rust_exe_110q\PKLab.exe`, sha256 `BC9FCFDF`, reçu sur l'ordi principal (LocalSend, code 0). Construit par `_3dstest/propre_d.py rust_exe_110p rust_exe_110q` depuis `c8f9339`. Cinq demandes : pop-up nature à côté du jeu (`4214a56`), manette branchée en cours de partie, panneau à quatre onglets, stick/croix/les deux (`80369b8`, copie corrigée `rust/vendor/gilrs-core`), ordre de l'équipe et glisser des bannières (`605da4f`).
+- Livrable Rust précédent (26/12, 17 h 21) : `C:\pkmn\_3dstest\rust_exe_110q\PKLab.exe`, sha256 `BC9FCFDF`, reçu sur l'ordi principal (LocalSend, code 0). Construit par `_3dstest/propre_d.py rust_exe_110p rust_exe_110q` depuis `c8f9339`. Cinq demandes : pop-up nature à côté du jeu (`4214a56`), manette branchée en cours de partie, panneau à quatre onglets, stick/croix/les deux (`80369b8`, copie corrigée `rust/vendor/gilrs-core`), ordre de l'équipe et glisser des bannières (`605da4f`).
 - Vérifié sur 110q en vraie fenêtre, 19 jeux sur 19 (`_3dstest/rust_proto/app/ordre_fen.py` et `ordre_ctr_fen.py`) : glisser, refus menu ouvert, nature avec jeu visible, sauvegarde puis relance avec le nouvel ordre sur Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Diamant, Perle, Platine, SoulSilver, Blanche, Noire 2, Blanche 2, Y, Rubis Oméga, Soleil, Ultra-Soleil. 774 tests Rust, 811 Python (1 ignoré), 15 Node, 92 essais de page sur l'exe.
 - NON testé : vraie manette (cause du défaut probable, non prouvée), stick/croix en jeu, nature en plein combat, refus en échange et coop en vraie partie, refus en combat sur Y et Soleil. Pas de ROM : Noire, HeartGold, X (réservé à l'utilisateur), Saphir Alpha, Lune, Ultra-Lune ; Rouge/Bleu/Jaune non essayés. HGSS : le Pokémon suiveur change après un combat ou le menu Pokémon.
 - Défaut mineur NON corrigé (6G) : à l'écran-titre de Y et Rubis Oméga, PKLab accepte le changement d'ordre ; le jeu remet l'ancien ordre en continuant. Sans perte : données et statistiques des six Pokémon identiques à l'octet (`_3dstest/ordre/titre5.py`).
