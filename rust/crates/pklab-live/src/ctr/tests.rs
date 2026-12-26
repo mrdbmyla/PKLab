@@ -935,3 +935,28 @@ fn a_capture_sent_to_the_boxes_takes_the_zone() {
         }
     }
 }
+
+#[test]
+fn an_escape_misses_the_zone_once_the_player_walks_again() {
+    for layout in LAYOUTS {
+        let mut run = Run::new(layout);
+        run.battle.groups(&["a", "x"], 0);
+        run.plays(20);
+        assert_eq!(run.met(), json!([]));
+        run.battle.groups(&[], 0);
+        let event = run.battle.game.event;
+        run.battle.ram.put32(event, &[0x0880_3D00]);
+        run.plays(40);
+        assert_eq!(run.met(), json!([]));
+        run.battle.ram.put32(event, &[0]);
+        run.plays(11);
+        assert_eq!(run.met(), json!([]));
+        run.battle.ram.put32(event, &[0x0880_3D00]);
+        run.plays(1);
+        run.battle.ram.put32(event, &[0]);
+        run.plays(11);
+        assert_eq!(run.met(), json!([]));
+        run.plays(4);
+        assert_eq!(run.met(), row("miss"));
+    }
+}

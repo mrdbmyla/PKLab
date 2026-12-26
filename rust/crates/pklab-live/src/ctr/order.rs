@@ -21,12 +21,22 @@ fn check_free(game: &Game, raw: &[u8]) -> Result<(), Refusal> {
     free.then_some(()).ok_or(Refusal::Busy)
 }
 
+fn free_event(memory: &mut dyn Memory, game: &Game) -> Result<Vec<u8>, Refusal> {
+    let event = block(memory, game.event - EVENT_BACK, EVENT_SIZE).ok_or(Refusal::Unknown)?;
+    check_free(game, &event)?;
+    Ok(event)
+}
+
 impl Reader {
+    pub fn is_free(&self, memory: &mut dyn Memory) -> bool {
+        let game = self.game();
+        game.is_some_and(|game| free_event(memory, game).is_ok())
+    }
+
     pub fn reorder(&self, memory: &mut dyn Memory, wish: &Wish) -> Result<(), Refusal> {
         let game = self.game().ok_or(Refusal::NoPlayer)?;
         let event_at = game.event - EVENT_BACK;
-        let event = block(memory, event_at, EVENT_SIZE).ok_or(Refusal::Unknown)?;
-        check_free(game, &event)?;
+        let event = free_event(memory, game)?;
         let list_at = game.party - LIST_BACK;
         let list = block(memory, list_at, LIST_SIZE).ok_or(Refusal::Unknown)?;
         let order = listed(game, &list).ok_or(Refusal::Unknown)?;

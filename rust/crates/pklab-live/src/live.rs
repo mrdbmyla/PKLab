@@ -132,6 +132,7 @@ enum Storage<'a> {
 #[derive(Default)]
 struct Console<'a> {
     zone: Option<u16>,
+    in_field: Option<bool>,
     boxes: Option<(Storage<'a>, u32)>,
 }
 
@@ -615,6 +616,7 @@ impl State {
         };
         let console = Console {
             zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
+            in_field: None,
             boxes: Some((Storage::Ds(ram), at)),
         };
         self.publish_from(console, scene, settings, host, now);
@@ -702,6 +704,7 @@ impl State {
         self.clock = None;
         let console = Console {
             zone: None,
+            in_field: Some(battle.is_none() && self.ctr.is_free(memory)),
             boxes: Some((Storage::Ctr(game, RefCell::new(memory)), game.party)),
         };
         self.publish_from(console, scene, settings, host, now);
@@ -841,7 +844,7 @@ impl State {
         let soul = SoulPlace {
             zone: zone.or_else(|| with_bundle(bundle.as_ref(), soul_zone)),
             label: label.as_deref(),
-            in_field: self.in_field,
+            in_field: console.in_field.unwrap_or(self.in_field),
             boxes: source.as_ref().map(|(_, party)| Boxes {
                 party: *party,
                 matches: &matches,
