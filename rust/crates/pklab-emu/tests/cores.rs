@@ -353,7 +353,12 @@ fn a_skipped_gba_picture_changes_nothing_else() {
 
 #[test]
 fn a_skipped_gb_picture_changes_nothing_else() {
-    let start = || GameBoy::new(gbc_rom()).unwrap();
+    let start = || {
+        let mut core = GameBoy::new(gbc_rom()).unwrap();
+        core.0.rtc_time_fn = || 1_700_000_000;
+        core.0.reset();
+        core
+    };
     skipping_changes_nothing(start, |core, roll| {
         let value = (roll >> 12) as u8;
         let (address, value) = match roll % 8 {
