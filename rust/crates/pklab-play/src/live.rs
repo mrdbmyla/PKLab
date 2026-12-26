@@ -116,6 +116,7 @@ impl Draft {
 
 pub(crate) struct CtrDraft {
     link: Link,
+    seen: Vec<(u32, Vec<u8>)>,
     edits: Vec<Edit>,
 }
 
@@ -123,6 +124,7 @@ impl CtrDraft {
     pub fn new(link: &Link) -> Self {
         Self {
             link: link.clone(),
+            seen: vec![],
             edits: vec![],
         }
     }
@@ -152,10 +154,12 @@ impl ctr::Memory for CtrDraft {
         let found = found.and_then(|found| found);
         let mut found = found.unwrap_or_else(|_| vec![None; spans.len()]);
         for ((at, _), out) in spans.iter().zip(&mut found) {
+            let Some(out) = out else {
+                continue;
+            };
+            self.seen.push((*at, out.clone()));
             for edit in &self.edits {
-                if let Some(out) = out {
-                    overlay(*at, out, edit.at, &edit.new);
-                }
+                overlay(*at, out, edit.at, &edit.new);
             }
         }
         found
@@ -163,9 +167,12 @@ impl ctr::Memory for CtrDraft {
 
     fn write(&mut self, address: u32, data: &[u8]) -> bool {
         let old = self.read(&[(address, data.len())]).pop().flatten();
-        let Some(old) = old else {
+        let Some(mut old) = old else {
             return false;
         };
+        for (from, data) in self.seen.iter().rev() {
+            overlay(address, &mut old, *from, data);
+        }
         self.edits.push(Edit {
             at: address,
             old,
@@ -669,6 +676,124 @@ impl Drop for Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Cartridge, Core, Game};
+    use pklab_emu::{Emulator, Error, Frame};
+    use pklab_live::ctr::Memory;
+
+    const BASE: u32 = 0x0800_0000;
+
+    #[derive(Clone)]
+    struct Toy(Vec<u8>);
+
+    impl Toy {
+        fn place(&self, address: u32, size: usize) -> Option<std::ops::Range<usize>> {
+            let from = address.checked_sub(BASE)? as usize;
+            Some(from..from + size).filter(|range| range.end <= self.0.len())
+        }
+    }
+
+    impl Emulator for Toy {
+        fn run_frame(&mut self, _: u32) {}
+
+        fn frame(&self) -> Frame<'_> {
+            Frame {
+                width: 1,
+                height: 1,
+                pixels: &[0],
+            }
+        }
+
+        fn audio_rate(&self) -> u32 {
+            32_728
+        }
+
+        fn take_audio(&mut self, _: &mut Vec<i16>) {}
+
+        fn read(&mut self, address: u32, out: &mut [u8]) {
+            match self.place(address, out.len()) {
+                Some(range) => out.copy_from_slice(&self.0[range]),
+                None => out.fill(0),
+            }
+        }
+
+        fn write(&mut self, address: u32, data: &[u8]) {
+            if let Some(range) = self.place(address, data.len()) {
+                self.0[range].copy_from_slice(data);
+            }
+        }
+
+        fn save_data(&mut self) -> Option<Vec<u8>> {
+            None
+        }
+
+        fn load_save_data(&mut self, _: &[u8]) -> Result<(), Error> {
+            Ok(())
+        }
+
+        fn save_state(&mut self) -> Result<Vec<u8>, Error> {
+            Ok(self.0.clone())
+        }
+
+        fn load_state(&mut self, data: &[u8]) -> Result<(), Error> {
+            self.0 = data.to_vec();
+            Ok(())
+        }
+    }
+
+    impl Core for Toy {
+        fn title(&self) -> Option<u64> {
+            Some(0x0004_0000_0005_5E00)
+        }
+
+        fn is_mapped(&self, address: u32, size: usize) -> bool {
+            self.place(address, size).is_some()
+        }
+    }
+
+    fn toy() -> Game {
+        let ram: Vec<u8> = (0..64).collect();
+        let build = move || Ok(Box::new(Toy(ram.clone())) as Box<dyn Core>);
+        let cartridge = Cartridge::with_core(Model::Nintendo3Ds, build);
+        Game::start(&cartridge, None).unwrap()
+    }
+
+    fn game_writes(link: &Link, at: u32, new: &[u8]) {
+        let old = link.read(at, new.len()).unwrap();
+        let new = new.to_vec();
+        assert!(link.swap(vec![Edit { at, old, new }]).unwrap());
+    }
+
+    #[test]
+    fn what_the_game_changed_since_the_first_read_is_never_overwritten() {
+        for changed in [8, 9, 11] {
+            let game = toy();
+            let link = game.link();
+            let mut draft = CtrDraft::new(link);
+            assert!(draft.read(&[(BASE + 4, 16)])[0].is_some());
+            game_writes(link, BASE + changed, &[0xEE]);
+            assert!(draft.write(BASE + 8, &[1, 2, 3, 4]));
+            assert!(draft.write(BASE + 40, &[7]));
+            assert_eq!(draft.apply(), Ok(false));
+            let mut wanted: Vec<u8> = (0..64).collect();
+            wanted[changed as usize] = 0xEE;
+            assert_eq!(link.read(BASE, 64).unwrap(), wanted);
+        }
+    }
+
+    #[test]
+    fn a_calm_memory_takes_every_edit_even_on_the_same_bytes() {
+        let game = toy();
+        let link = game.link();
+        let mut draft = CtrDraft::new(link);
+        assert!(draft.read(&[(BASE + 4, 6)])[0].is_some());
+        game_writes(link, BASE + 30, &[0xEE]);
+        assert!(draft.write(BASE + 8, &[1, 2, 3, 4]));
+        assert!(draft.write(BASE + 9, &[5]));
+        assert_eq!(draft.read(&[(BASE + 8, 4)]), [Some(vec![1, 5, 3, 4])]);
+        assert!(!draft.write(BASE + 62, &[0; 4]));
+        assert_eq!(draft.apply(), Ok(true));
+        assert_eq!(link.read(BASE + 7, 6).unwrap(), [7, 1, 5, 3, 4, 12]);
+    }
 
     #[test]
     fn exp_all_games_are_remembered_and_the_file_follows() {
