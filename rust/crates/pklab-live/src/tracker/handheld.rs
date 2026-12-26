@@ -25,12 +25,19 @@ fn fingerprint(mon: &Mon) -> Option<Fingerprint> {
     ))
 }
 
+fn known_boxes(seen: &Seen) -> Option<(usize, HashSet<String>)> {
+    let boxes = seen.handheld_boxes?;
+    let known = boxes.iter().filter_map(soul_identity).collect();
+    Some((boxes.len(), known))
+}
+
 #[derive(Clone)]
 pub(super) struct HandheldBattle {
     before: HashSet<String>,
     party_count: usize,
     boxed_before: Option<(usize, HashSet<String>)>,
     enemies: Vec<Fingerprint>,
+    body: Option<(Option<u8>, Option<u16>)>,
     confirmed: bool,
     credited: bool,
 }
@@ -45,24 +52,32 @@ impl HandheldBattle {
                 .filter_map(|mon| soul_identity(mon))
                 .collect(),
             party_count: seen.party.len(),
-            boxed_before: seen.handheld_boxes.map(|boxes| {
-                (
-                    boxes.len(),
-                    boxes.iter().filter_map(soul_identity).collect(),
-                )
-            }),
+            boxed_before: known_boxes(seen),
             enemies: seen
                 .entries
                 .iter()
                 .filter_map(|mon| fingerprint(mon))
                 .collect(),
+            body: seen.entries.first().map(|foe| (foe.level, foe.hp_max)),
             confirmed: false,
             credited: false,
         })
     }
 
+    pub fn is_transformed(&self, seen: &Seen, foe: &Mon) -> bool {
+        let copied = |mon: &&Mon| mon.species == foe.species && mon.genes == foe.genes;
+        foe.pid.is_none()
+            && self.body == Some((foe.level, foe.hp_max))
+            && !fingerprint(foe).is_some_and(|print| self.enemies.contains(&print))
+            && seen.party.iter().any(copied)
+    }
+
     pub fn receipt<'a>(&mut self, seen: &Seen<'a>) -> Option<(&'a Mon, String, bool)> {
-        self.confirmed |= seen.handheld_capture?;
+        let is_caught = seen.handheld_capture?;
+        if self.boxed_before.is_none() && !self.confirmed && !is_caught {
+            self.boxed_before = known_boxes(seen);
+        }
+        self.confirmed |= is_caught;
         if !self.confirmed || self.credited {
             return None;
         }

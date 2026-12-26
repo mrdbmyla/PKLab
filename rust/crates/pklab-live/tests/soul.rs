@@ -1,4 +1,4 @@
-use pklab_live::mon::Mon;
+use pklab_live::mon::{Genes, Mon, Spread};
 use pklab_live::tracker::{
     BattleKind, Boxes, Seen, SoulAsk, SoulEdit, SoulError, SoulPlace, Team, Tracker,
 };
@@ -24,6 +24,7 @@ struct Play {
     tracker: Tracker,
     party: Vec<Mon>,
     boxed: BTreeSet<u32>,
+    unread: bool,
     now: f64,
 }
 
@@ -33,6 +34,7 @@ impl Play {
             tracker: Tracker::new(folder),
             party: vec![mon(1, 25), mon(2, 4)],
             boxed: BTreeSet::new(),
+            unread: false,
             now: 1000.0,
         };
         play.sees(None);
@@ -57,7 +59,7 @@ impl Play {
             party: self.party.iter().collect(),
             battle: foe.map(|_| BattleKind::Wild),
             handheld_capture: proof,
-            handheld_boxes: proof.map(|_| handheld.as_slice()),
+            handheld_boxes: proof.filter(|_| !self.unread).map(|_| handheld.as_slice()),
             soul: SoulPlace {
                 zone: Some(7),
                 label: Some("Bois"),
@@ -98,6 +100,74 @@ fn a_full_handheld_party_requires_proof_before_crediting_pc_insertion() {
     assert_eq!(play.met(), json!([]));
     play.observes(Some(&foe), Some(true));
     assert_eq!(play.met()[0]["status"], "alive");
+}
+
+#[test]
+fn boxes_unread_while_the_battle_starts_still_prove_the_capture() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut play = Play::new(folder.path());
+    play.party = (1..=6).map(|id| mon(id, 25)).collect();
+    assert_eq!(play.met(), json!([]));
+    let foe = mon(77, 13);
+    play.unread = true;
+    play.observes(Some(&foe), Some(false));
+    play.unread = false;
+    play.observes(Some(&foe), Some(false));
+    play.boxed.insert(77);
+    play.observes(Some(&foe), Some(true));
+    assert_eq!(play.met()[0]["status"], "alive");
+}
+
+#[test]
+fn boxes_first_read_after_the_capture_prove_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut play = Play::new(folder.path());
+    play.party = (1..=6).map(|id| mon(id, 25)).collect();
+    assert_eq!(play.met(), json!([]));
+    let foe = mon(77, 13);
+    play.unread = true;
+    play.observes(Some(&foe), Some(false));
+    play.unread = false;
+    play.boxed.insert(76);
+    play.observes(Some(&foe), Some(true));
+    play.boxed.insert(77);
+    play.observes(Some(&foe), Some(true));
+    assert_eq!(play.met(), json!([]));
+}
+
+fn old_mon(species: u16, dv: u8) -> Mon {
+    let mut trainer = [0x50; 11];
+    trainer[0] = 0x80;
+    Mon {
+        species,
+        level: Some(5),
+        hp: 20,
+        hp_max: Some(20),
+        genes: Some(Genes::Dvs(Spread {
+            atk: dv,
+            ..Spread::default()
+        })),
+        trainer: Some((7, 0)),
+        original_trainer: Some(trainer),
+        ..Mon::default()
+    }
+}
+
+#[test]
+fn a_transformed_ditto_stays_the_same_encounter() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut play = Play::new(folder.path());
+    play.party = vec![old_mon(25, 1)];
+    play.observes(None, Some(false));
+    assert_eq!(play.met(), json!([]));
+    let ditto = old_mon(132, 9);
+    play.observes(Some(&ditto), Some(false));
+    play.observes(Some(&old_mon(25, 1)), Some(false));
+    play.party.push(ditto.clone());
+    play.observes(Some(&ditto), Some(true));
+    let found = play.met();
+    assert_eq!(found[0]["status"], "alive");
+    assert_eq!(found[0]["species"], 132);
 }
 
 #[test]

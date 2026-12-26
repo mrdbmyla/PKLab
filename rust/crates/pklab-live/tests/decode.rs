@@ -233,6 +233,7 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
             trainer: trainer.as_bool().unwrap(),
             safari: raw["safari"].as_bool().unwrap(),
         }),
+        uncatchable: false,
         capture_success: false,
         capture_boxes: None,
         player: list(raw, "player").map(mon3).collect(),
@@ -245,7 +246,7 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
     }
 }
 
-fn handheld_encounter(battle_ongoing: bool) -> Value {
+fn handheld_encounter(battle_ongoing: bool, uncatchable: bool) -> Value {
     let folder = tempfile::tempdir().unwrap();
     let mut state = State::new(Tracker::new(folder.path()));
     let mut host = Echo::default();
@@ -288,6 +289,7 @@ fn handheld_encounter(battle_ongoing: bool) -> Value {
             map: 1,
         }),
         fight: None,
+        uncatchable,
         capture_success: false,
         capture_boxes: None,
         player: vec![mon(1)],
@@ -317,13 +319,19 @@ fn handheld_encounter(battle_ongoing: bool) -> Value {
 
 #[test]
 fn wild_battle_uses_the_new_map_on_the_first_frame() {
-    let found = handheld_encounter(true);
+    let found = handheld_encounter(true, false);
     assert_eq!(found["encounters"][0]["area"], "z4");
 }
 
 #[test]
 fn a_matching_party_arrival_after_an_escape_is_not_a_soul_capture() {
-    let found = handheld_encounter(false);
+    let found = handheld_encounter(false, false);
+    assert_eq!(found["encounters"], json!([]));
+}
+
+#[test]
+fn a_battle_without_a_possible_capture_leaves_the_zone_free() {
+    let found = handheld_encounter(true, true);
     assert_eq!(found["encounters"], json!([]));
 }
 

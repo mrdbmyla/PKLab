@@ -74,6 +74,13 @@ struct Battle {
     handheld: Option<handheld::HandheldBattle>,
 }
 
+impl Battle {
+    fn is_transformed(&self, seen: &Seen, foe: &Mon) -> bool {
+        let handheld = self.handheld.as_ref();
+        handheld.is_some_and(|battle| battle.is_transformed(seen, foe))
+    }
+}
+
 fn filled(text: Option<&str>) -> Option<&str> {
     text.filter(|text| !text.is_empty())
 }
@@ -284,7 +291,9 @@ impl Tracker {
                 let known = |key: &String| record.has_foe(key) || battle.stale.contains(key);
                 match (battle.kind, kind) {
                     (BattleKind::Wild, BattleKind::Wild) => {
-                        record.has_foes() && !keys.iter().any(|key| record.has_foe(key))
+                        record.has_foes()
+                            && !battle.is_transformed(seen, first)
+                            && !keys.iter().any(|key| record.has_foe(key))
                     }
                     (BattleKind::Trainer, BattleKind::Wild) => !keys.iter().any(known),
                     _ => false,
@@ -340,7 +349,8 @@ impl Tracker {
             let Some((battle, _)) = &mut self.session.battle else {
                 break;
             };
-            if battle.kind != BattleKind::Wild || battle.known.contains(key) {
+            let is_known = battle.known.contains(key) || battle.is_transformed(seen, mon);
+            if battle.kind != BattleKind::Wild || is_known {
                 continue;
             }
             battle.known.push(key.clone());

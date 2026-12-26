@@ -127,6 +127,7 @@ struct Catch {
 struct Console<'a> {
     zone: Option<u16>,
     boxes: Option<(&'a [u8], u32)>,
+    uncatchable: bool,
     handheld_capture: Option<bool>,
     handheld_boxes: Option<&'a [Mon]>,
 }
@@ -486,6 +487,7 @@ impl State {
             map: at.map.into(),
         });
         let console = Console {
+            uncatchable: field.is_some_and(gen2::Field::uncatchable),
             handheld_capture: Some(field.is_some_and(|field| field.capture_success)),
             handheld_boxes: field.and_then(|field| field.capture_boxes.as_deref()),
             ..Console::default()
@@ -560,6 +562,7 @@ impl State {
             map: at.map.into(),
         });
         let console = Console {
+            uncatchable: snapshot.uncatchable,
             handheld_capture: Some(snapshot.capture_success),
             handheld_boxes: snapshot.capture_boxes.as_deref(),
             ..Console::default()
@@ -862,7 +865,9 @@ impl State {
         };
         let has_soul_map = catch.gen > 3 || self.minimap.place.is_some();
         let soul = SoulPlace {
-            zone: zone.or_else(|| with_bundle(bundle.as_ref().filter(|_| has_soul_map), soul_zone)),
+            zone: zone
+                .or_else(|| with_bundle(bundle.as_ref().filter(|_| has_soul_map), soul_zone))
+                .filter(|_| !console.uncatchable),
             label: label.as_deref(),
             in_field: self.in_field,
             boxes: source.map(|(_, party)| Boxes {

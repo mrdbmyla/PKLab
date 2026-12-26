@@ -1,4 +1,7 @@
-use super::{Battle, Field, Game, Layout, Position, RawMon, Reader, Snapshot, BALL_CAP, MON_SIZE};
+use super::{
+    Battle, Field, Game, Layout, Position, RawMon, Reader, Snapshot, BALL_CAP, CONTEST, MON_SIZE,
+    TUTORIAL,
+};
 use crate::console::Console;
 use crate::mon::Stages;
 use crate::preview::Stored;
@@ -179,10 +182,25 @@ fn read_balls(ram: &mut Ram, layout: &Layout) -> Option<Vec<(u8, u8)>> {
 }
 
 impl Reader {
+    pub(super) fn watch_capture(&mut self, console: &mut dyn Console) {
+        let Some(game) = Game::detect(console) else {
+            return;
+        };
+        let layout = game.layout();
+        let ram = &mut Ram(console);
+        let is_wild = ram.u8(layout.battle_mode) == 1;
+        let can_catch = is_wild && !matches!(ram.u8(layout.battle_type), TUTORIAL | CONTEST);
+        let caught = ram.u8(layout.wild_caught);
+        let is_caught = caught != 0 && caught == ram.u8(layout.foe);
+        let is_fighting = in_battle(ram, layout);
+        self.capture.step(is_fighting, can_catch, is_caught);
+    }
+
     pub fn snapshot(&mut self, console: &mut dyn Console) -> Snapshot {
         let Some(game) = Game::detect(console) else {
             return Snapshot(None);
         };
+        self.watch_capture(console);
         let layout = game.layout();
         let exp_all = self.exp_all_on(console);
         let frame = console.frame_count();
@@ -190,16 +208,11 @@ impl Reader {
         let player = read_party(ram, layout);
         let (enemy, battle) = read_enemy(ram, layout);
         let battle_type = ram.u8(layout.battle_type);
-        let capture_success = battle == Some(Battle::Wild)
-            && battle_type != 3
-            && enemy
-                .first()
-                .is_some_and(|mon| mon.species == ram.u8(layout.wild_caught));
-        let capture_boxes = if battle == Some(Battle::Wild) && player.len() == 6 {
-            super::boxes::read(ram.0, game)
-        } else {
-            None
-        };
+        let capture_success = self.capture.is_caught();
+        let may_catch = battle == Some(Battle::Wild) || capture_success;
+        let capture_boxes = (may_catch && player.len() == 6)
+            .then(|| super::boxes::read(ram.0, game))
+            .flatten();
         let [group, map, y, x] = ram.bytes(layout.map);
         let position = Position { x, y, group, map };
         Snapshot(Some(Field {

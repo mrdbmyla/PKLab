@@ -1,7 +1,8 @@
 use pklab_live::console::Console;
-use pklab_live::mon::Mon;
+use pklab_live::mon::{soul_identity, Mon};
 use pklab_live::order::{keys, Wish};
 use pklab_live::{gen2, gen3};
+use std::collections::BTreeSet;
 
 const MAIL: usize = 0x2F;
 const MAIL_AT: usize = 0x600;
@@ -448,6 +449,97 @@ fn gen3_checks_the_relocated_pc_and_rejects_bad_pk3_data() {
     assert!(reader.snapshot(&mut fake, 20.0).capture_boxes.is_none());
     fake.put32(0x0300_5D94, 0x0204_0000);
     assert!(reader.snapshot(&mut fake, 20.0).capture_boxes.is_none());
+}
+
+#[test]
+fn gen3_keeps_a_capture_seen_between_two_snapshots() {
+    let (mut fake, mut reader) = new_game(&EMERALD);
+    let outcome = 0x0202_433A;
+    let mut run = |fake: &mut Fake, frames: std::ops::Range<u32>| {
+        let mut last = None;
+        for frame in frames {
+            fake.put32(MAIN + 0x24, frame);
+            last = reader.frame(fake, f64::from(frame) / 60.0).or(last);
+        }
+        last
+    };
+    fake.put(0x0202_4744, &new_mon(168));
+    for (stale, caught, seen) in [(0, 7, true), (7, 4, false), (7, 7, true)] {
+        fake.put32(0x0202_2FEC, 4);
+        fake.put(outcome, &[stale]);
+        fake.put(MAIN + 0x439, &[2]);
+        let start = run(&mut fake, 201..211).unwrap();
+        assert!(!start.capture_success);
+        fake.put(outcome, &[0]);
+        run(&mut fake, 211..212);
+        fake.put(outcome, &[caught]);
+        run(&mut fake, 212..214);
+        fake.put(MAIN + 0x439, &[0]);
+        let after = run(&mut fake, 214..231).unwrap();
+        assert_eq!(after.capture_success, seen);
+        assert!(after.enemy.is_empty());
+    }
+}
+
+#[test]
+fn gen2_keeps_a_capture_seen_between_two_snapshots() {
+    for (game, foe, caught) in [(CRYSTAL, 0xD206, 0xC64E), (GOLD, 0xD0EF, 0xD14F)] {
+        let mut fake = old_game(&game);
+        let mut reader = gen2::Reader::default();
+        let mut run = |fake: &mut Fake, frames: u32| {
+            let shown = (0..frames).filter_map(|_| reader.frame(fake, 1.0)).last();
+            shown.and_then(|shown| shown.0)
+        };
+        let mut wild = [0; 20];
+        for (at, value) in [(0, 13), (13, 5), (17, 20), (19, 20)] {
+            wild[at] = value;
+        }
+        fake.put(foe, &wild);
+        fake.put(game.battle, &[1]);
+        run(&mut fake, 5);
+        fake.put(caught, &[13]);
+        run(&mut fake, 2);
+        fake.put(game.battle, &[0]);
+        assert!(run(&mut fake, 8).unwrap().capture_success);
+        fake.put(caught, &[0]);
+        fake.put(game.battle, &[1]);
+        assert!(!run(&mut fake, 15).unwrap().capture_success);
+    }
+}
+
+#[test]
+fn gen2_marks_battles_where_nothing_can_be_caught() {
+    for (game, kind) in [(CRYSTAL, 0xD230), (GOLD, 0xD119)] {
+        let mut fake = old_game(&game);
+        fake.put(game.battle, &[1]);
+        for (value, uncatchable) in [(0, false), (3, true), (4, false), (6, true)] {
+            fake.put(kind, &[value]);
+            let field = gen2::Reader::default().snapshot(&mut fake).0.unwrap();
+            assert_eq!(field.uncatchable(), uncatchable, "{value}");
+        }
+    }
+}
+
+#[test]
+fn gen3_marks_battles_where_nothing_can_be_caught() {
+    let (mut fake, mut reader) = new_game(&EMERALD);
+    fake.put(MAIN + 0x439, &[2]);
+    fake.put(0x0202_4744, &new_mon(168));
+    for (flags, uncatchable) in [
+        (0, false),
+        (4, false),
+        (0x84, false),
+        (1 << 9, true),
+        (1 << 4 | 4, true),
+        (1 << 15 | 4, true),
+        (1 << 16 | 4, true),
+    ] {
+        fake.put32(0x0202_2FEC, flags);
+        fake.put(0x0202_433A, &[7]);
+        let shown = reader.snapshot(&mut fake, 20.0);
+        assert_eq!(shown.uncatchable, uncatchable, "{flags:x}");
+        assert!(!(shown.uncatchable && shown.capture_success));
+    }
 }
 
 fn pids(party: &[Mon]) -> Vec<u32> {

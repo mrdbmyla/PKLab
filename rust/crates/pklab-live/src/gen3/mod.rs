@@ -14,6 +14,7 @@ mod wild;
 
 use crate::budget::Budget;
 use crate::bytes::hex;
+use crate::capture::CaptureWatch;
 use crate::console::Console;
 use crate::mon::Stages;
 use crate::preview::Stored;
@@ -78,6 +79,7 @@ pub struct Snapshot {
     pub frame: u32,
     pub position: Option<Position>,
     pub fight: Option<Fight>,
+    pub uncatchable: bool,
     pub capture_success: bool,
     pub capture_boxes: Option<Vec<crate::mon::Mon>>,
     pub player: Vec<Shown>,
@@ -129,6 +131,15 @@ pub(crate) fn stored_party(data: &[u8]) -> Vec<Shown> {
     shown.collect()
 }
 
+const CAUGHT: u8 = 7;
+const LINK: u32 = 1 << 1;
+const TRAINER: u32 = 1 << 3;
+const FIRST_BATTLE: u32 = 1 << 4;
+const TUTORIAL: u32 = 1 << 9;
+const GHOST: u32 = 1 << 15;
+const POKEDUDE: u32 = 1 << 16;
+const UNCATCHABLE: u32 = FIRST_BATTLE | TUTORIAL | GHOST | POKEDUDE;
+
 fn game_code(console: &mut dyn Console) -> [u8; 4] {
     let mut code = [0; 4];
     console.read_rom(CODE_AT, &mut code);
@@ -150,6 +161,7 @@ pub struct Reader {
     battle_mons: Option<u32>,
     exp_sites: Option<Option<Vec<Site>>>,
     lock: Option<Option<u32>>,
+    capture: CaptureWatch,
     pub budget: Budget,
 }
 
@@ -157,6 +169,7 @@ impl Reader {
     pub fn frame(&mut self, console: &mut dyn Console, now: f64) -> Option<Snapshot> {
         self.frames = self.frames.wrapping_add(1);
         self.main.step(console, self.frames);
+        self.watch_capture(console);
         let due = self.frames.is_multiple_of(SNAPSHOT_EVERY) && self.budget.allows(now);
         due.then(|| self.snapshot(console, now))
     }
@@ -166,13 +179,26 @@ impl Reader {
         Some(party::byte(console, main + config.battle_flag) >> 1 & 1 == 1)
     }
 
+    fn watch_capture(&mut self, console: &mut dyn Console) {
+        let Some(config) = config::find(&game_code(console)) else {
+            return;
+        };
+        let is_fighting = self.in_battle(console, config) == Some(true);
+        let flags = console.load32(config.battle_flags);
+        let can_catch = flags & (LINK | TRAINER | UNCATCHABLE) == 0;
+        let is_caught = party::byte(console, config.battle_outcome) == CAUGHT;
+        self.capture.step(is_fighting, can_catch, is_caught);
+    }
+
     pub fn snapshot(&mut self, console: &mut dyn Console, now: f64) -> Snapshot {
+        self.watch_capture(console);
         let code = game_code(console);
         let mut out = Snapshot {
             code: code.iter().map(|byte| char::from(*byte)).collect(),
             frame: console.frame_count(),
             position: None,
             fight: None,
+            uncatchable: false,
             capture_success: false,
             capture_boxes: None,
             player: vec![],
@@ -210,24 +236,23 @@ impl Reader {
             group: party::byte(console, first.wrapping_add(4)),
             map: party::byte(console, first.wrapping_add(5)),
         });
+        let flags = console.load32(config.battle_flags);
+        let is_fighting = in_battle == Some(true);
+        out.uncatchable = is_fighting && flags & UNCATCHABLE != 0;
+        out.capture_success = self.capture.is_caught();
+        let is_open = is_fighting && flags & (LINK | TRAINER | UNCATCHABLE) == 0;
+        if player.len() == 6 && (is_open || out.capture_success) {
+            out.capture_boxes = boxes::read(console, config);
+        }
         let mut announced = None;
-        if !enemy.is_empty() {
-            let flags = console.load32(config.battle_flags);
-            if flags & 4 != 0 && flags < 0x1000_0000 {
-                let excluded = (1 << 1) | (1 << 3) | (1 << 9);
-                let can_catch = in_battle == Some(true) && flags & excluded == 0;
-                out.capture_success = can_catch && party::byte(console, config.battle_outcome) == 7;
-                if can_catch && player.len() == 6 {
-                    out.capture_boxes = boxes::read(console, config);
-                }
-                out.fight = Some(Fight {
-                    trainer: flags & 8 != 0,
-                    safari: flags & 0x80 != 0,
-                });
-                let language = battle::Language::of(language, config);
-                if let Some(language) = language.filter(|_| flags & 9 == 8) {
-                    announced = self.announced(console, config, enemy_at, &enemy, language);
-                }
+        if !enemy.is_empty() && flags & 4 != 0 && flags < 0x1000_0000 {
+            out.fight = Some(Fight {
+                trainer: flags & TRAINER != 0,
+                safari: flags & 0x80 != 0,
+            });
+            let language = battle::Language::of(language, config);
+            if let Some(language) = language.filter(|_| flags & 9 == 8) {
+                announced = self.announced(console, config, enemy_at, &enemy, language);
             }
         }
         let mut shown = |party: Vec<RawMon>, announced: Option<usize>| -> Vec<Shown> {

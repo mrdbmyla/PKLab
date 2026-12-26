@@ -11,6 +11,7 @@
 
 pub mod budget;
 mod bytes;
+mod capture;
 pub mod console;
 pub mod ctr;
 pub mod engine;

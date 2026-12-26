@@ -7,6 +7,7 @@ mod read;
 mod requests;
 
 use crate::budget::Budget;
+use crate::capture::CaptureWatch;
 use crate::console::Console;
 use crate::mon::Stages;
 use look::Look;
@@ -208,6 +209,7 @@ pub struct Field {
 }
 
 const FISHING: u8 = 4;
+const TUTORIAL: u8 = 3;
 const CONTEST: u8 = 6;
 
 fn mons(list: &[RawMon]) -> Value {
@@ -221,6 +223,10 @@ impl Field {
 
     pub fn contest(&self) -> Option<bool> {
         self.battle.map(|_| self.battle_type == CONTEST)
+    }
+
+    pub fn uncatchable(&self) -> bool {
+        self.battle.is_some() && matches!(self.battle_type, TUTORIAL | CONTEST)
     }
 
     fn to_json(&self) -> Value {
@@ -279,12 +285,14 @@ pub struct Reader {
     frames: u32,
     look: Look,
     exp_sites: Option<Sites>,
+    capture: CaptureWatch,
     pub budget: Budget,
 }
 
 impl Reader {
     pub fn frame(&mut self, console: &mut dyn Console, now: f64) -> Option<Snapshot> {
         self.frames = self.frames.wrapping_add(1);
+        self.watch_capture(console);
         let due = self.frames.is_multiple_of(SNAPSHOT_EVERY) && self.budget.allows(now);
         let snapshot = due.then(|| self.snapshot(console));
         self.look.follow(console);
