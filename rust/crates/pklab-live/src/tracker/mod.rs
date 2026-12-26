@@ -213,6 +213,7 @@ impl Tracker {
         self.session.last_tick = Some(now);
         self.visit(filled(seen.area), now)?;
         self.soul_sees(&seen.party);
+        self.soul_renames(&seen.party)?;
         if !seen.party.is_empty() {
             if self.session.seeded {
                 self.follow(seen, now)?;

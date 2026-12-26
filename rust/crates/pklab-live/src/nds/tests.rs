@@ -592,6 +592,25 @@ fn the_last_pokemon_standing_is_never_knocked_out() {
 }
 
 #[test]
+fn an_egg_is_known_as_one_and_never_knocked_out() {
+    for key in DS_KEYS {
+        let mut world = world(key);
+        let slot = world.reader.game.slot;
+        let mut egg = stored(103, 25, 40, |pk| pk.parts[1][19] |= 0x40);
+        egg.resize(slot as usize, 0);
+        put(&mut world.ram, world.party + 3 * slot, &egg);
+        let mons = world.reader.read_party(View::new(&world.ram), world.party);
+        let eggs: Vec<_> = mons.unwrap().unwrap().iter().map(|mon| mon.egg).collect();
+        assert_eq!(eggs, [false, false, false, true], "{key}");
+        let before = world.ram.clone();
+        let lost = ["p103".to_string()].into();
+        let done = world.reader.faint_party(&mut world.ram, world.party, &lost);
+        assert_eq!(done, Ok([].into()), "{key}");
+        assert!(world.ram == before, "{key}");
+    }
+}
+
+#[test]
 fn a_busy_or_unknown_game_is_left_alone() {
     for key in DS_KEYS {
         let clean = world(key);

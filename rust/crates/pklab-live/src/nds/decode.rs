@@ -65,6 +65,7 @@ pub fn decode(raw: &[u8], gen: u8, shiny_threshold: u32) -> Option<Mon> {
         }),
         pid: Some(pid),
         trainer: Some((tid, sid)),
+        egg: u32_at(attacks, 0x10)? & (1 << 30) != 0,
         shiny: u32::from(tid ^ sid) ^ halves(pid) < shiny_threshold,
         status: if gen == 5 {
             party_status(status)

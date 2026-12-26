@@ -277,7 +277,8 @@ impl Reader {
             if pk45_pack(&pk).ok().as_ref() != Some(raw) || pk.tail.len() < PARTY_EXTRA {
                 continue;
             }
-            if u16_at(&pk.tail, 6) == Some(0) {
+            let egg = u32_at(&pk.parts[1], GENES).unwrap_or(EGG) & EGG != 0;
+            if egg || u16_at(&pk.tail, 6) == Some(0) {
                 continue;
             }
             for (at, byte) in pk.tail.iter_mut().take(8).enumerate() {

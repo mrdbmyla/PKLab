@@ -201,6 +201,33 @@ impl Tracker {
             .unzip();
     }
 
+    pub(super) fn soul_renames(&mut self, party: &[&Mon]) -> Result<()> {
+        for (mon, id) in party.iter().zip(party_identities(party)) {
+            let Some(id) = id.filter(|_| mon.pid.is_none()) else {
+                continue;
+            };
+            let old = identity(mon);
+            if party.iter().filter(|mon| identity(mon) == old).count() != 1 {
+                continue;
+            }
+            let Some(run) = self.soul_run()? else {
+                return Ok(());
+            };
+            if occupied(run).contains(&id) {
+                continue;
+            }
+            let mut renamed = false;
+            for entry in run.values_mut() {
+                if text(entry, "id") == Some(&old) {
+                    set(entry, "id", id.clone().into());
+                    renamed = true;
+                }
+            }
+            self.dirty |= renamed;
+        }
+        Ok(())
+    }
+
     fn party_species(&self, id: &str) -> Option<u16> {
         let mut party = self.soul.party.iter();
         party.find(|(known, _)| known == id).map(|found| found.1)

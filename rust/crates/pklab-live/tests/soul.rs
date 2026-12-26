@@ -1,4 +1,4 @@
-use pklab_live::mon::{Genes, Mon, Spread};
+use pklab_live::mon::{identity, soul_identity, Genes, Mon, Spread};
 use pklab_live::tracker::{
     BattleKind, Boxes, Seen, SoulAsk, SoulEdit, SoulError, SoulPlace, Team, Tracker,
 };
@@ -218,6 +218,55 @@ fn a_run_written_by_python_goes_on() {
     let kept: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     assert_eq!(kept["soul_runs"][RUN]["z3"]["st"], "dead");
     assert_eq!(kept["soul_runs"][RUN]["z4"], run["z4"]);
+}
+
+#[test]
+fn an_older_game_boy_run_still_tells_its_losses() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = Tracker::new(folder.path()).path(ROM).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let (kept, lost) = (old_mon(25, 1), old_mon(16, 2));
+    let run = json!({
+        "z3": {"sp": 16, "label": "Route 29", "st": "alive", "id": identity(&lost)},
+        "z4": {"sp": 25, "label": "Route 30", "st": "retired", "id": identity(&kept)},
+    });
+    let journal =
+        json!({"rom": ROM, "seen": [identity(&kept), identity(&lost)], "soul_runs": {RUN: run}});
+    std::fs::write(&path, journal.to_string()).unwrap();
+
+    let mut play = Play::new(folder.path());
+    play.party = vec![kept.clone(), lost.clone()];
+    play.met();
+    play.sees(None);
+    let told = play.asks(SoulAsk::default()).unwrap();
+    assert_eq!(told["faint"], json!([soul_identity(&kept)]));
+    assert_eq!(told["starters"], json!([]));
+    play.party[1].hp = 0;
+    for _ in 0..4 {
+        play.sees(None);
+    }
+    assert_eq!(play.met()[0]["status"], "dead");
+}
+
+#[test]
+fn an_older_game_boy_name_shared_by_two_pokemon_is_kept() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = Tracker::new(folder.path()).path(ROM).unwrap();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let mut twins = vec![old_mon(16, 2), old_mon(16, 2)];
+    twins[1].trainer = Some((8, 0));
+    let id = identity(&twins[0]);
+    let run = json!({"z3": {"sp": 16, "label": "Route 29", "st": "alive", "id": id}});
+    let journal = json!({"rom": ROM, "seen": [id], "soul_runs": {RUN: run}});
+    std::fs::write(&path, journal.to_string()).unwrap();
+
+    let mut play = Play::new(folder.path());
+    play.party = twins;
+    play.met();
+    play.sees(None);
+    play.tracker.save(true, play.now);
+    let kept: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(kept["soul_runs"][RUN]["z3"]["id"], json!(id));
 }
 
 #[test]
