@@ -229,7 +229,7 @@ fn map_special_pages(system: &mut System, app_bytes: u32) {
 
 /// maps the code segments, says whether a mod changed them
 fn map_code(system: &mut System, title: &Title) -> Result<bool, LoadError> {
-    let (code, modded) = crate::mods::code(title, system.config.data_dir.as_deref())?;
+    let (code, modded) = crate::mods::code(title, system.config.data_dir.as_deref(), system.config.code_patch.as_deref())?;
     let exheader = &title.exheader;
 
     let segments = [

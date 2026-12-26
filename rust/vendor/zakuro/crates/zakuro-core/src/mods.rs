@@ -68,14 +68,12 @@ fn find(dir: &Path, name: &str) -> Option<PathBuf> {
 type Patch = fn(&[u8], &[u8]) -> Result<Vec<u8>, FsError>;
 
 /// the title's code w/ its mods' changes, a code.bin instead of it, then a code.ips or code.bps patch on top, plus whether there were any
-pub fn code(title: &Title, data_dir: Option<&Path>) -> Result<(Vec<u8>, bool), FsError> {
+pub fn code(title: &Title, data_dir: Option<&Path>, beside: Option<&Path>) -> Result<(Vec<u8>, bool), FsError> {
     let original = title.code()?;
-    let Some(data_dir) = data_dir else {
-        return Ok((original, false));
-    };
     let mut code = original.clone();
-    let dir = dir(data_dir, title.program_id());
-    if let Some(path) = find(&dir, "code.bin") {
+    let dir = data_dir.map(|data_dir| dir(data_dir, title.program_id()));
+    let found = |name| dir.as_deref().and_then(|dir| find(dir, name));
+    if let Some(path) = found("code.bin") {
         match std::fs::read(&path) {
             Ok(bytes) => {
                 code = decompressed(bytes, title);
@@ -84,9 +82,10 @@ pub fn code(title: &Title, data_dir: Option<&Path>) -> Result<(Vec<u8>, bool), F
             Err(error) => log::warn!("mods: {}: {error}", path.display()),
         }
     }
-    let patches: [(&str, Patch); 2] = [("code.ips", patch::ips), ("code.bps", patch::bps)];
-    for (name, apply) in patches {
-        let Some(path) = find(&dir, name) else { continue };
+    let patches: [(Option<PathBuf>, Patch); 3] =
+        [(beside.map(Path::to_path_buf), patch::ips), (found("code.ips"), patch::ips), (found("code.bps"), patch::bps)];
+    for (path, apply) in patches {
+        let Some(path) = path else { continue };
         match std::fs::read(&path).map_err(FsError::from).and_then(|patch| apply(&patch, &code)) {
             Ok(patched) => {
                 code = patched;

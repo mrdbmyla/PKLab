@@ -2,8 +2,8 @@ use chrono::{Local, NaiveDate, NaiveDateTime};
 use pklab_emu::ctr::{Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator, Error};
 #[cfg(windows)]
-use std::fs::{create_dir_all, OpenOptions};
-use std::fs::{read, read_dir, write};
+use std::fs::OpenOptions;
+use std::fs::{create_dir_all, read, read_dir, write};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use zakuro_fs::testing::ncch;
@@ -91,6 +91,54 @@ fn compiled_and_interpreted_runs_agree() {
         (core.cycles(), core.registers(), word(&mut core, COUNTER))
     };
     assert_eq!(run(true), run(false));
+}
+
+fn patch(folder: &Path, offset: u8, word: u32) {
+    let mut ips = b"PATCH".to_vec();
+    ips.extend([0, 0, offset, 0, 4]);
+    ips.extend(word.to_le_bytes());
+    ips.extend(b"EOF");
+    create_dir_all(folder).unwrap();
+    write(folder.join("code.ips"), ips).unwrap();
+}
+
+fn beside(rom: &Path) -> PathBuf {
+    let mut name = rom.as_os_str().to_owned();
+    name.push(".exefsdir");
+    PathBuf::from(name)
+}
+
+fn loaded(rom: &Path, data: &Path) -> [u32; 2] {
+    let mut core = Nintendo3Ds::open(rom, options(data)).unwrap();
+    [word(&mut core, CODE + 20), word(&mut core, CODE + 24)]
+}
+
+#[test]
+fn the_patch_beside_a_rom_reaches_that_rom_only() {
+    let (made, plain, data) = (
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+    );
+    let (patched, original) = (rom(&made, TITLE), rom(&plain, TITLE));
+    patch(&beside(&patched), 20, 0x1111_1111);
+    assert_eq!(loaded(&patched, data.path())[0], 0x1111_1111);
+    assert_eq!(loaded(&original, data.path())[0], COUNT[5]);
+    assert!(!data.path().join("mods").exists());
+}
+
+#[test]
+fn a_mod_of_the_console_stays_on_top_of_the_patch_of_the_rom() {
+    let (made, data) = (TempDir::new().unwrap(), TempDir::new().unwrap());
+    let rom = rom(&made, TITLE);
+    patch(&beside(&rom), 20, 0x1111_1111);
+    let manual = data.path().join("mods").join(format!("{TITLE:016X}"));
+    patch(&manual, 24, 0x2222_2222);
+    assert_eq!(loaded(&rom, data.path()), [0x1111_1111, 0x2222_2222]);
+    patch(&manual, 20, 0x3333_3333);
+    let kept = read(manual.join("code.ips")).unwrap();
+    assert_eq!(loaded(&rom, data.path())[0], 0x3333_3333);
+    assert_eq!(read(manual.join("code.ips")).unwrap(), kept);
 }
 
 #[test]

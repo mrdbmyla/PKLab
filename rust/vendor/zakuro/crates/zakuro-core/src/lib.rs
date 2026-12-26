@@ -43,6 +43,7 @@ pub struct Config {
     pub slider_3d: f32,
     /// where saves and dumped system files live, the cwd when none
     pub data_dir: Option<std::path::PathBuf>,
+    pub code_patch: Option<std::path::PathBuf>,
     /// draw on the host GPU thru Vulkan when there's one that can
     pub hardware_renderer: bool,
     /// swap the title's textures for the texture pack in its mods folder, needs the host GPU
@@ -87,6 +88,7 @@ impl Default for Config {
             language: services::cfg::LANGUAGE_ENGLISH,
             slider_3d: 0.0,
             data_dir: None,
+            code_patch: None,
             hardware_renderer: false,
             texture_packs: true,
             update: None,

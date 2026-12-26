@@ -202,6 +202,7 @@ impl Nintendo3Ds {
             jit: options.jit,
             clock: Some(options.clock.map_or_else(now, milliseconds)),
             data_dir: Some(data_dir),
+            code_patch: patch_beside(rom),
             username: options.username,
             ..Config::default()
         };
@@ -406,6 +407,12 @@ impl Nintendo3Ds {
         self.system.note_host_errors();
         done.map_err(|_| self.storage())
     }
+}
+
+fn patch_beside(rom: &Path) -> Option<PathBuf> {
+    let mut folder = rom.as_os_str().to_owned();
+    folder.push(".exefsdir");
+    Some(PathBuf::from(folder).join("code.ips")).filter(|patch| patch.is_file())
 }
 
 fn claim(data_dir: &Path, title: u64) -> Result<File, Error> {
