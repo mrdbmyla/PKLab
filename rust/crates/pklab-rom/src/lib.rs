@@ -19,6 +19,7 @@ pub mod gen7;
 pub mod hardcore;
 pub mod i18n;
 pub mod items;
+pub mod legendary;
 pub mod level_cap_ctr;
 pub mod level_cap_ds;
 pub mod level_cap_gb;

@@ -35,6 +35,7 @@ pub struct SoulPlace<'a> {
 pub(super) struct Soul {
     pub session: Option<String>,
     party: Vec<(String, u16)>,
+    forms: Vec<u8>,
     no_duplicates: bool,
     zone: Option<i64>,
     label: Option<String>,
@@ -161,11 +162,10 @@ impl Tracker {
         self.soul.no_duplicates = no_duplicates;
     }
 
-    pub fn soul_party(&self) -> Vec<u16> {
-        self.soul
-            .party
-            .iter()
-            .map(|(_, species)| *species)
+    pub fn soul_party(&self) -> Vec<(u16, u8)> {
+        let party = self.soul.party.iter().zip(&self.soul.forms);
+        party
+            .map(|((_, species), form)| (*species, *form))
             .collect()
     }
 
@@ -179,15 +179,20 @@ impl Tracker {
 
     pub(super) fn soul_sees(&mut self, party: &[&Mon]) {
         let mut found: Vec<(String, u16)> = vec![];
+        let mut forms = vec![];
         let alive = |mon: &&&Mon| mon.pid.is_some() && mon.hp > 0 && !mon.egg;
         for mon in party.iter().filter(alive) {
             let id = identity(mon);
-            match found.iter_mut().find(|(known, _)| *known == id) {
-                Some((_, species)) => *species = mon.species,
-                None => found.push((id, mon.species)),
+            let mut known = found.iter_mut().zip(&mut forms);
+            match known.find(|((known, _), _)| *known == id) {
+                Some(((_, species), form)) => (*species, *form) = (mon.species, mon.form),
+                None => {
+                    found.push((id, mon.species));
+                    forms.push(mon.form);
+                }
             }
         }
-        self.soul.party = found;
+        (self.soul.party, self.soul.forms) = (found, forms);
     }
 
     fn party_species(&self, id: &str) -> Option<u16> {

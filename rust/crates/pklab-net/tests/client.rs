@@ -6,9 +6,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use pklab_live::engine::Chart;
 use pklab_net::client::{lock, CoopRequest, SocialClient, Transport};
 use pklab_net::crash::{prepare, Place, Reporter};
-use pklab_net::soul_link::{Broker, Edit, Report, SoulLink, Tracker};
+use pklab_net::soul_link::{Broker, Edit, Own, Report, SoulLink, Tracker};
 use pklab_relay::store::SocialStore;
 use pklab_rom::i18n::Lang;
 use pklab_wire::error::{refuse, Error, Result};
@@ -508,8 +509,13 @@ impl Tracker for Team {
         }))
     }
 
-    fn party(&self) -> Vec<i64> {
-        self.0.iter().map(|(_, species)| *species).collect()
+    fn party(&self) -> Vec<Own> {
+        let own = |species| Own { species, form: 0 };
+        self.0.iter().map(|(_, species)| own(*species)).collect()
+    }
+
+    fn chart(&self) -> Chart {
+        Chart::Classic
     }
 
     fn name(&self, _: i64) -> Option<String> {
@@ -581,4 +587,99 @@ fn menu_team_sends_team_links_to_relay() {
     assert_eq!(soul.int("teamFree").unwrap(), 4);
     let refused = link.menu("team", &Value::Null, &team("all".into()));
     assert!(matches!(refused, Err(Error::Refused(_))));
+}
+
+struct Squad(Vec<Own>, Chart);
+
+struct Law(&'static str);
+
+impl Broker for Law {
+    fn me(&self) -> String {
+        "A".into()
+    }
+
+    fn soul(&self, _: &str, _: &str, _: Value, _: Option<Dict>) -> Result<Dict> {
+        Ok(Dict::new()
+            .with("ready", vec!["A", "B"])
+            .with("started", true)
+            .with("rules", Dict::new().with(self.0, true))
+            .with("pairs", Vec::<Value>::new()))
+    }
+}
+
+impl Tracker for Squad {
+    fn set_rules(&self, _: Dict) {}
+
+    fn status(&self, _: &str, _: Report) -> Result<Dict> {
+        Ok(Dict::new())
+    }
+
+    fn edit(&self, _: &str, _: Edit) -> Result<Option<Dict>> {
+        Ok(None)
+    }
+
+    fn party(&self) -> Vec<Own> {
+        self.0.clone()
+    }
+
+    fn chart(&self) -> Chart {
+        self.1
+    }
+
+    fn name(&self, _: i64) -> Option<String> {
+        None
+    }
+
+    fn faint(&self, _: BTreeSet<String>) {}
+}
+
+fn warnings(rule: &'static str, chart: Chart, team: &[(i64, u8)]) -> usize {
+    let own = team.iter().map(|&(species, form)| Own { species, form });
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
+    let link = SoulLink::new(
+        Arc::new(Law(rule)),
+        Arc::new(Squad(own.collect(), chart)),
+        "S",
+        Lang::load(&data, "fr").unwrap(),
+    );
+    let coop = Dict::new()
+        .with("soulReady", vec!["A", "B"])
+        .with("soulStarted", true);
+    let nothing = &Value::Null;
+    link.menu("join", nothing, nothing).unwrap();
+    link.pulse(&coop).unwrap();
+    link.pulse(&coop).unwrap();
+    let told = link.menu("state", nothing, nothing).unwrap();
+    let soul = told.get("soul").as_dict().unwrap();
+    soul.get("warnings").as_list().unwrap().len()
+}
+
+#[test]
+fn every_generation_has_its_legendaries() {
+    let old = [
+        144..=146,
+        150..=151,
+        243..=245,
+        249..=251,
+        377..=386,
+        480..=494,
+        638..=649,
+    ];
+    let new = [716..=721, 772..=773, 785..=792, 800..=802, 807..=807];
+    let known: BTreeSet<i64> = old.into_iter().chain(new).flatten().collect();
+    for species in 1..=807 {
+        let told = warnings("legend", Chart::Gen6, &[(150, 0), (species, 0)]);
+        assert_eq!(told == 1, known.contains(&species), "{species}");
+    }
+}
+
+#[test]
+fn the_main_type_is_the_one_of_the_game() {
+    let clash = |chart, team: &[(i64, u8)]| warnings("types", chart, team) == 1;
+    assert!(clash(Chart::Classic, &[(35, 0), (16, 0)]));
+    assert!(!clash(Chart::Gen6, &[(35, 0), (16, 0)]));
+    assert!(clash(Chart::Gen6, &[(35, 0), (669, 0)]));
+    assert!(clash(Chart::Gen6, &[(37, 0), (4, 0)]));
+    assert!(!clash(Chart::Gen6, &[(37, 1), (4, 0)]));
+    assert!(clash(Chart::Gen6, &[(37, 1), (582, 0)]));
 }

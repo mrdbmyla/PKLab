@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use pklab_live::engine::species_name;
+use pklab_live::engine::{species_name, Chart};
 use pklab_net::client::{lock, SocialClient};
-use pklab_net::soul_link::{Broker, Edit, Report, SoulLink, Tracker};
+use pklab_net::soul_link::{Broker, Edit, Own, Report, SoulLink, Tracker};
 use pklab_rom::i18n::Lang;
 use pklab_wire::error::{Error, Result};
 use pklab_wire::value::{Dict, Value};
@@ -70,10 +70,15 @@ impl Tracker for Script {
         refusal(&found).map_or(Ok(found.as_dict().cloned()), Err)
     }
 
-    fn party(&self) -> Vec<i64> {
+    fn party(&self) -> Vec<Own> {
         let party = self.part("party");
         let party = party.as_list().unwrap_or(&[]).iter();
-        party.filter_map(Value::as_int).collect()
+        let party = party.filter_map(Value::as_int);
+        party.map(|species| Own { species, form: 0 }).collect()
+    }
+
+    fn chart(&self) -> Chart {
+        Chart::Classic
     }
 
     fn name(&self, species: i64) -> Option<String> {
