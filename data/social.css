@@ -1334,6 +1334,11 @@ body:not(.social-game-live) #socialDialog:not(.social-battle-live) .social-card-
 #socialDialog:not(.social-battle-live) .social-soul-grave .soul-duos { margin-top: 10px; }
 #socialDialog:not(.social-battle-live) .soul-cause { margin: 6px 0 0; font-size: 11.5px; color: #ffb39e; text-align: center; }
 #socialDialog:not(.social-battle-live) .social-soul-report { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#socialHostDialog .social-mode-opt:has(input:disabled) { opacity: .45; cursor: default; }
+#socialHostDialog .social-host-apart { margin: 0; line-height: 1.4; }
+#socialHostDialog .social-host-status { flex: none; margin: 0; padding: 10px 20px; border-top: 1px solid var(--sx-line); color: var(--sx-red); font-size: 13px; }
+#socialHostDialog .social-host-status:empty { display: none; }
+.social-collide[hidden] { display: none; }
 #socialHostDialog .social-host-rules { display: flex; flex-direction: column; gap: 6px; }
 #socialHostDialog .social-host-rules[hidden] { display: none; }
 .social-collide { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; cursor: pointer; opacity: .85; }

@@ -22,9 +22,12 @@
     let watchOrder = 0;
     let talkBusy = false;
     const coopEngines = {2: "mgba", 3: "mgba", 4: "melonds", 5: "melonds", 6: "azahar", 7: "azahar"};
+    const soulOnly = game => genOf(game) > 5;
+    const apartText = "Sur 3DS, seul le Soul Link est possible : chacun joue sa partie. Pas de marche à deux, d'échange ni de spectateur.";
     const coopGames = Object.fromEntries(GEN_ORDER.map(game => [game, {
         romKey: game === "POKEMON W2" ? "pklabWhite2CoopRom" : game === "POKEMON B2" ? "pklabBlack2CoopRom" : "pklabCoopRom:" + game,
-        label: game === "POKEMON W2" ? "Coop Blanc 2" : game === "POKEMON B2" ? "Coop Noir 2" : "Coop · " + gameLabel(game),
+        label: game === "POKEMON W2" ? "Coop Blanc 2" : game === "POKEMON B2" ? "Coop Noir 2" :
+            soulOnly(game) ? gameLabel(game) : "Coop · " + gameLabel(game),
         engine: coopEngines[genOf(game)] || "melonds",
     }]));
     const coopGameKey = "pklabBW2CoopGame";
@@ -203,6 +206,7 @@
         challenge_progress_required: "Lance le jeu du défi et active le partage de progression.",
         coop_incompatible_rom: "Choisis une ROM compatible de la même édition que la partie.",
         coop_3ds_paused: "Le mode en ligne n’est pas encore disponible sur les jeux 3DS.",
+        coop_3ds_soul_only: apartText,
         coop_transport_unsupported: "Le service Amis doit être mis à jour pour cette version de la coop.",
         coop_direct_unreachable: "Le PC de l’hôte est injoignable. L’hôte doit lancer la partie en premier.",
         coop_rom_required: "Choisis le fichier de ta ROM.",
@@ -668,6 +672,17 @@
         return {rom: path, game};
     }
 
+    const inviteLabel = () => soulOnly(preferredCoopGame()) ? "Inviter en Soul Link" : "Inviter en coop";
+
+    async function createParty(rom, peer, game, soul) {
+        const {session} = await coopApi("create", {rom, peer, game, soul});
+        if (soul) {
+            if (!session.soulPlanned) await api("coop_soul_plan", {session: session.id});
+            markSoul(session.id);
+        }
+        return session;
+    }
+
     function renderCoop(peer) {
         coopCard = {invite: ""};
         $("socialCoop").hidden = !coop.available || peer?.state !== "friend";
@@ -682,6 +697,7 @@
         const settings = '<div class="social-line">' + selection +
             action("Choisir ma ROM", "coop_pick", "") + '</div>';
         const rows = sessions.map(session => {
+            const apart = soulOnly(session.game);
             const members = session.members ? Object.values(session.members) : [];
             const count = members.filter(member => member.joined).length;
             const names = members.map(member => safe(member.nickname)).join(", ");
@@ -691,33 +707,34 @@
             if (pending || !session.joined) {
                 const incoming = session.host !== current.me;
                 return '<div class="social-line">' + label + '<span>' + renderText(incoming ? "Invitation reçue" : "Invitation envoyée") +
-                    '</span>' + (incoming ? action("Accepter la coop", "coop_join", session.id) : "") +
+                    '</span>' + (incoming ? action(apart ? "Accepter" : "Accepter la coop", "coop_join", session.id) : "") +
                     action(incoming ? "Refuser" : "Annuler", "coop_close", session.id) + '</div>';
             }
             const active = coop.active === session.id;
             const saved = session.revision > 0 && session.confirmed === session.revision;
             const host = session.host === current.me;
             const hostAway = !host && !current.friends.some(friend => friend.id === session.host && friend.online);
-            const statusText = active ? "Coop en cours" : host ? "Coop prête" : hostAway ? "L’hôte est absent : lance la partie sans lui" : "Le PC de ton ami héberge la partie";
-            const spectator = active && session.members?.[peer.id]?.joined ? action("Regarder son gameplay", "coop_spectate_watch", session.id) : "";
+            const statusText = apart ? active ? "Soul Link en cours" : "Soul Link prêt : chacun lance sa partie" : active ? "Coop en cours" : host ? "Coop prête" : hostAway ? "L’hôte est absent : lance la partie sans lui" : "Le PC de ton ami héberge la partie";
+            const spectator = active && !apart && session.members?.[peer.id]?.joined ? action("Regarder son gameplay", "coop_spectate_watch", session.id) : "";
             const progress = session.revision > 0 ? '<span class="social-muted">' +
                 renderText(saved ? "Sauvegardé par tous les joueurs" : "En attente des sauvegardes") + '</span>' : "";
             return '<div class="social-line">' + label + '<span>' + renderText(statusText) + '</span>' +
-                (!active ? action(coop.gameOpen ? "Relancer en coop" : host ? "Héberger la coop" : hostAway ? "Lancer la partie" : "Rejoindre la partie", "coop_launch", session.id) : "") +
+                (!active ? action(coop.gameOpen ? "Relancer en coop" : apart ? "Lancer la partie" : host ? "Héberger la coop" : hostAway ? "Lancer la partie" : "Rejoindre la partie", "coop_launch", session.id) : "") +
                 (!active && session.confirmed === session.revision ? action("Fermer la session", "coop_close", session.id) : "") +
                 spectator + progress + '</div>';
         }).join("");
         const existing = activeParty || sessions.find(session => session.game === preferred);
         let invite = "";
         if (!existing) {
-            invite = action("Inviter en coop", "coop_create", peer.id);
+            invite = action(inviteLabel(), "coop_create", peer.id);
         } else if (activeParty?.members && !activeParty.soulReady?.length && !Object.hasOwn(activeParty.members, peer.id)
                    && Object.keys(activeParty.members).length < 4) {
             invite = action("Inviter dans ma partie", "coop_invite", activeParty.id + ":" + peer.id);
         }
         coopCard.invite = invite;
         update("socialCoop", '<span class="social-label">' + renderText("Coop entre amis") + '</span>' + rows + settings +
-            '<p class="social-muted">' + renderText("Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
+            '<p class="social-muted">' + renderText(sessions.some(session => soulOnly(session.game)) || !sessions.length && soulOnly(preferred) ? apartText :
+                "Chacun joue sur sa ROM, originale ou randomisée, et sauvegarde dans son jeu.") + '</p>');
     }
 
     function soulSession() {
@@ -854,7 +871,8 @@
                 '<div class="social-soul-report">' + button("Copier le bilan", "soul_report_copy", session.id) + (others.length ?
                     button("Envoyer le bilan aux joueurs", "soul_report_send", session.id) : "") + '</div>';
         }
-        content = rulesLine + content;
+        const apart = soulOnly(session.game) ? '<p class="social-muted social-soul-apart">' + renderText(apartText) + '</p>' : "";
+        content = apart + rulesLine + content;
         update("socialHomeSoulBody", content);
         const starterSelect = $("socialSoulStarter");
         if (selected && starterSelect && [...starterSelect.options].some(option => option.value === selected)) {
@@ -1065,7 +1083,7 @@
         }
         if (command === "coop_create") {
             if (!coop.sessions.some(entry => entry.game === game && (entry.host === id || entry.guest === id))) {
-                await coopApi("create", {rom, peer: id, game});
+                await createParty(rom, id, game, soulOnly(game));
             }
             return;
         }
@@ -1269,6 +1287,8 @@
     }
 
     function watchable(friend) {
+        const party = coop.sessions.find(session => session.id === coop.active);
+        if (party && soulOnly(party.game) && Object.hasOwn(party.members || {}, friend.id)) return false;
         return battleDirectory.players.some(entry => entry.peer === friend.id) || fighting(friend) ||
             (friend.state === "friend" && friend.online && !!friend.game);
     }
@@ -1304,7 +1324,7 @@
             const invite = coop.available && !coop.sessions.some(session => session.host === friend.id || session.guest === friend.id ||
                 (session.members && Object.hasOwn(session.members, friend.id)));
             const actions = fight ? watchButton(friend) :
-                '<div class="social-now-actions">' + (invite ? button("Inviter en coop", "coop_create", friend.id) : "") +
+                '<div class="social-now-actions">' + (invite ? button(inviteLabel(), "coop_create", friend.id) : "") +
                 button("Message", "private", friend.id) + '</div>' + watchButton(friend);
             return '<article class="social-now-card' + (fight ? ' social-fighting' : '') + '">' +
                 '<div class="social-now-head">' + personAvatar(friend, 44) + '<span class="social-now-copy"><b>' + safe(friend.nickname) +
@@ -1395,6 +1415,8 @@
         $("socialHostCard").hidden = !coop.available;
         if (!coop.available) return;
         const party = hostedParty();
+        const running = coop.sessions.find(session => session.id === coop.active) || party;
+        $("socialCoopCollide").parentElement.hidden = soulOnly(running?.game || preferredCoopGame());
         const players = partyPlayers(party);
         const soul = isSoul(party);
         $("socialHostTitle").textContent = soul ? tr("Ta partie Soul Link") : tr(party ? "Ta partie coop" : "Héberger une partie");
@@ -1433,11 +1455,17 @@
     function renderHostDialog() {
         const party = hostedParty();
         const taken = new Set(partyPlayers(party).map(player => player.id));
-        $("socialHostMode").hidden = !!party;
-        $("socialHostRules").hidden = !!party || hostMode !== "soul";
-        for (const radio of document.querySelectorAll('[name="socialHostMode"]')) radio.checked = radio.value === hostMode;
         const room = 3 - taken.size;
         const game = party?.game || preferredCoopGame();
+        const apart = soulOnly(game);
+        const mode = apart ? "soul" : hostMode;
+        $("socialHostMode").hidden = !!party;
+        $("socialHostRules").hidden = !!party || mode !== "soul";
+        $("socialHostApart").hidden = !apart;
+        for (const radio of document.querySelectorAll('[name="socialHostMode"]')) {
+            radio.checked = radio.value === mode;
+            radio.disabled = apart && radio.value !== "soul";
+        }
         const rom = localStorage.getItem(coopGames[game].romKey);
         for (const id of [...hostSelection]) if (taken.has(id)) hostSelection.delete(id);
         update("socialHostRom", snapHtml(game, "social-host-snap") + '<span class="social-host-game">' + renderText(coopGames[game].label) + '</span><span class="social-muted">' +
@@ -1464,8 +1492,21 @@
         hostSelection = new Set();
         hostMode = "coop";
         for (const box of document.querySelectorAll('[name="socialHostRule"]')) box.checked = false;
+        $("socialHostStatus").textContent = "";
         renderHostDialog();
         $("socialHostDialog").showModal();
+    }
+
+    function runInHostDialog(task, refresh = true) {
+        $("socialHostStatus").textContent = "";
+        return run(async () => {
+            try {
+                await task();
+            } catch (error) {
+                $("socialHostStatus").textContent = (error.lead ? tr(error.lead) + " " : "") + tr(errors[error.message] || errors.unavailable);
+                throw error;
+            }
+        }, refresh);
     }
 
     async function sendHostInvites() {
@@ -1478,13 +1519,15 @@
             ({rom, game} = choice);
         }
         const peers = [...hostSelection];
-        const soul = party ? isSoul(party) : hostMode === "soul";
+        const soul = party ? isSoul(party) : soulOnly(game) || hostMode === "soul";
         if (!party) {
-            const created = await coopApi("create", {rom, peer: peers[0], game});
-            party = created.session;
+            try {
+                party = await createParty(rom, peers[0], game, soul);
+            } catch (error) {
+                if (soul) error.lead = "La partie Soul Link n'a pas pu être créée.";
+                throw error;
+            }
             if (soul) {
-                markSoul(party.id);
-                await api("coop_soul_plan", {session: party.id}).catch(() => {});
                 const rules = Object.fromEntries([...document.querySelectorAll('[name="socialHostRule"]')].map(box => [box.value, box.checked]));
                 if (Object.values(rules).some(Boolean)) await api("coop_soul_rules", {session: party.id, rules}).catch(() => {});
             }
@@ -1921,7 +1964,7 @@
     });
     $("socialHostRom").addEventListener("click", event => {
         if (!event.target.closest("[data-host-rom]")) return;
-        run(async () => {
+        runInHostDialog(async () => {
             await chooseCoopRom();
             renderHostDialog();
         }, false);
@@ -1929,7 +1972,7 @@
     $("socialHostForm").addEventListener("submit", event => {
         event.preventDefault();
         if (!hostSelection.size) return;
-        run(sendHostInvites);
+        runInHostDialog(sendHostInvites);
     });
     $("socialHomeCreate").addEventListener("click", () => {
         showView("groups");
