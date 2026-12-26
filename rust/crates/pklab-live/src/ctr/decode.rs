@@ -7,7 +7,7 @@ use pklab_save::pk::{pk6_decrypt, pk6_sum_ok, PK6_BOX};
 pub const STATS: usize = 0x158;
 pub const STATS_SIZE: usize = 28;
 pub const LAST_SPECIES: u16 = 807;
-const EGG: u32 = 1 << 30;
+pub(super) const EGG: u32 = 1 << 30;
 const SHINY_THRESHOLD: u32 = 16;
 
 pub(super) fn crypt(data: &[u8], mut seed: u32) -> Vec<u8> {

@@ -557,6 +557,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3469104,
         clock: None,
         dex: (147302616, 721),
+        boxes: (0x08C8_61B8, 31),
     },
     CtrGame {
         key: "POKEMON OR",
@@ -576,6 +577,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3568852,
         clock: None,
         dex: (147316732, 721),
+        boxes: (0x08C9_A144, 31),
     },
     CtrGame {
         key: "POKEMON US",
@@ -595,6 +597,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3259392,
         clock: Some(855725232),
         dex: (855719312, 807),
+        boxes: (0x3301_5AB0, 32),
     },
     CtrGame {
         key: "POKEMON S",
@@ -614,6 +617,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3226344,
         clock: Some(856527416),
         dex: (856522056, 802),
+        boxes: (0x330D_9838, 32),
     },
     CtrGame {
         key: "POKEMON X",
@@ -633,6 +637,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3469104,
         clock: None,
         dex: (147302616, 721),
+        boxes: (0x08C8_61B8, 31),
     },
     CtrGame {
         key: "POKEMON AS",
@@ -652,6 +657,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3568852,
         clock: None,
         dex: (147316732, 721),
+        boxes: (0x08C9_A144, 31),
     },
     CtrGame {
         key: "POKEMON UM",
@@ -671,6 +677,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3259392,
         clock: Some(855725232),
         dex: (855719312, 807),
+        boxes: (0x3301_5AB0, 32),
     },
     CtrGame {
         key: "POKEMON M",
@@ -690,6 +697,7 @@ pub static CTR_GAMES: &[CtrGame] = &[
         exp_code: 3226344,
         clock: Some(856527416),
         dex: (856522056, 802),
+        boxes: (0x330D_9838, 32),
     },
 ];
 pub static CTR_EXP_CODE: &str = r"(?s-u)\xd8\x10\xa0\xe3...\xeb\x00\x00\x50\xe3(?:..[\xc4\xc6]\x05...\x0a|\x00\xf0\x20\xe3\x00\xf0\x20\xe3)";

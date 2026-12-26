@@ -8,6 +8,7 @@ use crate::order::{keys, Refusal, Wish};
 use crate::tracker::{BattleKind, Boxes, Seen, SoulPlace, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -123,10 +124,15 @@ struct Catch {
     safari: bool,
 }
 
+enum Storage<'a> {
+    Ds(&'a [u8]),
+    Ctr(&'static CtrGame, RefCell<&'a mut dyn ctr::Memory>),
+}
+
 #[derive(Default)]
 struct Console<'a> {
     zone: Option<u16>,
-    boxes: Option<(&'a [u8], u32)>,
+    boxes: Option<(Storage<'a>, u32)>,
 }
 
 struct Scene {
@@ -609,7 +615,7 @@ impl State {
         };
         let console = Console {
             zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
-            boxes: Some((ram, at)),
+            boxes: Some((Storage::Ds(ram), at)),
         };
         self.publish_from(console, scene, settings, host, now);
         self.clock = clock;
@@ -694,7 +700,11 @@ impl State {
             catch,
         };
         self.clock = None;
-        self.publish(scene, settings, host, now);
+        let console = Console {
+            zone: None,
+            boxes: Some((Storage::Ctr(game, RefCell::new(memory)), game.party)),
+        };
+        self.publish_from(console, scene, settings, host, now);
         let shown = self.minimap.bundle.is_some() && self.minimap.game == Some(game.key);
         if battle.is_some() && shown {
             return;
@@ -822,16 +832,18 @@ impl State {
             text(bundle, "displayName").filter(|_| same)
         });
         let (source, reader) = (console.boxes, self.watch.reader.as_ref());
-        let matches = |targets: &HashMap<u32, u16>| {
-            let ((ram, party), reader) = source.zip(reader)?;
-            reader.boxed_matches(ram, party, targets)
+        let matches = |targets: &HashMap<u32, u16>| match source.as_ref()? {
+            (Storage::Ds(ram), party) => reader?.boxed_matches(ram, *party, targets),
+            (Storage::Ctr(game, memory), _) => {
+                game.boxed_matches(&mut **memory.borrow_mut(), targets)
+            }
         };
         let soul = SoulPlace {
             zone: zone.or_else(|| with_bundle(bundle.as_ref(), soul_zone)),
             label: label.as_deref(),
             in_field: self.in_field,
-            boxes: source.map(|(_, party)| Boxes {
-                party,
+            boxes: source.as_ref().map(|(_, party)| Boxes {
+                party: *party,
                 matches: &matches,
             }),
         };
