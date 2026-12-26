@@ -15,6 +15,7 @@ use chrono::{Local, Timelike};
 use pklab_live::live::State;
 use pklab_live::minimap;
 use pklab_live::nds::{maps4, maps5};
+use pklab_live::order::Wish;
 use pklab_live::paths::normal_case;
 use pklab_live::preview::{game_of, Preview};
 use pklab_live::tracker::Tracker;
@@ -43,6 +44,10 @@ const SETTINGS: &str = "Touches et écrans";
 const NOT_PLAYING: &str = "Aucun jeu en cours";
 const HUNT_FIRST: &str = "Termine la chasse ×4 avant de lancer une autre partie coop";
 const NO_GAME: &str = "Aucun jeu détecté";
+const NOT_IN_HUNT: &str = "Quitte le ×4 avant de changer l'ordre de l'équipe";
+const NOT_IN_COOP: &str = "L'ordre de l'équipe ne se change pas pendant une partie à plusieurs";
+const PAUSED: &str = "Reprends la partie avant de changer l'ordre de l'équipe";
+const BAD_ORDER: &str = "Ordre d'équipe invalide";
 const CHEATS: [(&str, &str); 6] = [
     ("master_ball", "Master Ball"),
     ("rare_candy", "Super Bonbon"),
@@ -67,6 +72,15 @@ fn stepped_speed(current: u32, up: bool) -> u32 {
     };
     Speed::STEPS.get(next).copied().unwrap_or(1)
 }
+
+fn wish(data: &Value) -> Option<Wish> {
+    let keys = |name: &str| -> Option<Vec<String>> {
+        let rows = data.get(name)?.as_array()?.iter();
+        rows.map(|key| key.as_str().map(String::from)).collect()
+    };
+    Wish::new(keys("seen")?, keys("wanted")?).ok()
+}
+
 const PREVIEW: (i32, i32) = (240, 160);
 const COUNTED: Duration = Duration::from_millis(700);
 const CONSOLES: &str = "console3ds";
@@ -411,6 +425,26 @@ impl Session {
             _ => return Err("Triche inconnue".into()),
         };
         self.reader.give(cheat)
+    }
+
+    fn reorder(&self, app: &App, data: &Value) -> Result<(), String> {
+        if !self.running() {
+            return Err(NOT_PLAYING.into());
+        }
+        self.awake()?;
+        if self.seat.hunt().is_some() {
+            return Err(NOT_IN_HUNT.into());
+        }
+        if self.crew.as_ref().is_some_and(Crew::is_open) {
+            return Err(NOT_IN_COOP.into());
+        }
+        if trades::waiting(app, &self.save) {
+            return Err(trades::SAVE_FIRST.into());
+        }
+        if self.link.is_paused() {
+            return Err(PAUSED.into());
+        }
+        self.reader.reorder(&wish(data).ok_or(BAD_ORDER)?)
     }
 
     fn awake(&self) -> Result<(), String> {
@@ -1186,6 +1220,12 @@ impl Player {
                 let cheat = data.get("cheat").map_or_else(String::new, py::shown);
                 let session = held(&self.session);
                 let done = session.as_ref()?.give(cheat.trim());
+                json!({"ok": done.is_ok(), "error": refusal(app, done)})
+            }
+            "/api/party-order" => {
+                let _alone = app.launching();
+                let session = held(&self.session);
+                let done = session.as_ref()?.reorder(app, &data);
                 json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/redetect" => {

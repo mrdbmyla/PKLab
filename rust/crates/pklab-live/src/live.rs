@@ -4,6 +4,7 @@ use crate::json::dumps;
 use crate::maps::SharedBundle;
 use crate::mon::{mon_key, Mon};
 use crate::nds::{Cheat, Game as DsGame, Texts, Watch};
+use crate::order::{keys, Refusal, Wish};
 use crate::tracker::{BattleKind, Boxes, Seen, SoulPlace, Tracker, Trainer};
 use crate::{gen2, gen3};
 use serde_json::{json, Map, Value};
@@ -178,6 +179,7 @@ pub struct State {
     output: Option<Vec<u8>>,
     players: Vec<Player>,
     empty: u32,
+    order: Vec<String>,
     battle: Option<(BattleKind, f64)>,
     minimap: Minimap,
     pub watch: Watch,
@@ -344,6 +346,7 @@ impl State {
             output: None,
             players: vec![],
             empty: 0,
+            order: vec![],
             battle: None,
             minimap: Minimap::default(),
             watch: Watch::default(),
@@ -363,6 +366,7 @@ impl State {
         self.signature = None;
         self.output = None;
         self.players.clear();
+        self.order.clear();
         let time = self.minimap.time;
         self.minimap = Minimap {
             time,
@@ -799,6 +803,7 @@ impl State {
         self.battle = battle.map(|battle| (battle, now));
         self.owned = catch.owned.clone().map(|owned| (owned, now));
         players.retain(Player::is_known);
+        self.keep_order(&mut players, battle.is_some());
         let visible = visible_foes(&entries, battle);
         let visible: Vec<(usize, &str, &Mon)> = entries
             .iter()
@@ -848,11 +853,15 @@ impl State {
         let players = self.steady(players);
 
         let me = battle.and_then(|_| self.tracker.fight(false, false).1);
-        let (mut foes_in, mut mine_in) = (vec![], vec![]);
+        let (mut foes_in, mut mine_in, mut sent_in) = (vec![], vec![], vec![]);
         if battle.is_some() {
             foes_in = active_or(&standing(visible.iter().map(|(_, _, mon)| *mon)), |_| true);
             let mine = standing(players.iter().map(|player| &player.mon));
             mine_in = active_or(&mine, |mon| me.is_some_and(|me| mon_key(mon) == me));
+            sent_in = active_or(&mine, |mon| catch.gen < 4 && mon.stages.is_some());
+        }
+        if sent_in.is_empty() {
+            sent_in.clone_from(&mine_in);
         }
         let known = if battle == Some(BattleKind::Trainer) {
             self.tracker.seen_foes()
@@ -957,14 +966,17 @@ impl State {
             .iter()
             .map(|player| show(&player.label, &player.mon, None))
             .collect();
-        for (rows, inside) in [
-            (&mut mons, &signature.foes_in),
-            (&mut mine, &signature.mine_in),
-        ] {
+        for (rows, inside) in [(&mut mons, &signature.foes_in), (&mut mine, &sent_in)] {
             for i in inside {
                 if let Some(Some(row)) = rows.get_mut(*i) {
                     row.insert("active".into(), true.into());
                 }
+            }
+        }
+        let names = keys(players.iter().map(|player| &player.mon));
+        for (row, name) in mine.iter_mut().zip(names) {
+            if let Some(row) = row {
+                row.insert("key".into(), name.into());
             }
         }
         let bench = bench.iter().map(|(label, mon)| show(label, mon, None));
@@ -986,6 +998,40 @@ impl State {
         self.signature = Some(signature);
     }
 
+    fn keep_order(&mut self, players: &mut [Player], fighting: bool) {
+        let now = keys(players.iter().map(|player| &player.mon));
+        if !fighting {
+            if !now.is_empty() {
+                self.order = now;
+            }
+            return;
+        }
+        let place = |key: &String| self.order.iter().position(|known| known == key);
+        let places: Vec<usize> = now.iter().filter_map(place).collect();
+        let same = places.len() == now.len() && now.len() == self.order.len();
+        if !same || places.is_sorted() {
+            return;
+        }
+        let labels: Vec<String> = players.iter().map(|player| player.label.clone()).collect();
+        let mut sorted: Vec<_> = places.into_iter().zip(players.iter().cloned()).collect();
+        sorted.sort_by_key(|(place, _)| *place);
+        for ((old, (_, player)), label) in players.iter_mut().zip(sorted).zip(labels) {
+            *old = Player { label, ..player };
+        }
+    }
+
+    pub fn ctr_reorder(
+        &mut self,
+        memory: &mut dyn ctr::Memory,
+        wish: &Wish,
+        now: f64,
+    ) -> Result<(), Refusal> {
+        if self.in_battle(now) {
+            return Err(Refusal::InBattle);
+        }
+        self.ctr.reorder(memory, wish)
+    }
+
     fn steady(&mut self, players: Vec<Player>) -> Vec<Player> {
         if !players.is_empty() {
             self.players.clone_from(&players);
@@ -997,6 +1043,7 @@ impl State {
             return self.players.clone();
         }
         self.players.clear();
+        self.order.clear();
         players
     }
 }
@@ -1170,6 +1217,55 @@ mod tests {
         table.write(&foes, &party, wild);
         let shown = table.write(&foes, &party, wild);
         assert_eq!(active(&shown), [vec![1], vec![25]]);
+    }
+
+    #[test]
+    fn a_battle_keeps_the_order_of_the_world() {
+        let [a, b, c] = [7, 25, 6].map(|species| mon(species, 20, false));
+        let world = [a.clone(), b.clone(), c.clone()];
+        let foes = [mon(1, 20, false)];
+        let wild = Some(BattleKind::Wild);
+        let mut table = Table::new(&world);
+        table.write(&foes, &world, wild);
+        let mut out = b.clone();
+        (out.active, out.hp) = (true, 3);
+        let shown = table.write(&foes, &[out, a.clone(), c.clone()], wild);
+        assert_eq!(ids(&shown["playerMons"], false), [7, 25, 6]);
+        assert_eq!(ids(&shown["playerMons"], true), [25]);
+        let labels = shown["playerMons"].as_array().unwrap().iter();
+        let labels: Vec<_> = labels.map(|row| row["label"].clone()).collect();
+        assert_eq!(labels, ["1", "2", "3"]);
+        let shown = table.write(&[], &[b.clone(), a.clone(), c.clone()], None);
+        assert_eq!(ids(&shown["playerMons"], false), [25, 7, 6]);
+        let shown = table.write(&foes, &[a, b], wild);
+        assert_eq!(ids(&shown["playerMons"], false), [7, 25]);
+    }
+
+    #[test]
+    fn the_pokemon_with_stat_changes_is_the_one_sent_out() {
+        let mut party = [mon(7, 20, false), mon(25, 20, false)];
+        let foes = [mon(1, 20, false)];
+        let mut table = Table::new(&party);
+        let wild = Some(BattleKind::Wild);
+        party[1].stages = Some([0; 7]);
+        let shown = table.write(&foes, &party, wild);
+        assert_eq!(ids(&shown["playerMons"], true), [25]);
+    }
+
+    #[test]
+    fn each_pokemon_has_a_steady_key() {
+        let names = |shown: &Value| -> Vec<String> {
+            let rows = shown["playerMons"].as_array().unwrap().iter();
+            rows.map(|row| row["key"].as_str().unwrap().into())
+                .collect()
+        };
+        let party = [mon(7, 20, false), mon(25, 20, false)];
+        let mut table = Table::new(&party);
+        let before = names(&table.write(&[], &party, None));
+        let [a, mut b] = party;
+        (b.hp, b.level) = (1, Some(6));
+        let after = names(&table.write(&[], &[b, a], None));
+        assert_eq!(before, [after[1].clone(), after[0].clone()]);
     }
 
     #[test]

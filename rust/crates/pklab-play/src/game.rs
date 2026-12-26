@@ -23,6 +23,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+const REST_WAIT: u32 = 3;
 const PAUSED_CHECK: Duration = Duration::from_millis(16);
 const SHOW_EVERY: Duration = Duration::from_millis(15);
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
@@ -282,6 +283,7 @@ pub(crate) struct Cabin {
     save_mark: u64,
     wanted: Vec<SyncSender<Result<Arc<Vec<u8>>, String>>>,
     copy: Arc<Vec<u8>>,
+    late: u32,
     probe: Probe,
     luck: Luck,
     shared: Arc<Shared>,
@@ -578,7 +580,7 @@ impl Cabin {
                 continue;
             }
             self.step();
-            self.hand_copy();
+            self.hand_copy_at_rest();
             let speed = Speed::of(self.shared.speed.load(Ordering::Relaxed));
             let Speed::Times(times) = speed else {
                 jobs.try_iter().for_each(|job| self.serve(job));
@@ -595,7 +597,19 @@ impl Cabin {
         self.core.protect(|core| core.read(address, out))
     }
 
+    fn hand_copy_at_rest(&mut self) {
+        if self.wanted.is_empty() {
+            return;
+        }
+        if self.late < REST_WAIT && !self.is_resting() {
+            self.late += 1;
+            return;
+        }
+        self.hand_copy();
+    }
+
     fn hand_copy(&mut self) {
+        self.late = 0;
         if self.wanted.is_empty() {
             return;
         }
@@ -629,6 +643,14 @@ impl Cabin {
         self.core.protect(|core| core.write(address, &data))
     }
 
+    fn is_resting(&self) -> bool {
+        self.core.broken.is_some() || self.core.core.is_resting()
+    }
+
+    pub(crate) fn swap_at_rest(&mut self, edits: &[Edit]) -> Result<bool, String> {
+        Ok(self.is_resting() && self.swap(edits)?)
+    }
+
     pub(crate) fn swap(&mut self, edits: &[Edit]) -> Result<bool, String> {
         self.core.protect(|core| {
             let same = edits.iter().all(|edit| {
@@ -636,10 +658,20 @@ impl Cabin {
                 core.read(edit.at, &mut found);
                 found == edit.old
             });
-            if same {
-                edits.iter().for_each(|edit| core.write(edit.at, &edit.new));
+            if !same {
+                return false;
             }
-            same
+            let failed = edits.iter().position(|edit| {
+                core.write(edit.at, &edit.new);
+                let mut found = vec![0; edit.new.len()];
+                core.read(edit.at, &mut found);
+                found != edit.new
+            });
+            if let Some(last) = failed {
+                let done = edits.iter().take(last + 1).rev();
+                done.for_each(|edit| core.write(edit.at, &edit.old));
+            }
+            failed.is_none()
         })
     }
 
@@ -904,6 +936,10 @@ impl Link {
         })?
     }
 
+    pub fn swap_at_rest(&self, edits: Vec<Edit>) -> Result<bool, String> {
+        self.call(move |cabin| cabin.swap_at_rest(&edits))?
+    }
+
     pub fn swap(&self, edits: Vec<Edit>) -> Result<bool, String> {
         self.call(move |cabin| cabin.swap(&edits))?
     }
@@ -1006,6 +1042,7 @@ fn prepare(
         save_mark: 0,
         wanted: vec![],
         copy: Arc::default(),
+        late: 0,
         probe,
         luck: Luck::default(),
         shared: Arc::clone(shared),

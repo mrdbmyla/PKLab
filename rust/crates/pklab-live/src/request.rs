@@ -1,3 +1,4 @@
+use crate::order::Wish;
 use std::collections::BTreeMap;
 
 pub type Answer = Result<String, String>;
@@ -12,6 +13,7 @@ pub enum Request {
     Layout,
     Peek { at: u32, len: u32 },
     Swap { at: u32, old: String, new: String },
+    Order(Wish),
     ExpAll(bool),
     Heal(String),
     Repel(Option<u32>),
@@ -46,6 +48,9 @@ impl Request {
     fn with_values(text: &str) -> Option<Self> {
         if let Some(list) = text.strip_prefix("heal") {
             return Some(Request::Heal(list.strip_prefix(':').unwrap_or(list).into()));
+        }
+        if let Some(wish) = text.strip_prefix("order:") {
+            return Wish::parse(wish).map(Request::Order);
         }
         if let Some(steps) = text.strip_prefix("repel") {
             let steps = steps.strip_prefix(':').unwrap_or(steps);

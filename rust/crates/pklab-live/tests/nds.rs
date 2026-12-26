@@ -301,7 +301,8 @@ fn check(name: &str, case: &Value, banks: &Value, images: &mut Images, count: &m
                 let logs = json!(replay.host.logs);
                 let output = replay.state.output().map(<[u8]>::to_vec);
                 let output = output.filter(|output| before.as_ref() != Some(output));
-                let output = output.map(|output| String::from_utf8(output).unwrap());
+                let output =
+                    output.map(|output| without_keys(std::str::from_utf8(&output).unwrap()));
                 let at = replay.state.place();
                 let at = at.map(|at| json!([at.x, at.y, at.group, at.map]));
                 let mut quiet = Echo {
@@ -367,6 +368,11 @@ fn replay(name: &str, raw: &[u8]) -> [usize; 3] {
         count[0], count[1], count[2]
     );
     count
+}
+
+fn without_keys(text: &str) -> String {
+    let key = regex::Regex::new(r#", ?"key": ?"[0-9a-f]{16}""#).unwrap();
+    key.replace_all(text, "").into_owned()
 }
 
 #[test]

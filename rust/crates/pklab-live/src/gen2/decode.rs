@@ -25,6 +25,7 @@ pub fn finalize(raw: &RawMon) -> Mon {
         pp: Some(raw.pp),
         stages: raw.stages,
         active: raw.active,
+        trainer: raw.trainer.map(|trainer| (trainer, 0)),
         ..Mon::default()
     }
 }

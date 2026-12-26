@@ -1967,3 +1967,11 @@ Course en intérieur : rien à changer (le jeu l'autorise déjà avec les chauss
 Course en intérieur : NON appliqué (code non localisé en 5G)	Indoor running: NOT applied (code not located in Gen 5)
 Chaussures dès le début : NON appliqué (code non localisé en 5G)	Shoes from the start: NOT applied (code not located in Gen 5)
 Texte rapide : NON appliqué (code non localisé en 5G)	Fast text: NOT applied (code not located in Gen 5)
+Le jeu est occupé : ferme le menu ou finis le dialogue, puis réessaie	The game is busy: close the menu or finish the dialogue, then try again
+Changement d'ordre indisponible ici : état du jeu non reconnu	The order cannot be changed here: game state not recognized
+Pas pendant un défi de la Zone de Combat	Not during a Battle Frontier challenge
+L'équipe vient de changer, réessaie	The team has just changed, try again
+Ordre d'équipe invalide	Invalid team order
+Quitte le ×4 avant de changer l'ordre de l'équipe	Leave ×4 mode before changing the team order
+L'ordre de l'équipe ne se change pas pendant une partie à plusieurs	The team order cannot be changed during a multiplayer game
+Reprends la partie avant de changer l'ordre de l'équipe	Resume the game before changing the team order

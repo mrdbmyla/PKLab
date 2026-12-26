@@ -21,6 +21,7 @@ pub fn finalize(shown: &Shown, shiny_threshold: u32) -> Mon {
         moves: Some(raw.moves),
         pp: Some(raw.pp),
         stages: shown.stages,
+        trainer: Some((raw.trainer as u16, (raw.trainer >> 16) as u16)),
         ..Mon::default()
     }
 }

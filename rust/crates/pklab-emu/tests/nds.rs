@@ -142,6 +142,20 @@ fn bios_calls_of_both_processors() {
 }
 
 #[test]
+fn a_halted_processor_is_at_rest() {
+    let mut working = start(idle());
+    let mut halted = Program::default();
+    halted.0.push(0xEE07_0F90);
+    let mut waiting = start(rom(b"ADAF", &halted, &Program::default(), &[]));
+    for core in [&mut working, &mut waiting] {
+        core.run_frame(0);
+        core.run_frame(0);
+    }
+    assert!(!working.is_resting());
+    assert!(waiting.is_resting());
+}
+
+#[test]
 fn screens_audio_and_memory() {
     let mut core = start(idle());
     let mut audio = vec![];

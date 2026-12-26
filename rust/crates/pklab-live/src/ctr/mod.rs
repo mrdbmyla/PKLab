@@ -4,6 +4,7 @@ mod decode;
 mod dialogue;
 pub mod maps;
 mod memory;
+mod order;
 mod reader;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,7 @@ pub struct Game {
     pub title: u64,
     pub gen: u8,
     pub party: u32,
+    pub event: u32,
     pub battle: (u32, u32),
     pub me: u32,
     pub zone: u32,

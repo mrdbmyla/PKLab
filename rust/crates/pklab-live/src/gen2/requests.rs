@@ -1,3 +1,4 @@
+use super::order::reorder;
 use super::read::{in_battle, party_ok, Ram};
 use super::{Game, Layout, Reader, Sites, BALL_CAP, ITEM_CAP, MON_SIZE};
 use crate::bytes::{find_masked, hex, unhex};
@@ -169,6 +170,10 @@ impl Reader {
                 } else {
                     Err(String::new())
                 };
+            }
+            Request::Order(wish) => {
+                let done = reorder(ram, layout, wish);
+                return done.map(|()| String::new()).map_err(|no| no.to_string());
             }
             _ => {}
         }

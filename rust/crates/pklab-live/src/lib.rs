@@ -22,6 +22,7 @@ pub mod maps;
 pub mod minimap;
 pub mod mon;
 pub mod nds;
+pub mod order;
 pub mod paths;
 pub mod preview;
 pub mod request;

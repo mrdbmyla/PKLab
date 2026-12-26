@@ -284,6 +284,10 @@ impl NintendoDs {
         self.core.arm7.irqs.sleeping()
     }
 
+    pub fn is_resting(&self) -> bool {
+        self.core.arm9.irqs.halted()
+    }
+
     pub fn set_lid_closed(&mut self, closed: bool) {
         self.lid_closed = closed;
     }

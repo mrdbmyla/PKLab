@@ -64,6 +64,10 @@ impl Reader {
                 Ok(hex(&out))
             }
             Some(Request::Swap { at, old, new }) => self.swap(console, config, at, &old, &new),
+            Some(Request::Order(wish)) => {
+                let done = self.reorder(console, config, &wish, now);
+                done.map(|()| String::new()).map_err(|no| no.to_string())
+            }
             Some(Request::ExpAll(on)) => self.set_exp_all(console, on),
             Some(Request::Heal(list)) => self.heal(console, config, &pp_table(&list), now),
             Some(Request::Repel(steps)) => self.repel(console, config, steps.unwrap_or(250)),

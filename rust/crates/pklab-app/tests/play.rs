@@ -691,6 +691,80 @@ fn a_stuck_game_never_holds_the_page_nor_the_way_out() {
     *freed.lock().unwrap() = true;
 }
 
+fn crystal_team(bench: &Bench) -> String {
+    let mut team = vec![3, 25, 155, 81, 0xFF, 0, 0, 0];
+    for (slot, species) in (0..).zip([25, 155, 81]) {
+        let mut mon = [0; 48];
+        (mon[0], mon[0x15], mon[0x1F]) = (species, 0x11 * (slot + 1), 10 + slot);
+        (mon[0x23], mon[0x25]) = (20, 30);
+        team.extend(mon);
+    }
+    team.resize(8 + 288, 0);
+    team.extend((0..132).map(|by| by / 11 + 0x80));
+    let places = [
+        (0xD432_u16, vec![2, 0, 0, 0, 0, 0, 0]),
+        (0xD22D, vec![0]),
+        (0xC2DC, vec![0]),
+        (0xDCD7, team),
+    ];
+    let mut program = vec![];
+    for (at, data) in places {
+        let [low, high] = at.to_le_bytes();
+        program.extend([0x21, low, high]);
+        program.extend(data.iter().flat_map(|byte| [0x3E, *byte, 0x22]));
+    }
+    program.extend([0x18, 0xFE]);
+    let path = bench.cartridge("Cristal", &program);
+    let mut rom = fs::read(&path).unwrap();
+    rom[0x134..0x13E].copy_from_slice(b"PM_CRYSTAL");
+    fs::write(&path, rom).unwrap();
+    path
+}
+
+#[test]
+fn the_page_changes_the_order_of_the_team() {
+    let bench = Bench::new();
+    let ask = |seen: &Value, wanted: &Value| {
+        bench.post("party-order", json!({"seen": seen, "wanted": wanted}))
+    };
+    let none = json!(["0000000000000001", "0000000000000002"]);
+    assert_eq!(ask(&none, &none)["error"], "Aucun jeu détecté");
+    let rom = crystal_team(&bench);
+    assert_eq!(bench.launch(&rom, false)["ok"], true);
+    until("équipe lue", || bench.team() == [10, 11, 12]);
+    let keys = || -> Vec<Value> {
+        let page = bench.page();
+        let mons = page["playerMons"].as_array().unwrap().iter();
+        mons.map(|mon| mon["key"].clone()).collect()
+    };
+    let seen = keys();
+    let [a, b, c] = [0, 1, 2].map(|i| seen[i].clone());
+    for (seen, wanted) in [
+        (json!(null), json!(null)),
+        (json!([a, b, c]), json!([a, b])),
+        (json!([a, b, c]), json!([a, b, b])),
+        (json!([a, b, c]), json!([a, b, "x"])),
+        (json!([a, b, c]), json!([a, b, 7])),
+        (json!([a, b, c]), json!({"0": a})),
+    ] {
+        let refused = ask(&seen, &wanted);
+        assert_eq!(refused["error"], "Ordre d'équipe invalide", "{wanted}");
+    }
+    let stale = ask(&json!([b, a, c]), &json!([a, b, c]));
+    assert_eq!(stale["error"], "L'équipe vient de changer, réessaie");
+    let link = bench.stage.link().unwrap();
+    link.set_paused(true);
+    let paused = ask(&json!([a, b, c]), &json!([c, a, b]));
+    assert_eq!(paused["ok"], false);
+    link.set_paused(false);
+    assert_eq!(bench.team(), [10, 11, 12]);
+    let done = ask(&json!([a, b, c]), &json!([c, a, b]));
+    assert_eq!(done, json!({"ok": true, "error": null}));
+    until("nouvel ordre", || bench.team() == [12, 10, 11]);
+    assert_eq!(keys(), [c, a, b]);
+    bench.post("stop", json!({}));
+}
+
 #[test]
 fn a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player() {
     let bench = Bench::new();

@@ -354,7 +354,11 @@ if (I18N) {
     .lite .tb-extra, .lite header .tb-im, .lite .section-title small, .mini .resist-section, .mini .immune-section, .tiny .mini .tb-two .tb-k { display: none; } .lite .matchup-section { padding: 4px 7px; } .lite .section-title { margin-bottom: 2px; } .lite .matchup-row { margin-top: 1px; line-height: 1.3; } .lite .type-badge { min-width: 0; padding: 0 5px; } .lite .type-tag { margin: 1px 2px 1px 0 !important; } .lite .tb-two div { display: flex; flex-wrap: wrap; gap: 0 5px; align-items: baseline; } .lite .tb-sheet { gap: 7px; padding: 9px; } .lite .tb-sheet h3 { margin-bottom: 4px; font-size: 16px; } .lite .tb-k { margin-bottom: 3px; } .lite .tb-two div { padding: 4px 8px; }
     .shiny > .tb-im, .tb-sheet.shiny header .tb-im { background: radial-gradient(circle closest-side, #ffd54acc, transparent 96%); }
     .shiny .tb-im em { text-shadow: 0 0 2px #7a4d00, 0 0 3px #7a4d00; }
-    @media (prefers-reduced-motion: reduce) { .tb-hp i, .tb-card { transition: none; } }
+    .tb-band.mv .tb-card { touch-action: none; user-select: none; } .tb-band.mv .tb-im img { -webkit-user-drag: none; } .tb-band.dragging, .tb-band.dragging * { cursor: grabbing !important; }
+.tb-card.lift { z-index: 3; opacity: .92; background: var(--plate-hover); border-color: var(--accent); box-shadow: 0 8px 22px rgba(0, 0, 0, .45); transition: none; pointer-events: none; }
+.tb-card.to-up::after, .tb-card.to-down::after { content: ""; position: absolute; z-index: 4; left: 0; right: 0; height: 4px; border-radius: 4px; background: var(--accent); pointer-events: none; } .tb-card.to-up::after { top: -5px; } .tb-card.to-down::after { bottom: -5px; }
+.tb-say { position: absolute; z-index: 5; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--accent); background: var(--bg); color: var(--text); font: 600 12.5px/1.35 Hanken, "Segoe UI", sans-serif; text-align: center; pointer-events: none; } .tb-say:empty { display: block; padding: 0; border: 0; } .tb-say.quiet { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { .tb-hp i, .tb-card { transition: none; } }
     .matchup-section {
         margin-top: 8px;
         padding: 7px 9px;
@@ -2913,7 +2917,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
     </div>
 
     <div id="gameViewPlaceholder"><span class="ph-embed">Choisis un jeu dans la bibliothèque pour commencer.</span><span class="ph-separate">Le jeu s'ouvre dans sa propre fenêtre : place-la à côté de PKLab. Les infos de combat, l'équipe et la carte s'affichent ici.</span>
-        <section id="teamMe" class="tb-band" translate="no" hidden><div class="tb-team"></div><div class="tb-box"></div></section>
+        <section id="teamMe" class="tb-band" translate="no" hidden><div class="tb-team"></div><div class="tb-box"></div><p id="teamSay" class="tb-say" role="status"></p></section>
         <section id="teamFoe" class="tb-band" translate="no" hidden><div class="tb-team"></div><div class="tb-box"></div></section>
     </div>
 
@@ -3985,16 +3989,19 @@ sidebarToggle.addEventListener("click", () => {
 
 const BT_ALL = {
     fr: { me: "Ton équipe", foe: "Équipe adverse", lv: "Nv.", hp: "PV", ko: "K.O.", unseen: "Pas encore vu", shiny: "Chromatique", talent: "Talent", nature: "Nature",
-          hp_: "Puissance Cachée", sheet: "Fiche technique", sheet_: "Fiche", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé" },
+          hp_: "Puissance Cachée", sheet: "Fiche technique", sheet_: "Fiche", st: ["PV", "Atq", "Déf", "ASp", "DSp", "Vit"], spe: "Spé",
+          move: "Glisse pour changer l'ordre (Alt + flèche haut ou bas au clavier)", moved: "{name} : place {n} sur {t}", back: "Déplacement annulé", lost: "PKLab ne répond pas", follow: "Le Pokémon qui te suit changera après un combat ou à la fermeture du menu Pokémon" },
     en: { me: "Your team", foe: "Opposing team", lv: "Lv.", hp: "HP", ko: "Fainted", unseen: "Not seen yet", shiny: "Shiny", talent: "Ability", nature: "Nature",
-          hp_: "Hidden Power", sheet: "Info sheet", sheet_: "Info", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc" },
+          hp_: "Hidden Power", sheet: "Info sheet", sheet_: "Info", st: ["HP", "Atk", "Def", "SpA", "SpD", "Spe"], spe: "Spc",
+          move: "Drag to change the order (Alt + up or down arrow on the keyboard)", moved: "{name}: slot {n} of {t}", back: "Move cancelled", lost: "PKLab is not responding", follow: "The Pokémon following you will change after a battle or when you close the Pokémon menu" },
     es: { me: "Tu equipo", foe: "Equipo rival", lv: "Nv.", hp: "PS", ko: "Debilitado", unseen: "Aún no visto", shiny: "Variocolor", talent: "Habilidad", nature: "Naturaleza",
-          hp_: "Poder Oculto", sheet: "Ficha técnica", sheet_: "Ficha", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp" },
+          hp_: "Poder Oculto", sheet: "Ficha técnica", sheet_: "Ficha", st: ["PS", "Atq", "Def", "AtE", "DfE", "Vel"], spe: "Esp",
+          move: "Arrastra para cambiar el orden (Alt + flecha arriba o abajo en el teclado)", moved: "{name}: puesto {n} de {t}", back: "Movimiento cancelado", lost: "PKLab no responde", follow: "El Pokémon que te sigue cambiará tras un combate o al cerrar el menú Pokémon" },
 };
 const BT = BT_ALL[PKLAB_LANG] || BT_ALL.en;
 const bandEls = { player: document.getElementById("teamMe"), opponent: document.getElementById("teamFoe") };
 const FI_MAX = 3;
-let bandData = null, bandSide = 0, bandHover = null, bandPin = null;
+let bandData = null, bandSide = 0, bandHover = null, bandPin = null, bandDrag = null, bandSent = null, bandReal = null, bandSwallow = false;
 const hpRatio = m => m.hpMax > 0 ? Math.max(0, Math.min(1, m.hpCur / m.hpMax)) : 0;
 const hpText = m => m.hpMax > 0 ? (m.hpCur > 0 ? `${m.hpCur} / ${m.hpMax}` : BT.ko) : "";
 const hpBar = m => `<span class="tb-hp"><i data-hp="${m.id}-${m.pid}" style="width:${hpRatio(m) * 100}%;background:${hpColor(hpRatio(m))}"></i></span>`;
@@ -4005,10 +4012,10 @@ function teamCard(m, side, i) {
     if (!m) return `<div class="tb-card un"><span class="tb-im">${monPic(null)}</span><span class="tb-x"><span class="tb-n">${BT.unseen}</span></span></div>`;
     const name = escapeAttr(tr(m.name)), cls = (m.hpMax > 0 && m.hpCur <= 0 ? " ko" : "") + (m.active ? " act" : "") + (m.shiny ? " shiny" : "");
     return `<div class="tb-card${cls}" data-side="${side}" data-i="${i}" style="--t:${TYPE_COLORS[m.type1] || "#999"}">`
-        + `<button type="button" class="tb-hit" data-key="card${i}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}"></button>`
+        + `<button type="button" class="tb-hit" data-key="card${m.key || i}" aria-label="${name}, ${BT.lv} ${m.level}, ${hpText(m)}${m.shiny ? ", " + BT.shiny : ""}"${side === "player" && canOrder() ? ` title="${escapeAttr(BT.move)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"` : ""}></button>`
         + `<span class="tb-im">${monPic(m)}</span><span class="tb-x"><span class="tb-r"><span class="tb-n">${name}</span><span class="tb-lv">${statusBadge(m.status) || BT.lv + m.level}</span></span>`
         + `<span class="tb-types">${typeBadge(m.type1)}${m.type2 ? typeBadge(m.type2) : ""}</span>${hpBar(m)}<span class="tb-r"><span class="tb-pv">${hpText(m)}</span>`
-        + (m.id <= 807 ? `<button type="button" class="tb-more" data-key="sheet${i}" data-fiche-id="${m.id}" title="${BT.sheet}" aria-label="${BT.sheet} : ${name}"><span class="lg">${BT.sheet}</span><span class="sh">${BT.sheet_}</span></button>` : "")
+        + (m.id <= 807 ? `<button type="button" class="tb-more" data-key="sheet${m.key || i}" data-fiche-id="${m.id}" title="${BT.sheet}" aria-label="${BT.sheet} : ${name}"><span class="lg">${BT.sheet}</span><span class="sh">${BT.sheet_}</span></button>` : "")
         + `</span></span></div>`;
 }
 
@@ -4066,6 +4073,91 @@ function trimSprite(img) {
     img.style.transform = z;
 }
 
+const teamKeys = data => (data?.playerMons || []).map(m => m?.key);
+const sameTeam = (a, b) => a.length === b.length && a.every(k => b.includes(k));
+const inOrder = (data, keys) => ({ ...data, playerMons: keys.map(k => data.playerMons.find(m => m.key === k)) });
+function canOrder() {
+    const keys = teamKeys(bandData);
+    return keys.length > 1 && !bandData.battleType && !shiny4Active && keys.every(k => typeof k === "string" && k) && new Set(keys).size === keys.length;
+}
+
+let teamSayTimer = 0;
+function teamSay(text, loud) {
+    const el = document.getElementById("teamSay");
+    clearTimeout(teamSayTimer);
+    el.classList.toggle("quiet", !loud);
+    el.textContent = text;
+    teamSayTimer = setTimeout(() => { el.textContent = ""; }, loud ? 6000 : 3000);
+}
+
+function setBandData(next) {
+    const old = teamKeys(bandData), keys = teamKeys(next);
+    const moved = at => {
+        if (at?.[0] !== "player" || !old[at[1]]) return at;
+        const i = keys.indexOf(old[at[1]]);
+        return i < 0 ? null : ["player", i];
+    };
+    if (old.join() !== keys.join()) { bandPin = moved(bandPin); bandHover = moved(bandHover); }
+    bandData = next;
+}
+
+function moveMon(from, to) {
+    if (!canOrder() || bandSent || to < 0 || to >= bandData.playerMons.length || from === to) return;
+    const seen = teamKeys(bandData), wanted = seen.slice(), mon = bandData.playerMons[from];
+    wanted.splice(to, 0, wanted.splice(from, 1)[0]);
+    const sent = bandSent = { wanted };
+    bandReal = bandData;
+    setBandData(inOrder(bandData, wanted));
+    drawBands();
+    teamSay(BT.moved.replace("{name}", tr(mon.name)).replace("{n}", to + 1).replace("{t}", seen.length));
+    const follows = seen[0] !== wanted[0] && /^POKEMON (HG|SS)/.test(bandData.game || "");
+    fetch("/api/party-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seen, wanted }), signal: AbortSignal.timeout(8000) })
+        .then(r => r.json()).catch(() => ({ ok: false, error: BT.lost }))
+        .then(({ ok, error }) => {
+            if (ok && follows) teamSay(BT.follow, true);
+            if (!ok) teamSay(tr(error || BT.lost), true);
+            if (bandSent !== sent) return;
+            if (ok) return void setTimeout(() => { if (bandSent === sent) settleTeam(); }, 3000);
+            settleTeam();
+        });
+}
+
+function settleTeam() {
+    bandSent = null;
+    setBandData(bandReal);
+    drawBands();
+}
+
+function dropAt(y) {
+    const { cards, from } = bandDrag, mid = c => c.top + c.height / 2;
+    const spot = cards.filter((c, i) => i !== from && y > mid(c)).length;
+    return Math.min(spot, cards.length - 1);
+}
+
+function showDrag(e) {
+    const d = bandDrag, cards = [...bandEls.player.querySelectorAll(".tb-card")], dy = e.clientY - d.y;
+    d.to = dropAt(e.clientY);
+    cards.forEach((c, i) => {
+        c.classList.toggle("lift", i === d.from);
+        c.classList.toggle("to-up", d.to < d.from && i === d.to);
+        c.classList.toggle("to-down", d.to > d.from && i === d.to);
+        c.style.transform = i === d.from ? `translateY(${dy}px)` : "";
+    });
+}
+
+function endDrag(say) {
+    const d = bandDrag;
+    if (!d) return;
+    bandDrag = null;
+    if (!d.on) return;
+    bandEls.player.classList.remove("dragging");
+    if (bandEls.player.hasPointerCapture(d.id)) bandEls.player.releasePointerCapture(d.id);
+    bandEls.player.querySelectorAll(".tb-card").forEach(c => { c.classList.remove("lift", "to-up", "to-down"); c.style.transform = ""; });
+    if (d.held) setBandData(d.held);
+    if (say) teamSay(say);
+    drawBands();
+}
+
 function setBandHtml(el, html) {
     if (el._html === html) return false;
     el._html = html;
@@ -4120,6 +4212,7 @@ function drawBands() {
         const list = rows[name], chosen = pick && pick[0] === name && list[pick[1]];
         setHidden(el, !list.length);
         if (el.hidden) continue;
+        el.classList.toggle("mv", name === "player" && canOrder());
         el.style.width = side + "px";
         el.style.setProperty("--u", u + "px");
         el.classList.toggle("nar", side < 274 || (side - 24) / u < 100);
@@ -4157,7 +4250,18 @@ function renderTeams(data) {
             bandActives.set(side, key);
         }
     }
-    bandData = next;
+    const calm = next && !next.battleType && sameTeam(teamKeys(next), teamKeys(bandData));
+    let shown = next;
+    if (bandSent) {
+        bandReal = next;
+        if (!calm || teamKeys(next).join() === bandSent.wanted.join()) bandSent = null;
+        else shown = inOrder(next, bandSent.wanted);
+    }
+    if (bandDrag?.on) {
+        if (calm && teamKeys(next).join() === teamKeys(bandData).join()) { bandDrag.held = next; return; }
+        endDrag(BT.back);
+    }
+    setBandData(shown);
     if (!bandData) bandPin = bandHover = null;
     drawBands();
 }
@@ -4165,15 +4269,59 @@ function renderTeams(data) {
 for (const el of Object.values(bandEls)) {
     const at = e => { const c = e.target.closest(".tb-card[data-i]"); return c && [c.dataset.side, +c.dataset.i]; };
     const same = (a, b) => String(a) === String(b);
-    el.addEventListener("pointermove", e => { const n = at(e); if (n && !same(n, bandHover)) { bandHover = n; drawBands(); } });
+    el.addEventListener("pointermove", e => { if (bandDrag?.on) return; const n = at(e); if (n && !same(n, bandHover)) { bandHover = n; drawBands(); } });
     el.addEventListener("pointerleave", () => { if (bandHover) { bandHover = null; drawBands(); } });
     el.addEventListener("click", e => {
+        if (bandSwallow) return void (bandSwallow = false);
         const more = e.target.closest(".tb-more"), n = at(e);
         if (more) return openFiche(Number(more.dataset.ficheId));
         if (n) { bandPin = same(n, bandPin) ? null : n; if (!bandPin) bandHover = null; drawBands(); }
     });
     el.addEventListener("keydown", e => { if (e.key === "Escape" && bandPin) { bandPin = bandHover = null; drawBands(); } });
 }
+bandEls.player.addEventListener("pointerdown", e => {
+    bandSwallow = false;
+    const card = e.target.closest(".tb-card[data-i]");
+    if (!card || !e.isPrimary || e.button || bandDrag || bandSent || e.target.closest(".tb-more") || !canOrder()) return;
+    bandDrag = { id: e.pointerId, from: +card.dataset.i, to: +card.dataset.i, y: e.clientY, on: false };
+});
+window.addEventListener("pointermove", e => {
+    const d = bandDrag;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.on) {
+        if (Math.abs(e.clientY - d.y) < 6) return;
+        if (!canOrder()) return endDrag();
+        d.on = true;
+        d.cards = [...bandEls.player.querySelectorAll(".tb-card")].map(c => c.getBoundingClientRect());
+        bandEls.player.classList.add("dragging");
+        try { bandEls.player.setPointerCapture(d.id); } catch (error) {}
+    }
+    showDrag(e);
+});
+window.addEventListener("pointerup", e => {
+    const d = bandDrag;
+    if (!d || e.pointerId !== d.id) return;
+    if (!d.on) return endDrag();
+    bandSwallow = true;
+    setTimeout(() => { bandSwallow = false; });
+    endDrag();
+    moveMon(d.from, d.to);
+});
+window.addEventListener("pointercancel", e => { if (e.pointerId === bandDrag?.id) endDrag(BT.back); });
+window.addEventListener("blur", () => endDrag(BT.back));
+window.addEventListener("keydown", e => {
+    if (e.key !== "Escape" || !bandDrag?.on) return;
+    e.preventDefault();
+    e.stopPropagation();
+    endDrag(BT.back);
+}, true);
+bandEls.player.addEventListener("dragstart", e => e.preventDefault());
+bandEls.player.addEventListener("keydown", e => {
+    const card = e.target.closest(".tb-card[data-i]"), step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!card || !step || !e.altKey || !canOrder()) return;
+    e.preventDefault();
+    moveMon(+card.dataset.i, +card.dataset.i + step);
+});
 window.addEventListener("resize", () => drawBands());
 
 const embeddedMenuBar = document.getElementById("embeddedMenuBar");

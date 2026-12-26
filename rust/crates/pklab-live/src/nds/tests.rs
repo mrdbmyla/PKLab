@@ -3,6 +3,7 @@ use super::reader::Reader;
 use super::{decode, Cheat, Failure, Game, Location, BASE, SIZE};
 use crate::engine::{modern_ability, serialize_mon, Chart, TypeOverrides};
 use crate::mon::{Mon, Spread};
+use crate::order::{keys, Refusal, Wish};
 use pklab_save::pk::{pk45_pack, Unpacked};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -266,6 +267,10 @@ fn exhausted_slots_are_not_searched_again() {
 }
 
 fn active(groups: &[&[u32]], style: u8) -> Vec<usize> {
+    active_after(groups, style, 0)
+}
+
+fn active_after(groups: &[&[u32]], style: u8, gained: u16) -> Vec<usize> {
     const PARTY: u32 = 0x0220_0000;
     let mut ram = vec![0; SIZE];
     for (group, slots) in (0..).zip(groups) {
@@ -274,7 +279,8 @@ fn active(groups: &[&[u32]], style: u8) -> Vec<usize> {
             let (fighter, mon) = (PARTY + 0x90000 + n * 0x10, PARTY + 0xA0000 + n * 0x100);
             put32(&mut ram, table + 4 * i, fighter);
             put32(&mut ram, fighter, mon);
-            put(&mut ram, mon, &stored(100 + n, 25, 50 + *n as u16, |_| {}));
+            let most = 50 + *n as u16 + gained;
+            put(&mut ram, mon, &stored(100 + n, 25, most, |_| {}));
         }
         put32(&mut ram, table + 0x18, slots.len() as u32);
     }
@@ -292,6 +298,7 @@ fn the_game_says_who_is_fighting() {
     assert_eq!(active(&[&[1, 3, 0, 2], &[9, 10]], 1), [1, 3]);
     assert_eq!(active(&[&[1, 0], &[9], &[20, 21], &[10]], 1), [1]);
     assert_eq!(active(&[], 0), [0; 0]);
+    assert_eq!(active_after(&[&[2, 1, 0, 3], &[9]], 0, 5), [2]);
 }
 
 #[test]
@@ -430,4 +437,135 @@ fn only_the_lost_partner_faints_and_never_a_twin() {
     assert!(twins == before);
     put32(&mut twins, party - 4, 7);
     assert_eq!(faint(&mut twins, "p7"), Ok([].into()));
+}
+
+const FREE_FIELD: u32 = BASE + 0x29_0000;
+const FREE_MANAGER: u32 = BASE + 0x29_1000;
+
+struct World {
+    ram: Vec<u8>,
+    reader: Reader,
+    party: u32,
+    busy: Vec<(u32, u32)>,
+}
+
+fn world(key: &str) -> World {
+    let game = Game::of(key).unwrap();
+    let mut ram = vec![0; SIZE];
+    let (party, busy);
+    if game.gen == 4 {
+        put32(&mut ram, game.root, ROOT4);
+        party = ROOT4 + game.party;
+        let (place, running) = match key {
+            "POKEMON D" | "POKEMON P" => (0x1C, 0x64),
+            "POKEMON PL" => (0x1C, 0x68),
+            _ => (0x20, 0x6C),
+        };
+        let zone = party.wrapping_add_signed(game.place.0);
+        put32(&mut ram, FREE_FIELD, FREE_MANAGER);
+        put32(&mut ram, FREE_FIELD + place, zone);
+        put32(&mut ram, FREE_FIELD + running, 1);
+        put32(&mut ram, FREE_MANAGER, FREE_MANAGER + 0x100);
+        busy = vec![
+            (FREE_FIELD + 0x10, FREE_MANAGER),
+            (FREE_FIELD + running, 0),
+            (FREE_MANAGER + 4, FREE_MANAGER),
+        ];
+    } else {
+        party = game.root;
+        let (field, system) = (FREE_FIELD, FREE_MANAGER);
+        put32(&mut ram, field + 4, system);
+        put32(&mut ram, field + 8, system + 0x200);
+        for (by, word) in [(0x14, field), (0x1C, system + 0x200), (0x20, field)] {
+            put32(&mut ram, system + by, word);
+        }
+        busy = vec![(system + 0x18, system + 0x300)];
+    }
+    put32(&mut ram, party - 4, 4);
+    for (i, at) in (party..).step_by(game.slot as usize).take(4).enumerate() {
+        let mut raw = stored(100 + i as u32, 25, 40, |_| {});
+        raw.resize(game.slot as usize, 0);
+        put(&mut ram, at, &raw);
+    }
+    let reader = Reader::new(game, 8);
+    World {
+        ram,
+        reader,
+        party,
+        busy,
+    }
+}
+
+impl World {
+    fn wish(&self, places: [usize; 4]) -> Wish {
+        let mons = self.reader.read_party(View::new(&self.ram), self.party);
+        let seen = keys(&mons.unwrap().unwrap());
+        let wanted = places.map(|i| seen[i].clone()).to_vec();
+        Wish::new(seen, wanted).unwrap()
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        let mons = self.reader.read_party(View::new(&self.ram), self.party);
+        let mons = mons.unwrap().unwrap();
+        mons.iter().filter_map(|mon| mon.pid).collect()
+    }
+}
+
+const DS_KEYS: [&str; 9] = [
+    "POKEMON D",
+    "POKEMON P",
+    "POKEMON PL",
+    "POKEMON HG",
+    "POKEMON SS",
+    "POKEMON B",
+    "POKEMON W",
+    "POKEMON B2",
+    "POKEMON W2",
+];
+
+#[test]
+fn a_free_player_can_change_the_order() {
+    for key in DS_KEYS {
+        let mut world = world(key);
+        let before = world.ram.clone();
+        let wish = world.wish([3, 0, 2, 1]);
+        let done = world.reader.reorder(&mut world.ram, world.party, &wish);
+        assert_eq!(done, Ok(()), "{key}");
+        assert_eq!(world.pids(), [103, 100, 102, 101], "{key}");
+        let slot = world.reader.game.slot as usize;
+        let start = (world.party - BASE) as usize;
+        for (to, from) in [3, 0, 2, 1].into_iter().enumerate() {
+            let at = |place: usize| start + place * slot..start + (place + 1) * slot;
+            assert_eq!(world.ram[at(to)], before[at(from)]);
+        }
+        assert_eq!(world.ram[..start], before[..start]);
+        assert_eq!(world.ram[start + 4 * slot..], before[start + 4 * slot..]);
+        let again = world.reader.reorder(&mut world.ram, world.party, &wish);
+        assert_eq!(again, Err(Refusal::Changed));
+    }
+}
+
+#[test]
+fn a_busy_or_unknown_game_is_left_alone() {
+    for key in DS_KEYS {
+        let clean = world(key);
+        let wish = clean.wish([1, 0, 2, 3]);
+        let first = clean.busy[0].0;
+        let cases = clean
+            .busy
+            .iter()
+            .map(|(at, word)| (*at, *word, Refusal::Busy));
+        let odd = [
+            (first, 7, Refusal::Unknown),
+            (clean.party - 4, 9, Refusal::NoPlayer),
+        ];
+        for (at, word, reason) in cases.chain(odd) {
+            let mut world = world(key);
+            put32(&mut world.ram, at, word);
+            let before = world.ram.clone();
+            let done = world.reader.reorder(&mut world.ram, world.party, &wish);
+            assert_eq!(done, Err(reason), "{key} {at:x}");
+            assert!(world.ram == before);
+        }
+    }
 }

@@ -11,6 +11,7 @@ const FIRST_BLOCK_SIZE: u64 = 0x4000;
 const SEARCH_EVERY: f64 = 2.0;
 const MISS_SECONDS: i64 = 3;
 const DEFAULT_OFFSET: u32 = 0x238;
+const FRENCH_SHIFT: u32 = 0x10;
 const EMPTY_BEFORE_CLEAR: u32 = 4;
 pub(super) const EMERALD_PARTY: u32 = 0x0202_44EC;
 
@@ -187,6 +188,15 @@ impl Reader {
         first: u32,
         now: f64,
     ) -> Option<u32> {
+        let places = config.fixed_party().map(|at| [at, at + FRENCH_SHIFT]);
+        let fixed = places.into_iter().flatten().find(|at| {
+            let count = byte(console, at.wrapping_add_signed(config.count_from_party));
+            count != 0 && read_party(console, *at).len() == usize::from(count)
+        });
+        if fixed.is_some() {
+            self.live_party = fixed;
+            return fixed;
+        }
         self.live_party = self.live_party.filter(|at| decode(console, *at).is_some());
         if self.live_party.is_some() {
             return self.live_party;

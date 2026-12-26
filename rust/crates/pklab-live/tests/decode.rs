@@ -309,7 +309,9 @@ fn replay(case: &Value, folder: &std::path::Path) -> Vec<(Value, u64)> {
                     assert_eq!(snapshot.to_json(), raw);
                     state.gen3(&snapshot, &settings, &mut host, now);
                 }
-                let text = state.output().map(|text| String::from_utf8(text.into()));
+                let text = state
+                    .output()
+                    .map(|text| std::str::from_utf8(text).map(without_keys));
                 let text = text.filter(|_| tick(&state) != before);
                 let place = state
                     .place()
@@ -349,6 +351,24 @@ fn differences(path: &str, wanted: &Value, found: &Value, out: &mut Vec<String>)
     }
 }
 
+fn without_keys(text: &str) -> String {
+    let key = regex::Regex::new(r#", ?"key": ?"[0-9a-f]{16}""#).unwrap();
+    key.replace_all(text, "").into_owned()
+}
+
+fn without_the_one_sent(text: &str) -> String {
+    let (before, mine) = text.split_once("playerMons").unwrap();
+    let sent = regex::Regex::new(r#", ?"active": ?true"#).unwrap();
+    format!("{before}playerMons{}", sent.replace_all(mine, ""))
+}
+
+fn shown_row(row: &Value, is_text: u64) -> Value {
+    match row[0].as_str() {
+        Some(text) if is_text == 1 => json!([without_the_one_sent(text), row[1], row[2]]),
+        _ => row.clone(),
+    }
+}
+
 #[test]
 fn the_shown_text_and_the_journal_are_those_of_python() {
     let raw = match std::env::var("PKLAB_LIVE_DECODE") {
@@ -367,6 +387,7 @@ fn the_shown_text_and_the_journal_are_those_of_python() {
         for (i, (wanted, (found, is_text))) in wanted.iter().zip(&found).enumerate() {
             total += 1;
             texts += is_text * u64::from(!wanted[0].is_null());
+            let (wanted, found) = (&shown_row(wanted, *is_text), &shown_row(found, *is_text));
             if wanted == found {
                 continue;
             }

@@ -322,3 +322,9 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `cargo.py check` s'arrête au premier paquet en échec : finir par `cargo.py test --quiet --no-fail-fast`.
 - Ajouter une traduction utilisée par le rapport change les sommes `txt` anglaises et espagnoles de `corpus_rust.json` : `_3dstest/options/langues.py` les recalcule en vérifiant que ROM et journal sont identiques.
 - Bancs `*_fen.py` : `PKLAB_EXE_ESSAI=D:\PKLabRustTarget\propre\release\PKLab.exe` (l'ancien chemin `rust_target/app` n'existe plus), `PKLAB_EXE_FINAL` = exe à essayer.
+- Écrire l'équipe DS seulement quand l'ARM9 attend (`NintendoDs::is_resting`) : en Platine et HGSS, une image sur deux, le jeu a un Pokémon déchiffré sur place à la fin de l'image (somme fausse). Mesuré sur 60 images et 6 jeux : au repos, sommes toujours bonnes.
+- 3G : après un échange en combat, ouvrir le menu Pokémon réordonne vraiment l'équipe en mémoire ; 4G, 5G et 2G ne la touchent pas. `State::keep_order` garde l'ordre d'avant le combat.
+- HGSS : changer l'ordre en mémoire ne change pas le Pokémon qui suit ; vu mis à jour après un combat, le menu Pokémon ou un redémarrage, pas après le menu Sauver.
+- 3DS : l'ordre de l'équipe est une liste de six pointeurs ; permuter les pointeurs suffit (sauvegarde relue dans Y, RO, S, US).
+- Pokémon fabriqués pour un banc : niveau et expérience incohérents = le jeu recalcule niveau et PV max à l'envoi au combat, ce qui ressemble à un bug de PKLab. Toujours comparer à un témoin sans l'action testée.
+- Playwright sur les bannières : survoler ouvre la fiche et peut resserrer la liste ; mesurer les positions après le survol. Thème = `pklab.fond` (noir/clair).

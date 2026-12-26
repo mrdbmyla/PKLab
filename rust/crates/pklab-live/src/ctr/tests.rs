@@ -5,6 +5,7 @@ use super::{decode, Game, Memory, Reader, Snapshot, Span};
 use crate::engine::{serialize_mon, Chart, TypeOverrides};
 use crate::live::visible_foes;
 use crate::mon::{Mon, Spread};
+use crate::order::{keys, Refusal, Wish};
 use crate::tracker::BattleKind;
 use pklab_rom::ctr::image::Image;
 use pklab_save::pk::pk6_encrypt;
@@ -673,4 +674,71 @@ fn a_map_is_published_whole_or_not_at_all() {
     assert!(drawn.starts_with(b"\x89PNG\r\n\x1a\n") && drawn.ends_with(b"IEND\xaeB`\x82"));
     let left: Vec<_> = std::fs::read_dir(cache.join("ctr")).unwrap().collect();
     assert_eq!(left.len(), 1);
+}
+
+fn free(battle: &mut Battle) {
+    let (game, kind) = (battle.game, if battle.game.gen == 6 { 4 } else { 3 });
+    battle.ram.0.push((game.event - 0x20, vec![0; 0x40]));
+    let words = [kind, 0x20, 0, 0, 0, 0, 0, 0, 0, game.event, 0, 0, 0x5544];
+    battle.ram.put32(game.event - 0x20, &words);
+}
+
+fn wish(battle: &mut Battle, places: &[usize]) -> Wish {
+    let seen = keys(&battle.read(10.0).party);
+    let wanted = places.iter().map(|i| seen[*i].clone()).collect();
+    Wish::new(seen, wanted).unwrap()
+}
+
+#[test]
+fn only_the_list_of_places_changes() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        free(&mut battle);
+        battle.slots([1, 2, 3, 4, 0, 0]);
+        battle.order([2, 0, 3, 1, 4, 5], 4);
+        assert_eq!(battle.pids(), [3, 1, 4, 2]);
+        let party = (battle.game.party, 6 * SLOT);
+        let before = battle.ram.read(&[party]);
+        let wish = wish(&mut battle, &[1, 3, 0, 2]);
+        assert_eq!(battle.reader.reorder(&mut battle.ram, &wish), Ok(()));
+        assert_eq!(battle.pids(), [1, 2, 3, 4]);
+        assert_eq!(battle.ram.read(&[party]), before);
+        let again = battle.reader.reorder(&mut battle.ram, &wish);
+        assert_eq!(again, Err(Refusal::Changed));
+        let list = battle.ram.read(&[(battle.game.party - LIST, 28)]);
+        battle.order([0, 1, 2, 3, 4, 5], 4);
+        assert_eq!(battle.ram.read(&[(battle.game.party - LIST, 28)]), list);
+    }
+}
+
+#[test]
+fn an_unknown_state_or_list_is_left_alone() {
+    for layout in LAYOUTS {
+        for (by, word, reason) in [
+            (0x20, 0x0880_3D00, Refusal::Busy),
+            (0x2C, 1, Refusal::Busy),
+            (0x30, 0, Refusal::Unknown),
+            (0x24, 0, Refusal::Unknown),
+            (0, 9, Refusal::Unknown),
+        ] {
+            let mut battle = Battle::new(layout);
+            free(&mut battle);
+            battle.slots([1, 2, 3, 4, 5, 6]);
+            battle.order([0, 1, 2, 3, 4, 5], 6);
+            let wish = wish(&mut battle, &[5, 1, 2, 3, 4, 0]);
+            battle.ram.put32(battle.game.event - 0x20 + by, &[word]);
+            let before = battle.ram.0.clone();
+            let done = battle.reader.reorder(&mut battle.ram, &wish);
+            assert_eq!(done, Err(reason));
+            assert!(battle.ram.0 == before);
+        }
+        let mut battle = Battle::new(layout);
+        free(&mut battle);
+        battle.slots([1, 2, 3, 4, 5, 6]);
+        battle.order([0, 1, 2, 3, 4, 5], 6);
+        let wish = wish(&mut battle, &[5, 1, 2, 3, 4, 0]);
+        battle.order([0, 1, 2, 3, 4, 4], 6);
+        let done = battle.reader.reorder(&mut battle.ram, &wish);
+        assert_eq!(done, Err(Refusal::Unknown));
+    }
 }

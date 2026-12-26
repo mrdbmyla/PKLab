@@ -22,6 +22,12 @@ pub trait Console {
     }
     fn read_rom(&mut self, offset: usize, out: &mut [u8]);
     fn write_rom(&mut self, offset: usize, data: &[u8]);
+    fn read_save(&mut self, _offset: usize, _out: &mut [u8]) -> bool {
+        false
+    }
+    fn write_save(&mut self, _offset: usize, _data: &[u8]) -> bool {
+        false
+    }
 }
 
 fn copy_from(source: &[u8], offset: usize, out: &mut [u8]) {
@@ -69,6 +75,22 @@ impl Console for GameBoy {
 
     fn write_rom(&mut self, offset: usize, data: &[u8]) {
         copy_into(&mut self.0.memory.rom, offset, data);
+    }
+
+    fn read_save(&mut self, offset: usize, out: &mut [u8]) -> bool {
+        let found = self.0.memory.sram.get(offset..offset + out.len());
+        found.is_some_and(|found| {
+            out.copy_from_slice(found);
+            true
+        })
+    }
+
+    fn write_save(&mut self, offset: usize, data: &[u8]) -> bool {
+        let cells = self.0.memory.sram.get_mut(offset..offset + data.len());
+        cells.is_some_and(|cells| {
+            cells.copy_from_slice(data);
+            true
+        })
     }
 }
 

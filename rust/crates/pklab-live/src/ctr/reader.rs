@@ -11,11 +11,11 @@ use std::collections::BTreeSet;
 
 pub(super) const SLOT: usize = 0x1E4;
 pub(super) const PARTY_MON: usize = STATS + STATS_SIZE;
-const PLACES: usize = PARTY_SLOTS as usize;
+pub(super) const PLACES: usize = PARTY_SLOTS as usize;
 const PARTY: usize = SLOT * (PLACES - 1) + PARTY_MON;
-const LIST_BACK: u32 = 0x8C;
-const LIST_SIZE: usize = 4 * PLACES + 1;
-const HOLDER_BACK: u32 = 0x40;
+pub(super) const LIST_BACK: u32 = 0x8C;
+pub(super) const LIST_SIZE: usize = 4 * PLACES + 1;
+pub(super) const HOLDER_BACK: u32 = 0x40;
 const DETECT_EVERY: f64 = 1.0;
 const SCAN_EVERY: f64 = 0.5;
 const CLOCK_BACK: u32 = 0x48;
@@ -50,7 +50,7 @@ fn list(game: &Game) -> (u32, usize) {
     (game.party - LIST_BACK, LIST_SIZE)
 }
 
-fn listed(game: &Game, raw: &[u8]) -> Option<Vec<usize>> {
+pub(super) fn listed(game: &Game, raw: &[u8]) -> Option<Vec<usize>> {
     let (words, count) = raw.split_at_checked(4 * PLACES)?;
     let first = game.party - HOLDER_BACK;
     let mut places = vec![];

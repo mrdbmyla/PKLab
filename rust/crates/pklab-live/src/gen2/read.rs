@@ -3,6 +3,8 @@ use crate::console::Console;
 use crate::mon::Stages;
 use crate::preview::Stored;
 
+const EGG: u8 = 0xFD;
+
 pub(super) struct Ram<'a>(pub &'a mut dyn Console);
 
 impl Ram<'_> {
@@ -36,7 +38,8 @@ pub(super) fn party_ok(ram: &mut Ram, count_at: u32) -> bool {
         return false;
     }
     for slot in 1..=count {
-        if !(1..=251).contains(&ram.u8(count_at + slot)) {
+        let listed = ram.u8(count_at + slot);
+        if listed != EGG && !(1..=251).contains(&listed) {
             return false;
         }
     }
@@ -45,7 +48,8 @@ pub(super) fn party_ok(ram: &mut Ram, count_at: u32) -> bool {
     }
     (0..count).all(|slot| {
         let mon = count_at + 8 + slot * MON_SIZE;
-        ram.u8(mon) == ram.u8(count_at + 1 + slot) && (1..=100).contains(&ram.u8(mon + 0x1F))
+        let listed = ram.u8(count_at + 1 + slot);
+        (listed == EGG || ram.u8(mon) == listed) && (1..=100).contains(&ram.u8(mon + 0x1F))
     })
 }
 
@@ -92,7 +96,7 @@ fn read_stages(ram: &mut Ram, at: u32) -> Option<Stages> {
     sound.then(|| raw.map(|value| value as i8 - 7))
 }
 
-fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
+pub(super) fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
     let count_at = layout.party;
     if !party_ok(ram, count_at) {
         return vec![];
@@ -107,6 +111,9 @@ fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
         let Some(mut mon) = read_mon(ram, count_at + 8 + slot * MON_SIZE, false) else {
             return vec![];
         };
+        if ram.u8(count_at + 1 + slot) == EGG {
+            mon.hp = mon.hp_max;
+        }
         let seen = (
             mon.species,
             mon.level,

@@ -408,7 +408,9 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
             let lang = data.get("lang").map_or_else(String::new, py::shown);
             json!({"ok": true, "lang": app.speech.set(&lang)})
         }
-        "/api/give-cheat" => json!({"ok": false, "error": "Aucun jeu détecté"}),
+        "/api/give-cheat" | "/api/party-order" => {
+            json!({"ok": false, "error": "Aucun jeu détecté"})
+        }
         "/api/volume" => json!({"ok": false, "available": false}),
         "/api/fast-forward" => json!({"ok": false, "speed": 1}),
         "/api/social-game-layout" => return Ok(social_layout(&data)),

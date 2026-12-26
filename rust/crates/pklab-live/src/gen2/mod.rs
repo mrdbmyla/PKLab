@@ -1,6 +1,7 @@
 mod decode;
 mod look;
 pub mod maps;
+mod order;
 mod read;
 mod requests;
 
@@ -77,6 +78,8 @@ struct Layout {
     balls: u32,
     time_of_day: u32,
     caught: u32,
+    field: u32,
+    link: u32,
 }
 
 const CRYSTAL: Layout = Layout {
@@ -95,6 +98,8 @@ const CRYSTAL: Layout = Layout {
     balls: 0xD8D7,
     time_of_day: 0xD269,
     caught: 0xDE99,
+    field: 0xD432,
+    link: 0xC2DC,
 };
 
 const GOLD_SILVER: Layout = Layout {
@@ -113,6 +118,8 @@ const GOLD_SILVER: Layout = Layout {
     balls: 0xD5FC,
     time_of_day: 0xD157,
     caught: 0xDBE4,
+    field: 0xD159,
+    link: 0xD042,
 };
 
 const ITEM_CAP: u32 = 20;

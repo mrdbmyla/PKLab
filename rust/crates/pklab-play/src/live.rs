@@ -7,6 +7,7 @@ use pklab_live::gen3;
 use pklab_live::json::dumps;
 use pklab_live::live::{CtrAct, Host, Settings, State};
 use pklab_live::nds::{self, MainRam};
+use pklab_live::order::Wish;
 use pklab_live::preview::Preview;
 use pklab_live::request::heal_request;
 use pklab_save::file::Pending;
@@ -19,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use pklab_live::nds::Cheat;
 
@@ -28,6 +29,7 @@ const LOCATE_EVERY: Duration = Duration::from_millis(500);
 pub(crate) const FRESH: f64 = 2.0;
 const EXP_RETRY: f64 = 3.0;
 const ATTEMPTS: usize = 5;
+const REST_LIMIT: Duration = Duration::from_millis(400);
 const NO_GAME: &str = "Aucun jeu détecté";
 const NO_PLAYER: &str = "Partie du joueur non localisée (es-tu bien en jeu ?)";
 const IN_BATTLE: &str = "Pas pendant un combat";
@@ -358,9 +360,44 @@ impl Room {
         Err(NOT_WRITTEN.into())
     }
 
-    fn act_ds(
+    fn reorder_ctr(&self, wish: &Wish) -> Result<(), String> {
+        let link = self.target();
+        for _ in 0..ATTEMPTS {
+            let mut draft = CtrDraft::new(&link);
+            let done = locked(&self.state).ctr_reorder(&mut draft, wish, unix_now());
+            done.map_err(|refusal| refusal.to_string())?;
+            if draft.apply()? {
+                return Ok(());
+            }
+        }
+        Err(NOT_WRITTEN.into())
+    }
+
+    fn reorder_ds(&self, wish: &Wish) -> Result<(), String> {
+        let link = self.target();
+        let end = Instant::now() + REST_LIMIT;
+        loop {
+            let mut draft = Draft::take(&link)?;
+            let asked = {
+                let mut state = locked(&self.state);
+                let (reader, party) = state.watch.player().ok_or(NO_PLAYER)?;
+                reader.reorder(&mut draft, party, wish)
+            };
+            let failure = match asked {
+                Ok(()) if draft.edits.is_empty() => return Ok(()),
+                Ok(()) if link.swap_at_rest(draft.edits)? => return Ok(()),
+                Ok(()) => NOT_WRITTEN.into(),
+                Err(refusal) => refusal.to_string(),
+            };
+            if Instant::now() >= end {
+                return Err(failure);
+            }
+        }
+    }
+
+    fn act_ds<E: std::fmt::Display>(
         &self,
-        act: impl Fn(&mut nds::Reader, &mut Draft, u32) -> Result<(), nds::Failure>,
+        act: impl Fn(&mut nds::Reader, &mut Draft, u32) -> Result<(), E>,
     ) -> Result<(), String> {
         let link = self.target();
         for _ in 0..ATTEMPTS {
@@ -428,7 +465,7 @@ impl Glance {
         let done = RefCell::default();
         let written = self.0.act_ds(|reader, ram, party| {
             done.replace(reader.faint_party(ram, party, identities)?);
-            Ok(())
+            Ok::<(), nds::Failure>(())
         });
         written.map_or(0, |()| done.into_inner().len())
     }
@@ -552,6 +589,20 @@ impl Live {
             }
         };
         request(&self.room.target(), text)
+    }
+
+    pub fn reorder(&self, wish: &Wish) -> Result<(), String> {
+        if locked(&self.room.state).in_battle(unix_now()) {
+            return Err(IN_BATTLE.into());
+        }
+        match self.room.target().model() {
+            Model::Nintendo3Ds => self.room.reorder_ctr(wish),
+            Model::NintendoDs => self.room.reorder_ds(wish),
+            _ => {
+                self.room.reading().ok_or(NO_PLAYER)?;
+                request(&self.room.target(), format!("order:{wish}"))
+            }
+        }
     }
 
     pub fn give(&self, cheat: Cheat) -> Result<(), String> {

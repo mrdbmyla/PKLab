@@ -58,6 +58,10 @@ pub trait Core: Emulator {
         false
     }
 
+    fn is_resting(&self) -> bool {
+        true
+    }
+
     fn set_lid_closed(&mut self, _closed: bool) {}
 
     fn title(&self) -> Option<u64> {
@@ -122,6 +126,10 @@ impl Core for NintendoDs {
 
     fn is_sleeping(&self) -> bool {
         NintendoDs::is_sleeping(self)
+    }
+
+    fn is_resting(&self) -> bool {
+        NintendoDs::is_resting(self)
     }
 
     fn set_lid_closed(&mut self, closed: bool) {

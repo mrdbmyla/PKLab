@@ -372,7 +372,8 @@ fn check(name: &str, case: &Value, images: &mut Images, count: &mut [usize; 5]) 
                 let logs = json!(host.0);
                 let output = replay.state.output().map(<[u8]>::to_vec);
                 let output = output.filter(|output| before.as_ref() != Some(output));
-                let output = output.map(|output| String::from_utf8(output).unwrap());
+                let output =
+                    output.map(|output| without_keys(std::str::from_utf8(&output).unwrap()));
                 let at = replay.state.place();
                 let at = at.map(|at| json!([at.x, at.y, at.group, at.map]));
                 let watched = replay.watch.watch(title, now).is_some();
@@ -437,6 +438,11 @@ fn replay(name: &str, raw: &[u8]) -> [usize; 5] {
     let [reads, fields, acts, batches, bytes] = count;
     println!("{name} : {reads} lectures, {fields} champs, {acts} actes, au plus {batches} lots et {bytes} octets");
     count
+}
+
+fn without_keys(text: &str) -> String {
+    let key = regex::Regex::new(r#", ?"key": ?"[0-9a-f]{16}""#).unwrap();
+    key.replace_all(text, "").into_owned()
 }
 
 #[test]

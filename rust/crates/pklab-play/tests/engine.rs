@@ -2,6 +2,7 @@ use pklab_coop::partner::Screen;
 use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::live::{Host, Odds, Place, State, Throw};
 use pklab_live::maps::SharedBundle;
+use pklab_live::order::Wish;
 use pklab_live::tracker::Tracker;
 use pklab_play::{
     Cartridge, Cheat, Controls, Core, Edit, Event, Game, Guest, Hunt, Keymap, Link, Live, Model,
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant};
 
 const SIZE: usize = 512;
 const CLOCK: usize = 16;
+const BUSY: usize = 40;
 const SAVED: u32 = key::A;
 const PANIC: u32 = key::B;
 const STOP: u32 = key::X;
@@ -146,6 +148,10 @@ impl Emulator for Toy {
 impl Core for Toy {
     fn is_stopped(&self) -> bool {
         self.stopped
+    }
+
+    fn is_resting(&self) -> bool {
+        self.ram[BUSY] == 0
     }
 }
 
@@ -666,6 +672,27 @@ fn a_memory_change_is_all_or_nothing() {
     assert_eq!(game.read(0, 4).unwrap(), [0, 5, 6, 0]);
     assert!(!game.swap(vec![edit(3, 0, 9), edit(1, 0, 9)]).unwrap());
     assert_eq!(game.read(0, 4).unwrap(), [0, 5, 6, 0]);
+    let outside = SIZE as u32;
+    assert!(!game.swap(vec![edit(1, 5, 9), edit(outside, 0, 9)]).unwrap());
+    assert_eq!(game.read(0, 4).unwrap(), [0, 5, 6, 0]);
+}
+
+#[test]
+fn a_careful_change_waits_for_a_console_at_rest() {
+    let bench = Bench::new();
+    let game = bench.start();
+    let edit = |at, old: u8, new: u8| Edit {
+        at,
+        old: vec![old],
+        new: vec![new],
+    };
+    let busy = BUSY as u32;
+    assert!(game.swap(vec![edit(busy, 0, 1)]).unwrap());
+    assert!(!game.swap_at_rest(vec![edit(1, 0, 5)]).unwrap());
+    assert_eq!(game.read(1, 1).unwrap(), [0]);
+    assert!(game.swap(vec![edit(busy, 1, 0)]).unwrap());
+    assert!(game.swap_at_rest(vec![edit(1, 0, 5)]).unwrap());
+    assert_eq!(game.read(1, 1).unwrap(), [5]);
 }
 
 struct Nothing;
@@ -704,6 +731,8 @@ fn no_action_is_accepted_without_a_known_player() {
         assert!(live.give(cheat).is_err());
     }
     assert!(live.heal().is_err());
+    let wish = "0000000000000001,0000000000000002:0000000000000002,0000000000000001";
+    assert!(live.reorder(&Wish::parse(wish).unwrap()).is_err());
     assert!(live.toggle_exp_all().is_err());
     assert!(!live.exp_all());
     assert_eq!(game.read(0, 64).unwrap(), before);

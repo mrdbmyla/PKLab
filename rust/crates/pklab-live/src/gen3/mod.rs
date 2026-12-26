@@ -5,6 +5,7 @@ mod config;
 mod decode;
 mod exp;
 pub mod maps;
+mod order;
 mod party;
 mod places;
 mod requests;
@@ -145,6 +146,7 @@ pub struct Reader {
     bag_miss: Option<BagMiss>,
     battle_mons: Option<u32>,
     exp_sites: Option<Option<Vec<Site>>>,
+    lock: Option<Option<u32>>,
     pub budget: Budget,
 }
 

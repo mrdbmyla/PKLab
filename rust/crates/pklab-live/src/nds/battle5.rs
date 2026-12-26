@@ -124,6 +124,11 @@ fn fighter_of(view: View, stored: u32, mon: &Mon) -> Option<(u32, Live)> {
     })
 }
 
+fn only(party: &[Mon], wanted: impl Fn(&Mon) -> bool) -> Option<usize> {
+    let mut found = (0..party.len()).filter(|i| party.get(*i).is_some_and(&wanted));
+    found.next().filter(|_| found.next().is_none())
+}
+
 fn living(foes: &[Mon]) -> Vec<(usize, Identity)> {
     let alive = foes.iter().enumerate().filter(|(_, mon)| mon.hp > 0);
     let named = alive.filter_map(|(i, mon)| Some((i, (mon.pid?, mon.species, mon.trainer?))));
@@ -222,8 +227,9 @@ impl Reader {
             let Ok(Some(shown)) = self.decode(view, stored) else {
                 continue;
             };
-            let mut same = party.iter_mut().filter(|mon| same_mon(mon, &shown));
-            if let (Some(mon), None) = (same.next(), same.next()) {
+            let grown = |mon: &Mon| mon.pid == shown.pid && mon.trainer == shown.trainer;
+            let place = only(party, |mon| same_mon(mon, &shown)).or_else(|| only(party, grown));
+            if let Some(mon) = place.and_then(|place| party.get_mut(place)) {
                 mon.active = true;
             }
         }
