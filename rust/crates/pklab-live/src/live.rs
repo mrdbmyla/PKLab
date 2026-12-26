@@ -633,6 +633,7 @@ impl State {
         let entries = numbered(&foes, battle);
         let place = reader.location(ram, at);
         let clock = reader.clock(ram, now);
+        let is_naming = reader.may_be_naming(ram, at);
         self.follow_run(nobody && place.is_some(), now);
         let scene = Scene {
             game: game.key,
@@ -645,6 +646,7 @@ impl State {
         };
         let console = Console {
             zone: place.map(|place| place.zone).filter(|_| game.is_sequel()),
+            in_field: Some(self.in_field && !is_naming),
             boxes: Some((Storage::Ds(ram), at)),
             ..Console::default()
         };

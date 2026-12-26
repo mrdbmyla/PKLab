@@ -1,12 +1,16 @@
 use super::ram::View;
 use super::reader::Reader;
-use super::{decode, Cheat, Failure, Game, Location, BASE, SIZE};
+use super::{decode, Battle, Cheat, Failure, Game, Location, BASE, SIZE, TITLE};
 use crate::engine::{modern_ability, serialize_mon, Chart, TypeOverrides};
+use crate::live::{Host, Odds, Place, Settings, State, Throw};
+use crate::maps::SharedBundle;
 use crate::mon::{Mon, Spread};
 use crate::order::{keys, Refusal, Wish};
+use crate::tracker::{SoulAsk, Tracker};
 use pklab_save::pk::{pk45_pack, Unpacked};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 fn stored(pid: u32, species: u16, most: u16, change: impl FnOnce(&mut Unpacked)) -> Vec<u8> {
     let mut head = pid.to_le_bytes().to_vec();
@@ -631,6 +635,115 @@ fn a_busy_or_unknown_game_is_left_alone() {
             let done = world.reader.reorder(&mut world.ram, world.party, &wish);
             assert_eq!(done, Err(reason), "{key} {at:x}");
             assert!(world.ram == before);
+        }
+    }
+}
+
+struct Route;
+
+impl Host for Route {
+    fn gen2_map(&mut self, _: &str, _: Place, _: u8) -> Result<Option<SharedBundle>, String> {
+        Ok(None)
+    }
+
+    fn gen3_map(&mut self, _: &str, _: Place) -> Result<Option<SharedBundle>, String> {
+        Ok(None)
+    }
+
+    fn nds_map(
+        &mut self,
+        _: &'static Game,
+        _: u16,
+        _: Option<u8>,
+    ) -> Result<Option<SharedBundle>, String> {
+        let bundle = json!({"displayName": "Route", "soulArea": 7});
+        let bundle = bundle.as_object().unwrap().clone();
+        Ok(Some(Arc::new(Mutex::new(bundle))))
+    }
+
+    fn odds(&mut self, _: &Throw) -> Result<Odds, String> {
+        Ok(None)
+    }
+
+    fn log(&mut self, message: &str) {
+        assert!(message.contains("[NDS]"), "{message}");
+    }
+}
+
+fn plays(state: &mut State, ram: &[u8], now: &mut f64, times: usize) -> Value {
+    let types = TypeOverrides::new();
+    let settings = Settings {
+        rom: Some("jeu.nds"),
+        rom_card: None,
+        chart: Chart::Modern,
+        shiny_threshold: 8,
+        types: &types,
+        season: None,
+        ratio: None,
+    };
+    for _ in 0..times {
+        *now += 0.5;
+        state.nds(ram, &settings, &mut Route, *now);
+    }
+    let ask = SoulAsk {
+        active: true,
+        ..SoulAsk::default()
+    };
+    let told = state.tracker.soul_status("jeu.nds", "f", ask, *now);
+    told.unwrap()["encounters"].clone()
+}
+
+#[test]
+fn choosing_a_nickname_never_costs_the_zone() {
+    for key in ["POKEMON B", "POKEMON W"] {
+        for is_caught in [true, false] {
+            let World {
+                mut ram,
+                reader,
+                party,
+                busy,
+            } = world(key);
+            let game = reader.game;
+            let Battle::Fixed {
+                foes,
+                wild,
+                flag: Some(flag),
+            } = game.battle
+            else {
+                panic!("{key}");
+            };
+            put(&mut ram, TITLE, key.as_bytes());
+            let place = party.wrapping_add_signed(game.place.0);
+            put(&mut ram, place, &317_u16.to_le_bytes());
+            let folder = tempfile::tempdir().unwrap();
+            let mut state = State::new(Tracker::new(folder.path()));
+            state.in_field = true;
+            let mut now = 1000.0;
+            assert_eq!(plays(&mut state, &ram, &mut now, 4), json!([]), "{key}");
+
+            let mut foe = stored(77, 13, 20, |_| {});
+            foe.resize(game.slot as usize, 0);
+            let foes = party.wrapping_add_signed(foes);
+            put32(&mut ram, foes - 4, 1);
+            put(&mut ram, foes, &foe);
+            put(&mut ram, party.wrapping_add_signed(wild), &foe);
+            put32(&mut ram, flag, 1);
+            assert_eq!(plays(&mut state, &ram, &mut now, 6), json!([]), "{key}");
+
+            put32(&mut ram, flag, 0);
+            put32(&mut ram, foes - 4, 0);
+            let (event, word) = busy[0];
+            put32(&mut ram, event, word);
+            assert_eq!(plays(&mut state, &ram, &mut now, 40), json!([]), "{key}");
+
+            if is_caught {
+                put(&mut ram, party + 4 * game.slot, &foe);
+                put32(&mut ram, party - 4, 5);
+            }
+            put32(&mut ram, event, 0);
+            let status = if is_caught { "alive" } else { "miss" };
+            let row = json!([{"area": "z8", "label": "Route", "species": 13, "status": status}]);
+            assert_eq!(plays(&mut state, &ram, &mut now, 16), row, "{key}");
         }
     }
 }
