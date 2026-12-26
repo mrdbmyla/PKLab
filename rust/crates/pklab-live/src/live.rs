@@ -719,8 +719,9 @@ impl State {
             map: zone,
         });
         let shift = self.shifts.get(game.key).copied();
+        let last = self.minimap.bundle.clone().filter(|_| shown);
         self.follow_map(game.key, place, host, |host, place| {
-            host.ctr_map(game, place.map, shift)
+            Ok(host.ctr_map(game, place.map, shift)?.or(last))
         });
     }
 
