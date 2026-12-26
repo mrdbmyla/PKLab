@@ -18,7 +18,7 @@ pklab-relay = { path = "../pklab-relay" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 flate2 = "1"
 getrandom = "0.4"
-gilrs = { version = "0.11.2", default-features = false, features = ["xinput"] }
+gilrs = { version = "0.11.2", default-features = false, features = ["wgi"] }
 http-body-util = { version = "0.1.5", features = ["channel"] }
 httpdate = "1"
 image-webp = "0.2.5"
