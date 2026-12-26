@@ -177,8 +177,8 @@ html[data-fond="clair"] .resist-section .section-title { color: #1c6b2e; }
 html #socialDialog:not(.social-battle-live) #socialClose { background: var(--plate); color: var(--text); }
 
 /* le decor de la bibliotheque bouge lentement */
-@keyframes art-pan { to { background-position: right -28px top; } }
-html #libraryScreen::before { animation: art-pan 22s ease-in-out infinite alternate; }
+@keyframes shot-pan { to { background-position: right -28px top; } }
+html #libraryScreen::before { animation: shot-pan 22s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { html #libraryScreen::before { animation: none; } }
 
 /* jaquettes en relief : tranche, reflet et ombre portee */
