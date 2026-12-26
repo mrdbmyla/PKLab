@@ -575,7 +575,8 @@ impl Player {
     }
 
     fn follow(&self, prefs: &Prefs, session: Option<&Session>) {
-        self.desk.bind(prefs.pad_masks());
+        self.desk
+            .bind(prefs.pad_masks(session.is_some_and(|s| s.link.model() == Model::Nintendo3Ds)));
         self.desk.bind_actions(
             prefs::ACTIONS
                 .iter()

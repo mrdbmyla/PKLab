@@ -32,7 +32,13 @@ pub const BUTTONS: [(&str, Button); 12] = [
     ("Right", Button::Right),
     ("Down", Button::Down),
 ];
-const PAD: [&str; 12] = [
+const CIRCLE: [(&str, Button); 4] = [
+    ("CircleLeft", Button::Left),
+    ("CircleUp", Button::Up),
+    ("CircleRight", Button::Right),
+    ("CircleDown", Button::Down),
+];
+const PAD: [&str; 16] = [
     "East",
     "South",
     "North",
@@ -45,13 +51,128 @@ const PAD: [&str; 12] = [
     "DPadUp",
     "DPadRight",
     "DPadDown",
+    "StickLeft",
+    "StickUp",
+    "StickRight",
+    "StickDown",
 ];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Layout([Vec<String>; 16]);
+
+fn commands() -> impl Iterator<Item = (&'static str, Button)> {
+    BUTTONS.into_iter().chain(CIRCLE)
+}
+
+impl Layout {
+    fn read(saved: &Value, ctr: bool) -> Self {
+        let mut layout = Self(std::array::from_fn(|_| Vec::new()));
+        for (i, ((name, _), default)) in commands().zip(PAD).enumerate() {
+            let values = match saved.get(name) {
+                Some(Value::Null) => continue,
+                Some(Value::Array(values)) => values
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|s| pads::known(s))
+                    .take(2)
+                    .collect(),
+                Some(Value::String(s)) if pads::known(s) => vec![s.as_str()],
+                _ => vec![default],
+            };
+            for value in values {
+                if !layout.0.iter().flatten().any(|other| other == value) {
+                    let at = if !ctr && i >= 12 { i - 4 } else { i };
+                    if let Some(slot) = layout.0.get_mut(at).filter(|v| v.len() < 2) {
+                        slot.push(value.into());
+                    }
+                }
+            }
+        }
+        layout
+    }
+
+    fn json(&self) -> Value {
+        Value::Object(
+            commands()
+                .zip(&self.0)
+                .map(|((name, _), inputs)| {
+                    let value = match inputs.as_slice() {
+                        [] => Value::Null,
+                        [one] => json!(one),
+                        _ => json!(inputs),
+                    };
+                    (name.into(), value)
+                })
+                .collect(),
+        )
+    }
+
+    fn movement(&mut self, mode: &str, ctr: bool) {
+        for slot in &mut self.0[..8] {
+            slot.retain(|s| !PAD[8..].contains(&s.as_str()));
+        }
+        let (buttons, circles) = self.0.split_at_mut(12);
+        for ((direction, circle), (cross, stick)) in buttons
+            .iter_mut()
+            .skip(8)
+            .zip(circles)
+            .zip(PAD[8..12].iter().copied().zip(PAD[12..].iter().copied()))
+        {
+            direction.clear();
+            circle.clear();
+            if ctr && mode != "both" {
+                direction.push(if mode == "cross" { stick } else { cross }.into());
+            }
+            let target = if ctr { circle } else { direction };
+            if mode != "cross" {
+                target.push(stick.into());
+            }
+            if mode != "stick" {
+                target.push(cross.into());
+            }
+        }
+    }
+
+    fn assign(&mut self, at: usize, index: usize, input: Option<&str>) -> Option<()> {
+        let slot = self.0.get(at)?;
+        if index > slot.len() || index >= 2 {
+            return None;
+        }
+        let Some(input) = input else {
+            slot.get(index)?;
+            self.0.get_mut(at)?.remove(index);
+            return Some(());
+        };
+        let previous = slot.get(index).cloned();
+        for (i, other) in self.0.iter_mut().enumerate() {
+            if let Some(j) = other.iter().position(|name| name == input) {
+                if let Some(old) = previous {
+                    *other.get_mut(j)? = old;
+                } else if i == at {
+                    return None;
+                } else {
+                    other.remove(j);
+                }
+                break;
+            }
+        }
+        let target = self.0.get_mut(at)?;
+        if index == target.len() {
+            target.push(input.into());
+        } else {
+            *target.get_mut(index)? = input.into();
+        }
+        Some(())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
     pub ds: Keymap,
     pub gb: Keymap,
-    pub pad: Vec<String>,
+    ctr: Keymap,
+    pad: Layout,
+    pad_3ds: Layout,
     pub shortcuts: Vec<Shortcut>,
     pub screens: Screens,
     pub screens_3ds: Screens,
@@ -138,6 +259,56 @@ fn keys_json(keys: &Keymap, on_ds: bool) -> Value {
     Value::Object(shown.collect())
 }
 
+fn ctr_json(keys: &Keymap) -> Value {
+    let mut out = keys_json(keys, true);
+    if let Some(map) = out.as_object_mut() {
+        for (name, button) in CIRCLE {
+            let dir = name.trim_start_matches("Circle");
+            let old = map.insert(
+                dir.into(),
+                json!(keys.cross(button).filter(|code| *code != UNBOUND)),
+            );
+            map.insert(name.into(), old.unwrap_or_default());
+        }
+    }
+    out
+}
+
+fn ctr_keys(ds: &Keymap, saved: &Value) -> Keymap {
+    let mut keys = ds.clone().with_stick();
+    for (name, b) in CIRCLE {
+        if keys
+            .cross(b)
+            .is_some_and(|code| BUTTONS.iter().any(|(_, k)| keys.get(*k) == Some(code)))
+        {
+            keys.set_cross(b, UNBOUND);
+        }
+        if let Some(code) = saved
+            .get(name.trim_start_matches("Circle"))
+            .and_then(key_code)
+        {
+            keys.set_cross(b, code);
+        }
+    }
+    for (name, b) in commands() {
+        if b.stick() == 0 || name.starts_with("Circle") {
+            if let Some(code) = saved.get(name).and_then(key_code) {
+                keys.set(b, code);
+            }
+        }
+    }
+    keys
+}
+
+fn key_code(value: &Value) -> Option<u16> {
+    if value.is_null() {
+        return Some(UNBOUND);
+    }
+    u16::try_from(value.as_u64()?)
+        .ok()
+        .filter(|v| (8..255).contains(v))
+}
+
 fn button(name: &str) -> Option<(usize, Button)> {
     let mut known = BUTTONS.iter().enumerate();
     known
@@ -207,18 +378,13 @@ impl Prefs {
         let mut ds = Keymap::melonds(&settings);
         let mut gb = Keymap::load_mgba(&mgba_folder().join("config.ini"));
         let mut screens = melon_screens(&settings);
-        let mut pad: Vec<String> = PAD.map(String::from).to_vec();
         let saved = |name: &str| own.get(name).unwrap_or(&Value::Null);
         let shortcuts = read_shortcuts(saved("shortcuts"));
         read_keys(&mut ds, saved("ds"));
         read_keys(&mut gb, saved("gb"));
-        for (name, input) in saved("pad").as_object().into_iter().flatten() {
-            let slot = button(name).and_then(|(at, _)| pad.get_mut(at));
-            let input = input.as_str().filter(|input| pads::known(input));
-            if let Some((slot, input)) = slot.zip(input) {
-                *slot = input.into();
-            }
-        }
+        let ctr = ctr_keys(&ds, saved("ctr"));
+        let pad = Layout::read(saved("pad"), false);
+        let pad_3ds = Layout::read(own.get("pad3ds").unwrap_or(saved("pad")), true);
         for (name, value) in saved("screens").as_object().into_iter().flatten() {
             set_screen(&mut screens, name, &value.to_string());
         }
@@ -231,6 +397,8 @@ impl Prefs {
             ds,
             gb,
             pad,
+            ctr,
+            pad_3ds,
             shortcuts,
             screens,
             screens_3ds,
@@ -241,7 +409,7 @@ impl Prefs {
     pub fn keymap(&self, model: Model) -> Keymap {
         match model {
             Model::NintendoDs => self.ds.clone(),
-            Model::Nintendo3Ds => self.ds.clone().with_stick(),
+            Model::Nintendo3Ds => self.ctr.clone(),
             _ => self.gb.clone(),
         }
     }
@@ -253,20 +421,29 @@ impl Prefs {
         }
     }
 
-    pub fn pad_masks(&self) -> Vec<(String, u32)> {
-        let buttons = BUTTONS.iter().map(|(_, button)| button.mask());
-        self.pad.iter().cloned().zip(buttons).collect()
-    }
-
-    fn pad_json(&self) -> Value {
-        let names = BUTTONS.iter().map(|(name, _)| (*name).to_string());
-        Value::Object(names.zip(self.pad.iter().map(|pad| json!(pad))).collect())
+    pub fn pad_masks(&self, ctr: bool) -> Vec<(String, u32)> {
+        let layout = if ctr { &self.pad_3ds } else { &self.pad };
+        let mut masks = Vec::new();
+        for ((name, b), inputs) in commands().zip(&layout.0) {
+            let mask = if name.starts_with("Circle") {
+                b.stick()
+            } else {
+                b.mask()
+            };
+            masks.extend(inputs.iter().map(|s| (s.clone(), mask)));
+        }
+        for stick in &PAD[12..] {
+            if !masks.iter().any(|(s, _)| s == stick) {
+                masks.push((stick.to_string(), 0));
+            }
+        }
+        masks
     }
 
     pub fn json(&self) -> Value {
         json!({
             "ds": keys_json(&self.ds, true), "gb": keys_json(&self.gb, false),
-            "pad": self.pad_json(), "shortcuts": shortcuts_json(&self.shortcuts),
+            "ctr": ctr_json(&self.ctr), "pad": self.pad.json(), "pad3ds": self.pad_3ds.json(), "shortcuts": shortcuts_json(&self.shortcuts),
             "screens": screens_json(&self.screens),
             ON_3DS: screens_json(&self.screens_3ds),
         })
@@ -278,10 +455,41 @@ impl Prefs {
         let part = text("part");
         let mut next = self.clone();
         match (text("action"), part) {
-            ("reset", "ds" | "gb" | "pad" | "shortcuts" | "screens" | ON_3DS) => {
+            (
+                "reset",
+                "ds" | "gb" | "pad" | "ctr" | "pad3ds" | "shortcuts" | "screens" | ON_3DS,
+            ) => {
                 let mut own = self.own.clone();
+                if part == "ds" {
+                    own.insert("ctr".into(), ctr_json(&self.ctr));
+                }
+                if part == "pad" {
+                    own.insert("pad3ds".into(), self.pad_3ds.json());
+                }
                 own.remove(part);
+                if part == "pad3ds" {
+                    own.insert(part.into(), Layout::read(&Value::Null, true).json());
+                }
+                if part == "ctr" {
+                    own.insert(part.into(), ctr_json(&Keymap::default().with_stick()));
+                }
                 next = Self::build(app, own);
+            }
+            ("set", "ctr") => {
+                let name = text("button");
+                let mut values = ctr_json(&self.ctr);
+                let previous = values.get(name).cloned().ok_or_else(refused)?;
+                let code = key_code(&data["code"])
+                    .filter(|v| !matches!(*v, UNBOUND | F1 | ESCAPE))
+                    .ok_or_else(refused)?;
+                for (_, value) in values.as_object_mut().ok_or_else(refused)? {
+                    if *value == code {
+                        *value = previous.clone();
+                    }
+                }
+                *values.get_mut(name).ok_or_else(refused)? = json!(code);
+                next.ctr = ctr_keys(&self.ds, &values);
+                next.own.insert(part.into(), values);
             }
             ("set", "ds" | "gb") => {
                 let (_, button) = button(text("button")).ok_or_else(refused)?;
@@ -293,6 +501,9 @@ impl Prefs {
                     return Err(app.say(ALWAYS));
                 }
                 let on_ds = part == "ds";
+                if on_ds {
+                    next.own.insert("ctr".into(), ctr_json(&self.ctr));
+                }
                 let keys = if on_ds { &mut next.ds } else { &mut next.gb };
                 let before = keys.get(button).ok_or_else(refused)?;
                 for (_, other) in BUTTONS.iter().filter(|(_, other)| *other != button) {
@@ -304,22 +515,40 @@ impl Prefs {
                 let shown = keys_json(keys, on_ds);
                 next.own.insert(part.into(), shown);
             }
-            ("set", "pad") => {
-                let (at, _) = button(text("button")).ok_or_else(refused)?;
-                let input = text("input");
-                if !pads::known(input) {
-                    return Err(refused());
-                }
-                let before = next.pad.get(at).cloned().ok_or_else(refused)?;
-                for (other, slot) in next.pad.iter_mut().enumerate() {
-                    if other == at {
-                        *slot = input.into();
-                    } else if slot == input {
-                        slot.clone_from(&before);
+            (action @ ("set" | "move"), "pad" | "pad3ds") => {
+                let ctr = part == "pad3ds";
+                let layout = if ctr {
+                    &mut next.pad_3ds
+                } else {
+                    next.own.insert("pad3ds".into(), self.pad_3ds.json());
+                    &mut next.pad
+                };
+                if action == "move" {
+                    let mode = text("mode");
+                    if !matches!(mode, "stick" | "cross" | "both") {
+                        return Err(refused());
                     }
+                    layout.movement(mode, ctr);
+                } else {
+                    let at = commands()
+                        .position(|(name, _)| name == text("button"))
+                        .ok_or_else(refused)?;
+                    if !ctr && at >= 12 {
+                        return Err(refused());
+                    }
+                    let index = match data.get("index") {
+                        None => 0,
+                        Some(v) => usize::try_from(v.as_u64().ok_or_else(refused)?)
+                            .map_err(|_| refused())?,
+                    };
+                    let input = match data.get("input") {
+                        Some(Value::Null) => None,
+                        Some(Value::String(s)) if pads::known(s) => Some(s.as_str()),
+                        _ => return Err(refused()),
+                    };
+                    layout.assign(at, index, input).ok_or_else(refused)?;
                 }
-                let shown = next.pad_json();
-                next.own.insert(part.into(), shown);
+                next.own.insert(part.into(), layout.json());
             }
             ("set", "shortcuts") => {
                 let name = text("shortcut");

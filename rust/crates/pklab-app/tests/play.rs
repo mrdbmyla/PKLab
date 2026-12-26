@@ -399,6 +399,63 @@ fn an_inversion_kept_from_melonds_by_an_older_version_is_forgotten() {
 }
 
 #[test]
+fn movement_profiles_and_circle_keys_survive_reload() {
+    use pklab_app::prefs::Prefs;
+    use pklab_play::Button;
+    let bench = Bench::new();
+    let path = bench.folder.path().join("reglages_jeu.json");
+    fs::write(&path, br#"{"pad":{"A":"StickLeft"},"ds":{"Up":85}}"#).unwrap();
+    let old = bench.get("game-settings");
+    assert_eq!(old["settings"]["ctr"]["CircleUp"], 85);
+    assert_eq!(old["settings"]["ctr"]["Up"], 84);
+    assert_eq!(old["settings"]["pad3ds"]["A"], "StickLeft");
+    assert_eq!(old["settings"]["pad3ds"]["CircleLeft"], Value::Null);
+    let set = |body: Value| bench.post("game-settings", body);
+    let keys = set(json!({"action":"set","part":"ctr","button":"CircleUp","code":84}));
+    assert_eq!(keys["settings"]["ctr"]["Up"], 85);
+    assert_eq!(keys["settings"]["ds"]["Up"], 85);
+    let swapped = set(json!({"action":"move","part":"pad3ds","mode":"cross"}));
+    assert_eq!(swapped["settings"]["pad3ds"]["CircleUp"], "DPadUp");
+    assert_eq!(swapped["settings"]["pad3ds"]["Up"], "StickUp");
+    let prefs = Prefs::load(&bench.app);
+    let masks = prefs.pad_masks(true);
+    assert!(masks.contains(&("DPadUp".into(), Button::Up.stick())));
+    assert!(masks.contains(&("StickUp".into(), Button::Up.mask())));
+    let keyboard = prefs.keymap(Model::Nintendo3Ds);
+    assert_eq!(keyboard.mask(84), Button::Up.stick());
+    assert_eq!(keyboard.mask(85), Button::Up.mask());
+    let both = set(json!({"action":"move","part":"pad3ds","mode":"both"}));
+    assert_eq!(
+        both["settings"]["pad3ds"]["CircleUp"],
+        json!(["StickUp", "DPadUp"])
+    );
+    let again = Bench::new();
+    fs::copy(path, again.folder.path().join("reglages_jeu.json")).unwrap();
+    let loaded = again.get("game-settings");
+    assert_eq!(loaded["settings"], both["settings"]);
+    let single = set(json!({"action":"move","part":"pad","mode":"cross"}));
+    assert_eq!(single["settings"]["pad"]["Up"], "DPadUp");
+    assert_eq!(single["settings"]["pad"]["CircleUp"], Value::Null);
+    assert!(Prefs::load(&bench.app)
+        .pad_masks(false)
+        .contains(&("StickUp".into(), 0)));
+    let pair =
+        set(json!({"action":"set","part":"pad3ds","button":"B","input":"StickUp","index":1}));
+    assert_eq!(pair["settings"]["pad3ds"]["B"], json!(["South", "StickUp"]));
+    assert_eq!(pair["settings"]["pad3ds"]["CircleUp"], "DPadUp");
+    let cleared = set(json!({"action":"set","part":"pad3ds","button":"B","index":1,"input":null}));
+    assert_eq!(cleared["settings"]["pad3ds"]["B"], "South");
+    let reset = set(json!({"action":"reset","part":"pad3ds"}));
+    assert_eq!(reset["settings"]["pad3ds"]["CircleUp"], "StickUp");
+    assert_eq!(reset["settings"]["pad"], single["settings"]["pad"]);
+    fs::write(bench.folder.path().join("reglages_jeu.json"), b"{").unwrap();
+    assert_eq!(
+        Prefs::load(&bench.app).json()["pad3ds"]["CircleUp"],
+        "StickUp"
+    );
+}
+
+#[test]
 fn keys_pad_and_screens_are_chosen_and_kept_without_touching_the_emulators() {
     let bench = Bench::new();
     let melon = bench.folder.path().join("melonds");

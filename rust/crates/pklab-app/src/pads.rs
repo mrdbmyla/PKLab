@@ -144,29 +144,46 @@ impl Pads {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = Arc::clone(&stop);
         let run = move || {
-            let builder = GilrsBuilder::new().with_default_filters(false);
-            let Ok(mut pads) = builder.build() else {
-                return;
+            let mut pads = loop {
+                if stopped.load(Ordering::Relaxed) {
+                    return;
+                }
+                if let Ok(pads) = GilrsBuilder::new().build() {
+                    break pads;
+                }
+                std::thread::park_timeout(Duration::from_secs(2));
             };
             let mut sent = 0;
             let mut before = Held::new();
-            let mut primed = false;
+            let mut active = None;
             while !stopped.load(Ordering::Relaxed) {
-                while pads.next_event().is_some() {}
-                let now = Seen {
-                    held: pads.gamepads().flat_map(|(_, pad)| inputs(&pad)).collect(),
-                    pads: pads
-                        .gamepads()
-                        .map(|(_, pad)| pad.name().to_string())
-                        .collect(),
-                };
+                let mut connected = false;
+                while let Some(event) = pads.next_event() {
+                    if matches!(event.event, gilrs::EventType::Connected) {
+                        connected = true;
+                    }
+                }
+                let mut now = Seen::default();
+                for (id, pad) in pads.gamepads() {
+                    let pressed = inputs(&pad);
+                    if !pressed.is_empty() {
+                        active = Some(id);
+                    }
+                    now.held.extend(pressed);
+                }
+                for (id, pad) in pads.gamepads() {
+                    let name = pad.name().to_string();
+                    if active == Some(id) {
+                        now.pads.insert(0, name);
+                    } else {
+                        now.pads.push(name);
+                    }
+                }
                 let mask = desk.mask(&now.held);
-                if primed {
+                if !connected {
                     for wanted in desk.actions_pressed(&now.held, &before, stage.shortcut_focus()) {
                         stage.wish(wanted);
                     }
-                } else {
-                    primed = true;
                 }
                 before.clone_from(&now.held);
                 *held(&desk.seen) = now;
@@ -192,6 +209,7 @@ impl Drop for Pads {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
         if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
             let _ = thread.join();
         }
     }
@@ -256,6 +274,33 @@ mod tests {
         );
         assert_eq!(desk.mask(&south), 0);
         assert!(desk.actions_pressed(&south, &Held::new(), false).is_empty());
+    }
+
+    mod inventory {
+        include!("../../../vendor/gilrs-core/src/platform/windows_wgi/inventory.rs");
+    }
+
+    #[test]
+    fn late_pad_retries_first_read_and_reconnects_without_resetting_others() {
+        let mut active = Vec::new();
+        let mut changes = Vec::new();
+        for frame in [
+            vec![],
+            vec![(1, false)],
+            vec![(1, true)],
+            vec![(1, true), (2, true)],
+            vec![(2, true)],
+            vec![(1, true), (2, true)],
+            vec![],
+        ] {
+            inventory::reconcile(&mut active, &frame, |id, _| changes.push(-*id));
+            for (id, ready) in frame {
+                if inventory::connect(&mut active, id, || ready.then_some(())).is_some() {
+                    changes.push(id);
+                }
+            }
+        }
+        assert_eq!(changes, [1, 2, -1, 1, -2, -1]);
     }
 
     #[test]

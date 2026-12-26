@@ -38,11 +38,11 @@ const STICK: [(Button, u32); 4] = [
     (Button::Up, key::STICK_UP),
     (Button::Down, key::STICK_DOWN),
 ];
-const CROSS: [(u16, u32); 4] = [
-    (0x54, key::UP),
-    (0x47, key::DOWN),
-    (0x46, key::LEFT),
-    (0x48, key::RIGHT),
+const CROSS: [(Button, u16); 4] = [
+    (Button::Up, 0x54),
+    (Button::Down, 0x47),
+    (Button::Left, 0x46),
+    (Button::Right, 0x48),
 ];
 const MGBA_L: u16 = 0x41;
 const MGBA_R: u16 = 0x53;
@@ -60,7 +60,7 @@ impl Button {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Keymap(Vec<(Button, u16)>, bool);
+pub struct Keymap(Vec<(Button, u16)>, Option<[(Button, u16); 4]>);
 
 fn windows_key(code: i64) -> Option<u16> {
     Some(match code {
@@ -91,7 +91,7 @@ impl Default for Keymap {
     fn default() -> Self {
         Self(
             BUTTONS.map(|(button, _, _, code)| (button, code)).to_vec(),
-            false,
+            None,
         )
     }
 }
@@ -114,8 +114,22 @@ impl Keymap {
     }
 
     pub fn with_stick(mut self) -> Self {
-        self.1 = true;
+        self.1 = Some(CROSS);
         self
+    }
+
+    pub fn cross(&self, button: Button) -> Option<u16> {
+        self.1
+            .as_ref()?
+            .iter()
+            .find(|(b, _)| *b == button)
+            .map(|(_, code)| *code)
+    }
+
+    pub fn set_cross(&mut self, button: Button, code: u16) {
+        if let Some((_, slot)) = self.1.iter_mut().flatten().find(|(b, _)| *b == button) {
+            *slot = code;
+        }
     }
 
     pub fn load_melonds(path: &Path) -> Self {
@@ -139,16 +153,16 @@ impl Keymap {
     pub fn mask(&self, code: u16) -> u32 {
         let bound = self.0.iter().filter(|(_, known)| *known == code);
         let sent = |button: Button| {
-            let mut stick = STICK.iter().filter(|_| self.1);
+            let mut stick = STICK.iter().filter(|_| self.1.is_some());
             let pushed = stick.find(|(known, _)| *known == button);
             pushed.map_or_else(|| button.mask(), |(_, mask)| *mask)
         };
         let mask = bound.fold(0, |mask, (button, _)| mask | sent(*button));
-        if mask != 0 || !self.1 {
+        if mask != 0 {
             return mask;
         }
-        let cross = CROSS.iter().find(|(known, _)| *known == code);
-        cross.map_or(0, |(_, mask)| *mask)
+        let cross = self.1.iter().flatten().find(|(_, known)| *known == code);
+        cross.map_or(0, |(button, _)| button.mask())
     }
 
     fn read(&mut self, settings: &str, section: &str, prefix: &str) {
