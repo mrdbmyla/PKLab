@@ -35,6 +35,7 @@ pub struct SoulPlace<'a> {
 pub(super) struct Soul {
     pub session: Option<String>,
     party: Vec<(String, u16)>,
+    forms: Vec<u8>,
     no_duplicates: bool,
     zone: Option<i64>,
     label: Option<String>,
@@ -176,11 +177,10 @@ impl Tracker {
         self.soul.no_duplicates = no_duplicates;
     }
 
-    pub fn soul_party(&self) -> Vec<u16> {
-        self.soul
-            .party
-            .iter()
-            .map(|(_, species)| *species)
+    pub fn soul_party(&self) -> Vec<(u16, u8)> {
+        let party = self.soul.party.iter().zip(&self.soul.forms);
+        party
+            .map(|((_, species), form)| (*species, *form))
             .collect()
     }
 
@@ -193,12 +193,12 @@ impl Tracker {
     }
 
     pub(super) fn soul_sees(&mut self, party: &[&Mon]) {
-        self.soul.party = party
+        (self.soul.party, self.soul.forms) = party
             .iter()
             .zip(party_identities(party))
             .filter(|(mon, _)| mon.hp > 0)
-            .filter_map(|(mon, id)| Some((id?, mon.species)))
-            .collect();
+            .filter_map(|(mon, id)| Some(((id?, mon.species), mon.form)))
+            .unzip();
     }
 
     fn party_species(&self, id: &str) -> Option<u16> {

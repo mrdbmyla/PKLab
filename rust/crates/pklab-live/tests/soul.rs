@@ -229,7 +229,7 @@ fn an_egg_waits_to_hatch_before_it_can_take_a_place() {
     let told = play.asks(SoulAsk::default()).unwrap();
     assert_eq!(told["starters"], json!([{"id": "p2", "species": 4}]));
     assert_eq!(told["party"].as_array().unwrap().len(), 1);
-    assert_eq!(play.tracker.soul_party(), [4]);
+    assert_eq!(play.tracker.soul_party(), [(4, 0)]);
     let starter = SoulAsk {
         starter: Some("p1"),
         ..SoulAsk::default()
@@ -246,7 +246,9 @@ fn an_egg_waits_to_hatch_before_it_can_take_a_place() {
     let told = play.asks(team).unwrap();
     assert_eq!(told["encounters"].as_array().unwrap().len(), 1);
     play.party[0].egg = false;
+    play.party[1].form = 1;
     play.sees(None);
+    assert_eq!(play.tracker.soul_party(), [(25, 0), (4, 1)]);
     let told = play.asks(SoulAsk::default()).unwrap();
     assert_eq!(told["starters"], json!([{"id": "p1", "species": 25}]));
 }

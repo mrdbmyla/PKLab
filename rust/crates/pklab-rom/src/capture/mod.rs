@@ -1,5 +1,5 @@
 mod balls;
-mod tables;
+pub(crate) mod tables;
 
 pub use balls::{chance3, chance_modern, percent};
 

@@ -81,7 +81,7 @@ impl Seat {
             found = tracker
                 .soul_party()
                 .into_iter()
-                .map(|mon| (u32::from(mon), 0))
+                .map(|mon| (u32::from(mon.0), 0))
                 .collect();
         });
         found

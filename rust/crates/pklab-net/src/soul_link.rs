@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use pklab_live::engine::{species_data, Chart, TypeOverrides};
 use pklab_rom::i18n::Lang;
+use pklab_rom::legendary::is_legendary;
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::value::{Dict, Value};
 
@@ -69,11 +70,18 @@ pub struct Edit<'a> {
     pub label: Option<&'a str>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Own {
+    pub species: i64,
+    pub form: u8,
+}
+
 pub trait Tracker: Send + Sync {
     fn set_rules(&self, rules: Dict);
     fn status(&self, session: &str, report: Report) -> Result<Dict>;
     fn edit(&self, session: &str, edit: Edit) -> Result<Option<Dict>>;
-    fn party(&self) -> Vec<i64>;
+    fn party(&self) -> Vec<Own>;
+    fn chart(&self) -> Chart;
     fn name(&self, species: i64) -> Option<String>;
     fn faint(&self, identities: BTreeSet<String>);
 }
@@ -137,16 +145,9 @@ fn known_area(area: &str) -> bool {
     team_area(area) || numbered('z', 3) || numbered('m', 4)
 }
 
-fn legendary(species: i64) -> bool {
-    matches!(
-        species,
-        144..=146 | 150 | 151 | 243..=245 | 249..=251 | 377..=386 | 480..=494 | 638..=649
-    )
-}
-
-fn main_type(species: i64) -> Option<(u8, &'static str)> {
-    let species = u16::try_from(species).ok()?;
-    let kind = species_data(species, 0, Chart::Classic, &TypeOverrides::default())?;
+fn main_type(mon: Own, chart: Chart) -> Option<(u8, &'static str)> {
+    let species = u16::try_from(mon.species).ok()?;
+    let kind = species_data(species, mon.form, chart, &TypeOverrides::default())?;
     let name = TYPES.get(usize::from(kind.first).checked_sub(1)?)?;
     Some((kind.first, name))
 }
@@ -339,7 +340,8 @@ impl SoulLink {
         };
         let mut found = Vec::new();
         if rule("legend") {
-            let legends = party.iter().copied().filter(|species| legendary(*species));
+            let legends = party.iter().map(|mon| mon.species);
+            let legends = legends.filter(|species| is_legendary(*species));
             let legends: Vec<i64> = legends.collect();
             if legends.len() > 1 {
                 let line = self.tr("{count} légendaires dans ton équipe ({mons}) : 1 maximum.");
@@ -352,13 +354,14 @@ impl SoulLink {
         }
         if rule("types") {
             let mut groups: Vec<((u8, &str), Vec<i64>)> = Vec::new();
-            for species in &party {
-                let Some(kind) = main_type(*species) else {
+            let chart = self.tracker.chart();
+            for mon in &party {
+                let Some(kind) = main_type(*mon, chart) else {
                     continue;
                 };
                 match groups.iter_mut().find(|(known, _)| *known == kind) {
-                    Some((_, group)) => group.push(*species),
-                    None => groups.push((kind, vec![*species])),
+                    Some((_, group)) => group.push(mon.species),
+                    None => groups.push((kind, vec![mon.species])),
                 }
             }
             for ((number, kind), group) in groups.iter().filter(|(_, group)| group.len() > 1) {

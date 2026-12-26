@@ -1,9 +1,9 @@
 use crate::crew::{Deck, Log};
 use crate::social::wire;
-use pklab_live::engine::species_name;
+use pklab_live::engine::{species_name, Chart};
 use pklab_live::live::State;
 use pklab_live::tracker::{SoulAsk, SoulEdit, SoulError, Team};
-use pklab_net::soul_link::{Edit, Report, Tracker};
+use pklab_net::soul_link::{Edit, Own, Report, Tracker};
 use pklab_play::live::Glance;
 use pklab_wire::error::{refuse, Error, Result};
 use pklab_wire::value::{Dict, Value as Wire};
@@ -99,11 +99,23 @@ impl Tracker for Diary {
         })
     }
 
-    fn party(&self) -> Vec<i64> {
-        self.glance.with_state(|state| {
-            let party = state.tracker.soul_party().into_iter();
-            party.map(i64::from).collect()
-        })
+    fn party(&self) -> Vec<Own> {
+        let party = self
+            .glance
+            .with_state(|state| state.tracker.soul_party())
+            .into_iter();
+        let own = |(species, form)| Own {
+            species: i64::from(species),
+            form,
+        };
+        party.map(own).collect()
+    }
+
+    fn chart(&self) -> Chart {
+        match self.deck.upgrade() {
+            Some(deck) if deck.apart => Chart::Gen6,
+            _ => Chart::Classic,
+        }
     }
 
     fn name(&self, species: i64) -> Option<String> {
