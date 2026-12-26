@@ -16,7 +16,7 @@ pub struct Diary {
     pub deck: Weak<Deck>,
     pub glance: Glance,
     pub rom: String,
-    pub faints: Option<Log>,
+    pub log: Log,
 }
 
 fn now() -> f64 {
@@ -111,12 +111,9 @@ impl Tracker for Diary {
     }
 
     fn faint(&self, identities: BTreeSet<String>) {
-        let Some(log) = &self.faints else {
-            return;
-        };
         let done = self.glance.faint(&identities);
         if done > 0 {
-            log(&format!(
+            (self.log)(&format!(
                 "[Soul Link] {done} Pokémon d'un groupe perdu mis K.O."
             ));
         }

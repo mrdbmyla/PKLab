@@ -750,8 +750,7 @@ impl Boarding {
         };
         let spectator = BattleSpectator::new(Arc::clone(social), Arc::new(stage));
         let _ = self.deck.spectator.set(Arc::new(spectator));
-        let faints = is_sequel(self.game).then(|| Arc::clone(log));
-        bind_souls(social, &self.deck, glance, ground, faints);
+        bind_souls(social, &self.deck, glance, ground, Arc::clone(log));
     }
 
     pub fn sail(
@@ -813,13 +812,13 @@ fn bind_souls(
     deck: &Arc<Deck>,
     glance: &Glance,
     ground: &Ground,
-    faints: Option<Log>,
+    log: Log,
 ) {
     let diary = Diary {
         deck: Arc::downgrade(deck),
         glance: glance.clone(),
         rom: ground.rom.clone(),
-        faints,
+        log,
     };
     let lang = ground.app.upgrade();
     let lang = lang.map(|app| app.speech.dictionary(&app.log));
@@ -956,8 +955,8 @@ impl Crew {
             return Err(STILL_THERE.into());
         }
         let deck = Arc::new(Deck::new(&self.deck.session, self.deck.collides()));
-        let faints = Some(Arc::clone(&berth.log));
-        bind_souls(&party.social, &deck, &berth.glance, &berth.ground, faints);
+        let log = Arc::clone(&berth.log);
+        bind_souls(&party.social, &deck, &berth.glance, &berth.ground, log);
         let (resting, glance, game) = (Arc::clone(&deck), berth.glance.clone(), berth.game);
         let trip = std::thread::Builder::new()
             .name("pklab-coop-hunt".into())

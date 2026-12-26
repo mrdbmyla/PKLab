@@ -546,6 +546,29 @@ fn a_free_player_can_change_the_order() {
 }
 
 #[test]
+fn a_lost_partner_faints_in_every_game_once_the_player_is_free() {
+    for key in DS_KEYS {
+        let lost = ["p101".to_string()].into();
+        let mut free = world(key);
+        let done = free.reader.faint_party(&mut free.ram, free.party, &lost);
+        assert_eq!(done, Ok(["p101".to_string()].into()), "{key}");
+        let mons = free.reader.read_party(View::new(&free.ram), free.party);
+        let hp: Vec<_> = mons.unwrap().unwrap().iter().map(|mon| mon.hp).collect();
+        assert_eq!(hp, [40, 0, 40, 40], "{key}");
+        if free.reader.game.is_sequel() {
+            continue;
+        }
+        let (at, word) = free.busy[0];
+        let mut busy = world(key);
+        put32(&mut busy.ram, at, word);
+        let before = busy.ram.clone();
+        let done = busy.reader.faint_party(&mut busy.ram, busy.party, &lost);
+        assert_eq!(done, Ok([].into()), "{key}");
+        assert!(busy.ram == before, "{key}");
+    }
+}
+
+#[test]
 fn a_busy_or_unknown_game_is_left_alone() {
     for key in DS_KEYS {
         let clean = world(key);

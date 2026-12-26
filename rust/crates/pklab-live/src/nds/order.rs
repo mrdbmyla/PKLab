@@ -54,6 +54,21 @@ impl Reader {
         found.next().filter(|_| found.next().is_none())
     }
 
+    pub(super) fn free_player(&self, view: View, party: u32) -> Result<Watched, Refusal> {
+        let watched = if self.game.gen == 4 {
+            self.field4(view, party)
+        } else {
+            Self::field5(view)
+        };
+        let watched = watched.ok_or(Refusal::Unknown)?;
+        let same = |(at, wanted): &(u32, u32)| view.u32(*at) == Ok(*wanted);
+        if watched.iter().all(same) {
+            Ok(watched)
+        } else {
+            Err(Refusal::Busy)
+        }
+    }
+
     pub fn reorder(&self, ram: &mut dyn MainRam, party: u32, wish: &Wish) -> Result<(), Refusal> {
         let edits = self.moves(View::new(ram.bytes()), party, wish)?;
         for (at, data) in edits {
@@ -66,16 +81,7 @@ impl Reader {
         if !self.is_party(view, party) {
             return Err(Refusal::NoPlayer);
         }
-        let watched = if self.game.gen == 4 {
-            self.field4(view, party)
-        } else {
-            Self::field5(view)
-        };
-        let watched = watched.ok_or(Refusal::Unknown)?;
-        let same = |(at, wanted): &(u32, u32)| view.u32(*at) == Ok(*wanted);
-        if !watched.iter().all(same) {
-            return Err(Refusal::Busy);
-        }
+        let watched = self.free_player(view, party)?;
         let mons = self.read_party(view, party)?.ok_or(Refusal::Unknown)?;
         let plan = wish.plan(&mons)?;
         if !is_moved(&plan) {

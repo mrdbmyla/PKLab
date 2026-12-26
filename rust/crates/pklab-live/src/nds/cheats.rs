@@ -244,6 +244,16 @@ impl Reader {
             let identity = format!("p{}", u32_at(raw, 0).unwrap_or_default());
             slots.push((at, raw.to_vec(), identity));
         }
+        if !slots.iter().any(|slot| identities.contains(&slot.2)) {
+            return Ok(BTreeSet::new());
+        }
+        let mut watched = vec![];
+        if !self.game.is_sequel() {
+            let Ok(free) = self.free_player(View::new(ram.bytes()), party) else {
+                return Ok(BTreeSet::new());
+            };
+            watched = free;
+        }
         let mut done = BTreeSet::new();
         for (at, raw, identity) in &slots {
             let twins = slots.iter().filter(|slot| slot.2 == *identity).count();
@@ -263,6 +273,9 @@ impl Reader {
                 }
             }
             let fainted = pk45_pack(&pk).map_err(|_| Failure::BadParty)?;
+            for (at, word) in watched.drain(..) {
+                write(ram, at, &word.to_le_bytes())?;
+            }
             write(ram, *at, &fainted)?;
             done.insert(identity.clone());
         }
