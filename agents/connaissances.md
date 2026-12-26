@@ -332,3 +332,6 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - `shutil.rmtree` d'un clone git sous Windows échoue sur les objets en lecture seule : `onerror` avec `os.chmod` (fait dans `propre_d.py`).
 - Une fonction de `pklab.html` déplacée ou ajoutée peut casser les tests Node qui découpent la page : lancer `node --test rust/crates/pklab-app/tests/*.test.cjs` avant tout commit de la page.
 - Script Python avec accents : l'écrire dans un fichier, PowerShell abîme les accents envoyés par `|`.
+- 3DS : l'équipe est lisible dès l'écran-titre, donc « équipe vue » ne veut pas dire « en jeu ». Banc : ouvrir le menu (X) doit rendre le jeu occupé, le fermer (B) le rendre libre (`ordre_ctr_fen.py`, `enter`). En 6G, l'état des événements au titre est le même qu'en jeu.
+- Sonder si le jeu est libre sans rien écrire : `/api/party-order` avec `wanted` égal à `seen`.
+- `SetThreadDesktop` échoue (erreur 170) dans le fil principal d'un banc : lancer `main` dans un `threading.Thread`.
