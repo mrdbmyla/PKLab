@@ -54,6 +54,11 @@ impl Reader {
         found.next().filter(|_| found.next().is_none())
     }
 
+    pub fn may_be_naming(&self, ram: &[u8], party: u32) -> bool {
+        let is_first = self.game.gen == 5 && !self.game.is_sequel();
+        is_first && self.free_player(View::new(ram), party).is_err()
+    }
+
     pub(super) fn free_player(&self, view: View, party: u32) -> Result<Watched, Refusal> {
         let watched = if self.game.gen == 4 {
             self.field4(view, party)
