@@ -1,9 +1,9 @@
 use super::decode::{crypt, decode, STATS, STATS_SIZE};
 use super::memory::{block, store, Memory};
-use super::reader::{Reader, PARTY_MON, SLOT};
+use super::reader::{places, Reader, PARTY_MON};
 use super::Game;
 use crate::bytes::{array, u16_at, u32_at};
-use crate::nds::{Cheat, PARTY_SLOTS};
+use crate::nds::Cheat;
 use crate::tables::CTR_EXP_CODE;
 use pklab_save::data::move_pp;
 use pklab_save::pk::{pk6_decrypt, pk6_encrypt, PK6_BOX};
@@ -156,8 +156,7 @@ impl Reader {
     pub fn heal_party(&self, memory: &mut dyn Memory) -> Done {
         let game = self.game.ok_or(Failure::NoGame)?;
         let mut healed = 0;
-        for i in 0..PARTY_SLOTS {
-            let at = game.party + SLOT as u32 * i;
+        for at in places(memory, game) {
             let raw = block(memory, at, PARTY_MON);
             let Some(raw) = raw.filter(|raw| decode(raw, STATS).is_some()) else {
                 break;

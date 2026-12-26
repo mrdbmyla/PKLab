@@ -12,7 +12,7 @@ const CHUNK: u32 = 32 * 1024;
 const HEAD: usize = 0x50;
 const MOVES: usize = 56;
 const BATTLE_MON: usize = STATS + STATS_SIZE;
-const POINTERS: std::ops::Range<u32> = 0x0800_0000..0x4000_0000;
+pub(super) const POINTERS: std::ops::Range<u32> = 0x0800_0000..0x4000_0000;
 const HORDE: u8 = 4;
 
 type Moves = ([u16; 4], [u8; 4]);
@@ -206,10 +206,14 @@ fn style(memory: &mut dyn Memory, game: &Game, table: u32) -> u8 {
 pub(super) struct Field {
     pub mine: Vec<Mon>,
     pub foes: Vec<Mon>,
+    pub bench: Vec<u32>,
 }
 
 pub(super) fn field(memory: &mut dyn Memory, game: &Game, table: u32, raw: &[u8]) -> Option<Field> {
     let teams = teams(&words(raw), game)?;
+    let [_, places, others @ ..] = &teams;
+    let places = places.clone();
+    let duel = others.iter().all(Vec::is_empty);
     let mut found = mons(memory, game, &teams.concat()).into_iter();
     let mut teams = teams
         .into_iter()
@@ -230,6 +234,10 @@ pub(super) fn field(memory: &mut dyn Memory, game: &Game, table: u32, raw: &[u8]
         return None;
     }
     let style = style(memory, game, table);
+    let bench = match sides[1].as_slice() {
+        [team] if duel && style == 0 && team.iter().all(Option::is_some) => places,
+        _ => vec![],
+    };
     let fronts = match style {
         HORDE => [1, 5],
         style => [usize::from(style + 1).min(3); 2],
@@ -245,6 +253,7 @@ pub(super) fn field(memory: &mut dyn Memory, game: &Game, table: u32, raw: &[u8]
     Some(Field {
         mine: sides.next()?,
         foes: sides.next()?,
+        bench,
     })
 }
 

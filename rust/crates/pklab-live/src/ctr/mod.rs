@@ -1,6 +1,7 @@
 mod battle;
 mod cheats;
 mod decode;
+mod dialogue;
 pub mod maps;
 mod memory;
 mod reader;

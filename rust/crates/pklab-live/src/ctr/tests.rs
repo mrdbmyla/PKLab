@@ -21,6 +21,21 @@ const LAYOUTS: [(&str, u32); 4] = [
 ];
 const ME: (u16, u16) = (321, 654);
 const FOE: (u16, u16) = (7, 7);
+const LIST: u32 = 0x8C;
+const TALK: u32 = 0x0814_0000;
+const TALK_AT: u32 = TALK + 0x1_24E4;
+const QUESTION: &[u16] = &[
+    16, 2, 0xBD06, 0, 16, 2, 0x010E, 0, 32, 16, 2, 0x0100, 1, 10, 16, 2, 0x0102, 2, 46, 16, 1,
+    0xBE00, 10, 63,
+];
+const FRENCH_QUESTION: &[u16] = &[
+    16, 2, 0x019E, 0, 32, 16, 3, 0x1101, 0, 0x0200, 110, 116, 10, 16, 2, 0x0102, 2, 46, 16, 1,
+    0xBE00, 10, 63,
+];
+const EXPERIENCE: &[u16] = &[16, 2, 0x0102, 0, 32, 16, 2, 0x0200, 1, 33];
+const GIFT: &[u16] = &[
+    16, 2, 0x0102, 0, 32, 16, 2, 0x0109, 1, 32, 16, 2, 0x0102, 2, 33,
+];
 
 #[derive(Default)]
 struct Ram(Vec<(u32, Vec<u8>)>);
@@ -65,6 +80,7 @@ struct Sample {
     most: u16,
     status: u32,
     evs: [u8; 6],
+    name: &'static str,
 }
 
 const MON: Sample = Sample {
@@ -76,6 +92,7 @@ const MON: Sample = Sample {
     most: 100,
     status: 0,
     evs: [0; 6],
+    name: "Pikachu",
 };
 
 fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
@@ -87,6 +104,9 @@ fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
     pk[0x0E..0x10].copy_from_slice(&mon.trainer.1.to_le_bytes());
     pk[0x18..0x1C].copy_from_slice(&mon.pid.to_le_bytes());
     pk[0x1E..0x24].copy_from_slice(&mon.evs);
+    for (at, unit) in (0x40..).step_by(2).zip(mon.name.encode_utf16()) {
+        pk[at..at + 2].copy_from_slice(&unit.to_le_bytes());
+    }
     let mut stats = [0; 28];
     stats[..4].copy_from_slice(&mon.status.to_le_bytes());
     stats[4] = mon.level;
@@ -117,9 +137,10 @@ impl Battle {
             setup: low + 0x7F000,
             ram: Ram(vec![
                 (low, vec![0; AREA]),
-                (game.party, vec![0; 6 * SLOT]),
+                (game.party - LIST, vec![0; LIST as usize + 6 * SLOT]),
                 (game.me, vec![0; 4]),
                 (game.zone, vec![0; 2]),
+                (TALK, vec![0; 0x4_0000]),
             ]),
             reader: Reader::default(),
             mons: BTreeMap::new(),
@@ -167,6 +188,28 @@ impl Battle {
         }
     }
 
+    fn order(&mut self, places: [u32; 6], count: u32) {
+        let at = self.game.party;
+        let mut list = places.map(|i| at + SLOT as u32 * i - 0x40).to_vec();
+        list.push(0x0400 | count);
+        self.ram.put32(at - LIST, &list);
+    }
+
+    fn slots(&mut self, pids: [u32; 6]) {
+        self.ram.put(self.game.party, &[0; 6 * SLOT]);
+        for (at, pid) in (self.game.party..).step_by(SLOT).zip(pids) {
+            if pid != 0 {
+                let mon = Sample { pid, hp: 5, ..MON };
+                self.ram.put(at, &stored(mon, super::decode::STATS));
+            }
+        }
+    }
+
+    fn pids(&mut self) -> Vec<u32> {
+        let party = self.read(10.0).party;
+        party.iter().filter_map(|mon| mon.pid).collect()
+    }
+
     fn add(&mut self, name: char, mon: Sample) {
         let (i, low) = (self.mons.len() as u32, self.game.battle.0);
         let place = low + 0x10000 + i * SIZE;
@@ -197,6 +240,26 @@ impl Battle {
         self.ram.put(self.setup, &[2, style, 0, 0]);
     }
 
+    fn text(&mut self, at: u32, most: u16, units: &[u16]) {
+        let (low, high) = (u32::from(most), units.len() as u32);
+        self.ram.put32(at, &[0, at + 0x40, low | high << 16, 1]);
+        let raw: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
+        self.ram.put(at + 0x40, &raw);
+    }
+
+    fn say(&mut self, message: &[u16], names: [&str; 3]) {
+        let (words, list, text) = (TALK + 0x2_0000, TALK + 0x2_0100, TALK + 0x2_1000);
+        self.ram.put32(TALK_AT, &[self.table - 4, words, text, 0]);
+        self.ram.put32(words, &[TALK + 0x2_0200, 8, list]);
+        for (i, at) in (0..8).zip((TALK + 0x2_0200..).step_by(0x100)) {
+            let name = names.get(i as usize).copied().unwrap_or_default();
+            let name: Vec<u16> = name.encode_utf16().collect();
+            self.text(at, 0x40, &name);
+            self.ram.put32(list + 12 * i, &[at, 0, 0]);
+        }
+        self.text(text, 0x640, message);
+    }
+
     fn read(&mut self, now: f64) -> Snapshot {
         self.reader.snapshot(&mut self.ram, now).unwrap()
     }
@@ -223,6 +286,128 @@ fn the_first_foe_is_shown_and_follows_the_order() {
         assert_eq!(battle.shown(10.1), []);
         battle.groups(&["ab", "yxz"], 0);
         assert_eq!(battle.shown(10.2), [(92, 100)]);
+    }
+}
+
+fn trainer_battle(layout: (&str, u32)) -> Battle {
+    let mut battle = Battle::new(layout);
+    let mons = [
+        ('a', 282, 1, ME, "Machamp"),
+        ('x', 701, 11, FOE, "Hawlucha"),
+        ('y', 68, 12, FOE, "Machamp"),
+        ('z', 343, 13, FOE, "Baltoy"),
+    ];
+    for (name, species, pid, trainer, nickname) in mons {
+        let mon = Sample {
+            species,
+            pid,
+            trainer,
+            name: nickname,
+            ..MON
+        };
+        battle.add(name, mon);
+    }
+    battle.groups(&["a", "xzy"], 0);
+    battle
+}
+
+#[test]
+fn the_foe_the_trainer_is_about_to_send_is_shown_until_it_arrives() {
+    for layout in LAYOUTS {
+        for question in [QUESTION, FRENCH_QUESTION] {
+            let mut battle = trainer_battle(layout);
+            battle.say(question, ["Black Belt", "Tracy", "Machamp"]);
+            assert_eq!(battle.shown(10.0), [(701, 100)]);
+            battle.hp('x', 0);
+            battle.say(EXPERIENCE, ["Machamp", "138", "Machamp"]);
+            assert_eq!(battle.shown(10.1), []);
+            battle.say(question, ["Black Belt", "Tracy", "Machamp"]);
+            assert_eq!(battle.shown(10.2), [(68, 100)]);
+            battle.say(EXPERIENCE, ["Machamp", "138", "Baltoy"]);
+            assert_eq!(battle.shown(10.3), [(68, 100)]);
+            battle.groups(&["a", "yzx"], 0);
+            let read = battle.read(10.4);
+            assert_eq!(read.foes[0].announced, None);
+            assert_eq!(battle.shown(10.4), [(68, 100)]);
+            battle.hp('y', 0);
+            assert_eq!(battle.shown(10.5), []);
+            battle.say(question, ["Black Belt", "Tracy", "Baltoy"]);
+            assert_eq!(battle.shown(10.6), [(343, 100)]);
+        }
+    }
+}
+
+#[test]
+fn only_the_words_of_a_trainer_announce_a_foe() {
+    for layout in LAYOUTS {
+        let mut battle = trainer_battle(layout);
+        battle.hp('x', 0);
+        assert_eq!(battle.shown(10.0), []);
+        battle.say(GIFT, ["Machamp", "Potion", "Machamp"]);
+        assert_eq!(battle.shown(11.0), []);
+        battle.say(QUESTION, ["Black Belt", "Tracy", "Hawlucha"]);
+        assert_eq!(battle.shown(11.1), []);
+        battle.say(QUESTION, ["Black Belt", "Tracy", "Machamp"]);
+        battle.ram.put32(TALK_AT, &[0]);
+        assert_eq!(battle.shown(11.2), []);
+        battle.ram.put32(TALK_AT, &[battle.table - 4]);
+        assert_eq!(battle.shown(12.0), [(68, 100)]);
+    }
+}
+
+#[test]
+fn two_waiting_foes_of_the_same_name_are_not_guessed() {
+    for layout in LAYOUTS {
+        let mut battle = trainer_battle(layout);
+        let twin = Sample {
+            species: 68,
+            pid: 14,
+            trainer: FOE,
+            hp: 40,
+            name: "Machamp",
+            ..MON
+        };
+        battle.add('w', twin);
+        battle.groups(&["a", "xyw"], 0);
+        battle.hp('x', 0);
+        battle.say(QUESTION, ["Black Belt", "Tracy", "Machamp"]);
+        assert_eq!(battle.shown(10.0), []);
+        battle.hp('y', 0);
+        assert_eq!(battle.shown(10.1), [(68, 40)]);
+    }
+}
+
+#[test]
+fn an_announcement_changes_nothing_in_other_battles() {
+    for layout in LAYOUTS {
+        let mut battle = trainer_battle(layout);
+        battle.hp('x', 0);
+        battle.say(QUESTION, ["Black Belt", "Tracy", "Machamp"]);
+        battle.groups(&["a", "xzy"], 1);
+        assert_eq!(battle.shown(10.0), [(343, 100)]);
+        battle.groups(&["a", "xy", "", "z"], 0);
+        assert_eq!(battle.shown(10.1), [(343, 100)]);
+        battle.groups(&["a", "xzy"], 0);
+        battle.me(FOE);
+        let read = battle.read(10.2);
+        assert_eq!(read.wild, Some(true));
+        assert!(read.foes.iter().all(|foe| foe.announced.is_none()));
+    }
+}
+
+#[test]
+fn a_damaged_announcement_is_ignored() {
+    for layout in LAYOUTS {
+        let mut battle = trainer_battle(layout);
+        battle.hp('x', 0);
+        battle.say(&[16, 9, 0x0102], ["Black Belt", "Tracy", "Machamp"]);
+        assert_eq!(battle.shown(10.0), []);
+        battle.say(QUESTION, ["Black Belt", "Tracy", "Machamp"]);
+        for (at, word) in [(4, 0xFFFF_FFFC), (8, 0xFFFF_0640), (8, 0)] {
+            battle.say(QUESTION, ["Black Belt", "Tracy", "Machamp"]);
+            battle.ram.put32(TALK + 0x2_1000 + at, &[word]);
+            assert_eq!(battle.shown(11.0), []);
+        }
     }
 }
 
@@ -382,6 +567,66 @@ fn effort_values_are_read_at_their_own_place() {
     };
     assert_eq!(mon.evs, Some(wanted));
     assert!(mon.fixed_hidden_power);
+}
+
+#[test]
+fn the_party_follows_the_order_of_the_game() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        battle.slots([1, 2, 3, 4, 5, 6]);
+        for first in 0..6 {
+            let mut places = [0, 1, 2, 3, 4, 5];
+            places.swap(0, first);
+            battle.order(places, 6);
+            assert_eq!(battle.pids(), places.map(|i| i + 1));
+        }
+    }
+}
+
+#[test]
+fn an_empty_place_does_not_hide_the_rest_of_the_party() {
+    for layout in LAYOUTS {
+        let mut battle = Battle::new(layout);
+        battle.slots([1, 0, 3, 4, 5, 0]);
+        battle.order([2, 3, 4, 0, 5, 1], 4);
+        assert_eq!(battle.pids(), [3, 4, 5, 1]);
+        battle.slots([1, 2, 0, 0, 0, 6]);
+        battle.order([1, 0, 5, 4, 3, 2], 3);
+        assert_eq!(battle.pids(), [2, 1, 6]);
+    }
+}
+
+#[test]
+fn a_pokemon_beyond_the_count_is_not_in_the_party() {
+    let mut battle = Battle::new(LAYOUTS[1]);
+    battle.slots([1, 2, 1, 0, 0, 0]);
+    battle.order([1, 0, 2, 3, 4, 5], 2);
+    assert_eq!(battle.pids(), [2, 1]);
+}
+
+#[test]
+fn a_damaged_order_falls_back_to_the_places() {
+    let mut battle = Battle::new(LAYOUTS[1]);
+    battle.slots([1, 2, 3, 0, 0, 0]);
+    for (places, count) in [
+        ([1, 1, 2, 3, 4, 5], 3),
+        ([2, 1, 0, 3, 4, 9], 3),
+        ([2, 1, 0, 3, 4, 5], 7),
+    ] {
+        battle.order(places, count);
+        assert_eq!(battle.pids(), [1, 2, 3]);
+    }
+}
+
+#[test]
+fn healing_reaches_the_pokemon_after_an_empty_place() {
+    let mut battle = Battle::new(LAYOUTS[1]);
+    battle.slots([1, 0, 3, 0, 0, 6]);
+    battle.order([2, 5, 0, 1, 3, 4], 3);
+    battle.reader.heal_party(&mut battle.ram).unwrap();
+    let party = battle.read(10.0).party;
+    let shown: Vec<_> = party.iter().map(|mon| (mon.pid, mon.hp)).collect();
+    assert_eq!(shown, [(Some(3), 100), (Some(6), 100), (Some(1), 100)]);
 }
 
 #[test]
