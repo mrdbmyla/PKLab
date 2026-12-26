@@ -342,3 +342,7 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - 3DS, capture : la table de combat disparaît AVANT la fiche du Pokédex et le surnom ; le Pokémon n'arrive au PC qu'après. `CAPTURE_WINDOW` (180 s) court pendant ce temps.
 - 7G : charger un état rapide en plein combat rend un numéro de zone faux (0 ou 21828) ; pour juger une zone, entrer dans le combat en marchant.
 - Banc 3DS sans fenêtre avec écriture et suivi Soul Link : `D:\pklab_cache\banc3ds` (`b.py`, commandes `equipe`, `ko`, `soin`, `ame <session>`, `balls`, `boites`). États prêts dans `out` : `ro_combat`, `us_combat`, `s_combat`, `y_combat` (combat sauvage, équipe pleine). Les jeux partagent le même journal : une session différente par essai.
+- Soul Link 3G (26/12/2026) : `gBattleOutcome = 7` (capturé) arrive après l'ajout du Pokémon et reste en mémoire jusqu'au combat suivant. Le suivre à chaque image, et exiger de l'avoir vu différent de 7 dans le combat en cours.
+- Soul Link 2G (26/12/2026) : `wWildMon` (C64E Cristal, D14F Or/Argent) revient à 0 au combat suivant. L'octet D433 Cristal / D15A Or/Argent semble bloquer le K.O. pendant un pas (non prouvé).
+- Banc Soul Link 2G/3G sans fenêtre : `python -B D:\pklab_cache\gbbanc\lance.py or,cr,em ko,capture,plein,fuite`.
+- `_3dstest\rust_essai` contient un lien qui boucle sur lui-même : l'exclure de toute recherche récursive dans `_3dstest`, sinon elle ne finit pas (26/12/2026).
