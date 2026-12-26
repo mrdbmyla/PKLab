@@ -20,3 +20,4 @@ Corrections apportées, chacune comparée au code C de mGBA :
 14. `STM` : un cycle par registre écrit, comme mGBA (`STM_LOOP`).
 15. `lastPrefetchedPc` inchangé par la DMA et le BIOS émulé, comme mGBA (compteur de cycles nul).
 16. `#![allow(warnings)]` en tête de chaque caisse, pour ne pas noyer les vérifications de PKLab.
+17. Fond Game Boy, tuiles numérotées de -128 à 127 : numéro décalé de 256 au lieu d'une adresse de base 0x1000, même tuile lue sans débordement (arrêt en mode test).

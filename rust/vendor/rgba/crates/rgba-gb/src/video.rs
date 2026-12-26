@@ -1707,7 +1707,6 @@ impl Gb {
     /// GBVideoSoftwareRendererDrawBackground
     fn draw_background(&mut self, map_off: usize, start_x: i32, end_x: i32, sx: i32, sy: i32, highlight: bool) {
         let mut start_x = start_x;
-        let data_off = if lcdc_tile_data(self.video.lcdc) { 0 } else { 0x1000 };
         let top_y = ((sy >> 3) & 0x1F) as usize * 0x20;
         let bottom_y = (sy & 7) as usize;
         if start_x < 0 {
@@ -1717,14 +1716,14 @@ impl Gb {
             let start_x2 = start_x + 8 - ((start_x + sx) & 7);
             let mut x = start_x;
             while x < start_x2 && x < end_x {
-                let mut local_data = data_off;
+                let mut local_data = 0usize;
                 let mut local_y = bottom_y;
                 let top_x = (((x + sx) >> 3) & 0x1F) as usize;
                 let mut bottom_x = 7 - ((x + sx) & 7);
                 let bg_tile = if lcdc_tile_data(self.video.lcdc) {
                     self.video.vram[map_off + top_x + top_y] as i32
                 } else {
-                    self.video.vram[map_off + top_x + top_y] as i8 as i32
+                    self.video.vram[map_off + top_x + top_y] as i8 as i32 + 256
                 };
                 let mut p: u32 = if highlight { PAL_HIGHLIGHT_BG } else { PAL_BG };
                 if self.model.is_cgb() {
@@ -1755,13 +1754,13 @@ impl Gb {
         }
         let mut x = start_x;
         while x < end_x {
-            let mut local_data = data_off;
+            let mut local_data = 0usize;
             let mut local_y = bottom_y;
             let top_x = (((x + sx) >> 3) & 0x1F) as usize;
             let bg_tile = if lcdc_tile_data(self.video.lcdc) {
                 self.video.vram[map_off + top_x + top_y] as i32
             } else {
-                self.video.vram[map_off + top_x + top_y] as i8 as i32
+                self.video.vram[map_off + top_x + top_y] as i8 as i32 + 256
             };
             let mut p: u32 = if highlight { PAL_HIGHLIGHT_BG } else { PAL_BG };
             if self.model.is_cgb() {
