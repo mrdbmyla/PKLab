@@ -569,6 +569,29 @@ fn a_lost_partner_faints_in_every_game_once_the_player_is_free() {
 }
 
 #[test]
+fn the_last_pokemon_standing_is_never_knocked_out() {
+    for key in DS_KEYS {
+        let mut world = world(key);
+        let before = world.ram.clone();
+        let all: std::collections::BTreeSet<_> = (100..104).map(|pid| format!("p{pid}")).collect();
+        let done = world.reader.faint_party(&mut world.ram, world.party, &all);
+        assert_eq!(done, Ok([].into()), "{key}");
+        assert!(world.ram == before, "{key}");
+        let slot = world.reader.game.slot;
+        let mut egg = stored(103, 25, 40, |pk| pk.parts[1][19] |= 0x40);
+        egg.resize(slot as usize, 0);
+        put(&mut world.ram, world.party + 3 * slot, &egg);
+        let before = world.ram.clone();
+        let three = (100..103).map(|pid| format!("p{pid}")).collect();
+        let done = world
+            .reader
+            .faint_party(&mut world.ram, world.party, &three);
+        assert_eq!(done, Ok([].into()), "{key}");
+        assert!(world.ram == before, "{key}");
+    }
+}
+
+#[test]
 fn a_busy_or_unknown_game_is_left_alone() {
     for key in DS_KEYS {
         let clean = world(key);
