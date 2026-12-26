@@ -146,6 +146,15 @@ struct Listed {
     game: Option<String>,
 }
 
+fn shown_name(path: &str) -> String {
+    let name = py::base_name(path);
+    let folder = Path::new(path).parent().and_then(Path::file_name);
+    match folder.filter(|_| name == "main") {
+        Some(folder) => format!("{}/{name}", folder.to_string_lossy()),
+        None => name.to_string(),
+    }
+}
+
 fn files_known(app: &App) -> Vec<Listed> {
     let mut paths = Vec::new();
     for engine in ["melonds", "mgba"] {
@@ -158,7 +167,7 @@ fn files_known(app: &App) -> Vec<Listed> {
     for path in paths {
         if Path::new(&path).is_file() && seen.insert(normal_case(&path)) {
             out.push(Listed {
-                name: py::base_name(&path).to_string(),
+                name: shown_name(&path),
                 game: rom_of(app, &path).game,
                 path,
             });
@@ -957,10 +966,20 @@ pub fn pick(app: &App) -> Value {
         .next()
         .unwrap_or("Sauvegarde")
         .to_string();
-    let path = app
-        .desktop
-        .open_file(library::ask(app, &label, &exts, None));
-    let path = path.filter(|path| app.paths.in_test_library(path));
+    let mut ask = library::ask(app, &label, &exts, None);
+    ask.kinds.reverse();
+    let path = app.desktop.open_file(ask);
+    let mut path = path.filter(|path| app.paths.in_test_library(path));
+    if let Some(rom) = path
+        .as_ref()
+        .filter(|path| py::ends_with(path, library::CTR))
+    {
+        let save = title_id(rom).map(|id| states::azahar_save(app, id));
+        let Some(save) = save.filter(|save| save.is_file()) else {
+            return refused(app.say(MISSING));
+        };
+        path = Some(py::absolute(&py::text(&save)));
+    }
     if let Some(path) = &path {
         remember(&mut app.picked().saves, path);
     }

@@ -542,9 +542,62 @@ fn convert_refuses_bad_requests() {
 fn every_save_kind_is_offered() {
     let bench = damaged();
     let asked = bench.fake.0.asked.lock().unwrap();
+    assert_eq!(asked[0].kinds[0].1, ["*"]);
     assert_eq!(
-        asked[0].kinds[0].1,
+        asked[0].kinds[1].1,
         ["sav", "dsv", "duc", "srm", "sps", "gsv"]
+    );
+}
+
+#[test]
+fn an_exported_3ds_save_opens_and_keeps_its_money() {
+    for (size, gen) in [(0x65600, 6), (0x76000, 6)] {
+        let mut raw = vec![0; size];
+        raw[size - 0x1F0..size - 0x1EC].copy_from_slice(b"FEEB");
+        let bench = Bench::new("main", &raw);
+        let listed = bench.get("saves")["saves"][0].clone();
+        assert_eq!(listed["name"], "roms/main");
+        assert_eq!(bench.post("save-load", bench.with(json!({})))["gen"], gen);
+        let reply = bench.post("save-write", bench.with(json!({"money": 4321})));
+        assert_eq!(reply["ok"], true, "{reply}");
+        let loaded = bench.post("save-load", bench.with(json!({})));
+        assert_eq!(loaded["trainer"]["money"], 4321);
+        assert_eq!(bench.snapshot()["main.bak"], raw);
+        assert_eq!(bench.snapshot()["main"].len(), size);
+    }
+}
+
+#[test]
+fn choosing_a_3ds_rom_opens_its_save() {
+    let mut raw = vec![0; 0x65600];
+    raw[0x65600 - 0x1F0..0x65600 - 0x1EC].copy_from_slice(b"FEEB");
+    let mut rom = vec![0; 0x4200];
+    rom[0x100..0x104].copy_from_slice(b"NCSD");
+    rom[0x108..0x110].copy_from_slice(&0x0004_0000_0005_5D00_u64.to_le_bytes());
+    let bench = Bench::new("autre.sav", &[0; 16]);
+    let path = bench.roms().join("Pokemon X.3ds");
+    fs::write(&path, rom).unwrap();
+    *bench.fake.0.picked.lock().unwrap() = Some(py::text(&path));
+    let reply = bench.post("save-pick", json!({}));
+    assert_eq!(
+        (&reply["ok"], text(&reply["error"]).is_empty()),
+        (&json!(false), false)
+    );
+    let mut save = bench.app.paths.azahar();
+    save.push("user/sdmc/Nintendo 3DS");
+    save.push(format!(
+        "{0}/{0}/title/00040000/00055d00/data/00000001",
+        "0".repeat(32)
+    ));
+    fs::create_dir_all(&save).unwrap();
+    fs::write(save.join("main"), &raw).unwrap();
+    let reply = bench.post("save-pick", json!({}));
+    assert_eq!(reply["ok"], true, "{reply}");
+    let loaded = bench.post("save-load", json!({"path": reply["path"]}));
+    assert_eq!(
+        (&loaded["ok"], &loaded["gen"]),
+        (&json!(true), &json!(6)),
+        "{loaded}"
     );
 }
 
