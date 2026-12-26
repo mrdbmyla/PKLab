@@ -129,6 +129,8 @@ fn mon2(raw: &Value) -> gen2::RawMon {
         hp: number(&raw["hpCur"]),
         hp_max: number(&raw["hpMax"]),
         trainer: raw["otid"].as_i64().and_then(|id| id.try_into().ok()),
+        original_trainer: None,
+        egg: false,
         item: number(&raw["item"]),
         status: number(&raw["status"]),
         attack_defence: dv("atk") << 4 | dv("def"),

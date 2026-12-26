@@ -132,6 +132,8 @@ pub struct RawMon {
     pub hp: u16,
     pub hp_max: u16,
     pub trainer: Option<u16>,
+    pub original_trainer: Option<[u8; 11]>,
+    pub egg: bool,
     pub item: u8,
     pub status: u8,
     pub attack_defence: u8,

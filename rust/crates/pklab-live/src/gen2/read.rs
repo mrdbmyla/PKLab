@@ -76,6 +76,8 @@ fn read_mon(ram: &mut Ram, at: u32, in_battle: bool) -> Option<RawMon> {
         hp: ram.u16(hp),
         hp_max: ram.u16(hp + 2),
         trainer,
+        original_trainer: None,
+        egg: false,
         item: ram.u8(at + 1),
         status: ram.u8(status),
         attack_defence: ram.u8(genes),
@@ -111,7 +113,9 @@ pub(super) fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
         let Some(mut mon) = read_mon(ram, count_at + 8 + slot * MON_SIZE, false) else {
             return vec![];
         };
-        if ram.u8(count_at + 1 + slot) == EGG {
+        mon.original_trainer = Some(ram.bytes(count_at + 8 + 6 * MON_SIZE + slot * 11));
+        mon.egg = ram.u8(count_at + 1 + slot) == EGG;
+        if mon.egg {
             mon.hp = mon.hp_max;
         }
         let seen = (

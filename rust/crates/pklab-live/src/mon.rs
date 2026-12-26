@@ -72,6 +72,8 @@ pub struct Mon {
     pub active: bool,
     pub announced: Option<bool>,
     pub trainer: Option<(u16, u16)>,
+    pub original_trainer: Option<[u8; 11]>,
+    pub egg: bool,
     pub ability_id: Option<u8>,
     pub pp_max: Option<[u8; 4]>,
     pub sex: Option<Sex>,
@@ -92,6 +94,33 @@ pub fn identity(mon: &Mon) -> String {
             format!("s{}:{most}", mon.species)
         }
     }
+}
+
+pub fn soul_identity(mon: &Mon) -> Option<String> {
+    if mon.egg {
+        return None;
+    }
+    if mon.pid.is_some() {
+        return Some(identity(mon));
+    }
+    let Some(Genes::Dvs(dvs)) = mon.genes else {
+        return None;
+    };
+    let (trainer, _) = mon.trainer?;
+    let name = mon.original_trainer?;
+    let length = name.iter().position(|byte| *byte == 0x50)?;
+    if length == 0 {
+        return None;
+    }
+    let mut id = format!(
+        "g2{:x}{:x}{:x}{:x}{trainer:04x}",
+        dvs.atk, dvs.def, dvs.spe, dvs.spa
+    );
+    use std::fmt::Write;
+    for byte in name.get(..length)? {
+        let _ = write!(id, "{byte:02x}");
+    }
+    Some(id)
 }
 
 pub fn mon_key(mon: &Mon) -> String {

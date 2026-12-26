@@ -143,7 +143,9 @@ fn old_game(game: &Old) -> Fake {
         let hp = if species == 175 { 0 } else { 20 };
         mon[0x22..0x26].copy_from_slice(&[0, hp, 0, 30]);
         fake.put(game.party + 8 + slot * 48, &mon);
-        fake.put(game.party + 8 + 288 + slot * 11, &[0x80 + slot as u8; 11]);
+        let mut trainer = [0x50; 11];
+        trainer[0] = 0x80 + slot as u8;
+        fake.put(game.party + 8 + 288 + slot * 11, &trainer);
         fake.put(game.party + 8 + 354 + slot * 11, &[0x90 + slot as u8; 11]);
     }
     for (slot, mail) in fake.save[MAIL_AT..].chunks_mut(MAIL).take(6).enumerate() {
@@ -169,6 +171,57 @@ fn an_egg_does_not_hide_the_old_team() {
         let shown: Vec<_> = party.iter().map(|mon| (mon.species, mon.hp)).collect();
         assert_eq!(shown, [(25, 20), (155, 20), (175, 30), (81, 20)]);
     }
+}
+
+#[test]
+fn soul_link_uses_original_trainer_and_dvs_across_evolution() {
+    use pklab_live::tracker::{Seen, SoulAsk, Tracker};
+
+    let folder = tempfile::tempdir().unwrap();
+    let mut tracker = Tracker::new(folder.path());
+    let mut fake = old_game(&CRYSTAL);
+    let party_at = CRYSTAL.party;
+    let rom = "crystal.gbc";
+    let tick = |tracker: &mut Tracker, fake: &mut Fake, now| {
+        let party = old_party(fake);
+        tracker
+            .update(
+                Some(rom),
+                &Seen {
+                    party: party.iter().collect(),
+                    ..Seen::default()
+                },
+                now,
+            )
+            .unwrap();
+    };
+    let ask = |starter| SoulAsk {
+        active: true,
+        starter,
+        ..SoulAsk::default()
+    };
+    fake.put(party_at + 8 + 6, &[0x12, 0x34]);
+    fake.put(party_at + 8 + 48 + 6, &[0x12, 0x34]);
+    fake.put(party_at + 8 + 21, &[0xab, 0xcd]);
+    fake.put(party_at + 8 + 48 + 21, &[0xab, 0xcd]);
+    tick(&mut tracker, &mut fake, 1.0);
+    let before = tracker.soul_status(rom, "run", ask(None), 1.0).unwrap();
+    let candidates = before["starters"].as_array().unwrap();
+    assert_eq!(candidates.len(), 3);
+    let starter = candidates[0]["id"].as_str().unwrap();
+    assert_ne!(starter, candidates[1]["id"]);
+    tracker
+        .soul_status(rom, "run", ask(Some(starter)), 1.0)
+        .unwrap();
+    fake.put(party_at + 1, &[26]);
+    fake.put(party_at + 8, &[26]);
+    tick(&mut tracker, &mut fake, 2.0);
+    let evolved = tracker.soul_status(rom, "run", ask(None), 2.0).unwrap();
+    assert_eq!(evolved["starter"], 26);
+    fake.put(party_at + 296 + 11, &[0x80]);
+    tick(&mut tracker, &mut fake, 3.0);
+    let ambiguous = tracker.soul_status(rom, "run", ask(None), 3.0).unwrap();
+    assert_eq!(ambiguous["party"].as_array().unwrap().len(), 1);
 }
 
 #[test]

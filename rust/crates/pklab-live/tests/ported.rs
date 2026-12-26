@@ -320,6 +320,8 @@ fn status_reaches_the_screen() {
                 hp: 10,
                 hp_max: 100,
                 trainer: None,
+                original_trainer: None,
+                egg: false,
                 item: 0,
                 status: value as u8,
                 attack_defence: 0x11,

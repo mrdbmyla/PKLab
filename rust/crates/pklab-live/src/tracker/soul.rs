@@ -1,6 +1,6 @@
 use super::store::{set, Error, Result};
 use super::{filled, Battle, BattleKind, Seen, Tracker, CAPTURE_WINDOW};
-use crate::mon::{identity, Mon};
+use crate::mon::{identity, soul_identity, Mon};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -138,6 +138,17 @@ fn nobody() -> Value {
     json!({"encounters": [], "starters": [], "starter": null})
 }
 
+pub(super) fn party_identities(party: &[&Mon]) -> Vec<Option<String>> {
+    let ids: Vec<_> = party.iter().map(|mon| soul_identity(mon)).collect();
+    ids.iter()
+        .map(|id| {
+            let id = id.as_ref()?;
+            let unique = ids.iter().filter(|other| other.as_ref() == Some(id));
+            (unique.count() == 1).then(|| id.clone())
+        })
+        .collect()
+}
+
 impl SoulBattle {
     pub fn meets(&mut self, mon: &Mon) {
         if let Some(pid) = mon.pid {
@@ -182,15 +193,12 @@ impl Tracker {
     }
 
     pub(super) fn soul_sees(&mut self, party: &[&Mon]) {
-        let mut found: Vec<(String, u16)> = vec![];
-        for mon in party.iter().filter(|mon| mon.pid.is_some() && mon.hp > 0) {
-            let id = identity(mon);
-            match found.iter_mut().find(|(known, _)| *known == id) {
-                Some((_, species)) => *species = mon.species,
-                None => found.push((id, mon.species)),
-            }
-        }
-        self.soul.party = found;
+        self.soul.party = party
+            .iter()
+            .zip(party_identities(party))
+            .filter(|(mon, _)| mon.hp > 0)
+            .filter_map(|(mon, id)| Some((id?, mon.species)))
+            .collect();
     }
 
     fn party_species(&self, id: &str) -> Option<u16> {

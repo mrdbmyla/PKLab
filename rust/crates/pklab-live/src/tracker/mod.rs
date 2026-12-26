@@ -9,8 +9,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use soul::{party_identities, Caught, Soul, SoulBattle};
 pub use soul::{Boxes, SoulAsk, SoulEdit, SoulError, SoulPlace, Team};
-use soul::{Caught, Soul, SoulBattle};
 pub use store::Error;
 use store::{Journal, Result};
 
@@ -229,13 +229,13 @@ impl Tracker {
     }
 
     fn seed(&mut self, party: &[&Mon]) -> Result<()> {
-        for mon in party {
+        for (mon, soul_id) in party.iter().zip(party_identities(party)) {
             let id = identity(mon);
             let seen = self.journal()?.list("seen")?;
             if !seen.iter().any(|known| *known == id) {
                 seen.push(id.clone().into());
             }
-            self.session.hp.insert(id, mon.hp);
+            self.session.hp.insert(soul_id.unwrap_or(id), mon.hp);
         }
         self.session.seeded = true;
         Ok(())
@@ -454,27 +454,32 @@ impl Tracker {
     }
 
     fn follow_party(&mut self, party: &[&Mon], now: f64) -> Result<()> {
-        for mon in party {
+        for (mon, soul_id) in party.iter().zip(party_identities(party)) {
             let id = identity(mon);
             let known = self.journal_list("seen")?.iter().any(|seen| *seen == id);
             if !known {
                 self.journal()?.list("seen")?.push(id.clone().into());
-                self.new_mon(mon, &id, now)?;
+                self.new_mon(mon, &id, soul_id.as_deref(), now)?;
             }
-            let before = self.session.hp.get(&id).copied();
-            self.soul_follows(&id, before, mon.hp)?;
+            let hp_id = soul_id.as_ref().unwrap_or(&id);
+            let before = self.session.hp.get(hp_id).copied();
+            if let Some(soul_id) = &soul_id {
+                self.soul_follows(soul_id, before, mon.hp)?;
+            }
             if before.unwrap_or_default() == 0 || mon.hp > 0 {
-                self.session.fainting.remove(&id);
-                self.session.hp.insert(id, mon.hp);
+                self.session.fainting.remove(hp_id);
+                self.session.hp.insert(hp_id.clone(), mon.hp);
                 continue;
             }
-            let times = self.session.fainting.entry(id.clone()).or_default();
+            let times = self.session.fainting.entry(hp_id.clone()).or_default();
             *times += 1;
             if *times >= 2 {
-                self.session.fainting.remove(&id);
-                self.session.hp.insert(id.clone(), 0);
+                self.session.fainting.remove(hp_id);
+                self.session.hp.insert(hp_id.clone(), 0);
                 self.faints(mon, &id, now)?;
-                self.soul_loses(&id)?;
+                if let Some(soul_id) = &soul_id {
+                    self.soul_loses(soul_id)?;
+                }
             }
         }
         Ok(())
@@ -500,7 +505,10 @@ impl Tracker {
         Ok(())
     }
 
-    fn new_mon(&mut self, mon: &Mon, id: &str, now: f64) -> Result<()> {
+    fn new_mon(&mut self, mon: &Mon, id: &str, soul_id: Option<&str>, now: f64) -> Result<()> {
+        if mon.egg {
+            return Ok(());
+        }
         let current = self.session.battle.as_ref().map(|(battle, _)| battle);
         let wild = current
             .filter(|battle| battle.kind == BattleKind::Wild)
@@ -518,7 +526,10 @@ impl Tracker {
         let Some((area, soul)) = wild.map(|battle| (battle.area.clone(), battle.soul.clone()))
         else {
             self.event(now, "gift", json!({"sp": mon.species, "name": name}))?;
-            return self.soul_catches(mon, id, None);
+            return match soul_id {
+                Some(id) => self.soul_catches(mon, id, None),
+                None => Ok(()),
+            };
         };
         let caught = Caught {
             species: mon.species,
@@ -527,7 +538,10 @@ impl Tracker {
             area: area.as_deref(),
         };
         self.record_capture(&caught, id, now)?;
-        self.soul_catches(mon, id, Some(&soul))
+        match soul_id {
+            Some(id) => self.soul_catches(mon, id, Some(&soul)),
+            None => Ok(()),
+        }
     }
 
     fn record_capture(&mut self, caught: &Caught, id: &str, now: f64) -> Result<()> {

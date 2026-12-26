@@ -26,6 +26,8 @@ pub fn finalize(raw: &RawMon) -> Mon {
         stages: raw.stages,
         active: raw.active,
         trainer: raw.trainer.map(|trainer| (trainer, 0)),
+        original_trainer: raw.original_trainer,
+        egg: raw.egg,
         ..Mon::default()
     }
 }
