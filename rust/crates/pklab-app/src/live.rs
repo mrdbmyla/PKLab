@@ -88,6 +88,8 @@ pub trait Live: Send + Sync {
         Ok(())
     }
 
+    fn adjust_speed(&self, _app: &App, _up: bool) {}
+
     fn stop(&self, _app: &App) -> Option<String> {
         None
     }
