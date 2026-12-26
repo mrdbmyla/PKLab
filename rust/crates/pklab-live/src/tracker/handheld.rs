@@ -29,6 +29,7 @@ fn fingerprint(mon: &Mon) -> Option<Fingerprint> {
 pub(super) struct HandheldBattle {
     before: HashSet<String>,
     party_count: usize,
+    boxed_before: Option<(usize, HashSet<String>)>,
     enemies: Vec<Fingerprint>,
     confirmed: bool,
     credited: bool,
@@ -44,6 +45,12 @@ impl HandheldBattle {
                 .filter_map(|mon| soul_identity(mon))
                 .collect(),
             party_count: seen.party.len(),
+            boxed_before: seen.handheld_boxes.map(|boxes| {
+                (
+                    boxes.len(),
+                    boxes.iter().filter_map(soul_identity).collect(),
+                )
+            }),
             enemies: seen
                 .entries
                 .iter()
@@ -54,26 +61,40 @@ impl HandheldBattle {
         })
     }
 
-    pub fn receipt<'a>(&mut self, seen: &Seen<'a>) -> Option<(&'a Mon, String)> {
+    pub fn receipt<'a>(&mut self, seen: &Seen<'a>) -> Option<(&'a Mon, String, bool)> {
         self.confirmed |= seen.handheld_capture?;
-        if !self.confirmed || self.credited || seen.party.len() != self.party_count + 1 {
+        if !self.confirmed || self.credited {
             return None;
         }
-        let mut new = seen
-            .party
-            .iter()
-            .zip(party_identities(&seen.party))
-            .filter_map(|(mon, id)| {
-                let id = id?;
-                let caught =
-                    !self.before.contains(&id) && self.enemies.contains(&fingerprint(mon)?);
-                caught.then_some((*mon, id))
-            });
-        let mon = new.next()?;
-        if new.next().is_some() {
-            return None;
+        let matches = |mon: &Mon, id: &str| {
+            !self.before.contains(id)
+                && fingerprint(mon).is_some_and(|fingerprint| self.enemies.contains(&fingerprint))
+        };
+        let boxed = self.party_count == 6;
+        let mut new = vec![];
+        if boxed {
+            let (count, before) = self.boxed_before.as_ref()?;
+            let boxes = seen.handheld_boxes?;
+            if seen.party.len() != self.party_count || boxes.len() != count + 1 {
+                return None;
+            }
+            for mon in boxes {
+                if let Some(id) =
+                    soul_identity(mon).filter(|id| !before.contains(id) && matches(mon, id))
+                {
+                    new.push((mon, id));
+                }
+            }
+        } else if seen.party.len() == self.party_count + 1 {
+            for (mon, id) in seen.party.iter().zip(party_identities(&seen.party)) {
+                if let Some(id) = id.filter(|id| matches(mon, id)) {
+                    new.push((*mon, id));
+                }
+            }
         }
+        let [receipt] = new.try_into().ok()?;
         self.credited = true;
-        Some(mon)
+        let (mon, id) = receipt;
+        Some((mon, id, boxed))
     }
 }

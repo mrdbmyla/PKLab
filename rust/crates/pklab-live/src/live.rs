@@ -128,6 +128,7 @@ struct Console<'a> {
     zone: Option<u16>,
     boxes: Option<(&'a [u8], u32)>,
     handheld_capture: Option<bool>,
+    handheld_boxes: Option<&'a [Mon]>,
 }
 
 struct Scene {
@@ -486,6 +487,7 @@ impl State {
         });
         let console = Console {
             handheld_capture: Some(field.is_some_and(|field| field.capture_success)),
+            handheld_boxes: field.and_then(|field| field.capture_boxes.as_deref()),
             ..Console::default()
         };
         if self.needs_battle_map(battle) {
@@ -559,6 +561,7 @@ impl State {
         });
         let console = Console {
             handheld_capture: Some(snapshot.capture_success),
+            handheld_boxes: snapshot.capture_boxes.as_deref(),
             ..Console::default()
         };
         if self.needs_battle_map(battle) {
@@ -830,7 +833,10 @@ impl State {
         } = scene;
         self.battle = battle.map(|battle| (battle, now));
         self.owned = catch.owned.clone().map(|owned| (owned, now));
-        players.retain(Player::is_known);
+        players.retain(|player| {
+            player.is_known()
+                || (catch.gen == 3 && player.mon.species == 292 && player.mon.hp_max == Some(1))
+        });
         self.keep_order(&mut players, battle.is_some());
         let visible = visible_foes(&entries, battle);
         let visible: Vec<(usize, &str, &Mon)> = entries
@@ -875,6 +881,7 @@ impl State {
             trainer: trainer.as_ref(),
             soul,
             handheld_capture: console.handheld_capture,
+            handheld_boxes: console.handheld_boxes,
         };
         if let Err(error) = self.tracker.update(settings.rom, &seen, now) {
             host.log(&format!("[Journal] {error}"));

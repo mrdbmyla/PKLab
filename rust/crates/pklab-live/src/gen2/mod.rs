@@ -1,3 +1,4 @@
+mod boxes;
 mod decode;
 mod look;
 pub mod maps;
@@ -128,7 +129,7 @@ const GOLD_SILVER: Layout = Layout {
 const ITEM_CAP: u32 = 20;
 const BALL_CAP: u32 = 12;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RawMon {
     pub species: u8,
     pub level: u8,
@@ -197,6 +198,7 @@ pub struct Field {
     pub battle: Option<Battle>,
     pub battle_type: u8,
     pub capture_success: bool,
+    pub capture_boxes: Option<Vec<crate::mon::Mon>>,
     pub player: Vec<RawMon>,
     pub exp_all: bool,
     pub enemy: Vec<RawMon>,

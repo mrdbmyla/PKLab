@@ -160,6 +160,44 @@ fn old_party(fake: &mut Fake) -> Vec<Mon> {
     field.player.iter().map(gen2::finalize).collect()
 }
 
+#[test]
+fn gen2_reads_the_live_box_and_ignores_its_numbered_mirror() {
+    let mut fake = old_game(&CRYSTAL);
+    fake.save.resize(0x8000, 0);
+    let base = CRYSTAL.party;
+    for (slot, species) in [(4, 16), (5, 19)] {
+        let mut raw = [0; 48];
+        raw[0] = species;
+        raw[31] = 5;
+        raw[35] = 20;
+        raw[37] = 20;
+        fake.put(base + 8 + slot * 48, &raw);
+        fake.put(base + 1 + slot, &[species]);
+    }
+    fake.put(base, &[6]);
+    fake.put(base + 7, &[0xFF]);
+    let mut wild = [0; 20];
+    wild[0] = 13;
+    wild[13] = 5;
+    wild[17] = 20;
+    wild[19] = 20;
+    fake.put(0xD206, &wild);
+    fake.put(CRYSTAL.battle, &[1]);
+    for bank in [0x4000, 0x6000] {
+        for i in 0..7 {
+            fake.save[bank + i * 0x450 + 1] = 0xFF;
+        }
+    }
+    fake.save[0x4000] = 0xFF;
+    const ACTIVE: usize = 0x2D10;
+    fake.save[ACTIVE..ACTIVE + 3].copy_from_slice(&[1, 13, 0xFF]);
+    fake.save[ACTIVE + 22] = 13;
+    fake.save[ACTIVE + 22 + 31] = 5;
+    fake.save[ACTIVE + 22 + 20 * 32..ACTIVE + 24 + 20 * 32].copy_from_slice(&[0x80, 0x50]);
+    let field = gen2::Reader::default().snapshot(&mut fake).0.unwrap();
+    assert_eq!(field.capture_boxes.unwrap()[0].species, 13);
+}
+
 fn ask_old(fake: &mut Fake, wish: &Wish) -> Result<String, String> {
     gen2::Reader::default().request(fake, &format!("order:{wish}"))
 }
@@ -388,6 +426,28 @@ fn new_game(game: &New) -> (Fake, gen3::Reader) {
 fn new_party(fake: &mut Fake, reader: &mut gen3::Reader) -> Vec<Mon> {
     let shown = reader.snapshot(fake, 20.0).player;
     shown.iter().map(|mon| gen3::finalize(mon, 8)).collect()
+}
+
+#[test]
+fn gen3_checks_the_relocated_pc_and_rejects_bad_pk3_data() {
+    let (mut fake, mut reader) = new_game(&EMERALD);
+    for (i, pid) in [96, 120, 144].into_iter().enumerate() {
+        fake.put(EMERALD.party + 300 + 100 * i as u32, &new_mon(pid));
+    }
+    fake.put(EMERALD.count, &[6]);
+    fake.put(MAIN + 0x439, &[2]);
+    fake.put32(0x0202_2FEC, 4);
+    fake.put(0x0202_4744, &new_mon(168));
+    let pc = 0x0201_3E08;
+    fake.put32(0x0300_5D94, pc);
+    fake.put(pc + 0x8344, &[0xFF; 14 * 9]);
+    fake.put(pc + 4, &new_mon(168)[..80]);
+    let snapshot = reader.snapshot(&mut fake, 20.0);
+    assert_eq!(snapshot.capture_boxes.unwrap()[0].pid, Some(168));
+    fake.put(pc + 4 + 0x1C, &[0xFF]);
+    assert!(reader.snapshot(&mut fake, 20.0).capture_boxes.is_none());
+    fake.put32(0x0300_5D94, 0x0204_0000);
+    assert!(reader.snapshot(&mut fake, 20.0).capture_boxes.is_none());
 }
 
 fn pids(party: &[Mon]) -> Vec<u32> {

@@ -353,7 +353,7 @@ impl Tracker {
         Ok(())
     }
 
-    pub(super) fn soul_handheld_capture(&mut self, seen: &Seen) -> Result<()> {
+    pub(super) fn soul_handheld_capture(&mut self, seen: &Seen, now: f64) -> Result<()> {
         let Some((battle, _)) = self.session.battle.as_mut() else {
             return Ok(());
         };
@@ -367,15 +367,30 @@ impl Tracker {
         if battle.kind != BattleKind::Wild {
             return Ok(());
         }
-        let Some((mon, id)) = capture.receipt(seen) else {
+        let Some((mon, id, boxed)) = capture.receipt(seen) else {
             return Ok(());
         };
+        let place = battle.area.clone();
         let entry = self.soul_run()?.and_then(|run| run.get_mut(&area));
         if let Some(entry) = entry.filter(|entry| is(entry, "pending")) {
             set(entry, "st", "alive".into());
             set(entry, "id", id.into());
             set(entry, "sp", mon.species.into());
             self.dirty = true;
+            if boxed {
+                let known = self.journal()?.list("seen")?;
+                let journal_id = identity(mon);
+                if !known.iter().any(|known| *known == journal_id) {
+                    known.push(journal_id.clone().into());
+                }
+                let caught = Caught {
+                    species: mon.species,
+                    shiny: mon.shiny,
+                    level: mon.level,
+                    area: place.as_deref(),
+                };
+                self.record_capture(&caught, &journal_id, now)?;
+            }
         }
         Ok(())
     }
@@ -425,6 +440,9 @@ impl Tracker {
     }
 
     pub(super) fn soul_boxes(&mut self, seen: &Seen, now: f64) -> Result<()> {
+        if seen.handheld_capture.is_some() {
+            return Ok(());
+        }
         let (Some(boxes), Some(session)) = (seen.soul.boxes, self.soul.session.clone()) else {
             return Ok(());
         };

@@ -1,6 +1,7 @@
 mod bag;
 mod battle;
 mod blocks;
+mod boxes;
 mod config;
 mod decode;
 mod exp;
@@ -78,6 +79,7 @@ pub struct Snapshot {
     pub position: Option<Position>,
     pub fight: Option<Fight>,
     pub capture_success: bool,
+    pub capture_boxes: Option<Vec<crate::mon::Mon>>,
     pub player: Vec<Shown>,
     pub exp_all: bool,
     pub enemy: Vec<Shown>,
@@ -172,6 +174,7 @@ impl Reader {
             position: None,
             fight: None,
             capture_success: false,
+            capture_boxes: None,
             player: vec![],
             exp_all: false,
             enemy: vec![],
@@ -212,9 +215,11 @@ impl Reader {
             let flags = console.load32(config.battle_flags);
             if flags & 4 != 0 && flags < 0x1000_0000 {
                 let excluded = (1 << 1) | (1 << 3) | (1 << 9);
-                out.capture_success = in_battle == Some(true)
-                    && flags & excluded == 0
-                    && party::byte(console, config.battle_outcome) == 7;
+                let can_catch = in_battle == Some(true) && flags & excluded == 0;
+                out.capture_success = can_catch && party::byte(console, config.battle_outcome) == 7;
+                if can_catch && player.len() == 6 {
+                    out.capture_boxes = boxes::read(console, config);
+                }
                 out.fight = Some(Fight {
                     trainer: flags & 8 != 0,
                     safari: flags & 0x80 != 0,

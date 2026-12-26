@@ -40,17 +40,24 @@ impl Play {
     }
 
     fn sees(&mut self, foe: Option<&Mon>) {
+        self.observes(foe, None);
+    }
+
+    fn observes(&mut self, foe: Option<&Mon>, proof: Option<bool>) {
         self.now += 0.5;
         let boxed = &self.boxed;
         let matches = |targets: &HashMap<u32, u16>| {
             let known = boxed.iter().copied();
             Some(known.filter(|pid| targets.contains_key(pid)).collect())
         };
+        let handheld: Vec<_> = boxed.iter().map(|pid| mon(*pid, 13)).collect();
         let seen = Seen {
             entries: foe.into_iter().collect(),
             visible: Some(foe.into_iter().collect()),
             party: self.party.iter().collect(),
             battle: foe.map(|_| BattleKind::Wild),
+            handheld_capture: proof,
+            handheld_boxes: proof.map(|_| handheld.as_slice()),
             soul: SoulPlace {
                 zone: Some(7),
                 label: Some("Bois"),
@@ -76,6 +83,21 @@ impl Play {
     fn met(&mut self) -> Value {
         self.asks(SoulAsk::default()).unwrap()["encounters"].clone()
     }
+}
+
+#[test]
+fn a_full_handheld_party_requires_proof_before_crediting_pc_insertion() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut play = Play::new(folder.path());
+    play.party = (1..=6).map(|id| mon(id, 25)).collect();
+    assert_eq!(play.met(), json!([]));
+    let foe = mon(77, 13);
+    play.observes(Some(&foe), Some(false));
+    play.boxed.insert(77);
+    play.observes(Some(&foe), Some(false));
+    assert_eq!(play.met(), json!([]));
+    play.observes(Some(&foe), Some(true));
+    assert_eq!(play.met()[0]["status"], "alive");
 }
 
 #[test]

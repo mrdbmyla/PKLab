@@ -195,6 +195,11 @@ impl Reader {
             && enemy
                 .first()
                 .is_some_and(|mon| mon.species == ram.u8(layout.wild_caught));
+        let capture_boxes = if battle == Some(Battle::Wild) && player.len() == 6 {
+            super::boxes::read(ram.0, game)
+        } else {
+            None
+        };
         let [group, map, y, x] = ram.bytes(layout.map);
         let position = Position { x, y, group, map };
         Snapshot(Some(Field {
@@ -206,6 +211,7 @@ impl Reader {
             battle,
             battle_type,
             capture_success,
+            capture_boxes,
             player,
             exp_all,
             enemy,

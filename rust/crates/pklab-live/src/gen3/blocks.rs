@@ -42,6 +42,22 @@ fn linked_blocks(console: &mut dyn Console, pointers: [u32; 3]) -> Option<(u32, 
     })
 }
 
+pub(super) fn storage(console: &mut dyn Console, config: &Config) -> Option<u32> {
+    match config.place {
+        Place::Candidates { first, .. } => {
+            let (block, _) = linked_blocks(console, first)?;
+            block.checked_add(0x3DE8)
+        }
+        Place::Pointers { first, .. } => {
+            let block = console.load32(first);
+            let storage = console.load32(first + 8);
+            (FIRST_BLOCK.contains(&block) && storage.checked_sub(block) == Some(0x3E08))
+                .then_some(storage)
+        }
+        Place::Fixed { .. } => Some(0x0203_00A0),
+    }
+}
+
 fn key_fits(console: &mut dyn Console, config: &Config, first: u32, key: u32) -> bool {
     let base = first.wrapping_add(config.items.at);
     (0..config.items.slots).all(|slot| {

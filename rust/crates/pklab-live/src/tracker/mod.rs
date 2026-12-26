@@ -49,6 +49,7 @@ pub struct Seen<'a> {
     pub trainer: Option<&'a Trainer>,
     pub soul: SoulPlace<'a>,
     pub handheld_capture: Option<bool>,
+    pub handheld_boxes: Option<&'a [Mon]>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -259,7 +260,7 @@ impl Tracker {
             self.add_late_levels(&seen.party, now)?;
         }
         self.follow_party(seen, now)?;
-        self.soul_handheld_capture(seen)?;
+        self.soul_handheld_capture(seen, now)?;
         self.soul_boxes(seen, now)?;
         self.expire_routes(now)?;
         self.soul_expires(now)
