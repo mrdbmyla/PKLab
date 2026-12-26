@@ -6,6 +6,7 @@ const { runInNewContext } = require("node:vm");
 
 const page = readFileSync(resolve(__dirname, "../../../../pklab.html"), "utf8");
 const bands = page.slice(page.indexOf("function drawBands()"), page.indexOf("const embeddedMenuBar"));
+const order = page.slice(page.indexOf("const teamKeys ="), page.indexOf("function setBandHtml("));
 const state = page.match(/^let bandData = .*;$/m)[0];
 const shinyKey = page.match(/^function shinyKey\(m\) \{[\s\S]+?^\}/m)[0];
 
@@ -18,7 +19,7 @@ function battleUi() {
         addEventListener(name, callback) { this.handlers[name] = callback; },
     });
     const bandEls = { player: makeBand(), opponent: makeBand() };
-    const renderTeams = runInNewContext(`${state}\n${shinyKey}\n${bands}\nrenderTeams`, {
+    const renderTeams = runInNewContext(`${state}\n${shinyKey}\n${order}\n${bands}\nrenderTeams`, {
         bandEls, shiny4Active: false, sidebarCollapsed: false, innerWidth: 1920, innerHeight: 1009, FI_MAX: 3,
         gameViewPlaceholder: { classList: { toggle() {} } },
         window: { addEventListener() {} },
