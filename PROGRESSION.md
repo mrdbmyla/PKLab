@@ -4,8 +4,9 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 ## Soul Link partout (26/12, EN COURS, Rust seulement)
 - Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES », avec toutes les IA disponibles (Qwen, Claude, Codex).
 - Fait : K.O. automatique du Pokémon lié sur les 9 jeux DS (fa563c5), jamais en combat, menu ou script (Noire 2/Blanche 2 gardent leur règle d'origine, hors combat seulement) ; jamais le dernier Pokémon vivant (f9d4cd3). 24 tests nds OK, clippy OK. NON testé en jeu hors Noire 2/Blanche 2.
-- En cours, Claude, dans C:\pkmn\rust : 3DS, tranches 1 à 5 (écriture gardée, œufs, boîtes, « sur la carte », K.O.). Session 3DS encore fermée. Reste ensuite : session limitée au Soul Link (net/client.rs, app/coop.rs, routes.rs, play.rs, crew.rs), page data/social.js, règles légendaires 6G/7G et type Fée (net/soul_link.rs).
-- En cours, Codex, dans la copie git D:\pklab_cache\wt_gb (branche soul-gb, à fusionner dans main) : 2G et 3G (zone, starter 2G, capture prouvée, PC, K.O.).
+- Fait, 3DS tranches 1 à 5 (c0b5dca à 9f1f915) : écriture gardée, œufs, captures au PC, fuites, K.O. En jeu sur banc sans fenêtre : Y, RO, Soleil, Ultra-Soleil. NON testé : X, SA, Lune, UL, hordes, appels à l'aide, relance après K.O., deux joueurs. Banc : D:\pklab_cache\banc3ds.
+- En cours, Claude, dans C:\pkmn\rust et data : tranches 6 à 8 (session 3DS limitée au Soul Link, page, règles légendaires et types), puis essai à deux avec relais local.
+- 2G/3G, branche soul-gb dans D:\pklab_cache\wt_gb : Codex arrêté par son quota ; 4 tranches commitées (e43dfbb, 8c70035, a2a9a03, 559d63b), K.O. écrit, tests pklab-live OK. Une autre session Claude relit, finit et essaie sur ROM. Puis fusion dans main.
 - Boîtes 3DS en mémoire vérifiées sur états rapides : Y 0x08C861B8, RO 0x08C9A144 (31x30), Soleil 0x330D9838, Ultra-Soleil 0x33015AB0 (32x30), pas de 232 octets. Relais : pas de mise à jour nécessaire d'après le code ; version réellement en ligne NON vérifiée.
 - Ensuite : fusion, relecture croisée des écritures mémoire, essais en jeu avec joueur simulé, exe, envoi.
 - Disque C presque plein (6 Go) : toujours CARGO_TARGET_DIR sur D:\pklab_cache (rust_target, rust_target_gb). C:\pkmn\_3dstest\rust_target occupe 148 Go, cache de compilation, suppression à demander à l'utilisateur.
