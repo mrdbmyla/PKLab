@@ -1185,6 +1185,8 @@ if (I18N) {
 
     .info-popover {
         position: fixed;
+        box-sizing: border-box;
+        overflow-wrap: anywhere;
         max-width: 260px;
         background: var(--card-bg-hover);
         border: 1px solid var(--accent-dim);
@@ -8233,10 +8235,11 @@ function showInfoPopover(trigger) {
     infoPopover.hidden = false;
 
     const rect = trigger.getBoundingClientRect();
+    const band = trigger.closest(".tb-band")?.getBoundingClientRect();
+    const [min, max] = band ? [band.left + 6, band.right - 6] : [10, window.innerWidth - 10];
+    infoPopover.style.maxWidth = Math.min(260, max - min) + "px";
     const popW = infoPopover.offsetWidth || 260;
-    let left = rect.left;
-    if (left + popW > window.innerWidth - 10) left = window.innerWidth - popW - 10;
-    if (left < 10) left = 10;
+    const left = Math.max(min, Math.min(rect.left, max - popW));
     let top = rect.bottom + 6;
     infoPopover.style.left = left + "px";
     infoPopover.style.top = top + "px";
@@ -8263,6 +8266,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hideInfoPopover();
 });
+window.addEventListener("resize", hideInfoPopover);
 
 const LANGS = {
     en: { name: "English", flag: (id) => `<svg class="flag" viewBox="0 0 60 30" aria-hidden="true"><clipPath id="${id}"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#${id})" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>` },
