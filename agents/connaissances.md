@@ -328,3 +328,7 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - 3DS : l'ordre de l'équipe est une liste de six pointeurs ; permuter les pointeurs suffit (sauvegarde relue dans Y, RO, S, US).
 - Pokémon fabriqués pour un banc : niveau et expérience incohérents = le jeu recalcule niveau et PV max à l'envoi au combat, ce qui ressemble à un bug de PKLab. Toujours comparer à un témoin sans l'action testée.
 - Playwright sur les bannières : survoler ouvre la fiche et peut resserrer la liste ; mesurer les positions après le survol. Thème = `pklab.fond` (noir/clair).
+- Bancs `*_fen.py` : attendre 15 s après la touche de sauvegarde (Émeraude et Platine écrivent encore), sinon la relance rend l'ancienne partie. `PrintWindow` de la fenêtre entière rend parfois le jeu noir : juger sur la capture de la fenêtre enfant `PKLabGame`.
+- `shutil.rmtree` d'un clone git sous Windows échoue sur les objets en lecture seule : `onerror` avec `os.chmod` (fait dans `propre_d.py`).
+- Une fonction de `pklab.html` déplacée ou ajoutée peut casser les tests Node qui découpent la page : lancer `node --test rust/crates/pklab-app/tests/*.test.cjs` avant tout commit de la page.
+- Script Python avec accents : l'écrire dans un fichier, PowerShell abîme les accents envoyés par `|`.
