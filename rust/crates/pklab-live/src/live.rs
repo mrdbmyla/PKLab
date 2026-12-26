@@ -468,7 +468,6 @@ impl State {
             trainer: None,
             catch,
         };
-        self.publish(scene, settings, host, now);
         let time = field.map_or(1, |field| field.time_of_day);
         let time = if time > 2 { 1 } else { time };
         if self.minimap.time != Some(time) {
@@ -484,9 +483,18 @@ impl State {
             group: at.group,
             map: at.map.into(),
         });
-        self.follow_map(game, place, host, |host, place| {
-            host.gen2_map(game, place, time)
-        });
+        if self.needs_battle_map(battle) {
+            self.minimap.pending = place;
+            self.follow_map(game, place, host, |host, place| {
+                host.gen2_map(game, place, time)
+            });
+            self.publish(scene, settings, host, now);
+        } else {
+            self.publish(scene, settings, host, now);
+            self.follow_map(game, place, host, |host, place| {
+                host.gen2_map(game, place, time)
+            });
+        }
     }
 
     pub fn gen3(
@@ -535,7 +543,6 @@ impl State {
             trainer: None,
             catch,
         };
-        self.publish(scene, settings, host, now);
         let begun = |at: gen3::Position| (at.group, at.map, at.x, at.y) != (0, 0, 0, 0);
         let alone = snapshot.player.is_empty() && snapshot.position.is_some_and(begun);
         self.follow_run(alone, now);
@@ -545,7 +552,14 @@ impl State {
             group: at.group,
             map: at.map.into(),
         });
-        self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
+        if self.needs_battle_map(battle) {
+            self.minimap.pending = place;
+            self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
+            self.publish(scene, settings, host, now);
+        } else {
+            self.publish(scene, settings, host, now);
+            self.follow_map(game, place, host, |host, place| host.gen3_map(game, place));
+        }
     }
 
     pub fn nds(&mut self, ram: &[u8], settings: &Settings, host: &mut dyn Host, now: f64) {
@@ -734,6 +748,10 @@ impl State {
         }
     }
 
+    fn needs_battle_map(&self, battle: Option<BattleKind>) -> bool {
+        battle == Some(BattleKind::Wild) && self.tracker.soul_is_active()
+    }
+
     fn follow_map(
         &mut self,
         game: &'static str,
@@ -826,8 +844,9 @@ impl State {
             let ((ram, party), reader) = source.zip(reader)?;
             reader.boxed_matches(ram, party, targets)
         };
+        let has_soul_map = catch.gen > 3 || self.minimap.place.is_some();
         let soul = SoulPlace {
-            zone: zone.or_else(|| with_bundle(bundle.as_ref(), soul_zone)),
+            zone: zone.or_else(|| with_bundle(bundle.as_ref().filter(|_| has_soul_map), soul_zone)),
             label: label.as_deref(),
             in_field: self.in_field,
             boxes: source.map(|(_, party)| Boxes {

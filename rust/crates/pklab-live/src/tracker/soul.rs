@@ -157,6 +157,10 @@ impl SoulBattle {
 }
 
 impl Tracker {
+    pub(crate) fn soul_is_active(&self) -> bool {
+        self.soul.session.is_some()
+    }
+
     pub fn set_soul_rules(&mut self, no_duplicates: bool) {
         self.soul.no_duplicates = no_duplicates;
     }

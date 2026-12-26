@@ -238,6 +238,71 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
     }
 }
 
+#[test]
+fn wild_battle_uses_the_new_map_on_the_first_frame() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut state = State::new(Tracker::new(folder.path()));
+    let mut host = Echo::default();
+    let settings = Settings {
+        rom: Some("runs/new-map.gba"),
+        rom_card: None,
+        chart: Chart::Modern,
+        shiny_threshold: 8,
+        types: &TypeOverrides::new(),
+        season: None,
+        ratio: None,
+    };
+    let mon = |pid| gen3::Shown {
+        mon: gen3::RawMon {
+            species: 25,
+            internal: 25,
+            level: 8,
+            hp: 20,
+            hp_max: 20,
+            pid,
+            trainer: 1,
+            ability_slot: 0,
+            ivs: Spread::default(),
+            evs: Spread::default(),
+            moves: [0; 4],
+            pp: [0; 4],
+            status: 0,
+        },
+        stages: None,
+        announced: false,
+    };
+    let mut snapshot = gen3::Snapshot {
+        code: "BPEE".into(),
+        frame: 1,
+        position: Some(gen3::Position {
+            x: 5,
+            y: 5,
+            group: 1,
+            map: 1,
+        }),
+        fight: None,
+        player: vec![mon(1)],
+        exp_all: false,
+        enemy: vec![],
+        bag: None,
+    };
+    state.gen3(&snapshot, &settings, &mut host, 1.0);
+    state.gen3(&snapshot, &settings, &mut host, 2.0);
+    let ask = || pklab_live::tracker::SoulAsk {
+        active: true,
+        ..Default::default()
+    };
+    let rom = settings.rom.unwrap();
+    state.tracker.soul_status(rom, "run", ask(), 2.0).unwrap();
+    snapshot.position.as_mut().unwrap().map = 3;
+    snapshot.enemy.push(mon(2));
+    state.gen3(&snapshot, &settings, &mut host, 3.0);
+    snapshot.player.push(mon(2));
+    state.gen3(&snapshot, &settings, &mut host, 4.0);
+    let found = state.tracker.soul_status(rom, "run", ask(), 4.0).unwrap();
+    assert_eq!(found["encounters"][0]["area"], "z4");
+}
+
 fn replay(case: &Value, folder: &std::path::Path) -> Vec<(Value, u64)> {
     let mut state = State::new(Tracker::new(folder));
     let mut host = Echo::default();
