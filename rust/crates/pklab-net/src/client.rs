@@ -125,9 +125,7 @@ pub fn expected_rom(game: &str) -> Option<String> {
     let known = BW2_DIGESTS.iter().find(|(name, _)| *name == game);
     match known {
         Some((_, digest)) => Some((*digest).into()),
-        None => gen_of(game)
-            .filter(|gen| *gen <= 5)
-            .map(|_| coop_game_digest(game)),
+        None => gen_of(game).map(|_| coop_game_digest(game)),
     }
 }
 

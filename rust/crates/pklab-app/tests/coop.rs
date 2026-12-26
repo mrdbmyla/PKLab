@@ -118,6 +118,9 @@ fn relay(folder: &Path) -> (String, Arc<SocialStore>) {
 #[path = "real/white2.rs"]
 mod white2;
 
+#[path = "coop/ctr.rs"]
+mod ctr;
+
 struct Seat {
     folder: TempDir,
     stage: Arc<Stage>,
@@ -154,6 +157,7 @@ impl Seat {
         social.save(&known).unwrap();
         let stage = Arc::new(Stage::default());
         let player = Player::new(Arc::clone(&stage), true).with_rule(gate::open());
+        let player = player.with_opener(Box::new(ctr::opener));
         let app = App::new(paths, Box::new(player), Box::new(Quiet), social);
         app.speech.set("fr");
         let app = Arc::new(app);

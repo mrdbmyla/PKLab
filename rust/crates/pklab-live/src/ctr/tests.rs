@@ -861,7 +861,8 @@ impl Run {
         battle.ram.put(battle.game.zone, &[6, 0]);
         storage(&mut battle);
         free(&mut battle);
-        let state = State::new(Tracker::new(folder.path()));
+        let mut state = State::new(Tracker::new(folder.path()));
+        state.in_field = true;
         let mut run = Self {
             battle,
             state,
@@ -957,6 +958,22 @@ fn an_escape_misses_the_zone_once_the_player_walks_again() {
         run.plays(11);
         assert_eq!(run.met(), json!([]));
         run.plays(4);
+        assert_eq!(run.met(), row("miss"));
+    }
+}
+
+#[test]
+fn a_hunt_never_misses_the_zone() {
+    for layout in LAYOUTS {
+        let mut run = Run::new(layout);
+        run.state.in_field = false;
+        run.battle.groups(&["a", "x"], 0);
+        run.plays(20);
+        run.battle.groups(&[], 0);
+        run.plays(40);
+        assert_eq!(run.met(), json!([]));
+        run.state.in_field = true;
+        run.plays(20);
         assert_eq!(run.met(), row("miss"));
     }
 }

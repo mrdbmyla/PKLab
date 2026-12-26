@@ -704,7 +704,7 @@ impl State {
         self.clock = None;
         let console = Console {
             zone: None,
-            in_field: Some(battle.is_none() && self.ctr.is_free(memory)),
+            in_field: Some(self.in_field && battle.is_none() && self.ctr.is_free(memory)),
             boxes: Some((Storage::Ctr(game, RefCell::new(memory)), game.party)),
         };
         self.publish_from(console, scene, settings, host, now);

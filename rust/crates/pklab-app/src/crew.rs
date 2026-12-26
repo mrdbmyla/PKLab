@@ -1,6 +1,6 @@
 use crate::app::{held, App};
 use crate::lens::{Darkroom, Lens};
-use crate::parley::{Around, Ask, Parley};
+use crate::parley::{Around, Ask, Herald, Parley};
 use crate::soul::Diary;
 use crate::stage::Stage;
 use crate::trades::Tale;
@@ -63,6 +63,7 @@ const SIDES: [(u32, (f64, f64)); 4] = [
 ];
 const CUT: &str = "La connexion coop a été interrompue";
 const OFF_MAP: &str = "Reviens sur la carte avant de lancer le ×4 en coop";
+pub const SOUL_ONLY: &str = "coop_3ds_soul_only";
 const STILL_THERE: &str = "Impossible de retirer les avatars avant la chasse";
 const OVER: [&str; 3] = [
     "coop_session_inactive",
@@ -89,8 +90,14 @@ pub struct Deck {
     pub lens: Lens,
     pub spectator: OnceLock<Arc<BattleSpectator>>,
     pub soul: OnceLock<Arc<SoulLink>>,
+    pub apart: bool,
+    resting: AtomicBool,
     collide: AtomicBool,
     closed: AtomicBool,
+}
+
+pub fn is_apart(game: &str) -> bool {
+    gen_of(game).is_some_and(|gen| gen > 5)
 }
 
 pub fn message(note: &Dict) -> Message {
@@ -119,6 +126,8 @@ impl Deck {
             lens: Lens::default(),
             spectator: OnceLock::new(),
             soul: OnceLock::new(),
+            apart: false,
+            resting: AtomicBool::new(false),
             collide: AtomicBool::new(collide),
             closed: AtomicBool::new(false),
         }
@@ -126,6 +135,10 @@ impl Deck {
 
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Relaxed)
+    }
+
+    fn is_resting(&self) -> bool {
+        self.resting.load(Ordering::Relaxed)
     }
 
     pub fn partners(&self) -> Vec<Partner> {
@@ -425,6 +438,7 @@ impl Dual {
 
 struct Party {
     social: Arc<SocialClient>,
+    apart: bool,
     host: String,
     is_host: bool,
     links: Vec<(String, String, AutomaticMovement)>,
@@ -437,10 +451,11 @@ fn dict<'a>(data: &'a Dict, key: &str) -> Result<&'a Dict> {
 }
 
 impl Party {
-    fn new(social: &Arc<SocialClient>, me: &str, state: &Dict) -> Result<Self> {
+    fn new(social: &Arc<SocialClient>, me: &str, state: &Dict, apart: bool) -> Result<Self> {
         let host = state.str("host")?.to_string();
         let mut party = Self {
             social: Arc::clone(social),
+            apart,
             is_host: host == me,
             host,
             links: vec![],
@@ -453,6 +468,9 @@ impl Party {
 
     fn configure(&mut self, state: &Dict) -> Result<()> {
         self.members = dict(state, "members")?.clone();
+        if self.apart {
+            return Ok(());
+        }
         let rows = state.get("links").as_list().ok_or(Error::Invalid)?;
         let rows = rows.iter().map(|row| {
             let row = row.as_dict().ok_or(Error::Invalid)?;
@@ -644,6 +662,10 @@ impl Boarding {
             }
             state
         };
+        let apart = is_apart(game);
+        if apart && !state.get("soulPlanned").truthy() {
+            return refuse(SOUL_ONLY);
+        }
         let me = social.seen().me.as_str().map(str::to_string);
         let me = me.unwrap_or_default();
         let member = state.get("members").as_dict();
@@ -651,18 +673,20 @@ impl Boarding {
         if !member.is_some_and(|member| member.get("joined").truthy()) {
             return refuse("coop_session_inactive");
         }
-        let mut party = Party::new(social, &me, &state)?;
+        let mut party = Party::new(social, &me, &state, apart)?;
         party.wait_for_host()?;
-        let rom = if kit.is_some() {
+        let rom = if kit.is_some() || apart {
             vec![]
         } else {
             std::fs::read(rom).map_err(|error| Error::Storage(error.to_string()))?
         };
+        let mut deck = Deck::new(session, collide);
+        deck.apart = apart;
         Ok(Self {
             party,
             game,
             rom,
-            deck: Arc::new(Deck::new(session, collide)),
+            deck: Arc::new(deck),
             kit,
         })
     }
@@ -699,6 +723,9 @@ impl Boarding {
 
     fn guest(&mut self, glance: &Glance, ground: &Ground, log: &Log) -> Option<Box<dyn Guest>> {
         let deck = Arc::clone(&self.deck);
+        if deck.apart {
+            return Some(Box::new(Herald::new(&ground.stage, &deck, glance)));
+        }
         let parley = Parley::new(
             &ground.stage,
             &self.party.social,
@@ -742,6 +769,9 @@ impl Boarding {
 
     fn crew_up(&self, link: &Link, glance: &Glance, ground: &Ground, log: &Log) {
         let social = &self.party.social;
+        if self.deck.apart {
+            return bind_souls(social, &self.deck, glance, ground, Arc::clone(log));
+        }
         let stage = spectate::Party {
             deck: Arc::downgrade(&self.deck),
             glance: glance.clone(),
@@ -776,6 +806,9 @@ impl Boarding {
             ground: ground.clone(),
         });
         let crew_deck = Arc::clone(&self.deck);
+        let aside = crew_deck
+            .apart
+            .then(|| (Arc::clone(&ground.stage), glance.clone()));
         let (party, deck, game, link) = (self.party, self.deck, self.game, link.clone());
         let trip = std::thread::Builder::new()
             .name("pklab-coop".into())
@@ -803,6 +836,7 @@ impl Boarding {
             tale,
             trip: Some(trip),
             berth,
+            aside,
         })
     }
 }
@@ -853,8 +887,8 @@ fn turn(
     *held(&deck.party_at) = glance.party_at();
     let here = *held(&deck.here);
     let is_fighting = glance.in_battle();
-    let in_field = here.is_some() && !is_fighting;
-    glance.with_state(|state| state.in_field = in_field);
+    let in_field = (here.is_some() || deck.apart) && !is_fighting;
+    glance.with_state(|state| state.in_field = in_field && !deck.is_resting());
     let pose = here.as_ref().and_then(Place::pose);
     let spectator = deck.spectator.get();
     let watched = spectator.and_then(|spectator| spectator.watched_peer());
@@ -912,6 +946,7 @@ pub struct Crew {
     tale: Option<Tale>,
     trip: Option<JoinHandle<Party>>,
     berth: Option<Berth>,
+    aside: Option<(Arc<Stage>, Glance)>,
 }
 
 impl Crew {
@@ -920,7 +955,7 @@ impl Crew {
     }
 
     pub fn can_rest(&self) -> bool {
-        self.berth.is_some() && self.is_open()
+        (self.berth.is_some() || self.aside.is_some()) && self.is_open()
     }
 
     pub fn tale(&self) -> Option<Tale> {
@@ -942,6 +977,11 @@ impl Crew {
     }
 
     pub fn rest(&mut self) -> std::result::Result<(), String> {
+        if let Some((_, glance)) = self.aside.as_ref().filter(|_| self.is_open()) {
+            self.deck.resting.store(true, Ordering::Relaxed);
+            glance.with_state(|state| state.in_field = false);
+            return Ok(());
+        }
         let Some((meeting, link)) = self.way_out.clone().filter(|_| self.can_rest()) else {
             return Err(CUT.into());
         };
@@ -971,6 +1011,7 @@ impl Crew {
             tale: None,
             trip: Some(trip.map_err(|_| CUT)?),
             berth: Some(berth),
+            aside: None,
         };
         Ok(())
     }
@@ -978,6 +1019,12 @@ impl Crew {
     pub fn wake(&mut self, link: &Link) -> std::result::Result<(), String> {
         if !self.can_rest() {
             return Err(CUT.into());
+        }
+        if let Some((stage, glance)) = &self.aside {
+            let herald = Herald::new(stage, &self.deck, glance);
+            link.post(move |scene| scene.board(Some(Box::new(herald))));
+            self.deck.resting.store(false, Ordering::Relaxed);
+            return Ok(());
         }
         self.close();
         let (party, berth) = self.land().ok_or(CUT)?;
