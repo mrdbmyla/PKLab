@@ -9738,13 +9738,12 @@ document.addEventListener("keydown", e => {
                     <div class="social-host-copy">
                         <h3 id="socialHostTitle" data-social-text="Héberger une partie"></h3>
                         <p id="socialHostText" data-social-text="Invite jusqu’à 3 amis dans ta partie."></p>
-                        <div id="socialHostParty" class="social-host-party"></div>
                         <label class="social-collide" data-social-label="On ne traverse plus les autres joueurs (GB, GBA, DS)."><input id="socialCoopCollide" type="checkbox"><span data-social-text="Collisions entre joueurs"></span></label>
                     </div>
                     <div class="social-host-actions">
                         <button id="socialHostOpen" class="bar-btn social-primary social-host-btn" type="button" data-social-text="Héberger une partie"></button>
-                        <div id="socialHostExtra"></div>
                     </div>
+                    <div id="socialHostParty" class="social-host-party"></div>
                 </section>
                 <section id="socialHomeSoul" class="social-soul-card" hidden aria-labelledby="socialHomeSoulTitle">
                     <div class="social-soul-head">
@@ -9931,6 +9930,7 @@ document.addEventListener("keydown", e => {
                 </div>
                 <span class="social-label" data-social-text="Jeu"></span>
                 <div id="socialHostRom" class="social-host-rom"></div>
+                <p id="socialHostShared" class="social-muted" role="status" hidden></p>
                 <span class="social-label"><span data-social-text="Inviter des amis"></span> <span id="socialHostCount"></span></span>
                 <div id="socialHostFriends" class="social-host-friends"></div>
                 <p class="social-muted" data-social-text="Chaque ami reçoit l’invitation en message privé et peut l’accepter ou la refuser. Chacun joue sur sa ROM et garde sa sauvegarde."></p>

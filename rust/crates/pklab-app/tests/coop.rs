@@ -440,6 +440,61 @@ fn a_partner_watches_talks_and_shares_a_soul_link() {
 }
 
 #[test]
+fn a_soul_link_and_a_coop_live_side_by_side() {
+    let (_folder, alice, bob) = friends();
+    let (coop_rom, theirs) = (alice.game(), bob.game());
+    let soul_rom = Path::new(&coop_rom).with_file_name("Cristal soul.gbc");
+    std::fs::copy(&coop_rom, &soul_rom).unwrap();
+    let soul_rom = py::text(&soul_rom);
+    let made = |rom: &str, soul: bool| {
+        let made = alice.coop(json!({"action": "create", "game": "CRYSTAL", "rom": rom,
+                                     "peer": bob.me, "soul": soul}));
+        let session = made["session"]["id"].clone();
+        let joined = bob.coop(json!({"action": "join", "game": "CRYSTAL", "rom": theirs,
+                                     "session": session}));
+        assert_eq!(joined["ok"], true, "{made} {joined}");
+        session
+    };
+    let coop = made(&coop_rom, false);
+    let first = made(&soul_rom, true);
+    let second = made(&soul_rom, true);
+    let list = |seat: &Seat| {
+        let list = seat.coop(json!({"action": "list"}));
+        let rows = list["sessions"].as_array().unwrap().iter();
+        let rows = rows.map(|row| (row["id"].clone(), row["soulPlanned"].clone()));
+        (list["active"].clone(), rows.collect::<Vec<_>>())
+    };
+    let [plain, soul, other] = [(&coop, false), (&first, true), (&second, true)]
+        .map(|(id, planned)| (id.clone(), Value::from(planned)));
+    let all = vec![other.clone(), soul.clone(), plain.clone()];
+
+    alice.launch(&coop_rom, &coop);
+    assert_eq!(list(&alice), (coop.clone(), all.clone()));
+    let body = json!({"engine": "mgba", "rom": soul_rom, "coopSession": first});
+    assert_eq!(
+        alice.post("launch", body.clone())["error"],
+        "coop_game_open"
+    );
+    assert_eq!(list(&alice).0, coop);
+    let mut body = body;
+    body["coopReplace"] = true.into();
+    let reply = alice.post("launch", body);
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert_eq!(list(&alice), (first.clone(), all.clone()));
+    assert_eq!(list(&bob), (Value::Null, all));
+
+    let closed = alice.coop(json!({"action": "close", "session": second}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(list(&alice), (first.clone(), vec![soul, plain.clone()]));
+    alice.post("stop", json!({}));
+    let closed = alice.coop(json!({"action": "close", "session": first}));
+    assert_eq!(closed["ok"], true, "{closed}");
+    assert_eq!(list(&alice), (Value::Null, vec![plain]));
+    alice.launch(&coop_rom, &coop);
+    assert_eq!(list(&alice).0, coop);
+}
+
+#[test]
 fn a_friend_is_watched_without_a_coop_game() {
     let (_folder, alice, bob) = friends();
     let ask = json!({"session": null, "peer": alice.me, "order": 1});
