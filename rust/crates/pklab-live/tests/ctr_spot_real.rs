@@ -61,6 +61,25 @@ fn heap_field(base: u32, offset: i32, size: u32) -> Option<u32> {
 }
 
 #[test]
+fn or_pair_needs_movement_in_one_zone_even_if_raw_does_not_change() {
+    let mut trace = OrTrace::default();
+    let mut spot = Spot {
+        zone: 14,
+        point: [675.0, 20.0, 495.0],
+    };
+    trace.record(1, spot, 1);
+    spot.zone = 266;
+    spot.point = [279.0, 2.8, 441.0];
+    trace.record(2, spot, 0);
+    assert!(!trace.paired);
+    trace.record(3, spot, 1);
+    assert!(!trace.paired);
+    spot.point[0] += 18.0;
+    trace.record(4, spot, 1);
+    assert!(trace.paired);
+}
+
+#[test]
 fn or_heap_fields_require_aligned_pointers_and_a_complete_span() {
     assert_eq!(heap_field(0x08C6_A894, -0xE2, 2), Some(0x08C6_A7B2));
     assert_eq!(heap_field(0x0FFF_FFFC, 0, 4), Some(0x0FFF_FFFC));
@@ -128,7 +147,34 @@ fn pointer(core: &mut Nintendo3Ds, name: &str, at: u32) -> u32 {
     value
 }
 
-fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) {
+#[derive(Default)]
+struct OrTrace {
+    previous: Option<(u32, Spot, u16)>,
+    paired: bool,
+}
+
+impl OrTrace {
+    fn record(&mut self, frame: u32, spot: Spot, raw: u16) {
+        let Some((before, last, old)) = self.previous.replace((frame, spot, raw)) else {
+            return;
+        };
+        if last.zone != spot.zone {
+            println!(
+                "RO transition frames {before}->{frame}: {} -> {}",
+                last.zone, spot.zone
+            );
+        } else if last.point != spot.point && !self.paired {
+            let delta: [f32; 3] = std::array::from_fn(|i| spot.point[i] - last.point[i]);
+            println!(
+                "RO same zone={} frames {before}->{frame}: xyz={:?} -> {:?} raw16(P+2)={old:#06X} -> {raw:#06X} delta={delta:?}",
+                spot.zone, last.point, spot.point
+            );
+            self.paired = true;
+        }
+    }
+}
+
+fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) -> u16 {
     println!("RO frame={frame} reader={expected:?}");
     let gs = pointer(core, "GS", 0x0062_F7C4);
     let gm = pointer(core, "GM", field(gs, 0x1C, 4));
@@ -143,12 +189,13 @@ fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) {
     let raw = u16::from_le_bytes(mapped(core, field(p, 2, 2)));
     println!("P={p:#010X} zone={zone} xyz={point:?} raw16(P+2)={raw:#06X}");
     assert_eq!(Spot { zone, point }, expected, "RO frame {frame}");
+    raw
 }
 
-fn spot(core: &mut Nintendo3Ds, reader: &Reader, frame: u32) -> Option<Spot> {
+fn spot(core: &mut Nintendo3Ds, reader: &Reader, frame: u32, trace: &mut OrTrace) -> Option<Spot> {
     let found = reader.spot(&mut Live(core))?;
     if core.title_id() == OR_TITLE {
-        observe_or(core, frame, found);
+        trace.record(frame, found, observe_or(core, frame, found));
     }
     Some(found)
 }
@@ -238,6 +285,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
 
     let check_padding = key_name == "POKEMON OR";
     let mut frame_number = 0;
+    let mut trace = OrTrace::default();
     let mut first = None;
     for frame in 0..5_400 {
         core.run_frame(boot_keys(frame));
@@ -250,7 +298,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
             "{key_name}: emulator stopped at frame {frame}"
         );
         if frame >= 2_400 && frame % 15 == 0 {
-            if let Some(found) = spot(&mut core, &reader, frame_number) {
+            if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace) {
                 println!("{key_name}: first candidate spot at frame {frame}");
                 first = Some(found);
                 break;
@@ -284,7 +332,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
         }
         println!(
             "{key_name} after direction {direction:#x}: {:?}",
-            spot(&mut core, &reader, frame_number)
+            spot(&mut core, &reader, frame_number, &mut trace)
         );
         for frame in 0..240 {
             core.run_frame(0);
@@ -293,17 +341,25 @@ fn verify(title: u64, key_name: &str, file: &str) {
                 assert_or_text_padding_empty(&mut core, frame_number);
             }
             if frame % 12 == 0 {
-                if let Some(found) = spot(&mut core, &reader, frame_number) {
+                if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace) {
                     if found.zone != first.zone || found.point != first.point {
-                        moved = Some(found);
-                        break;
+                        moved.get_or_insert(found);
+                        if title != OR_TITLE || trace.paired {
+                            break;
+                        }
                     }
                 }
             }
         }
-        if moved.is_some() {
+        if moved.is_some() && (title != OR_TITLE || trace.paired) {
             break;
         }
+    }
+    if title == OR_TITLE {
+        assert!(
+            trace.paired,
+            "RO: no two distinct positions in one zone after four directions (1,200 movement frames)"
+        );
     }
     let moved = moved.unwrap_or_else(|| {
         dump_state(&mut core, game, 0);
@@ -315,7 +371,8 @@ fn verify(title: u64, key_name: &str, file: &str) {
         panic!("{key_name}: spot did not change after movement")
     });
     println!(
-        "{key_name} moved: zone={} point={:?} delta={:?}",
+        "{key_name} first change from initial zone={}: zone={} point={:?} delta={:?}",
+        first.zone,
         moved.zone,
         moved.point,
         [
