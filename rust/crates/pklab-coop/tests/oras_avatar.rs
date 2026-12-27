@@ -150,16 +150,43 @@ impl Run {
     }
 }
 
+fn copied_save() -> (PathBuf, Vec<u8>, [u8; 16]) {
+    let saved = Path::new(ROOT).join(SAVE);
+    let bytes = fs::read(&saved).unwrap();
+    let format = fs::read(saved.parent().unwrap().with_extension("metadata"));
+    (saved, bytes, format.unwrap().try_into().unwrap())
+}
+
+#[test]
+#[ignore = "copied Omega Ruby only, isolated profile"]
+fn a_guest_neither_talks_nor_blocks_the_way() {
+    let (_, bytes, format) = copied_save();
+    let sandbox = TempDir::new_in(ROOT).unwrap();
+    let mut run = Run::boot(sandbox.path(), sandbox.path(), &bytes, format);
+    run.hold(key::DOWN, 40, None);
+    run.hold(0, 40, None);
+    let here = run.spot().unwrap();
+    let mut guest = here;
+    guest.point[0] += 20.0;
+    run.walker.pose(Some(guest));
+    guest.point[0] -= 2.0;
+    run.hold(0, 90, Some(guest));
+    run.hold(key::RIGHT, 4, Some(guest));
+    run.hold(0, 20, Some(guest));
+    run.hold(key::A, 6, Some(guest));
+    run.hold(0, 60, Some(guest));
+    assert_ne!(run.report("talk"), 0);
+    assert_eq!(run.spot(), Some(here));
+    run.hold(key::RIGHT, 50, Some(guest));
+    let passed = run.spot().unwrap();
+    assert!(passed.point[0] > guest.point[0] + 9.0, "{passed:?}");
+}
+
 #[test]
 #[ignore = "copied Omega Ruby only, isolated profile"]
 fn walking_guest() {
     let root = Path::new(ROOT);
-    let saved = root.join(SAVE);
-    let bytes = fs::read(&saved).unwrap();
-    let format = fs::read(saved.parent().unwrap().with_extension("metadata"))
-        .unwrap()
-        .try_into()
-        .unwrap();
+    let (saved, bytes, format) = copied_save();
     let sandbox = TempDir::new_in(root).unwrap();
     let shots = tempfile::Builder::new()
         .prefix("avatar-")

@@ -5,6 +5,7 @@ typedef uint16_t H;
 typedef uint8_t B;
 #define W(a) (*(volatile U *)(a))
 #define HALF(a) (*(volatile H *)(a))
+#define GHOST 0x500
 #define BYTE(a) (*(volatile B *)(a))
 #define CALL(at, result, ...) ((result (*)(__VA_ARGS__))(at))
 
@@ -51,6 +52,7 @@ static U create(U manager,U obj,const volatile Friend *f) {
     S->stage=3;
     U mm=CALL(0x003f5830,U,U,H*,U,U)(manager,hdr,f->zone,0);
     if (!heap(mm) || HALF(mm+12)!=obj || !(W(mm+4)&1)) return 0;
+    W(mm+4)|=GHOST;
     S->stage=4;
     CALL(0x003f60fc,void,U,U)(manager,mm);
     return mm;
@@ -58,6 +60,7 @@ static U create(U manager,U obj,const volatile Friend *f) {
 
 static void place(Owner *o,const volatile Friend *f,U fm,U dll) {
     U mm=o->model;
+    W(mm+4)|=GHOST;
     if (BYTE(mm+0xa1c)!=2 || !heap(W(mm+0x8a0))) return;
     U terrain=W(fm+0x10c);
     if (!heap(terrain)) return;
@@ -78,7 +81,7 @@ static void place(Owner *o,const volatile Friend *f,U fm,U dll) {
     float dx=in[1]-o->x, dz=in[3]-o->z;
     if (dx!=0 || dz!=0) {
         o->moving=5;
-        o->action=(dx*dx+dz*dz>8.f) ? 30 : 29;
+        o->action=(dx*dx+dz*dz>3.f) ? 30 : 29;
         o->x=in[1]; o->z=in[3];
     }
     S->stage=8;
@@ -105,7 +108,7 @@ void update(U gs,U after) {
     }
     U manager=W(gm+0x20), zone=HALF(fm+0xf0);
     if (!heap(manager)) { reset(); return; }
-    if (fm!=S->fm || manager!=S->manager || zone!=S->zone) reset();
+    if (fm!=S->fm || manager!=S->manager) reset();
     S->fm=fm; S->manager=manager; S->zone=zone;
     U ev=W(evm), vt=heap(ev) ? W(ev) : 0;
     S->event=ev;
