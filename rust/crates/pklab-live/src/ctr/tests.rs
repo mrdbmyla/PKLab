@@ -425,6 +425,88 @@ fn gen6_spot_refuses_unreadable_or_invalid_coordinates() {
     }
 }
 
+const POSITION: u32 = 0x08C6_7190;
+
+fn coordinates(point: [f32; 3]) -> Vec<u8> {
+    point.into_iter().flat_map(f32::to_le_bytes).collect()
+}
+
+fn walker(game: &Game) -> Ram {
+    Ram(vec![
+        (game.party, vec![0; 6 * SLOT]),
+        (game.event - 0x20, spot_event(game)),
+        (game.zone, 6_u16.to_le_bytes().to_vec()),
+        (POSITION, coordinates([1.0, 2.0, 3.0])),
+    ])
+}
+
+fn tick(state: &mut State, ram: &mut Ram, title: u64, now: f64) {
+    let types = TypeOverrides::new();
+    let settings = Settings {
+        rom: Some("jeu.3ds"),
+        rom_card: None,
+        chart: Chart::Gen6,
+        shiny_threshold: 16,
+        types: &types,
+        season: None,
+        ratio: None,
+    };
+    state.ctr(ram, Some(title), &settings, &mut Here, now);
+}
+
+#[test]
+fn the_state_exposes_only_the_position_of_the_last_reading() {
+    let game = Game::of("POKEMON Y").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let mut state = State::new(Tracker::new(folder.path()));
+    let mut ram = walker(game);
+    let here = Some(Spot {
+        zone: 6,
+        point: [1.0, 2.0, 3.0],
+    });
+    assert_eq!(state.spot(), None);
+    tick(&mut state, &mut ram, game.title, 10.0);
+    assert_eq!(state.spot(), here);
+
+    ram.put(POSITION, &coordinates([f32::NAN, 2.0, 3.0]));
+    tick(&mut state, &mut ram, game.title, 10.5);
+    assert_eq!(state.spot(), None);
+
+    ram.put(POSITION, &coordinates([1.0, 2.0, 3.0]));
+    tick(&mut state, &mut ram, game.title, 11.0);
+    assert_eq!(state.spot(), here);
+
+    let party = ram.0.remove(0);
+    tick(&mut state, &mut ram, game.title, 11.5);
+    assert_eq!(state.spot(), None);
+
+    ram.0.push(party);
+    tick(&mut state, &mut ram, game.title, 13.0);
+    assert_eq!(state.spot(), here);
+    ram.0.retain(|(at, _)| *at != game.party);
+    tick(&mut state, &mut ram, game.title, 13.1);
+    tick(&mut state, &mut ram, game.title, 13.2);
+    assert_eq!(state.spot(), None);
+}
+
+#[test]
+fn the_state_drops_the_position_when_it_stops_following_the_game() {
+    let game = Game::of("POKEMON Y").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let mut state = State::new(Tracker::new(folder.path()));
+    let mut ram = walker(game);
+    tick(&mut state, &mut ram, game.title, 10.0);
+    assert!(state.spot().is_some());
+    state.forget();
+    assert_eq!(state.spot(), None);
+
+    tick(&mut state, &mut ram, game.title, 12.0);
+    assert!(state.spot().is_some());
+    state.forget();
+    tick(&mut state, &mut ram, 0, 14.0);
+    assert_eq!(state.spot(), None);
+}
+
 #[test]
 fn unsupported_spot_addresses_are_not_guessed() {
     for key in [

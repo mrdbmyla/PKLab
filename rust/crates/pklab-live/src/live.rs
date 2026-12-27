@@ -199,6 +199,7 @@ pub struct State {
     held_at: f64,
     clock: Option<(u8, u8)>,
     pub ctr: ctr::Reader,
+    spot: Option<ctr::Spot>,
     shifts: BTreeMap<&'static str, u8>,
     owned: Option<(BTreeSet<u16>, f64)>,
     alone: Option<f64>,
@@ -366,6 +367,7 @@ impl State {
             held_at: 0.0,
             clock: None,
             ctr: ctr::Reader::default(),
+            spot: None,
             shifts: BTreeMap::new(),
             owned: None,
             alone: None,
@@ -384,10 +386,19 @@ impl State {
         };
         self.watch = Watch::default();
         self.ctr = ctr::Reader::default();
+        self.lose_spot();
         self.held = (None, None);
         self.held_at = 0.0;
         self.owned = None;
         self.alone = None;
+    }
+
+    pub fn spot(&self) -> Option<ctr::Spot> {
+        self.spot
+    }
+
+    pub fn lose_spot(&mut self) {
+        self.spot = None;
     }
 
     pub fn redraw(&mut self) {
@@ -683,6 +694,7 @@ impl State {
             season: None,
             ..*settings
         };
+        self.lose_spot();
         let Some((game, found)) = self.ctr.watch(title, now) else {
             return;
         };
@@ -692,6 +704,7 @@ impl State {
         let Some(snapshot) = self.ctr.snapshot(memory, now) else {
             return;
         };
+        self.spot = self.ctr.spot(memory);
         let begun = snapshot.zone.is_some_and(|zone| zone != 0);
         self.follow_run(begun && snapshot.party.is_empty(), now);
         let players = players(snapshot.party, settings);

@@ -699,7 +699,9 @@ impl Drop for Live {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-        locked(&self.room.state).tracker.save(true, unix_now());
+        let mut state = locked(&self.room.state);
+        state.lose_spot();
+        state.tracker.save(true, unix_now());
     }
 }
 
@@ -709,6 +711,8 @@ mod tests {
     use crate::{Cartridge, Core, Game};
     use pklab_emu::{Emulator, Error, Frame};
     use pklab_live::ctr::Memory;
+    use pklab_live::live::{Odds, Place, Throw};
+    use pklab_live::maps::SharedBundle;
     use pklab_save::pk::pk6_encrypt;
 
     const BASE: u32 = 0x0800_0000;
@@ -845,6 +849,58 @@ mod tests {
         game_writes(link, event, &[0, 0x3D, 0x80, 8]);
         assert_eq!(faint_in(link, &ids(&[7])), Some(ids(&[])));
         assert_eq!(hp(), stats(7, 40));
+    }
+
+    struct Silent;
+
+    impl Host for Silent {
+        fn gen2_map(&mut self, _: &str, _: Place, _: u8) -> Result<Option<SharedBundle>, String> {
+            Ok(None)
+        }
+
+        fn gen3_map(&mut self, _: &str, _: Place) -> Result<Option<SharedBundle>, String> {
+            Ok(None)
+        }
+
+        fn odds(&mut self, _: &Throw) -> Result<Odds, String> {
+            Err(String::new())
+        }
+
+        fn log(&mut self, _: &str) {}
+    }
+
+    #[test]
+    fn a_3ds_position_is_no_longer_told_once_the_following_stops() {
+        let event = 0x08C6_701C;
+        let state: Vec<u8> = [4, 0x20, 0, 0, 0, 0, 0, 0, 0, event, 0, 0, 0x5544]
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        let mut place = vec![0; 28];
+        place[0] = 6;
+        let game = started(vec![
+            (PARTY, vec![0; 6 * SLOT]),
+            (event - 0x20, state),
+            (0x08C6_7180, place),
+        ]);
+        let folder = tempfile::tempdir().unwrap();
+        let state = State::new(pklab_live::tracker::Tracker::new(folder.path()));
+        let live = Live::start(
+            game.link(),
+            state,
+            Box::new(Silent),
+            Setup::default(),
+            &folder.path().join("multi_exp.json"),
+        )
+        .unwrap();
+        let glance = live.glance();
+        let end = Instant::now() + Duration::from_secs(10);
+        while glance.with_state(|state| state.spot()).is_none() {
+            assert!(Instant::now() < end);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        drop(live);
+        assert_eq!(glance.with_state(|state| state.spot()), None);
     }
 
     fn game_writes(link: &Link, at: u32, new: &[u8]) {
