@@ -15,6 +15,17 @@ fn console(folder: &TempDir) -> Nintendo3Ds {
 }
 
 #[test]
+fn avatar_accepts_only_the_pinned_mail_image() {
+    let image = include_bytes!("../oras/avatar.bin");
+    assert!(super::avatar_matches(image));
+    let mut changed = image.to_vec();
+    changed[0] ^= 1;
+    assert!(!super::avatar_matches(&changed));
+    assert!(!super::avatar_matches(&image[..252]));
+    assert!(!super::avatar_matches(&[0; 0x9FD]));
+}
+
+#[test]
 fn what_is_loaded_must_still_be_the_expected_build() {
     let folder = TempDir::new().unwrap();
     let mut core = console(&folder);

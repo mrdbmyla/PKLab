@@ -149,6 +149,56 @@ fn mod_file(data_dir: &Path, title: u64) -> Option<PathBuf> {
     places.find(|path| !matches!(path.try_exists(), Ok(false)))
 }
 
+fn avatar_matches(image: &[u8]) -> bool {
+    image.len() <= 0x9FC
+        && image.get(252..260) == Some(b"PKLM\x01\x00\x03\x00")
+        && Sha256::digest(image)[..]
+            == [
+                0x37, 0xe9, 0xcc, 0xde, 0x7b, 0x5c, 0x59, 0xf0, 0x07, 0x06, 0x9a, 0x81, 0x0b, 0x12,
+                0x11, 0x4b, 0x18, 0x6b, 0xf1, 0x52, 0x77, 0x61, 0xfc, 0x23, 0x9e, 0x07, 0xd3, 0x52,
+                0x04, 0x36, 0x41, 0x57,
+            ]
+}
+
+pub fn open_avatar(rom: &Path, options: Options) -> Result<Nintendo3Ds, Refusal> {
+    use zakuro_core::memory::MemoryState;
+    const STATE: u32 = 0x006A_F000;
+    const HOOK: u32 = 0x0010_8A48;
+    const ENTRY: u32 = 0x0057_9604;
+    let image = include_bytes!("oras/avatar.bin");
+    if !avatar_matches(image) {
+        return Err(Refusal::Code);
+    }
+    let mut core = open(rom, options, &ORAS_RUBY)?;
+    let memory = &mut core.system.memory;
+    if memory.mapping_at(STATE).is_some() {
+        return Err(Refusal::Layout);
+    }
+    let block = memory
+        .phys
+        .allocate_top(core.system.kernel.memory_region, 4096)
+        .ok_or(Refusal::Layout)?;
+    if !memory.zero_physical(block.addr, 4096) {
+        return Err(Refusal::Layout);
+    }
+    memory.map(
+        STATE,
+        block.addr,
+        4096,
+        Permission::RW,
+        MemoryState::Private,
+    );
+    let branch = (0xEA00_0000 | ((ENTRY - HOOK - 8) >> 2)).to_le_bytes();
+    core.write(ENTRY, image);
+    core.write(HOOK, &branch);
+    for (address, bytes) in [(ENTRY, image.as_slice()), (HOOK, branch.as_slice())] {
+        if read(&mut core, address, bytes.len() as u64).as_deref() != Some(bytes) {
+            return Err(Refusal::Image(address));
+        }
+    }
+    Ok(core)
+}
+
 fn unpacked_size(title: &Title) -> Option<usize> {
     let raw = title.exefs_file(".code")?;
     if title.exheader.compress_code {

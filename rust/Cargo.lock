@@ -2924,6 +2924,7 @@ dependencies = [
  "pklab-rom",
  "pklab-save",
  "pklab-wire",
+ "png 0.17.16",
  "proptest",
  "serde_json",
  "sha2 0.10.9",
