@@ -2953,6 +2953,7 @@ dependencies = [
  "rgba-core",
  "rgba-gb",
  "rgba-gba",
+ "sha2 0.10.9",
  "tempfile",
  "zakuro-common",
  "zakuro-core",

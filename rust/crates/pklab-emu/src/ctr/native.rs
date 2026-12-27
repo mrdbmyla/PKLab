@@ -1,11 +1,16 @@
 use super::{patch_beside, Nintendo3Ds, Options};
 use crate::{Emulator, Error};
+use sha2::{Digest, Sha256};
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
+use zakuro_core::memory::Permission;
 use zakuro_core::mods;
+use zakuro_fs::ncch::ExHeader;
+use zakuro_fs::{lz77, Title};
 
-const PAGE: u32 = 0x1000;
-const MODS: [&str; 7] = [
+const PAGE: u64 = 0x1000;
+const LARGEST: u64 = 64 << 20;
+const MODS: [&str; 9] = [
     "code.bin",
     "code.ips",
     "code.bps",
@@ -13,17 +18,33 @@ const MODS: [&str; 7] = [
     "exefs/code.ips",
     "exefs/code.bps",
     "exheader.bin",
+    "romfs",
+    "romfs_ext",
 ];
 
 pub struct Build {
     pub title: u64,
     pub text: [u32; 3],
+    pub rodata: [u32; 3],
+    pub data: [u32; 3],
+    pub bss: u32,
+    pub code_size: u32,
+    pub sha256: [u8; 32],
     pub words: &'static [(u32, u32)],
 }
 
 pub const ORAS_RUBY: Build = Build {
     title: 0x0004_0000_0011_C400,
     text: [0x0010_0000, 0x47A, 0x0047_9604],
+    rodata: [0x0057_A000, 0x72, 0x0007_1A14],
+    data: [0x005E_C000, 0x44, 0x0004_39F4],
+    bss: 0x0007_EC2C,
+    code_size: 0x0053_0000,
+    sha256: [
+        0xD5, 0x87, 0xC9, 0x8A, 0xC5, 0xC4, 0xDE, 0xDA, 0xCF, 0x9B, 0xE4, 0xBA, 0xF2, 0xD6, 0xB7,
+        0xD1, 0x01, 0x69, 0xE6, 0xA6, 0x3F, 0x8B, 0xC3, 0x5B, 0x13, 0x20, 0x02, 0xCC, 0x27, 0xBC,
+        0x1A, 0x37,
+    ],
     words: &[
         (0x0014_E348, 0xE59F_0004),
         (0x0014_E34C, 0xE590_0000),
@@ -37,14 +58,59 @@ pub const ORAS_RUBY: Build = Build {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
     Unreadable,
+    Profile,
     Title,
     Layout,
+    Code,
+    Cheats,
+    Layer,
     Mod(PathBuf),
     Image(u32),
     Open(Error),
 }
 
+impl Build {
+    fn segments(&self) -> [[u32; 3]; 3] {
+        [self.text, self.rodata, self.data]
+    }
+
+    fn mapped(&self) -> u64 {
+        let pages = self.segments().map(|[_, pages, _]| u64::from(pages));
+        pages.iter().sum::<u64>() * PAGE
+    }
+
+    fn is_complete(&self) -> bool {
+        let fits = |[address, pages, size]: [u32; 3]| {
+            let room = u64::from(pages) * PAGE;
+            size > 0 && u64::from(size) <= room && u64::from(address) + room <= u64::from(u32::MAX)
+        };
+        let [address, _, size] = self.data.map(u64::from);
+        self.title != 0
+            && !self.words.is_empty()
+            && self.sha256 != [0; 32]
+            && self.segments().into_iter().all(fits)
+            && self.code_size > 0
+            && u64::from(self.code_size) <= self.mapped()
+            && self.mapped() <= LARGEST
+            && u64::from(self.bss) <= LARGEST
+            && address + size + u64::from(self.bss) <= u64::from(u32::MAX)
+    }
+
+    fn describes(&self, header: &ExHeader) -> bool {
+        let segments = [header.text, header.rodata, header.data]
+            .map(|segment| [segment.address, segment.num_pages, segment.size]);
+        segments == self.segments() && header.bss_size == self.bss
+    }
+
+    fn matches(&self, code: &[u8]) -> bool {
+        code.len() as u64 == u64::from(self.code_size) && Sha256::digest(code)[..] == self.sha256
+    }
+}
+
 pub fn open(rom: &Path, options: Options, build: &Build) -> Result<Nintendo3Ds, Refusal> {
+    if !build.is_complete() {
+        return Err(Refusal::Profile);
+    }
     let title = catch_unwind(|| zakuro_fs::Title::load(rom))
         .ok()
         .and_then(Result::ok)
@@ -52,16 +118,26 @@ pub fn open(rom: &Path, options: Options, build: &Build) -> Result<Nintendo3Ds, 
     if title.program_id() != build.title {
         return Err(Refusal::Title);
     }
-    let text = title.exheader.text;
-    if [text.address, text.num_pages, text.size] != build.text {
+    if !build.describes(&title.exheader) {
         return Err(Refusal::Layout);
     }
-    drop(title);
+    if unpacked_size(&title) != Some(build.code_size as usize) {
+        return Err(Refusal::Code);
+    }
+    let code = catch_unwind(|| title.code())
+        .ok()
+        .and_then(Result::ok)
+        .ok_or(Refusal::Unreadable)?;
+    if !build.matches(&code) {
+        return Err(Refusal::Code);
+    }
+    drop((title, code));
     let data_dir = std::path::absolute(&options.data_dir)
         .map_err(|error| Refusal::Open(Error::Storage(error.to_string())))?;
     let folder = mods::dir(&data_dir, build.title);
     let mut places = MODS.iter().map(|name| folder.join(name));
-    if let Some(path) = patch_beside(rom).or_else(|| places.find(|path| path.exists())) {
+    let found = |path: &PathBuf| !matches!(path.try_exists(), Ok(false));
+    if let Some(path) = patch_beside(rom).or_else(|| places.find(found)) {
         return Err(Refusal::Mod(path));
     }
     let mut console = Nintendo3Ds::open(rom, options).map_err(Refusal::Open)?;
@@ -69,22 +145,88 @@ pub fn open(rom: &Path, options: Options, build: &Build) -> Result<Nintendo3Ds, 
     Ok(console)
 }
 
+fn unpacked_size(title: &Title) -> Option<usize> {
+    let raw = title.exefs_file(".code")?;
+    if title.exheader.compress_code {
+        lz77::decompressed_size(raw).ok()
+    } else {
+        Some(raw.len())
+    }
+}
+
+fn read(console: &mut Nintendo3Ds, address: u32, size: u64) -> Option<Vec<u8>> {
+    let mut found = vec![0; usize::try_from(size).ok()?];
+    if size > 0 && !console.is_mapped(address, found.len()) {
+        return None;
+    }
+    console.read(address, &mut found);
+    Some(found)
+}
+
 fn check(console: &mut Nintendo3Ds, build: &Build) -> Result<(), Refusal> {
+    if console.title_id() != build.title {
+        return Err(Refusal::Title);
+    }
+    let title = console.system.title.as_ref().ok_or(Refusal::Layout)?;
+    if !build.describes(&title.exheader) {
+        return Err(Refusal::Layout);
+    }
+    if title.layered.is_some() {
+        return Err(Refusal::Layer);
+    }
+    let permissions = [Permission::RX, Permission::READ, Permission::RW];
+    let mut code = Vec::new();
+    for ([address, pages, _], permission) in build.segments().into_iter().zip(permissions) {
+        let size = u64::from(pages) * PAGE;
+        let mut mappings = console.system.memory.mappings();
+        let is_there = mappings.any(|mapping| {
+            mapping.base == address
+                && u64::from(mapping.size) == size
+                && mapping.permission == permission
+        });
+        if !is_there {
+            return Err(Refusal::Layout);
+        }
+        drop(mappings);
+        code.extend(read(console, address, size).ok_or(Refusal::Layout)?);
+    }
+    let (image, rest) = code
+        .split_at_checked(build.code_size as usize)
+        .ok_or(Refusal::Profile)?;
+    if !build.matches(image) || rest.iter().any(|&byte| byte != 0) {
+        return Err(Refusal::Code);
+    }
     for &(address, word) in build.words {
-        let mut found = [0; 4];
-        let mapped = console.is_mapped(address, found.len());
-        console.read(address, &mut found);
-        if !mapped || u32::from_le_bytes(found) != word {
+        if read(console, address, 4).is_none_or(|found| found != word.to_le_bytes()) {
             return Err(Refusal::Image(address));
         }
     }
     let [address, pages, size] = build.text;
-    let hole = address + size;
-    let mut found = vec![0xFF; (pages * PAGE).saturating_sub(size) as usize];
-    let mapped = console.is_mapped(hole, found.len());
-    console.read(hole, &mut found);
-    if !mapped || found.iter().any(|&byte| byte != 0) {
-        return Err(Refusal::Image(hole));
+    check_empty(
+        console,
+        address + size,
+        u64::from(pages) * PAGE - u64::from(size),
+    )?;
+    let [address, pages, size] = build.data.map(u64::from);
+    let slack = (pages * PAGE - size).min(u64::from(build.bss));
+    check_empty(console, (address + size) as u32, slack)?;
+    let start = address + pages * PAGE;
+    let past = (address + size + u64::from(build.bss)).saturating_sub(start);
+    check_empty(console, start as u32, past.next_multiple_of(PAGE))?;
+    if console.system.cheats.iter().any(|cheat| cheat.enabled) {
+        return Err(Refusal::Cheats);
     }
     Ok(())
 }
+
+fn check_empty(console: &mut Nintendo3Ds, address: u32, size: u64) -> Result<(), Refusal> {
+    let is_empty = read(console, address, size).is_some_and(|found| found.iter().all(|&b| b == 0));
+    is_empty.then_some(()).ok_or(Refusal::Image(address))
+}
+
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../tests/native_rom/mod.rs"]
+mod native_rom;
+#[cfg(test)]
+mod tests;
