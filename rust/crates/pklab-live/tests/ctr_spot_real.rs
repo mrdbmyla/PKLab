@@ -229,6 +229,40 @@ fn spot(
     Some(found)
 }
 
+fn vertical_pulses(core: &mut Nintendo3Ds, reader: &Reader, mut frame: u32, trace: &mut OrTrace) {
+    let (_, start, _) = trace.previous.expect("RO: missing RIGHT release");
+    assert_eq!(start.zone, 14, "RO: unexpected zone before repositioning");
+    for (keys, input, duration) in [
+        (key::LEFT, "LEFT reposition", 60),
+        (key::UP, "UP pulse", 18),
+        (key::DOWN, "DOWN pulse", 18),
+    ] {
+        let mut resting = None;
+        for elapsed in 1..=duration + 60 {
+            core.run_frame(if elapsed <= duration { keys } else { 0 });
+            frame += 1;
+            assert!(!core.is_stopped(), "RO stopped at frame {frame}");
+            assert_or_text_padding_empty(core, frame);
+            if elapsed != duration && elapsed != duration + 48 && elapsed != duration + 60 {
+                continue;
+            }
+            let state = format!("{input} held={duration} idle={}", elapsed - duration);
+            let found = spot(core, reader, frame, trace, &state)
+                .unwrap_or_else(|| panic!("RO: no spot at {frame} ({state})"));
+            assert_eq!(found.zone, 14, "RO: left zone 14 at {frame} ({state})");
+            if elapsed > duration {
+                if let Some(previous) = resting {
+                    assert_eq!(found, previous, "RO: position not stable after {input}");
+                    if keys == key::LEFT {
+                        assert_eq!(found.point, [603.0, 20.0, 459.0], "RO: unexpected start");
+                    }
+                }
+                resting = Some(found);
+            }
+        }
+    }
+}
+
 fn assert_or_text_padding_empty(core: &mut Nintendo3Ds, frame: u32) {
     assert!(
         core.is_mapped(OR_TEXT_PADDING, OR_TEXT_PADDING_SIZE),
@@ -420,6 +454,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
             trace.opposite,
             "RO: no LEFT then RIGHT with opposite X deltas in the same zone"
         );
+        vertical_pulses(&mut core, &reader, frame_number, &mut trace);
     }
     let moved = moved.unwrap_or_else(|| {
         dump_state(&mut core, game, 0);
