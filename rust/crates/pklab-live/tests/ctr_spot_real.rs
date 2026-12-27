@@ -213,14 +213,11 @@ impl TableProbe {
             let b = u16::from_le_bytes(mapped(core, field(row, 0xC, 2)));
             rows.push((a, b));
         }
-        let transition = self.zones.last() != Some(&zone);
-        if transition {
+        if self.zones.last() != Some(&zone) {
             self.zones.push(zone);
         }
         for (i, &(a, b)) in rows.iter().enumerate() {
-            if transition || self.previous.get(i) != Some(&(a, b)) {
-                println!("MMM[{i}] +4={a:#010X} +C={b:#06X}");
-            }
+            println!("MMM[{i}] +4={a:#010X} +C={b:#06X}");
         }
         if !self.previous.is_empty() {
             println!("MMM raw pairs identical={}", self.previous == rows);
