@@ -102,6 +102,43 @@ fn patch(folder: &Path, offset: u8, word: u32) {
     write(folder.join("code.ips"), ips).unwrap();
 }
 
+fn bps_number(mut value: usize, out: &mut Vec<u8>) {
+    loop {
+        let byte = (value & 0x7F) as u8;
+        value >>= 7;
+        if value == 0 {
+            out.push(byte | 0x80);
+            return;
+        }
+        out.push(byte);
+        value -= 1;
+    }
+}
+
+fn bps(source: &[u8], offset: usize, replacement: &[u8]) -> Vec<u8> {
+    let mut target = source.to_vec();
+    target[offset..offset + replacement.len()].copy_from_slice(replacement);
+    let mut patch = b"BPS1".to_vec();
+    bps_number(source.len(), &mut patch);
+    bps_number(target.len(), &mut patch);
+    bps_number(0, &mut patch);
+    bps_number((offset - 1) << 2, &mut patch);
+    bps_number(((replacement.len() - 1) << 2) | 1, &mut patch);
+    patch.extend_from_slice(replacement);
+    let after = source.len() - offset - replacement.len();
+    bps_number((after - 1) << 2, &mut patch);
+    let mut crc = flate2::Crc::new();
+    crc.update(source);
+    patch.extend_from_slice(&crc.sum().to_le_bytes());
+    let mut crc = flate2::Crc::new();
+    crc.update(&target);
+    patch.extend_from_slice(&crc.sum().to_le_bytes());
+    let mut crc = flate2::Crc::new();
+    crc.update(&patch);
+    patch.extend_from_slice(&crc.sum().to_le_bytes());
+    patch
+}
+
 fn beside(rom: &Path) -> PathBuf {
     let mut name = rom.as_os_str().to_owned();
     name.push(".exefsdir");
@@ -139,6 +176,27 @@ fn a_mod_of_the_console_stays_on_top_of_the_patch_of_the_rom() {
     let kept = read(manual.join("code.ips")).unwrap();
     assert_eq!(loaded(&rom, data.path())[0], 0x3333_3333);
     assert_eq!(read(manual.join("code.ips")).unwrap(), kept);
+}
+
+#[test]
+fn a_bps_code_mod_is_loaded_from_the_console_data_dir() {
+    let (made, plain, data) = (
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+        TempDir::new().unwrap(),
+    );
+    let rom = rom(&made, TITLE);
+    let source: Vec<u8> = COUNT.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let replacement = 0x1111_1111u32.to_le_bytes();
+    let mod_dir = data.path().join("mods").join(format!("{TITLE:016X}"));
+    create_dir_all(&mod_dir).unwrap();
+    write(mod_dir.join("code.bps"), bps(&source, 20, &replacement)).unwrap();
+
+    let mut patched = Nintendo3Ds::open(&rom, options(data.path())).unwrap();
+    assert_eq!(word(&mut patched, CODE + 20), 0x1111_1111);
+
+    let mut unpatched = Nintendo3Ds::open(&rom, options(plain.path())).unwrap();
+    assert_eq!(word(&mut unpatched, CODE + 20), COUNT[5]);
 }
 
 #[test]
