@@ -1,4 +1,4 @@
-use pklab_emu::ctr::{Nintendo3Ds, Options};
+use pklab_emu::ctr::{native, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator};
 use pklab_live::ctr::{Game, Memory, Reader, Span, Spot};
 use std::path::{Path, PathBuf};
@@ -52,6 +52,31 @@ const OR_TITLE: u64 = 0x0004_0000_0011_C400;
 const OR_TEXT_PADDING: u32 = 0x0057_9604;
 const OR_TEXT_PADDING_SIZE: usize = 0x9FC;
 
+fn heap_field(base: u32, offset: i32, size: u32) -> Option<u32> {
+    let heap = 0x0800_0000..0x1000_0000;
+    let at = base.checked_add_signed(offset)?;
+    let end = at.checked_add(size)?;
+    (base.is_multiple_of(4) && heap.contains(&base) && heap.contains(&at) && end <= heap.end)
+        .then_some(at)
+}
+
+#[test]
+fn or_heap_fields_require_aligned_pointers_and_a_complete_span() {
+    assert_eq!(heap_field(0x08C6_A894, -0xE2, 2), Some(0x08C6_A7B2));
+    assert_eq!(heap_field(0x0FFF_FFFC, 0, 4), Some(0x0FFF_FFFC));
+    for (base, offset, size) in [
+        (0, 0, 4),
+        (0x0800_0002, 0, 4),
+        (0x0800_0000, -2, 2),
+        (0x1000_0000, -4, 4),
+        (0x0FFF_FFFC, 2, 4),
+        (0x0800_0000, i32::MIN, 4),
+        (0x0800_0000, 0, u32::MAX),
+    ] {
+        assert_eq!(heap_field(base, offset, size), None);
+    }
+}
+
 struct Live<'a>(&'a mut Nintendo3Ds);
 
 impl Memory for Live<'_> {
@@ -84,8 +109,48 @@ fn save(root: &Path, title: u64) -> PathBuf {
         .join("data/00000001/main")
 }
 
-fn spot(core: &mut Nintendo3Ds, reader: &Reader) -> Option<Spot> {
-    reader.spot(&mut Live(core))
+fn mapped<const N: usize>(core: &mut Nintendo3Ds, at: u32) -> [u8; N] {
+    assert!(core.is_mapped(at, N), "unmapped: {at:#010X} size {N}");
+    let mut bytes = [0; N];
+    Emulator::read(core, at, &mut bytes);
+    bytes
+}
+
+fn field(base: u32, offset: i32, size: u32) -> u32 {
+    heap_field(base, offset, size)
+        .unwrap_or_else(|| panic!("invalid heap field: {base:#010X} {offset:+} size {size}"))
+}
+
+fn pointer(core: &mut Nintendo3Ds, name: &str, at: u32) -> u32 {
+    let value = u32::from_le_bytes(mapped(core, at));
+    println!("{name}={value:#010X}");
+    assert!(core.is_mapped(field(value, 0, 4), 4), "unmapped {name}");
+    value
+}
+
+fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) {
+    println!("RO frame={frame} reader={expected:?}");
+    let gs = pointer(core, "GS", 0x0062_F7C4);
+    let gm = pointer(core, "GM", field(gs, 0x1C, 4));
+    pointer(core, "FM", field(gs, 0x48, 4));
+    pointer(core, "MMM", field(gm, 0x20, 4));
+    let p = field(gm, 0x124, 4);
+    assert_eq!(p, 0x08C6_A894, "unexpected P={p:#010X}");
+    assert!(core.is_mapped(p, 4));
+    let zone = u16::from_le_bytes(mapped(core, field(p, -0xE2, 2)));
+    let xyz = mapped::<12>(core, field(p, -0xD4, 12));
+    let point = std::array::from_fn(|i| f32::from_le_bytes(xyz[i * 4..][..4].try_into().unwrap()));
+    let raw = u16::from_le_bytes(mapped(core, field(p, 2, 2)));
+    println!("P={p:#010X} zone={zone} xyz={point:?} raw16(P+2)={raw:#06X}");
+    assert_eq!(Spot { zone, point }, expected, "RO frame {frame}");
+}
+
+fn spot(core: &mut Nintendo3Ds, reader: &Reader, frame: u32) -> Option<Spot> {
+    let found = reader.spot(&mut Live(core))?;
+    if core.title_id() == OR_TITLE {
+        observe_or(core, frame, found);
+    }
+    Some(found)
 }
 
 fn assert_or_text_padding_empty(core: &mut Nintendo3Ds, frame: u32) {
@@ -102,20 +167,15 @@ fn assert_or_text_padding_empty(core: &mut Nintendo3Ds, frame: u32) {
 }
 
 fn dump_state(core: &mut Nintendo3Ds, game: &Game, frame: u32) {
-    let mut event = [0; 0x34];
-    let mut zone = [0; 2];
-    let mut point = [0; 12];
-    Emulator::read(core, game.event - 0x20, &mut event);
-    Emulator::read(core, game.zone, &mut zone);
     let position = match game.key {
         "POKEMON Y" => 0x08C6_7190,
         "POKEMON OR" => 0x08C6_A7C0,
         _ => return,
     };
-    Emulator::read(core, position, &mut point);
+    let raw = Live(core).read(&[(game.event - 0x20, 0x34), (game.zone, 2), (position, 12)]);
     let errors = core.take_errors();
     println!(
-        "{frame}: stopped={} event={event:?} zone={zone:?} point={point:?} errors={errors:?}",
+        "{frame}: stopped={} event/zone/point={raw:?} errors={errors:?}",
         core.is_stopped()
     );
 }
@@ -155,14 +215,15 @@ fn verify(title: u64, key_name: &str, file: &str) {
     let save_path = save(root, title);
     let saved = std::fs::read(&save_path).unwrap();
     let sandbox = TempDir::new_in(root).unwrap();
-    let mut core = Nintendo3Ds::open(
-        &rom,
-        Options {
-            gpu: false,
-            ..Options::new(sandbox.path())
-        },
-    )
-    .unwrap();
+    let options = Options {
+        gpu: false,
+        ..Options::new(sandbox.path())
+    };
+    let mut core = if title == OR_TITLE {
+        native::open(&rom, options, &native::ORAS_RUBY).unwrap()
+    } else {
+        Nintendo3Ds::open(&rom, options).unwrap()
+    };
     assert_eq!(core.title_id(), title);
     let format: [u8; 16] = std::fs::read(save_path.parent().unwrap().with_extension("metadata"))
         .unwrap()
@@ -189,7 +250,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
             "{key_name}: emulator stopped at frame {frame}"
         );
         if frame >= 2_400 && frame % 15 == 0 {
-            if let Some(found) = spot(&mut core, &reader) {
+            if let Some(found) = spot(&mut core, &reader, frame_number) {
                 println!("{key_name}: first candidate spot at frame {frame}");
                 first = Some(found);
                 break;
@@ -223,7 +284,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
         }
         println!(
             "{key_name} after direction {direction:#x}: {:?}",
-            spot(&mut core, &reader)
+            spot(&mut core, &reader, frame_number)
         );
         for frame in 0..240 {
             core.run_frame(0);
@@ -232,7 +293,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
                 assert_or_text_padding_empty(&mut core, frame_number);
             }
             if frame % 12 == 0 {
-                if let Some(found) = spot(&mut core, &reader) {
+                if let Some(found) = spot(&mut core, &reader, frame_number) {
                     if found.zone != first.zone || found.point != first.point {
                         moved = Some(found);
                         break;
