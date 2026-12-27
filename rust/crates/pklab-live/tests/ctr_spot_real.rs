@@ -67,16 +67,25 @@ fn or_pair_needs_movement_in_one_zone_even_if_raw_does_not_change() {
         zone: 14,
         point: [675.0, 20.0, 495.0],
     };
-    trace.record(1, spot, 1);
+    trace.record(1, spot, 1, "idle");
     spot.zone = 266;
     spot.point = [279.0, 2.8, 441.0];
-    trace.record(2, spot, 0);
+    trace.record(2, spot, 0, "LEFT");
     assert!(!trace.paired);
-    trace.record(3, spot, 1);
+    trace.record(3, spot, 1, "idle");
     assert!(!trace.paired);
     spot.point[0] += 18.0;
-    trace.record(4, spot, 1);
+    trace.record(4, spot, 1, "RIGHT");
     assert!(trace.paired);
+    assert!(!trace.opposite);
+    spot.point[0] -= 18.0;
+    trace.record(5, spot, 1, "LEFT");
+    spot.point[0] += 1.0;
+    trace.record(6, spot, 1, "idle");
+    assert!(!trace.opposite);
+    spot.point[0] += 17.0;
+    trace.record(7, spot, 1, "RIGHT");
+    assert!(trace.opposite);
 }
 
 #[test]
@@ -151,25 +160,39 @@ fn pointer(core: &mut Nintendo3Ds, name: &str, at: u32) -> u32 {
 struct OrTrace {
     previous: Option<(u32, Spot, u16)>,
     paired: bool,
+    left: bool,
+    opposite: bool,
 }
 
 impl OrTrace {
-    fn record(&mut self, frame: u32, spot: Spot, raw: u16) {
+    fn record(&mut self, frame: u32, spot: Spot, raw: u16, input: &str) {
+        println!(
+            "RO frame={frame} input={input} zone={} xyz={:?} raw16(P+2)={raw:#06X}",
+            spot.zone, spot.point
+        );
         let Some((before, last, old)) = self.previous.replace((frame, spot, raw)) else {
             return;
         };
         if last.zone != spot.zone {
+            self.left = false;
+            self.opposite = false;
             println!(
                 "RO transition frames {before}->{frame}: {} -> {}",
                 last.zone, spot.zone
             );
-        } else if last.point != spot.point && !self.paired {
+        } else if last.point != spot.point {
             let delta: [f32; 3] = std::array::from_fn(|i| spot.point[i] - last.point[i]);
             println!(
                 "RO same zone={} frames {before}->{frame}: xyz={:?} -> {:?} raw16(P+2)={old:#06X} -> {raw:#06X} delta={delta:?}",
                 spot.zone, last.point, spot.point
             );
             self.paired = true;
+            if input == "LEFT" && delta[0] < 0.0 {
+                self.left = true;
+            }
+            if input == "RIGHT" && self.left && delta[0] > 0.0 {
+                self.opposite = true;
+            }
         }
     }
 }
@@ -187,15 +210,21 @@ fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) -> u16 {
     let xyz = mapped::<12>(core, field(p, -0xD4, 12));
     let point = std::array::from_fn(|i| f32::from_le_bytes(xyz[i * 4..][..4].try_into().unwrap()));
     let raw = u16::from_le_bytes(mapped(core, field(p, 2, 2)));
-    println!("P={p:#010X} zone={zone} xyz={point:?} raw16(P+2)={raw:#06X}");
+    println!("P={p:#010X}");
     assert_eq!(Spot { zone, point }, expected, "RO frame {frame}");
     raw
 }
 
-fn spot(core: &mut Nintendo3Ds, reader: &Reader, frame: u32, trace: &mut OrTrace) -> Option<Spot> {
+fn spot(
+    core: &mut Nintendo3Ds,
+    reader: &Reader,
+    frame: u32,
+    trace: &mut OrTrace,
+    input: &str,
+) -> Option<Spot> {
     let found = reader.spot(&mut Live(core))?;
     if core.title_id() == OR_TITLE {
-        trace.record(frame, found, observe_or(core, frame, found));
+        trace.record(frame, found, observe_or(core, frame, found), input);
     }
     Some(found)
 }
@@ -298,7 +327,7 @@ fn verify(title: u64, key_name: &str, file: &str) {
             "{key_name}: emulator stopped at frame {frame}"
         );
         if frame >= 2_400 && frame % 15 == 0 {
-            if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace) {
+            if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace, "idle") {
                 println!("{key_name}: first candidate spot at frame {frame}");
                 first = Some(found);
                 break;
@@ -322,7 +351,12 @@ fn verify(title: u64, key_name: &str, file: &str) {
     );
 
     let mut moved = None;
-    for direction in [key::UP, key::DOWN, key::LEFT, key::RIGHT] {
+    for (direction, input) in [
+        (key::UP, "UP"),
+        (key::DOWN, "DOWN"),
+        (key::LEFT, "LEFT"),
+        (key::RIGHT, "RIGHT"),
+    ] {
         for _ in 0..60 {
             core.run_frame(direction);
             frame_number += 1;
@@ -332,8 +366,30 @@ fn verify(title: u64, key_name: &str, file: &str) {
         }
         println!(
             "{key_name} after direction {direction:#x}: {:?}",
-            spot(&mut core, &reader, frame_number, &mut trace)
+            spot(&mut core, &reader, frame_number, &mut trace, input)
         );
+        if title == OR_TITLE && matches!(direction, key::LEFT | key::RIGHT) {
+            let mut resting = None;
+            for elapsed in 1..=60 {
+                core.run_frame(0);
+                frame_number += 1;
+                assert_or_text_padding_empty(&mut core, frame_number);
+                assert!(!core.is_stopped(), "RO stopped at frame {frame_number}");
+                if matches!(elapsed, 48 | 60) {
+                    let state = format!("idle+{elapsed} after {input}");
+                    let found = spot(&mut core, &reader, frame_number, &mut trace, &state)
+                        .unwrap_or_else(|| panic!("RO: no spot at {frame_number} ({state})"));
+                    if let Some(previous) = resting {
+                        assert_eq!(found, previous, "RO: position not stable after {input}");
+                    }
+                    resting = Some(found);
+                    if found != first {
+                        moved.get_or_insert(found);
+                    }
+                }
+            }
+            continue;
+        }
         for frame in 0..240 {
             core.run_frame(0);
             frame_number += 1;
@@ -341,24 +397,28 @@ fn verify(title: u64, key_name: &str, file: &str) {
                 assert_or_text_padding_empty(&mut core, frame_number);
             }
             if frame % 12 == 0 {
-                if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace) {
+                if let Some(found) = spot(&mut core, &reader, frame_number, &mut trace, "idle") {
                     if found.zone != first.zone || found.point != first.point {
                         moved.get_or_insert(found);
-                        if title != OR_TITLE || trace.paired {
+                        if title != OR_TITLE {
                             break;
                         }
                     }
                 }
             }
         }
-        if moved.is_some() && (title != OR_TITLE || trace.paired) {
+        if moved.is_some() && title != OR_TITLE {
             break;
         }
     }
     if title == OR_TITLE {
         assert!(
             trace.paired,
-            "RO: no two distinct positions in one zone after four directions (1,200 movement frames)"
+            "RO: no two distinct positions in one zone after four directions"
+        );
+        assert!(
+            trace.opposite,
+            "RO: no LEFT then RIGHT with opposite X deltas in the same zone"
         );
     }
     let moved = moved.unwrap_or_else(|| {
@@ -370,17 +430,18 @@ fn verify(title: u64, key_name: &str, file: &str) {
         );
         panic!("{key_name}: spot did not change after movement")
     });
-    println!(
-        "{key_name} first change from initial zone={}: zone={} point={:?} delta={:?}",
-        first.zone,
-        moved.zone,
-        moved.point,
-        [
-            moved.point[0] - first.point[0],
-            moved.point[1] - first.point[1],
-            moved.point[2] - first.point[2],
-        ]
-    );
+    if title != OR_TITLE {
+        println!(
+            "{key_name} moved: zone={} point={:?} delta={:?}",
+            moved.zone,
+            moved.point,
+            [
+                moved.point[0] - first.point[0],
+                moved.point[1] - first.point[1],
+                moved.point[2] - first.point[2],
+            ]
+        );
+    }
     drop(core);
     assert_eq!(std::fs::read(&save_path).unwrap(), saved);
 }
