@@ -194,6 +194,91 @@ fn open_3ds(rom: &Path, folder: &Path) -> Result<Nintendo3Ds, Error> {
         .unwrap_or(Err(Error::SaveInUse))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{create_dir_all, write};
+    use tempfile::TempDir;
+
+    const ORAS_ROOT: &str = r"C:\pkmn\_3dstest\exe2m\ctr23";
+    const ORAS_TITLE: u64 = 0x0004_0000_0011_C400;
+    const CODE_BASE: u32 = 0x0010_0000;
+    const PATCH_AT: u32 = 0x0014_E348;
+
+    fn number(mut value: usize, out: &mut Vec<u8>) {
+        loop {
+            let byte = (value & 0x7F) as u8;
+            value >>= 7;
+            if value == 0 {
+                out.push(byte | 0x80);
+                return;
+            }
+            out.push(byte);
+            value -= 1;
+        }
+    }
+
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+        for byte in bytes {
+            crc ^= u32::from(*byte);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+            }
+        }
+        !crc
+    }
+
+    fn bps(source: &[u8], offset: usize, replacement: &[u8]) -> Vec<u8> {
+        let mut target = source.to_vec();
+        target[offset..offset + replacement.len()].copy_from_slice(replacement);
+        let mut patch = b"BPS1".to_vec();
+        number(source.len(), &mut patch);
+        number(target.len(), &mut patch);
+        number(0, &mut patch);
+        number((offset - 1) << 2, &mut patch);
+        number(((replacement.len() - 1) << 2) | 1, &mut patch);
+        patch.extend_from_slice(replacement);
+        let after = source.len() - offset - replacement.len();
+        number((after - 1) << 2, &mut patch);
+        patch.extend_from_slice(&crc32(source).to_le_bytes());
+        patch.extend_from_slice(&crc32(&target).to_le_bytes());
+        let checksum = crc32(&patch);
+        patch.extend_from_slice(&checksum.to_le_bytes());
+        patch
+    }
+
+    #[test]
+    #[ignore = "requires copied ORAS ROM C:\\pkmn\\_3dstest\\exe2m\\ctr23\\roms\\RO.3ds"]
+    fn cartridge_open_uses_the_bps_mod_in_the_first_available_console_slot() {
+        let root = Path::new(ORAS_ROOT);
+        let rom = root.join("roms/RO.3ds");
+        let source = zakuro_fs::Title::load(&rom).unwrap().code().unwrap();
+        let consoles = TempDir::new_in(root).unwrap();
+        let console1 = consoles.path().join("1");
+        let console2 = consoles.path().join("2");
+        let slot2_mod = console2.join("mods").join(format!("{ORAS_TITLE:016X}"));
+        create_dir_all(&slot2_mod).unwrap();
+
+        let expected = 0x1111_1111u32;
+        let offset = (PATCH_AT - CODE_BASE) as usize;
+        write(
+            slot2_mod.join("code.bps"),
+            bps(&source, offset, &expected.to_le_bytes()),
+        )
+        .unwrap();
+
+        let held = Nintendo3Ds::open(&rom, Options::new(console1)).unwrap();
+        let cartridge = Cartridge::open(&rom, consoles.path()).unwrap();
+        let mut core = (cartridge.build)().unwrap();
+        let mut bytes = [0; 4];
+        core.read(PATCH_AT, &mut bytes);
+        assert_eq!(u32::from_le_bytes(bytes), expected);
+        drop(core);
+        drop(held);
+    }
+}
+
 type Build = Arc<dyn Fn() -> Result<Box<dyn Core>, String> + Send + Sync>;
 
 #[derive(Clone)]

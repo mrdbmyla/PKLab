@@ -11,6 +11,9 @@ use zakuro_fs::testing::ncch;
 const TITLE: u64 = 0x0004_0000_0FF3_DE01;
 const CODE: u32 = 0x0010_0000;
 const COUNTER: u32 = 0x0FFF_FF00;
+const COPIED_ORAS_ROOT: &str = r"C:\pkmn\_3dstest\exe2m\ctr23";
+const ORAS_TITLE: u64 = 0x0004_0000_0011_C400;
+const ORAS_CODE_BASE: usize = 0x0010_0000;
 const COUNT: [u32; 8] = [
     0xE59F_2014,
     0xE592_1000,
@@ -197,6 +200,74 @@ fn a_bps_code_mod_is_loaded_from_the_console_data_dir() {
 
     let mut unpatched = Nintendo3Ds::open(&rom, options(plain.path())).unwrap();
     assert_eq!(word(&mut unpatched, CODE + 20), COUNT[5]);
+}
+
+#[test]
+#[ignore = "requires copied ORAS ROM C:\\pkmn\\_3dstest\\exe2m\\ctr23\\roms\\RO.3ds"]
+fn copied_oras_rom_reports_native_build_guard_and_loads_bps_in_console_slot() {
+    let root = Path::new(COPIED_ORAS_ROOT);
+    let rom = root.join("roms/RO.3ds");
+    let title = zakuro_fs::Title::load(&rom).unwrap();
+    assert_eq!(title.program_id(), ORAS_TITLE);
+    let source = title.code().unwrap();
+    let read_word = |address: usize| {
+        u32::from_le_bytes(
+            source[address - ORAS_CODE_BASE..address - ORAS_CODE_BASE + 4]
+                .try_into()
+                .unwrap(),
+        )
+    };
+    let observed = [
+        read_word(0x0014_E348),
+        read_word(0x0014_E34C),
+        read_word(0x0014_E350),
+        read_word(0x0014_E354),
+        read_word(0x0010_8A48),
+        read_word(0x0010_8A4C),
+    ];
+    let expected = [
+        0xE59F_0004,
+        0xE590_0000,
+        0xE12F_FF1E,
+        0x0062_F7C4,
+        0xE92D_4070,
+        0xE1A0_4000,
+    ];
+    let text_end = title.exheader.text.size as usize;
+    let text_mapped_end = title.exheader.text.num_pages as usize * 0x1000;
+    let text_padding_is_zero = source[text_end..text_mapped_end]
+        .iter()
+        .all(|byte| *byte == 0);
+    println!(
+        "ORAS-MMO build guard: {}; observed={observed:08X?}; expected={expected:08X?}; code_len={:X}; text={:08X}/{:X} pages={:X} slack={:X} zero={text_padding_is_zero}; rodata={:08X}/{:X} pages={:X}; data={:08X}/{:X} pages={:X}; bss={:X}",
+        observed == expected,
+        source.len(),
+        title.exheader.text.address,
+        title.exheader.text.size,
+        title.exheader.text.num_pages,
+        title.exheader.text.num_pages * 0x1000 - title.exheader.text.size,
+        title.exheader.rodata.address,
+        title.exheader.rodata.size,
+        title.exheader.rodata.num_pages,
+        title.exheader.data.address,
+        title.exheader.data.size,
+        title.exheader.data.num_pages,
+        title.exheader.bss_size,
+    );
+
+    let sandbox = TempDir::new_in(root).unwrap();
+    let console1 = sandbox.path().join("consoles/1");
+    let console2 = sandbox.path().join("consoles/2");
+    let mod_dir = console1.join("mods").join(format!("{ORAS_TITLE:016X}"));
+    create_dir_all(&mod_dir).unwrap();
+    let offset = 0x0014_E348 - ORAS_CODE_BASE;
+    let replacement = (observed[0] ^ 1).to_le_bytes();
+    write(mod_dir.join("code.bps"), bps(&source, offset, &replacement)).unwrap();
+
+    let mut patched = Nintendo3Ds::open(&rom, options(&console1)).unwrap();
+    assert_eq!(word(&mut patched, 0x0014_E348), observed[0] ^ 1);
+    let mut unpatched = Nintendo3Ds::open(&rom, options(&console2)).unwrap();
+    assert_eq!(word(&mut unpatched, 0x0014_E348), observed[0]);
 }
 
 #[test]
