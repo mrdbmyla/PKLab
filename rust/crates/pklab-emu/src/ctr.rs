@@ -1,3 +1,5 @@
+pub mod native;
+
 use crate::{Emulator, Error, Frame};
 use chrono::{Local, NaiveDate, NaiveDateTime};
 use pklab_save::file::Pending;

@@ -1,5 +1,5 @@
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use pklab_emu::ctr::{Nintendo3Ds, Options};
+use pklab_emu::ctr::{native, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator, Error};
 #[cfg(windows)]
 use std::fs::OpenOptions;
@@ -266,6 +266,8 @@ fn copied_oras_rom_reports_native_build_guard_and_loads_bps_in_console_slot() {
     let sandbox = TempDir::new_in(root).unwrap();
     let console1 = sandbox.path().join("consoles/1");
     let console2 = sandbox.path().join("consoles/2");
+    let guarded = options(&sandbox.path().join("consoles/guard"));
+    assert_eq!(native::open(&rom, guarded, &native::ORAS_RUBY).err(), None);
     let mod_dir = console1.join("mods").join(format!("{ORAS_TITLE:016X}"));
     create_dir_all(&mod_dir).unwrap();
     let offset = 0x0014_E348 - ORAS_CODE_BASE;
