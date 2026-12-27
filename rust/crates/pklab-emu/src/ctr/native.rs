@@ -134,15 +134,19 @@ pub fn open(rom: &Path, options: Options, build: &Build) -> Result<Nintendo3Ds, 
     drop((title, code));
     let data_dir = std::path::absolute(&options.data_dir)
         .map_err(|error| Refusal::Open(Error::Storage(error.to_string())))?;
-    let folder = mods::dir(&data_dir, build.title);
-    let mut places = MODS.iter().map(|name| folder.join(name));
-    let found = |path: &PathBuf| !matches!(path.try_exists(), Ok(false));
-    if let Some(path) = patch_beside(rom).or_else(|| places.find(found)) {
+    if let Some(path) = patch_beside(rom).or_else(|| mod_file(&data_dir, build.title)) {
         return Err(Refusal::Mod(path));
     }
-    let mut console = Nintendo3Ds::open(rom, options).map_err(Refusal::Open)?;
+    let title = Some(build.title);
+    let mut console = Nintendo3Ds::open_as(rom, options, title).map_err(Refusal::Open)?;
     check(&mut console, build)?;
     Ok(console)
+}
+
+fn mod_file(data_dir: &Path, title: u64) -> Option<PathBuf> {
+    let folder = mods::dir(data_dir, title);
+    let mut places = MODS.iter().map(|name| folder.join(name));
+    places.find(|path| !matches!(path.try_exists(), Ok(false)))
 }
 
 fn unpacked_size(title: &Title) -> Option<usize> {
@@ -171,8 +175,17 @@ fn check(console: &mut Nintendo3Ds, build: &Build) -> Result<(), Refusal> {
     if !build.describes(&title.exheader) {
         return Err(Refusal::Layout);
     }
+    if unpacked_size(title) != Some(build.code_size as usize) {
+        return Err(Refusal::Code);
+    }
     if title.layered.is_some() {
         return Err(Refusal::Layer);
+    }
+    let config = &console.system.config;
+    let data_dir = config.data_dir.as_deref();
+    let appeared = data_dir.and_then(|data_dir| mod_file(data_dir, build.title));
+    if let Some(path) = config.code_patch.clone().or(appeared) {
+        return Err(Refusal::Mod(path));
     }
     let permissions = [Permission::RX, Permission::READ, Permission::RW];
     let mut code = Vec::new();

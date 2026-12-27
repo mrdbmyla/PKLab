@@ -1,9 +1,10 @@
 use super::native_rom::{build, code, rom_of, BSS, DATA, RODATA, TITLE};
 use super::{check, open, Build, Refusal};
 use crate::ctr::{Nintendo3Ds, Options};
-use crate::Emulator;
+use crate::{Emulator, Error};
 use std::fs::{create_dir_all, write};
 use tempfile::TempDir;
+use zakuro_core::memory::Permission;
 
 fn console(folder: &TempDir) -> Nintendo3Ds {
     let options = Options {
@@ -77,4 +78,61 @@ fn a_layer_laid_over_the_game_is_refused() {
     let title = core.system.title.as_mut().unwrap();
     assert!(title.lay_mods(&layer).unwrap().is_some());
     assert_eq!(check(&mut core, &build()), Err(Refusal::Layer));
+}
+
+fn ordinary(folder: &TempDir, code: &[u8]) -> Nintendo3Ds {
+    let options = Options {
+        gpu: false,
+        ..Options::new(folder.path().join("console"))
+    };
+    Nintendo3Ds::open(&rom_of(folder.path(), code), options).unwrap()
+}
+
+#[test]
+fn a_loaded_code_of_another_size_is_refused() {
+    let folder = TempDir::new().unwrap();
+    let mut longer = code();
+    longer.extend([0; 4]);
+    let mut core = ordinary(&folder, &longer);
+    assert_eq!(check(&mut core, &build()), Err(Refusal::Code));
+}
+
+#[test]
+fn a_mod_that_appeared_while_loading_is_refused() {
+    let folder = TempDir::new().unwrap();
+    let mut core = console(&folder);
+    let mods = folder
+        .path()
+        .join("console/mods")
+        .join(format!("{TITLE:016X}"));
+    create_dir_all(&mods).unwrap();
+    write(mods.join("code.bin"), code()).unwrap();
+    let found = check(&mut core, &build());
+    assert_eq!(found, Err(Refusal::Mod(mods.join("code.bin"))));
+}
+
+#[test]
+fn a_segment_mapped_with_other_rights_is_refused() {
+    let folder = TempDir::new().unwrap();
+    let mut core = console(&folder);
+    let memory = &mut core.system.memory;
+    let found = *memory.mappings().find(|m| m.base == RODATA).unwrap();
+    memory.unmap(found.base, found.size);
+    let rights = Permission::RW;
+    memory.map(found.base, found.paddr, found.size, rights, found.state);
+    assert_eq!(check(&mut core, &build()), Err(Refusal::Layout));
+}
+
+#[test]
+fn another_title_than_expected_is_not_opened_nor_claimed() {
+    let folder = TempDir::new().unwrap();
+    let data = folder.path().join("console");
+    let options = Options {
+        gpu: false,
+        ..Options::new(&data)
+    };
+    let rom = rom_of(folder.path(), &code());
+    let found = Nintendo3Ds::open_as(&rom, options, Some(TITLE + 1));
+    assert_eq!(found.err(), Some(Error::BadRom));
+    assert!(!data.join("user").exists());
 }

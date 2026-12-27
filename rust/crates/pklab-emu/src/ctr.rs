@@ -190,11 +190,16 @@ fn axis(value: i16) -> f32 {
 
 impl Nintendo3Ds {
     pub fn open(rom: &Path, options: Options) -> Result<Self, Error> {
+        Self::open_as(rom, options, None)
+    }
+
+    fn open_as(rom: &Path, options: Options, expected: Option<u64>) -> Result<Self, Error> {
         let data_dir = std::path::absolute(&options.data_dir)
             .map_err(|error| Error::Storage(error.to_string()))?;
         let title = catch_unwind(|| zakuro_fs::Title::load(rom))
             .ok()
             .and_then(Result::ok)
+            .filter(|title| expected.is_none_or(|id| id == title.program_id()))
             .ok_or(Error::BadRom)?;
         let in_use = claim(&data_dir, title.program_id())?;
         drop(title);

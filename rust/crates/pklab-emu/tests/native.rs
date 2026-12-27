@@ -313,3 +313,15 @@ fn a_code_of_another_size_is_refused_before_it_is_unpacked() {
     let found = refusal(&rom, &folder.path().join("console"), &build());
     assert_eq!(found, Some(Refusal::Code));
 }
+
+#[test]
+fn another_code_is_refused_before_the_console_is_claimed() {
+    let folder = TempDir::new().unwrap();
+    let data = folder.path().join("console");
+    let _held = open(&rom(folder.path()), options(&data), &build()).unwrap();
+    let other = TempDir::new().unwrap();
+    let mut changed = code();
+    changed[0x1008] ^= 1;
+    let found = refusal(&rom_of(other.path(), &changed), &data, &build());
+    assert_eq!(found, Some(Refusal::Code));
+}
