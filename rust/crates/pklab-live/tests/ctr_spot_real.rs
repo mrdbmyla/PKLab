@@ -49,6 +49,8 @@ fn title_gets_time_to_render_before_start_input() {
 const ROOT: &str = r"C:\pkmn\_3dstest\exe2m\ctr23";
 const Y_TITLE: u64 = 0x0004_0000_0005_5E00;
 const OR_TITLE: u64 = 0x0004_0000_0011_C400;
+const OR_TEXT_PADDING: u32 = 0x0057_9604;
+const OR_TEXT_PADDING_SIZE: usize = 0x9FC;
 
 struct Live<'a>(&'a mut Nintendo3Ds);
 
@@ -84,6 +86,19 @@ fn save(root: &Path, title: u64) -> PathBuf {
 
 fn spot(core: &mut Nintendo3Ds, reader: &Reader) -> Option<Spot> {
     reader.spot(&mut Live(core))
+}
+
+fn assert_or_text_padding_empty(core: &mut Nintendo3Ds, frame: u32) {
+    assert!(
+        core.is_mapped(OR_TEXT_PADDING, OR_TEXT_PADDING_SIZE),
+        "RO .text padding is not mapped at frame {frame}"
+    );
+    let mut bytes = vec![0; OR_TEXT_PADDING_SIZE];
+    Emulator::read(core, OR_TEXT_PADDING, &mut bytes);
+    assert!(
+        bytes.iter().all(|byte| *byte == 0),
+        "RO .text padding changed while running at frame {frame}"
+    );
 }
 
 fn dump_state(core: &mut Nintendo3Ds, game: &Game, frame: u32) {
@@ -129,6 +144,14 @@ fn verify(title: u64, key_name: &str, file: &str) {
     let root = Path::new(ROOT);
     assert!(root.is_dir(), "test sandbox is missing: {}", root.display());
     let rom = root.join("roms").join(file);
+    if key_name == "POKEMON OR" {
+        let mut beside = rom.as_os_str().to_owned();
+        beside.push(".exefsdir");
+        assert!(
+            !PathBuf::from(beside).join("code.ips").exists(),
+            "RO baseline ROM has an adjacent code.ips patch"
+        );
+    }
     let save_path = save(root, title);
     let saved = std::fs::read(&save_path).unwrap();
     let sandbox = TempDir::new_in(root).unwrap();
@@ -152,9 +175,15 @@ fn verify(title: u64, key_name: &str, file: &str) {
     assert!(reader.watch(Some(core.title_id()), 5.0).is_some());
     core.set_pictures(false);
 
+    let check_padding = key_name == "POKEMON OR";
+    let mut frame_number = 0;
     let mut first = None;
     for frame in 0..5_400 {
         core.run_frame(boot_keys(frame));
+        frame_number += 1;
+        if check_padding {
+            assert_or_text_padding_empty(&mut core, frame_number);
+        }
         assert!(
             !core.is_stopped(),
             "{key_name}: emulator stopped at frame {frame}"
@@ -187,6 +216,10 @@ fn verify(title: u64, key_name: &str, file: &str) {
     for direction in [key::UP, key::DOWN, key::LEFT, key::RIGHT] {
         for _ in 0..60 {
             core.run_frame(direction);
+            frame_number += 1;
+            if check_padding {
+                assert_or_text_padding_empty(&mut core, frame_number);
+            }
         }
         println!(
             "{key_name} after direction {direction:#x}: {:?}",
@@ -194,6 +227,10 @@ fn verify(title: u64, key_name: &str, file: &str) {
         );
         for frame in 0..240 {
             core.run_frame(0);
+            frame_number += 1;
+            if check_padding {
+                assert_or_text_padding_empty(&mut core, frame_number);
+            }
             if frame % 12 == 0 {
                 if let Some(found) = spot(&mut core, &reader) {
                     if found.zone != first.zone || found.point != first.point {
