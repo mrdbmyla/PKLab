@@ -7,7 +7,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Tests ciblés `ctr::tests` : 36/36 réussis après ajout du contrôle d'événement. Vérification finale `python C:\pkmn\rust\cargo.py check` : format OK, Clippy `-D warnings` OK, suite complète OK (tous tests actifs réussis, tests dépendant de ROMs/captures ignorés). Revue indépendante Sonnet : chemin mémoire vérifie les plages mappées ; signale l'ordre des axes comme contrat à documenter à l'appelant.
 - NON testé : positions en jeu, échelle/axes, transitions, combat, titre ; aucun avatar ni ouverture de sessions coop 3DS ordinaires. Le Soul Link reste seul.
 - Dépôt `C:\pkmn\github` propre lors du contrôle ; le miroir `rust_miroir` porte un changement étranger à préserver (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`, qui réinitialise ce miroir.
-- Prochaine étape : commiter seulement les fichiers de cette tranche, ce suivi et la connaissance avec `relais_commit.py`, sans toucher au miroir sale.
+- Commit local `1f767ee` (`Add read-only 3DS position reader`), NON poussé. Le miroir reste séparément modifié dans `rust/crates/pklab-app/src/routes.rs`; il n'a pas été touché. Prochaine étape : prouver en jeu les positions Y/RO avant tout appelant ou ouverture de coop 3DS ordinaire.
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
