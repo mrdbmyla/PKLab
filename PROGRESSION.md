@@ -1,6 +1,12 @@
 # PKLab — 26/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
+## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
+- Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
+- Accueil Amis : liste de toutes les parties acceptées, chacune avec lancer, inviter, choisir sa ROM, fermer ou quitter ; bouton « Nouvelle partie » ; choix du Soul Link affiché ; toutes les invitations visibles. Une seule partie en cours à la fois par PKLab (voulu).
+- ROM retenue par partie (`pklabPartyRoms`). Avertissement si deux parties partagent la même sauvegarde (même ROM, ou même jeu sur 3DS).
+- Testé : `tests/playwright_parties.py` 9/9, `tests/test_parties_ui.py`, `a_soul_link_and_a_coop_live_side_by_side` (Rust, vrai relais local, ROM factice), 813 tests Python. NON testé : vrai jeu en fenêtre, deux vrais joueurs. AUCUN exe ne contient ce changement : 6A05F424 est antérieur. Prochaine étape : reconstruire l'exe si l'utilisateur le demande.
+
 ## Soul Link partout (27/12, fini, Rust seulement)
 - Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES ». Tout est dans main (a8906f8) et C:\pkmn\rust : 812 tests Rust OK, clippy OK. Rien de poussé.
 - 2G/3G, en jeu sur banc sans fenêtre, 8 ROM françaises : K.O., refus, soin, captures (équipe de 2 et pleine), fuite. NON testé : autres langues, cadeaux, œufs, échanges, concours, Métamorph, vitesse accélérée. Banc : D:\pklab_cache\gbbanc\lance.py.
