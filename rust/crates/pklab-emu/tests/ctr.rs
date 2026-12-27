@@ -254,6 +254,14 @@ fn copied_oras_rom_reports_native_build_guard_and_loads_bps_in_console_slot() {
         title.exheader.data.num_pages,
         title.exheader.bss_size,
     );
+    assert_eq!(observed, expected, "unknown build");
+    assert!(text_padding_is_zero);
+    let text = &title.exheader.text;
+    assert_eq!(
+        (text.address, text.size, text.num_pages),
+        (0x0010_0000, 0x0047_9604, 0x47A)
+    );
+    assert_eq!(title.exheader.rodata.address, 0x0057_A000);
 
     let sandbox = TempDir::new_in(root).unwrap();
     let console1 = sandbox.path().join("consoles/1");
@@ -268,6 +276,29 @@ fn copied_oras_rom_reports_native_build_guard_and_loads_bps_in_console_slot() {
     assert_eq!(word(&mut patched, 0x0014_E348), observed[0] ^ 1);
     let mut unpatched = Nintendo3Ds::open(&rom, options(&console2)).unwrap();
     assert_eq!(word(&mut unpatched, 0x0014_E348), observed[0]);
+    drop((patched, unpatched));
+
+    let mail = 0x0057_9700_u32;
+    let header = *b"PKLM\x01\x00\x03\x00";
+    let offset = mail as usize - ORAS_CODE_BASE;
+    write(mod_dir.join("code.bps"), bps(&source, offset, &header)).unwrap();
+    let mut core = Nintendo3Ds::open(&rom, options(&console1)).unwrap();
+    let mut found = [0; 8];
+    assert!(core.is_mapped(mail, 76));
+    core.read(mail, &mut found);
+    assert_eq!(found, header);
+    let body: Vec<u8> = (1..=68).collect();
+    core.write(mail + 8, &body);
+    let mut back = vec![0; 68];
+    core.read(mail + 8, &mut back);
+    assert_eq!(back, body);
+    drop(core);
+
+    std::fs::remove_file(mod_dir.join("code.bps")).unwrap();
+    let mut core = Nintendo3Ds::open(&rom, options(&console1)).unwrap();
+    let mut clean = [7; 76];
+    core.read(mail, &mut clean);
+    assert_eq!(clean, [0; 76]);
 }
 
 #[test]

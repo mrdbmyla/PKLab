@@ -1,3 +1,5 @@
+pub mod mail;
+
 use pklab_live::ctr::Spot;
 use pklab_net::pose::Pose;
 

@@ -6,6 +6,7 @@ use crate::stage::Stage;
 use crate::trades::Tale;
 use crate::{gate, social, spectate, trades};
 use pklab_coop::bw2::story::Story;
+use pklab_coop::ctr::mail::{self, Friend};
 use pklab_coop::ctr::Walker;
 use pklab_coop::dialogue::{Request, BATTLE_GROUP};
 use pklab_coop::ds::frame::Zones;
@@ -63,6 +64,7 @@ const SIDES: [(u32, (f64, f64)); 4] = [
     (1 << 6, (0.0, -1.0)),
     (1 << 7, (0.0, 1.0)),
 ];
+const MAIL_AGE: f64 = 1.0;
 const CUT: &str = "La connexion coop a été interrompue";
 const OFF_MAP: &str = "Reviens sur la carte avant de lancer le ×4 en coop";
 pub const SOUL_ONLY: &str = "coop_3ds_soul_only";
@@ -83,6 +85,7 @@ pub struct Deck {
     here: Mutex<Option<Place>>,
     shown: Mutex<Vec<Partner>>,
     far: Mutex<Vec<(String, Pose)>>,
+    mail: Mutex<(Vec<Friend>, f64)>,
     party_at: Mutex<Option<u32>>,
     talks: Mutex<VecDeque<String>>,
     links: Mutex<Vec<Share>>,
@@ -120,6 +123,7 @@ impl Deck {
             here: Mutex::default(),
             shown: Mutex::default(),
             far: Mutex::default(),
+            mail: Mutex::default(),
             party_at: Mutex::default(),
             talks: Mutex::default(),
             links: Mutex::default(),
@@ -151,6 +155,16 @@ impl Deck {
 
     pub fn far(&self) -> Vec<(String, Pose)> {
         held(&self.far).clone()
+    }
+
+    pub(crate) fn mail(&self) -> Vec<Friend> {
+        let (friends, written) = &*held(&self.mail);
+        let is_fresh = !self.is_closed() && monotonic() - written < MAIL_AGE;
+        if is_fresh {
+            friends.clone()
+        } else {
+            Vec::new()
+        }
     }
 
     pub fn take_call(&self) -> Dict {
@@ -928,8 +942,10 @@ fn turn(
     let is_fighting = glance.in_battle();
     let in_field = (here.is_some() || deck.apart) && !is_fighting;
     glance.with_state(|state| state.in_field = in_field && !deck.is_resting());
+    let spot = deck.apart.then(|| glance.spot()).flatten();
+    let spot = spot.filter(|_| !deck.is_resting());
     let pose = if deck.apart {
-        party.step(glance.spot().filter(|_| !deck.is_resting()))
+        party.step(spot)
     } else {
         here.as_ref().and_then(Place::pose)
     };
@@ -942,7 +958,9 @@ fn turn(
         watched.as_deref(),
     );
     *held(&deck.players) = party.players(&met);
-    *held(&deck.far) = party.distant();
+    let far = party.distant();
+    *held(&deck.mail) = (mail::friends(spot, &far), monotonic());
+    *held(&deck.far) = far;
     *held(&deck.links) = party.shares();
     if let Some(spectator) = spectator {
         spectator.sync()?;
