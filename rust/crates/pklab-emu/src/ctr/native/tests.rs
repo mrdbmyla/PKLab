@@ -124,6 +124,27 @@ fn a_segment_mapped_with_other_rights_is_refused() {
 }
 
 #[test]
+fn a_read_only_page_beyond_data_in_the_bss_is_refused() {
+    let folder = TempDir::new().unwrap();
+    let mut core = console(&folder);
+    let page = 0x1000;
+    let last = BSS + page;
+    let found = *core.system.memory.mapping_at(last).unwrap();
+    assert_eq!((found.base, found.size), (DATA + page, 2 * page));
+    assert_eq!(found.permission, Permission::RW);
+    assert!(last < DATA + build().data[2] + build().bss);
+    let denied = Err(Refusal::Layout);
+    for (rights, expected) in [(Permission::RW, Ok(())), (Permission::READ, denied)] {
+        let memory = &mut core.system.memory;
+        memory.unmap(last, page);
+        memory.map(last, found.paddr + page, page, rights, found.state);
+        assert_eq!(memory.mapping_at(BSS).unwrap().permission, Permission::RW);
+        assert_eq!(memory.mapping_at(last).unwrap().permission, rights);
+        assert_eq!(check(&mut core, &build()), expected);
+    }
+}
+
+#[test]
 fn another_title_than_expected_is_not_opened_nor_claimed() {
     let folder = TempDir::new().unwrap();
     let data = folder.path().join("console");

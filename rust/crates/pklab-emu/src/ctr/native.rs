@@ -225,7 +225,14 @@ fn check(console: &mut Nintendo3Ds, build: &Build) -> Result<(), Refusal> {
     check_empty(console, (address + size) as u32, slack)?;
     let start = address + pages * PAGE;
     let past = (address + size + u64::from(build.bss)).saturating_sub(start);
-    check_empty(console, start as u32, past.next_multiple_of(PAGE))?;
+    let extra = past.next_multiple_of(PAGE);
+    for offset in (0..extra).step_by(PAGE as usize) {
+        let mapping = console.system.memory.mapping_at((start + offset) as u32);
+        if mapping.is_none_or(|m| m.permission != Permission::RW) {
+            return Err(Refusal::Layout);
+        }
+    }
+    check_empty(console, start as u32, extra)?;
     if console.system.cheats.iter().any(|cheat| cheat.enabled) {
         return Err(Refusal::Cheats);
     }
