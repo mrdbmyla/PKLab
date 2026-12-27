@@ -1,11 +1,11 @@
-# PKLab — 26/12/2026
+# PKLab — 27/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
 - Accueil Amis : liste de toutes les parties acceptées, chacune avec lancer, inviter, choisir sa ROM, fermer ou quitter ; bouton « Nouvelle partie » ; choix du Soul Link affiché ; toutes les invitations visibles. Une seule partie en cours à la fois par PKLab (voulu).
 - ROM retenue par partie (`pklabPartyRoms`). Avertissement si deux parties partagent la même sauvegarde (même ROM, ou même jeu sur 3DS).
-- Testé : `tests/playwright_parties.py` 9/9, `tests/test_parties_ui.py`, `a_soul_link_and_a_coop_live_side_by_side` (Rust, vrai relais local, ROM factice), 813 tests Python. NON testé : vrai jeu en fenêtre, deux vrais joueurs. AUCUN exe ne contient ce changement : 6A05F424 est antérieur. Prochaine étape : reconstruire l'exe si l'utilisateur le demande.
+- Testé : `tests/playwright_parties.py` 9/9 sur l'exe livré, `tests/test_parties_ui.py`, `a_soul_link_and_a_coop_live_side_by_side` (Rust, vrai relais local, ROM factice), 813 tests Python (0 échec, 1 ignoré), `cargo test -p pklab-app` (102 réussis, 6 ignorés), clippy. Exe construit depuis `42db0f5` : `C:\pkmn\_3dstest\rust_exe_110s\PKLab.exe`, SHA-256 `DA6B7B4D`. Zip valide (3 799 entrées) ; ressources comparées au HEAD, fins de ligne normalisées. NON testé en jeu ni avec deux vrais joueurs. LocalSend : en attente car l'ordinateur principal ne répond pas ; tâche automatique « PKLab envoi exe » prête à réessayer toutes les 5 min. Prochaine étape : ouvrir LocalSend sur l'ordinateur principal et laisser l'envoi automatique reprendre.
 
 ## Soul Link partout (27/12, fini, Rust seulement)
 - Demande : « Il faut que la soul link marche pour tous les jeux et tous les émulateurs. TOUTES LES FONCTIONNALITES ». Tout est dans main (a8906f8) et C:\pkmn\rust : 812 tests Rust OK, clippy OK. Rien de poussé.
