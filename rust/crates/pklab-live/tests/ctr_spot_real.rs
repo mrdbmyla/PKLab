@@ -60,6 +60,36 @@ fn heap_field(base: u32, offset: i32, size: u32) -> Option<u32> {
         .then_some(at)
 }
 
+const CANDIDATE_STRIDE: u32 = 0xAB0;
+
+fn table_size(base: u32, count: u16) -> Option<usize> {
+    if !(1..=64).contains(&count) {
+        return None;
+    }
+    let bytes = u32::from(count).checked_mul(CANDIDATE_STRIDE)?;
+    heap_field(base, 0, bytes)?;
+    usize::try_from(bytes).ok()
+}
+
+#[test]
+fn or_table_needs_a_bounded_capacity_and_a_complete_heap_span() {
+    let base = 0x0800_0000;
+    assert_eq!(table_size(base, 1), Some(0xAB0));
+    assert_eq!(table_size(base, 64), Some(0x2_AC00));
+    assert_eq!(table_size(0x1000_0000 - 0xAB0, 1), Some(0xAB0));
+    for (address, count) in [
+        (base, 0),
+        (base, 65),
+        (base, u16::MAX),
+        (0, 1),
+        (base + 2, 1),
+        (0x1000_0000 - 0xAB0, 2),
+        (0xFFFF_FFFC, 1),
+    ] {
+        assert_eq!(table_size(address, count), None);
+    }
+}
+
 #[test]
 fn or_pair_needs_movement_in_one_zone_even_if_raw_does_not_change() {
     let mut trace = OrTrace::default();
@@ -157,7 +187,51 @@ fn pointer(core: &mut Nintendo3Ds, name: &str, at: u32) -> u32 {
 }
 
 #[derive(Default)]
+struct TableProbe {
+    zones: Vec<u16>,
+    previous: Vec<(u32, u16)>,
+}
+
+impl TableProbe {
+    fn sample(&mut self, core: &mut Nintendo3Ds, frame: u32, zone: u16, fm: u32, mmm: u32) {
+        let base = u32::from_le_bytes(mapped(core, field(mmm, 0x369C, 4)));
+        let count = u16::from_le_bytes(mapped(core, field(mmm, 0x36A0, 2)));
+        println!(
+            "MMM frame={frame} zone={zone} FM={fm:#010X} MMM={mmm:#010X} +369C={base:#010X} +36A0={count}"
+        );
+        let size = table_size(base, count)
+            .unwrap_or_else(|| panic!("MMM: invalid candidate base={base:#010X} count={count}"));
+        assert!(
+            core.is_mapped(base, size),
+            "MMM: unmapped candidate base={base:#010X} size={size:#X}"
+        );
+        let mut rows = Vec::with_capacity(usize::from(count));
+        for index in 0..u32::from(count) {
+            let offset = index.checked_mul(CANDIDATE_STRIDE).unwrap();
+            let row = base.checked_add(offset).unwrap();
+            let a = u32::from_le_bytes(mapped(core, field(row, 4, 4)));
+            let b = u16::from_le_bytes(mapped(core, field(row, 0xC, 2)));
+            rows.push((a, b));
+        }
+        let transition = self.zones.last() != Some(&zone);
+        if transition {
+            self.zones.push(zone);
+        }
+        for (i, &(a, b)) in rows.iter().enumerate() {
+            if transition || self.previous.get(i) != Some(&(a, b)) {
+                println!("MMM[{i}] +4={a:#010X} +C={b:#06X}");
+            }
+        }
+        if !self.previous.is_empty() {
+            println!("MMM raw pairs identical={}", self.previous == rows);
+        }
+        self.previous = rows;
+    }
+}
+
+#[derive(Default)]
 struct OrTrace {
+    table: Option<TableProbe>,
     previous: Option<(u32, Spot, u16)>,
     paired: bool,
     left: bool,
@@ -197,12 +271,17 @@ impl OrTrace {
     }
 }
 
-fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) -> u16 {
+fn observe_or(
+    core: &mut Nintendo3Ds,
+    frame: u32,
+    expected: Spot,
+    table: Option<&mut TableProbe>,
+) -> u16 {
     println!("RO frame={frame} reader={expected:?}");
     let gs = pointer(core, "GS", 0x0062_F7C4);
     let gm = pointer(core, "GM", field(gs, 0x1C, 4));
-    pointer(core, "FM", field(gs, 0x48, 4));
-    pointer(core, "MMM", field(gm, 0x20, 4));
+    let fm = pointer(core, "FM", field(gs, 0x48, 4));
+    let mmm = pointer(core, "MMM", field(gm, 0x20, 4));
     let p = field(gm, 0x124, 4);
     assert_eq!(p, 0x08C6_A894, "unexpected P={p:#010X}");
     assert!(core.is_mapped(p, 4));
@@ -212,6 +291,9 @@ fn observe_or(core: &mut Nintendo3Ds, frame: u32, expected: Spot) -> u16 {
     let raw = u16::from_le_bytes(mapped(core, field(p, 2, 2)));
     println!("P={p:#010X}");
     assert_eq!(Spot { zone, point }, expected, "RO frame {frame}");
+    if let Some(probe) = table {
+        probe.sample(core, frame, zone, fm, mmm);
+    }
     raw
 }
 
@@ -224,7 +306,8 @@ fn spot(
 ) -> Option<Spot> {
     let found = reader.spot(&mut Live(core))?;
     if core.title_id() == OR_TITLE {
-        trace.record(frame, found, observe_or(core, frame, found), input);
+        let raw = observe_or(core, frame, found, trace.table.as_mut());
+        trace.record(frame, found, raw, input);
     }
     Some(found)
 }
@@ -329,7 +412,7 @@ fn dump_frame(core: &mut Nintendo3Ds, path: &Path) {
         .unwrap();
 }
 
-fn verify(title: u64, key_name: &str, file: &str) {
+fn verify(title: u64, key_name: &str, file: &str, table: Option<TableProbe>) {
     let root = Path::new(ROOT);
     assert!(root.is_dir(), "test sandbox is missing: {}", root.display());
     let rom = root.join("roms").join(file);
@@ -367,7 +450,10 @@ fn verify(title: u64, key_name: &str, file: &str) {
 
     let check_padding = key_name == "POKEMON OR";
     let mut frame_number = 0;
-    let mut trace = OrTrace::default();
+    let mut trace = OrTrace {
+        table,
+        ..OrTrace::default()
+    };
     let mut first = None;
     for frame in 0..5_400 {
         core.run_frame(boot_keys(frame));
@@ -498,16 +584,30 @@ fn verify(title: u64, key_name: &str, file: &str) {
     }
     drop(core);
     assert_eq!(std::fs::read(&save_path).unwrap(), saved);
+    if let Some(probe) = trace.table {
+        assert!(probe.zones.starts_with(&[14, 266, 14]), "{:?}", probe.zones);
+    }
 }
 
 #[test]
 #[ignore = "requires copied 3DS ROMs and copied saves in C:\\pkmn\\_3dstest\\exe2m\\ctr23"]
 fn y_spot_tracks_a_real_game() {
-    verify(Y_TITLE, "POKEMON Y", "Y.3ds");
+    verify(Y_TITLE, "POKEMON Y", "Y.3ds", None);
 }
 
 #[test]
 #[ignore = "requires copied 3DS ROMs and copied saves in C:\\pkmn\\_3dstest\\exe2m\\ctr23"]
 fn or_spot_tracks_a_real_game() {
-    verify(OR_TITLE, "POKEMON OR", "RO.3ds");
+    verify(OR_TITLE, "POKEMON OR", "RO.3ds", None);
+}
+
+#[test]
+#[ignore = "requires the copied RO ROM and save; reads candidate MMM fields"]
+fn or_mmm_raw_samples_across_zones() {
+    verify(
+        OR_TITLE,
+        "POKEMON OR",
+        "RO.3ds",
+        Some(TableProbe::default()),
+    );
 }
