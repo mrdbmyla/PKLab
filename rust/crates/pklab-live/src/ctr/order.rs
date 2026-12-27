@@ -6,11 +6,11 @@ use crate::bytes::u32_at;
 use crate::mon::Mon;
 use crate::order::{is_moved, shuffled, Refusal, Wish};
 
-const EVENT_BACK: u32 = 0x20;
-const EVENT_SIZE: usize = 0x34;
+pub(super) const EVENT_BACK: u32 = 0x20;
+pub(super) const EVENT_SIZE: usize = 0x34;
 const MARK: u32 = 0x5544;
 
-fn check_free(game: &Game, raw: &[u8]) -> Result<(), Refusal> {
+pub(super) fn check_free(game: &Game, raw: &[u8]) -> Result<(), Refusal> {
     let word = |at: usize| u32_at(raw, at).ok_or(Refusal::Unknown);
     let kind = if game.gen == 6 { 4 } else { 3 };
     let known = word(0)? == kind && word(4)? == 0x20 && word(0x30)? == MARK && word(0x28)? == 0;

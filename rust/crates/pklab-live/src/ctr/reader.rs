@@ -2,6 +2,7 @@ use super::battle::{field, find_table, refresh, TABLE};
 use super::decode::{decode, EGG, STATS, STATS_SIZE};
 use super::dialogue;
 use super::memory::{block, exactly, Memory};
+use super::order::{check_free, EVENT_BACK, EVENT_SIZE};
 use super::Game;
 use crate::bytes::{array, u16_at, u32_at};
 use crate::live::{numbers, Balls};
@@ -24,6 +25,13 @@ const CLOCK_BACK: u32 = 0x48;
 const CLOCK_SIZE: usize = 0x50;
 const CLOCK_MARK: &[u8] = &[0x11, 0x09, 0x11, 0x20];
 const LONGEST_SHIFT: u64 = 48 * 3600;
+const WORLD_LIMIT: f32 = 70_000.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Spot {
+    pub zone: u16,
+    pub point: [f32; 3],
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
@@ -131,6 +139,36 @@ impl Reader {
         self.lost = false;
         self.game = title.and_then(Game::of_title);
         self.game.map(|game| (game, true))
+    }
+
+    pub fn spot(&self, memory: &mut dyn Memory) -> Option<Spot> {
+        let game = self.game()?;
+        let position = game.position()?;
+        let raw = memory.read(&[
+            (game.event - EVENT_BACK, EVENT_SIZE),
+            (game.zone, 2),
+            (position, 12),
+        ]);
+        let event = raw
+            .first()?
+            .as_ref()
+            .filter(|bytes| bytes.len() == EVENT_SIZE)?;
+        check_free(game, event).ok()?;
+        let zone = raw.get(1)?.as_ref().filter(|bytes| bytes.len() == 2)?;
+        let point = raw.get(2)?.as_ref().filter(|bytes| bytes.len() == 12)?;
+        let zone = u16_at(zone, 0)?;
+        if zone == 0 || zone == u16::MAX {
+            return None;
+        }
+        let point = [
+            f32::from_le_bytes(array(point, 0)?),
+            f32::from_le_bytes(array(point, 4)?),
+            f32::from_le_bytes(array(point, 8)?),
+        ];
+        point
+            .iter()
+            .all(|value| value.is_finite() && value.abs() < WORLD_LIMIT)
+            .then_some(Spot { zone, point })
     }
 
     pub fn snapshot(&mut self, memory: &mut dyn Memory, now: f64) -> Option<Snapshot> {

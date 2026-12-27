@@ -1,7 +1,7 @@
 use super::decode::crypt;
 use super::maps::Maps;
 use super::reader::{PARTY_MON, SLOT};
-use super::{decode, Game, Memory, Reader, Snapshot, Span};
+use super::{decode, Game, Memory, Reader, Snapshot, Span, Spot};
 use crate::engine::{serialize_mon, Chart, TypeOverrides};
 use crate::live::{visible_foes, Host, Odds, Place, Settings, State, Throw};
 use crate::maps::SharedBundle;
@@ -292,6 +292,155 @@ fn an_egg_of_the_party_is_known_as_one() {
         let eggs: Vec<bool> = party.iter().map(|mon| mon.egg).collect();
         assert_eq!(eggs, [false, true]);
         assert_eq!(party[0].genes, party[1].genes);
+    }
+}
+
+fn spot_event(game: &Game) -> Vec<u8> {
+    let kind = if game.gen == 6 { 4 } else { 3 };
+    [kind, 0x20, 0, 0, 0, 0, 0, 0, 0, game.event, 0, 0, 0x5544]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect()
+}
+
+#[test]
+fn gen6_spot_reads_zone_and_coordinates_together() {
+    for (key, zone, position) in [
+        ("POKEMON Y", 0x08C6_7180, 0x08C6_7190),
+        ("POKEMON OR", 0x08C6_A7B2, 0x08C6_A7C0),
+    ] {
+        let game = Game::of(key).unwrap();
+        let mut ram = Ram(vec![
+            (game.event - 0x20, spot_event(game)),
+            (zone, 0x1234_u16.to_le_bytes().to_vec()),
+            (
+                position,
+                [
+                    12.5_f32.to_le_bytes(),
+                    (-3.0_f32).to_le_bytes(),
+                    44.0_f32.to_le_bytes(),
+                ]
+                .concat(),
+            ),
+        ]);
+        let mut reader = Reader::default();
+        assert!(reader.watch(Some(game.title), 5.0).is_some());
+        assert_eq!(
+            reader.spot(&mut ram),
+            Some(Spot {
+                zone: 0x1234,
+                point: [12.5, -3.0, 44.0],
+            })
+        );
+    }
+}
+
+#[test]
+fn gen6_spot_refuses_unreadable_or_invalid_coordinates() {
+    let game = Game::of("POKEMON Y").unwrap();
+    let mut reader = Reader::default();
+    assert!(reader.watch(Some(game.title), 5.0).is_some());
+    let mut ram = Ram(vec![
+        (game.event - 0x20, spot_event(game)),
+        (game.zone, 0x1234_u16.to_le_bytes().to_vec()),
+    ]);
+    assert_eq!(reader.spot(&mut ram), None);
+
+    for bad in [f32::NAN, f32::INFINITY, 70_000.0, -70_000.0] {
+        for axis in 0..3 {
+            let mut point = [1.0_f32, 2.0, 3.0];
+            point[axis] = bad;
+            let mut ram = Ram(vec![
+                (game.event - 0x20, spot_event(game)),
+                (game.zone, 0x1234_u16.to_le_bytes().to_vec()),
+                (
+                    0x08C6_7190,
+                    [
+                        point[0].to_le_bytes(),
+                        point[1].to_le_bytes(),
+                        point[2].to_le_bytes(),
+                    ]
+                    .concat(),
+                ),
+            ]);
+            assert_eq!(reader.spot(&mut ram), None);
+        }
+    }
+
+    let mut ram = Ram(vec![
+        (game.event - 0x20, spot_event(game)),
+        (game.zone, 0x1234_u16.to_le_bytes().to_vec()),
+        (
+            0x08C6_7190,
+            [
+                69_999.0_f32.to_le_bytes(),
+                2.0_f32.to_le_bytes(),
+                3.0_f32.to_le_bytes(),
+            ]
+            .concat(),
+        ),
+    ]);
+    assert_eq!(
+        reader.spot(&mut ram),
+        Some(Spot {
+            zone: 0x1234,
+            point: [69_999.0, 2.0, 3.0],
+        })
+    );
+
+    for zone in [0_u16, u16::MAX] {
+        let mut ram = Ram(vec![
+            (game.event - 0x20, spot_event(game)),
+            (game.zone, zone.to_le_bytes().to_vec()),
+            (
+                0x08C6_7190,
+                [
+                    1.0_f32.to_le_bytes(),
+                    2.0_f32.to_le_bytes(),
+                    3.0_f32.to_le_bytes(),
+                ]
+                .concat(),
+            ),
+        ]);
+        assert_eq!(reader.spot(&mut ram), None);
+    }
+
+    for offset in [0x20, 0x2C] {
+        let mut event = spot_event(game);
+        event[offset..offset + 4].copy_from_slice(&1_u32.to_le_bytes());
+        let mut ram = Ram(vec![
+            (game.event - 0x20, event),
+            (game.zone, 0x1234_u16.to_le_bytes().to_vec()),
+            (
+                0x08C6_7190,
+                [
+                    1.0_f32.to_le_bytes(),
+                    2.0_f32.to_le_bytes(),
+                    3.0_f32.to_le_bytes(),
+                ]
+                .concat(),
+            ),
+        ]);
+        assert_eq!(reader.spot(&mut ram), None);
+    }
+}
+
+#[test]
+fn unsupported_spot_addresses_are_not_guessed() {
+    for key in [
+        "POKEMON US",
+        "POKEMON X",
+        "POKEMON AS",
+        "POKEMON S",
+        "POKEMON UM",
+        "POKEMON M",
+    ] {
+        let game = Game::of(key).unwrap();
+        assert_eq!(game.position(), None, "{key}");
+        let mut reader = Reader::default();
+        assert!(reader.watch(Some(game.title), 5.0).is_some());
+        let mut ram = Ram(vec![(game.zone, 1_u16.to_le_bytes().to_vec())]);
+        assert_eq!(reader.spot(&mut ram), None, "{key}");
     }
 }
 

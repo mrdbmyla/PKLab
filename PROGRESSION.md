@@ -1,6 +1,14 @@
 # PKLab — 27/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
+## Coop 3DS native — lecture préparatoire (27/12, tranche finie)
+- Tranche lecture seule : `Reader::spot` lit zone et coordonnées pour Y/RO et refuse zone 0/0xFFFF, coordonnées non finies/hors limite et événements occupés/inconnus. Positions : Y `0x08C67190`, RO `0x08C6A7C0`; reprises des adresses Python locales, NON vérifiées en jeu.
+- X, SA et les quatre jeux 7G gardent leur position non définie. Adresse placée dans `Game::position`, pas dans `tables.rs` : ce dernier est réécrit par `rust/oracle/live_tables.py`.
+- Tests ciblés `ctr::tests` : 36/36 réussis après ajout du contrôle d'événement. Vérification finale `python C:\pkmn\rust\cargo.py check` : format OK, Clippy `-D warnings` OK, suite complète OK (tous tests actifs réussis, tests dépendant de ROMs/captures ignorés). Revue indépendante Sonnet : chemin mémoire vérifie les plages mappées ; signale l'ordre des axes comme contrat à documenter à l'appelant.
+- NON testé : positions en jeu, échelle/axes, transitions, combat, titre ; aucun avatar ni ouverture de sessions coop 3DS ordinaires. Le Soul Link reste seul.
+- Dépôt `C:\pkmn\github` propre lors du contrôle ; le miroir `rust_miroir` porte un changement étranger à préserver (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`, qui réinitialise ce miroir.
+- Prochaine étape : commiter seulement les fichiers de cette tranche, ce suivi et la connaissance avec `relais_commit.py`, sans toucher au miroir sale.
+
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
 - Accueil Amis : liste de toutes les parties acceptées, chacune avec lancer, inviter, choisir sa ROM, fermer ou quitter ; bouton « Nouvelle partie » ; choix du Soul Link affiché ; toutes les invitations visibles. Une seule partie en cours à la fois par PKLab (voulu).
