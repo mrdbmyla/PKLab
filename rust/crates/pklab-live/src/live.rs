@@ -20,6 +20,7 @@ const OWNED_FOR: f64 = 5.0;
 const LAST_AREA: i64 = 999;
 const ALONE_FOR: f64 = 3.0;
 const CATCH_EVERY: f64 = 1.0;
+const SPOT_AGE: f64 = 1.0;
 const TRAINER_EVERY: f64 = 2.0;
 const DS_RATIO: f64 = 0.6667;
 const CTR_RATIO: f64 = 0.8333;
@@ -199,7 +200,7 @@ pub struct State {
     held_at: f64,
     clock: Option<(u8, u8)>,
     pub ctr: ctr::Reader,
-    spot: Option<ctr::Spot>,
+    spot: Option<(ctr::Spot, f64)>,
     shifts: BTreeMap<&'static str, u8>,
     owned: Option<(BTreeSet<u16>, f64)>,
     alone: Option<f64>,
@@ -393,8 +394,9 @@ impl State {
         self.alone = None;
     }
 
-    pub fn spot(&self) -> Option<ctr::Spot> {
-        self.spot
+    pub fn spot(&self, now: f64) -> Option<ctr::Spot> {
+        let (spot, read) = self.spot?;
+        (now - read < SPOT_AGE).then_some(spot)
     }
 
     pub fn lose_spot(&mut self) {
@@ -704,7 +706,7 @@ impl State {
         let Some(snapshot) = self.ctr.snapshot(memory, now) else {
             return;
         };
-        self.spot = self.ctr.spot(memory);
+        self.spot = self.ctr.spot(memory).map(|spot| (spot, now));
         let begun = snapshot.zone.is_some_and(|zone| zone != 0);
         self.follow_run(begun && snapshot.party.is_empty(), now);
         let players = players(snapshot.party, settings);

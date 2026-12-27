@@ -11,6 +11,7 @@
 
 pub mod bw2;
 pub mod canvas;
+pub mod ctr;
 pub mod dialogue;
 pub mod dialogue_draw;
 pub mod door;

@@ -507,6 +507,10 @@ impl Glance {
         written.map_or(0, |()| done.into_inner().len())
     }
 
+    pub fn spot(&self) -> Option<ctr::Spot> {
+        self.with_state(|state| state.spot(unix_now()))
+    }
+
     pub fn party_at(&self) -> Option<u32> {
         let mut state = locked(&self.0.state);
         state.watch.player().map(|(_, party)| party)
@@ -895,12 +899,12 @@ mod tests {
         .unwrap();
         let glance = live.glance();
         let end = Instant::now() + Duration::from_secs(10);
-        while glance.with_state(|state| state.spot()).is_none() {
+        while glance.with_state(|state| state.spot(unix_now())).is_none() {
             assert!(Instant::now() < end);
             std::thread::sleep(Duration::from_millis(10));
         }
         drop(live);
-        assert_eq!(glance.with_state(|state| state.spot()), None);
+        assert_eq!(glance.with_state(|state| state.spot(unix_now())), None);
     }
 
     fn game_writes(link: &Link, at: u32, new: &[u8]) {

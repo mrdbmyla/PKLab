@@ -1,9 +1,12 @@
 use super::{friends, py, until, Seat};
+use pklab_coop::ctr::spot_of;
 use pklab_emu::{Emulator, Error, Frame};
+use pklab_live::ctr::Spot;
 use pklab_net::client::{coop_game_digest, CoopRequest};
 use pklab_play::{Cartridge, Core, Model};
 use serde_json::{json, Value};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
 const Y: u64 = 0x0004_0000_0005_5E00;
@@ -11,6 +14,82 @@ const SUN: u64 = 0x0004_0000_0016_4800;
 const ONLY_SOULS: &str = "coop_3ds_soul_only";
 const WIDTH: usize = 400;
 const HEIGHT: usize = 480;
+const EVENT: u32 = 0x08C6_701C;
+const ZONE: u32 = 0x08C6_7180;
+const POSITION: u32 = 0x08C6_7190;
+
+static STEPS: AtomicU32 = AtomicU32::new(0);
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+struct Walking(f32);
+
+fn poke(out: &mut [u8], from: u32, at: u32, raw: &[u8]) {
+    for (i, byte) in raw.iter().enumerate() {
+        let place = (at as usize + i).checked_sub(from as usize);
+        if let Some(cell) = place.and_then(|place| out.get_mut(place)) {
+            *cell = *byte;
+        }
+    }
+}
+
+fn walked() -> [f32; 2] {
+    let steps = STEPS.load(Ordering::Relaxed) as f32;
+    [3.0, 400.0 + 18.0 * steps]
+}
+
+impl Core for Walking {
+    fn title(&self) -> Option<u64> {
+        Some(Y)
+    }
+}
+
+impl Emulator for Walking {
+    fn run_frame(&mut self, _: u32) {}
+
+    fn frame(&self) -> Frame<'_> {
+        Frame {
+            width: WIDTH as u32,
+            height: HEIGHT as u32,
+            pixels: &[0; WIDTH * HEIGHT],
+        }
+    }
+
+    fn audio_rate(&self) -> u32 {
+        32_728
+    }
+
+    fn take_audio(&mut self, _: &mut Vec<i16>) {}
+
+    fn read(&mut self, address: u32, out: &mut [u8]) {
+        out.fill(0);
+        let busy = u32::from(BUSY.load(Ordering::Relaxed));
+        let event = [4, 0x20, 0, 0, 0, 0, 0, 0, busy, EVENT, 0, 0, 0x5544];
+        let event: Vec<u8> = event.into_iter().flat_map(u32::to_le_bytes).collect();
+        poke(out, address, EVENT - 0x20, &event);
+        poke(out, address, ZONE, &6_u16.to_le_bytes());
+        let [height, z] = walked();
+        let point = [self.0, height, z].map(f32::to_le_bytes).concat();
+        poke(out, address, POSITION, &point);
+    }
+
+    fn write(&mut self, _: u32, _: &[u8]) {}
+
+    fn save_data(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn load_save_data(&mut self, _: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn save_state(&mut self) -> Result<Vec<u8>, Error> {
+        Ok(vec![1])
+    }
+
+    fn load_state(&mut self, _: &[u8]) -> Result<(), Error> {
+        Ok(())
+    }
+}
 
 struct Blank(u64);
 
@@ -63,6 +142,13 @@ impl Emulator for Blank {
 pub fn opener(path: &Path, consoles: &Path) -> Result<Cartridge, String> {
     if path.extension().is_none_or(|kind| kind != "3ds") {
         return Cartridge::open(path, consoles);
+    }
+    for (name, x) in [("MarcheA.3ds", 100.0), ("MarcheB.3ds", 200.0)] {
+        if path.ends_with(name) {
+            return Ok(Cartridge::with_core(Model::Nintendo3Ds, move || {
+                Ok(Box::new(Walking(x)))
+            }));
+        }
     }
     let title = if path.ends_with("Soleil.3ds") { SUN } else { Y };
     Ok(Cartridge::with_core(Model::Nintendo3Ds, move || {
@@ -224,5 +310,63 @@ fn a_3ds_soul_link_lives_through_a_hunt_and_a_return() {
         until("équipage descendu", || {
             seat.app.live.deck().is_none().then_some(())
         });
+    }
+}
+
+#[test]
+fn a_3ds_position_reaches_the_partner_without_opening_the_ordinary_coop() {
+    let (_folder, alice, bob) = friends();
+    let (first, second) = (game(&alice, "MarcheA.3ds", Y), game(&bob, "MarcheB.3ds", Y));
+    let made = create(&alice, "POKEMON Y", &first, &bob.me, true);
+    let session = made["session"]["id"].clone();
+    let joined = bob.coop(json!({"action": "join", "game": "POKEMON Y", "rom": second,
+                                  "session": session}));
+    assert_eq!(joined["ok"], true, "{joined}");
+    for (seat, rom) in [(&alice, &first), (&bob, &second)] {
+        let started = launch(seat, rom, &session);
+        assert_eq!(started["ok"], true, "{started}");
+    }
+    let decks = [&alice, &bob].map(|seat| seat.app.live.deck().unwrap());
+    std::thread::sleep(Duration::from_millis(2_600));
+    for deck in &decks {
+        assert_eq!(deck.far(), []);
+    }
+
+    STEPS.store(1, Ordering::Relaxed);
+    let heard = |of: usize, from: &Seat, x: f32| {
+        let [height, z] = walked();
+        let wanted = Some(Spot {
+            zone: 6,
+            point: [x, height, z],
+        });
+        until("position reçue", || {
+            let found = decks[of].far();
+            let (peer, pose) = found.first()?;
+            (*peer == from.me && spot_of(pose) == wanted && pose.facing == 1).then_some(())
+        });
+    };
+    heard(1, &alice, 100.0);
+    heard(0, &bob, 200.0);
+
+    STEPS.store(2, Ordering::Relaxed);
+    heard(1, &alice, 100.0);
+
+    for (deck, seat) in decks.iter().zip([&alice, &bob]) {
+        assert!(deck.shares().is_empty());
+        let nothing = json!({"ok": true, "session": null, "battles": []});
+        assert_eq!(seat.coop(json!({"action": "spectate_list"})), nothing);
+        assert_eq!(deck.partners(), []);
+    }
+    until("lien Soul Link", || {
+        let state = alice.coop(json!({"action": "soul_join", "session": session}));
+        (state["ok"] == true).then_some(())
+    });
+
+    BUSY.store(true, Ordering::Relaxed);
+    until("position retirée", || {
+        decks.iter().all(|deck| deck.far().is_empty()).then_some(())
+    });
+    for seat in [&alice, &bob] {
+        seat.post("stop", json!({}));
     }
 }

@@ -464,29 +464,29 @@ fn the_state_exposes_only_the_position_of_the_last_reading() {
         zone: 6,
         point: [1.0, 2.0, 3.0],
     });
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(10.0), None);
     tick(&mut state, &mut ram, game.title, 10.0);
-    assert_eq!(state.spot(), here);
+    assert_eq!(state.spot(10.0), here);
 
     ram.put(POSITION, &coordinates([f32::NAN, 2.0, 3.0]));
     tick(&mut state, &mut ram, game.title, 10.5);
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(10.5), None);
 
     ram.put(POSITION, &coordinates([1.0, 2.0, 3.0]));
     tick(&mut state, &mut ram, game.title, 11.0);
-    assert_eq!(state.spot(), here);
+    assert_eq!(state.spot(11.0), here);
 
     let party = ram.0.remove(0);
     tick(&mut state, &mut ram, game.title, 11.5);
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(11.5), None);
 
     ram.0.push(party);
     tick(&mut state, &mut ram, game.title, 13.0);
-    assert_eq!(state.spot(), here);
+    assert_eq!(state.spot(13.0), here);
     ram.0.retain(|(at, _)| *at != game.party);
     tick(&mut state, &mut ram, game.title, 13.1);
     tick(&mut state, &mut ram, game.title, 13.2);
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(13.2), None);
 }
 
 #[test]
@@ -496,15 +496,26 @@ fn the_state_drops_the_position_when_it_stops_following_the_game() {
     let mut state = State::new(Tracker::new(folder.path()));
     let mut ram = walker(game);
     tick(&mut state, &mut ram, game.title, 10.0);
-    assert!(state.spot().is_some());
+    assert!(state.spot(10.0).is_some());
     state.forget();
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(10.0), None);
 
     tick(&mut state, &mut ram, game.title, 12.0);
-    assert!(state.spot().is_some());
+    assert!(state.spot(12.0).is_some());
     state.forget();
     tick(&mut state, &mut ram, 0, 14.0);
-    assert_eq!(state.spot(), None);
+    assert_eq!(state.spot(14.0), None);
+}
+
+#[test]
+fn a_position_that_is_no_longer_refreshed_expires() {
+    let game = Game::of("POKEMON Y").unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let mut state = State::new(Tracker::new(folder.path()));
+    let mut ram = walker(game);
+    tick(&mut state, &mut ram, game.title, 10.0);
+    assert!(state.spot(10.9).is_some());
+    assert_eq!(state.spot(11.1), None);
 }
 
 #[test]

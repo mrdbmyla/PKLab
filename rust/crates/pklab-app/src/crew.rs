@@ -6,6 +6,7 @@ use crate::stage::Stage;
 use crate::trades::Tale;
 use crate::{gate, social, spectate, trades};
 use pklab_coop::bw2::story::Story;
+use pklab_coop::ctr::Walker;
 use pklab_coop::dialogue::{Request, BATTLE_GROUP};
 use pklab_coop::ds::frame::Zones;
 use pklab_coop::ds::local::Local;
@@ -22,6 +23,7 @@ use pklab_coop::talk::Edge;
 use pklab_coop::text::Font;
 use pklab_coop::toast::Message;
 use pklab_coop::{ds, gb};
+use pklab_live::ctr::Spot;
 use pklab_live::nds::{self, BASE, SIZE};
 use pklab_net::client::{CoopRequest, SocialClient};
 use pklab_net::direct::{sequence_now, AutomaticMovement, Options, Relay};
@@ -80,6 +82,7 @@ pub struct Deck {
     players: Mutex<Vec<Player>>,
     here: Mutex<Option<Place>>,
     shown: Mutex<Vec<Partner>>,
+    far: Mutex<Vec<(String, Pose)>>,
     party_at: Mutex<Option<u32>>,
     talks: Mutex<VecDeque<String>>,
     links: Mutex<Vec<Share>>,
@@ -116,6 +119,7 @@ impl Deck {
             players: Mutex::default(),
             here: Mutex::default(),
             shown: Mutex::default(),
+            far: Mutex::default(),
             party_at: Mutex::default(),
             talks: Mutex::default(),
             links: Mutex::default(),
@@ -143,6 +147,10 @@ impl Deck {
 
     pub fn partners(&self) -> Vec<Partner> {
         held(&self.shown).clone()
+    }
+
+    pub fn far(&self) -> Vec<(String, Pose)> {
+        held(&self.far).clone()
     }
 
     pub fn take_call(&self) -> Dict {
@@ -200,6 +208,7 @@ impl Deck {
         }
         glance.with_state(|state| state.in_field = false);
         held(&self.shown).clear();
+        held(&self.far).clear();
     }
 
     pub fn set_collide(&self, collide: bool) {
@@ -444,6 +453,8 @@ struct Party {
     links: Vec<(String, String, AutomaticMovement)>,
     members: Dict,
     me: String,
+    walker: Walker,
+    is_walking: bool,
 }
 
 fn dict<'a>(data: &'a Dict, key: &str) -> Result<&'a Dict> {
@@ -461,6 +472,8 @@ impl Party {
             links: vec![],
             members: Dict::new(),
             me: me.into(),
+            walker: Walker::default(),
+            is_walking: false,
         };
         party.configure(state)?;
         Ok(party)
@@ -468,7 +481,7 @@ impl Party {
 
     fn configure(&mut self, state: &Dict) -> Result<()> {
         self.members = dict(state, "members")?.clone();
-        if self.apart {
+        if self.apart && !self.is_walking {
             return Ok(());
         }
         let rows = state.get("links").as_list().ok_or(Error::Invalid)?;
@@ -517,9 +530,32 @@ impl Party {
         is_here.then_some((member, nickname))
     }
 
+    fn ordinary(&self) -> &[(String, String, AutomaticMovement)] {
+        if self.apart {
+            &[]
+        } else {
+            &self.links
+        }
+    }
+
+    fn step(&mut self, spot: Option<Spot>) -> Option<Pose> {
+        let pose = self.walker.pose(spot);
+        self.is_walking |= pose.is_some();
+        pose
+    }
+
+    fn distant(&self) -> Vec<(String, Pose)> {
+        let links = self.links.iter().filter(|_| self.apart);
+        let found = links.filter_map(|(peer, _, link)| {
+            self.named(peer)?;
+            Some((peer.clone(), link.peer_pose()?.clone()))
+        });
+        found.collect()
+    }
+
     fn battles(&self) -> Vec<(String, String)> {
         let is_linked = self.is_linked();
-        let links = self.links.iter().filter(|_| is_linked);
+        let links = self.ordinary().iter().filter(|_| is_linked);
         let fighting = links.filter(|(_, _, link)| link.is_battling());
         let named =
             fighting.filter_map(|(peer, ..)| Some((peer.clone(), self.named(peer)?.1.into())));
@@ -527,7 +563,7 @@ impl Party {
     }
 
     fn shares(&self) -> Vec<Share> {
-        let links = self.links.iter().map(|(peer, id, link)| Share {
+        let links = self.ordinary().iter().map(|(peer, id, link)| Share {
             peer: peer.clone(),
             id: id.clone(),
             watched: link.is_watched(),
@@ -556,7 +592,7 @@ impl Party {
     }
 
     fn players(&self, met: &[(String, Option<Pose>)]) -> Vec<Player> {
-        let met = self.links.iter().zip(met);
+        let met = self.ordinary().iter().zip(met);
         let met = met.filter_map(|((peer, _, link), (_, pose))| {
             let (member, nickname) = self.named(peer).filter(|_| link.connected())?;
             Some(Player {
@@ -875,7 +911,7 @@ fn turn(
             return refuse("coop_session_closed");
         }
         party.members = state.get("members").as_dict().cloned().unwrap_or_default();
-        if state.has("links") {
+        if state.has("links") && !deck.apart {
             party.configure(&state)?;
         }
         held(&deck.members).clone_from(&party.members);
@@ -883,13 +919,20 @@ fn turn(
             soul.pulse(&state)?;
             deck.note(&soul.take_notices());
         }
+        if state.has("links") && deck.apart {
+            party.configure(&state)?;
+        }
     }
     *held(&deck.party_at) = glance.party_at();
     let here = *held(&deck.here);
     let is_fighting = glance.in_battle();
     let in_field = (here.is_some() || deck.apart) && !is_fighting;
     glance.with_state(|state| state.in_field = in_field && !deck.is_resting());
-    let pose = here.as_ref().and_then(Place::pose);
+    let pose = if deck.apart {
+        party.step(glance.spot().filter(|_| !deck.is_resting()))
+    } else {
+        here.as_ref().and_then(Place::pose)
+    };
     let spectator = deck.spectator.get();
     let watched = spectator.and_then(|spectator| spectator.watched_peer());
     let met = party.poses(
@@ -899,6 +942,7 @@ fn turn(
         watched.as_deref(),
     );
     *held(&deck.players) = party.players(&met);
+    *held(&deck.far) = party.distant();
     *held(&deck.links) = party.shares();
     if let Some(spectator) = spectator {
         spectator.sync()?;
