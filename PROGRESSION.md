@@ -1,13 +1,18 @@
 # PKLab — 27/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
-## Coop 3DS native — lecture préparatoire (27/12, tranche finie)
+## Coop 3DS native — banc en diagnostic (27/12)
 - Tranche lecture seule : `Reader::spot` lit zone et coordonnées pour Y/RO et refuse zone 0/0xFFFF, coordonnées non finies/hors limite et événements occupés/inconnus. Positions : Y `0x08C67190`, RO `0x08C6A7C0`; reprises des adresses Python locales, NON vérifiées en jeu.
 - X, SA et les quatre jeux 7G gardent leur position non définie. Adresse placée dans `Game::position`, pas dans `tables.rs` : ce dernier est réécrit par `rust/oracle/live_tables.py`.
 - Tests ciblés `ctr::tests` : 36/36 réussis après ajout du contrôle d'événement. Vérification finale `python C:\pkmn\rust\cargo.py check` : format OK, Clippy `-D warnings` OK, suite complète OK (tous tests actifs réussis, tests dépendant de ROMs/captures ignorés). Revue indépendante Sonnet : chemin mémoire vérifie les plages mappées ; signale l'ordre des axes comme contrat à documenter à l'appelant.
-- NON testé : positions en jeu, échelle/axes, transitions, combat, titre ; aucun avatar ni ouverture de sessions coop 3DS ordinaires. Le Soul Link reste seul.
+- Le premier banc live (Y + RO, debug, rendu actif, appui A d'une frame toutes les 180) a échoué sans point valide et a pris 9 673,18 s au total. Sonnet avait identifié l'appui bref comme risque, mais le diagnostic visuel a montré l'écran « Les données de sauvegarde sont corrompues » sur Y : l'échec ne prouve donc pas que les adresses de position sont fausses. La copie Y fait 415 232 octets; `save_gen6.open_save` et `save_repair.diagnose_bytes` la valident (XY, 55 blocs, équipe 6, 0 correction), mais le jeu la refuse quand même. Cause du refus NON établie.
+- Banc resserré : pulse A 8 images/120, rendu de sortie coupé, arrêt immédiat sur erreur, dump RAM toutes les 300 images et capture PNG d'échec sous `_3dstest\exe2m\ctr23`. Test synthétique de phases d'échantillonnage réussi. Sur Y, le run release a rendu un diagnostic en 115,87 s pour 5 400 images; l'écran reste en corruption, zone 0 et position nulle. L'essai OR avec le banc resserré reste NON exécuté. Commit `bb208f7`, local, non poussé.
+- Recherche Astra : ORAS-MMO crée un `MoveModel` natif de type compagnon/PNJ sur OR v1.0; pas un second `Player` complet. `code.bps` est chargé par Zakuro, mais l'exécution native au bon hook et la compatibilité avec Zakuro restent NON prouvées. Le décalage d'adresses SA est corroboré pour les fonctions étudiées, non universel.
+- Vérifications après le banc : `python C:\pkmn\rust\cargo.py check` = format OK, Clippy `-D warnings` OK, suite Rust complète OK (0 échec; 6 ignorés dans pklab-live et les autres tests ignorés signalés par les sorties). Suite Python déjà exécutée : 813 passés, 0 échec, 1 ignoré.
+- NON testé : position dans un état de jeu valide, échelle/axes, transitions, combat, titre; aucun compagnon, ni ouverture de sessions coop 3DS ordinaires. Soul Link reste seul. Le banc est commité, aucun binaire construit.
 - Dépôt `C:\pkmn\github` propre lors du contrôle ; le miroir `rust_miroir` porte un changement étranger à préserver (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`, qui réinitialise ce miroir.
-- Commit local `1f767ee` (`Add read-only 3DS position reader`), NON poussé. Le miroir reste séparément modifié dans `rust/crates/pklab-app/src/routes.rs`; il n'a pas été touché. Prochaine étape : prouver en jeu les positions Y/RO avant tout appelant ou ouverture de coop 3DS ordinaire.
+- Commits locaux, NON poussés : `1f767ee` (lecteur de position), `bb208f7` (diagnostic du banc).
+- Prochaine étape : établir si le refus vient du format d'archive de sauvegarde Zakuro ou de cette copie précise; créer un essai read-only minimal dans `ctr_spot_real.rs`, puis seulement reprendre la mesure sur une sauvegarde acceptée par le jeu.
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
