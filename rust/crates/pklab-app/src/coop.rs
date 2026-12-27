@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::crew::{self, is_apart, SOUL_ONLY};
+use crate::crew::{self, is_soul_only, SOUL_ONLY};
 use crate::py::{self, Outcome};
 use crate::{gate, settings, social, spectate, trades};
 use pklab_net::client::{expected_rom, CoopRequest};
@@ -38,7 +38,7 @@ fn validate(data: &Value) -> Result<Dict> {
     Ok(Dict::new()
         .with("game", game)
         .with("engine", engine)
-        .with("soulOnly", is_apart(game)))
+        .with("soulOnly", is_soul_only(game)))
 }
 
 fn list(app: &App) -> Result<Dict> {
@@ -101,7 +101,7 @@ fn plan(app: &App, made: Dict) -> Result<Dict> {
 
 fn create(app: &App, data: &Value) -> Result<Dict> {
     let is_soul = data.get("soul") == Some(&Value::Bool(true));
-    if !is_soul && text(data, "game").is_some_and(is_apart) {
+    if !is_soul && text(data, "game").is_some_and(is_soul_only) {
         return refuse(SOUL_ONLY);
     }
     let made = enter(app, "coop_create", data)?;
@@ -113,7 +113,7 @@ fn create(app: &App, data: &Value) -> Result<Dict> {
 }
 
 fn join(app: &App, data: &Value) -> Result<Dict> {
-    if text(data, "game").is_some_and(is_apart) {
+    if text(data, "game").is_some_and(is_soul_only) {
         let found = app
             .social
             .coop_request("coop_list", CoopRequest::default())?;

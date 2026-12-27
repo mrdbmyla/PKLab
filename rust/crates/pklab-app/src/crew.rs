@@ -86,6 +86,8 @@ pub struct Deck {
     shown: Mutex<Vec<Partner>>,
     far: Mutex<Vec<(String, Pose)>>,
     mail: Mutex<(Vec<Friend>, f64)>,
+    stand: Mutex<Option<(Option<Spot>, f64)>>,
+    unseen: Mutex<Option<String>>,
     party_at: Mutex<Option<u32>>,
     talks: Mutex<VecDeque<String>>,
     links: Mutex<Vec<Share>>,
@@ -106,6 +108,10 @@ pub fn is_apart(game: &str) -> bool {
     gen_of(game).is_some_and(|gen| gen > 5)
 }
 
+pub fn is_soul_only(game: &str) -> bool {
+    is_apart(game) && mail::address(game).is_none()
+}
+
 pub fn message(note: &Dict) -> Message {
     let text = |key: &str| note.get(key).as_str().unwrap_or_default().to_string();
     Message {
@@ -124,6 +130,8 @@ impl Deck {
             shown: Mutex::default(),
             far: Mutex::default(),
             mail: Mutex::default(),
+            stand: Mutex::default(),
+            unseen: Mutex::default(),
             party_at: Mutex::default(),
             talks: Mutex::default(),
             links: Mutex::default(),
@@ -155,6 +163,22 @@ impl Deck {
 
     pub fn far(&self) -> Vec<(String, Pose)> {
         held(&self.far).clone()
+    }
+
+    pub(crate) fn set_stand(&self, spot: Option<Spot>) {
+        *held(&self.stand) = Some((spot, monotonic()));
+    }
+
+    pub(crate) fn tell_unseen(&self) {
+        if let Some(body) = held(&self.unseen).take() {
+            let note = Dict::new().with("peer", "coop").with("nickname", "Coop");
+            self.note(&[note.with("body", body)]);
+        }
+    }
+
+    fn stand(&self, glance: &Glance) -> Option<Spot> {
+        let seen = held(&self.stand).filter(|(_, at)| monotonic() - at < MAIL_AGE);
+        seen.map_or_else(|| glance.spot(), |(spot, _)| spot)
     }
 
     pub(crate) fn mail(&self) -> Vec<Friend> {
@@ -468,7 +492,7 @@ struct Party {
     members: Dict,
     me: String,
     walker: Walker,
-    is_walking: bool,
+    last: Option<Pose>,
 }
 
 fn dict<'a>(data: &'a Dict, key: &str) -> Result<&'a Dict> {
@@ -487,7 +511,7 @@ impl Party {
             members: Dict::new(),
             me: me.into(),
             walker: Walker::default(),
-            is_walking: false,
+            last: None,
         };
         party.configure(state)?;
         Ok(party)
@@ -495,7 +519,7 @@ impl Party {
 
     fn configure(&mut self, state: &Dict) -> Result<()> {
         self.members = dict(state, "members")?.clone();
-        if self.apart && !self.is_walking {
+        if self.apart && self.last.is_none() {
             return Ok(());
         }
         let rows = state.get("links").as_list().ok_or(Error::Invalid)?;
@@ -553,9 +577,8 @@ impl Party {
     }
 
     fn step(&mut self, spot: Option<Spot>) -> Option<Pose> {
-        let pose = self.walker.pose(spot);
-        self.is_walking |= pose.is_some();
-        pose
+        self.last = self.walker.pose(spot).or(self.last.take());
+        self.last.clone()
     }
 
     fn distant(&self) -> Vec<(String, Pose)> {
@@ -713,7 +736,7 @@ impl Boarding {
             state
         };
         let apart = is_apart(game);
-        if apart && !state.get("soulPlanned").truthy() {
+        if is_soul_only(game) && !state.get("soulPlanned").truthy() {
             return refuse(SOUL_ONLY);
         }
         let me = social.seen().me.as_str().map(str::to_string);
@@ -754,6 +777,7 @@ impl Boarding {
     ) -> std::result::Result<Cartridge, String> {
         match &self.kit {
             Some(kit) => kit.cartridge(open),
+            None if mail::address(self.game).is_some() => Ok(open(rom)?.with_guests()),
             None => open(rom),
         }
     }
@@ -774,6 +798,9 @@ impl Boarding {
     fn guest(&mut self, glance: &Glance, ground: &Ground, log: &Log) -> Option<Box<dyn Guest>> {
         let deck = Arc::clone(&self.deck);
         if deck.apart {
+            let app = ground.app.upgrade();
+            *held(&deck.unseen) =
+                app.map(|app| app.say("Cette ROM modifiée ne peut pas montrer tes amis."));
             return Some(Box::new(Herald::new(&ground.stage, &deck, glance)));
         }
         let parley = Parley::new(
@@ -942,10 +969,10 @@ fn turn(
     let is_fighting = glance.in_battle();
     let in_field = (here.is_some() || deck.apart) && !is_fighting;
     glance.with_state(|state| state.in_field = in_field && !deck.is_resting());
-    let spot = deck.apart.then(|| glance.spot()).flatten();
+    let spot = deck.apart.then(|| deck.stand(glance)).flatten();
     let spot = spot.filter(|_| !deck.is_resting());
     let pose = if deck.apart {
-        party.step(spot)
+        party.step(spot).filter(|_| !deck.is_resting())
     } else {
         here.as_ref().and_then(Place::pose)
     };

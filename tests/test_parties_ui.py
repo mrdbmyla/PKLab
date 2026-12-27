@@ -13,7 +13,7 @@ const store = {usual: "C:/roms/a.gbc", ctr: "C:/roms/y.3ds"};
 const row = (id, game, host, joined = true) => ({id, game, host, members: {me: {joined}, bob: {joined: true}}});
 const ctx = {
   localStorage: {getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value; }},
-  coopGames: {CRYSTAL: {romKey: "usual"}, "POKEMON Y": {romKey: "ctr"}}, coopGameKey: "game", current: {me: "me"}, soulOnly: game => game === "POKEMON Y",
+  coopGames: {CRYSTAL: {romKey: "usual"}, "POKEMON Y": {romKey: "ctr"}}, coopGameKey: "game", current: {me: "me"}, apartGame: game => game === "POKEMON Y",
   coop: {sessions: [row("soul", "CRYSTAL", "me"), row("coop", "CRYSTAL", "bob"), row("asked", "CRYSTAL", "bob", false),
     row("y1", "POKEMON Y", "me"), row("y2", "POKEMON Y", "me")]},
   fetch: async () => ({json: async () => ({path: "C:/roms/b.gbc"})}), coopApi: async () => ({game: "CRYSTAL"}),

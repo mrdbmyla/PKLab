@@ -1,6 +1,6 @@
 use pklab_coop::ds::depth::Depth;
 use pklab_coop::gb::device::Device;
-use pklab_emu::ctr::{use_fast_cores, Nintendo3Ds, Options};
+use pklab_emu::ctr::{native, use_fast_cores, Nintendo3Ds, Options};
 use pklab_emu::{gb::GameBoy, gba::GameBoyAdvance, nds::NintendoDs, Emulator, Error};
 use pklab_live::console::Console;
 use std::io::Read;
@@ -186,10 +186,21 @@ impl Core for Nintendo3Ds {
     }
 }
 
-fn open_3ds(rom: &Path, folder: &Path) -> Result<Nintendo3Ds, Error> {
+fn open_with_guests(rom: &Path, console: &Path) -> Result<Nintendo3Ds, Error> {
+    match native::open_avatar(rom, Options::new(console)) {
+        Ok(core) => Ok(core),
+        Err(native::Refusal::Open(error)) => Err(error),
+        Err(_) => Nintendo3Ds::open(rom, Options::new(console)),
+    }
+}
+
+fn open_3ds(rom: &Path, folder: &Path, guests: bool) -> Result<Nintendo3Ds, Error> {
     let consoles = (1..=CONSOLES).map(|number| folder.join(number.to_string()));
     consoles
-        .map(|console| Nintendo3Ds::open(rom, Options::new(console)))
+        .map(|console| match guests {
+            true => open_with_guests(rom, &console),
+            false => Nintendo3Ds::open(rom, Options::new(console)),
+        })
         .find(|opened| !matches!(opened, Err(Error::SaveInUse)))
         .unwrap_or(Err(Error::SaveInUse))
 }
@@ -286,6 +297,7 @@ pub struct Cartridge {
     pub model: Model,
     pub path: Option<PathBuf>,
     build: Build,
+    guests: Option<Build>,
 }
 
 fn boxed<T: Core + 'static>(core: Result<T, Error>) -> Result<Box<dyn Core>, String> {
@@ -304,11 +316,15 @@ impl Cartridge {
         });
         if model == Model::Nintendo3Ds {
             std::fs::File::open(path).map_err(|error| error.to_string())?;
-            let (rom, folder) = (path.to_owned(), consoles.to_owned());
+            let build = |guests| -> Build {
+                let (rom, folder) = (path.to_owned(), consoles.to_owned());
+                Arc::new(move || boxed(open_3ds(&rom, &folder, guests)))
+            };
             return Ok(Self {
                 model,
                 path: Some(path.to_owned()),
-                build: Arc::new(move || boxed(open_3ds(&rom, &folder))),
+                build: build(false),
+                guests: Some(build(true)),
             });
         }
         let rom = Arc::new(std::fs::read(path).map_err(|error| error.to_string())?);
@@ -321,6 +337,7 @@ impl Cartridge {
             model,
             path: Some(path.to_owned()),
             build,
+            guests: None,
         })
     }
 
@@ -332,7 +349,13 @@ impl Cartridge {
             model,
             path: None,
             build: Arc::new(build),
+            guests: None,
         }
+    }
+
+    pub fn with_guests(mut self) -> Self {
+        self.build = self.guests.take().unwrap_or(self.build);
+        self
     }
 
     pub fn standing_for(self, original: &Path) -> Result<Self, String> {

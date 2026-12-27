@@ -8,6 +8,8 @@ pub const HEADER: [u8; 8] = *b"PKLM\x01\x00\x03\x00";
 const ENTRY: usize = 20;
 pub const SIZE: usize = HEADER.len() + 8 + CAPACITY * ENTRY;
 const WORLD_LIMIT: f32 = 70_000.0;
+const GLIDE: u8 = 6;
+const LEAP: f32 = 90.0;
 
 pub fn address(game: &str) -> Option<u32> {
     (game == "POKEMON OR").then_some(0x0057_9700)
@@ -54,21 +56,71 @@ pub fn friends(local: Option<Spot>, far: &[(String, Pose)]) -> Vec<Friend> {
     friends
 }
 
+struct Glide {
+    shown: Friend,
+    aim: Spot,
+    left: u8,
+}
+
+impl Glide {
+    fn follow(&mut self, friend: &Friend) {
+        let far = |(a, b): (f32, f32)| (a - b).abs() > LEAP;
+        let mut gaps = friend.spot.point.into_iter().zip(self.shown.spot.point);
+        if friend.spot.zone != self.shown.spot.zone || gaps.any(far) {
+            *self = Self::at(*friend);
+            return;
+        }
+        if friend.spot != self.aim {
+            (self.aim, self.left) = (friend.spot, GLIDE);
+        }
+        self.shown.facing = friend.facing;
+        if self.left > 0 {
+            let part = 1.0 / f32::from(self.left);
+            for (value, aim) in self.shown.spot.point.iter_mut().zip(self.aim.point) {
+                *value += (aim - *value) * part;
+            }
+            self.left -= 1;
+        }
+    }
+
+    fn at(friend: Friend) -> Self {
+        Self {
+            shown: friend,
+            aim: friend.spot,
+            left: 0,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Postman {
     beat: u32,
+    glides: Vec<Glide>,
 }
 
 impl Postman {
+    fn glide(&mut self, friends: &[Friend]) {
+        let is_here = |glide: &Glide| friends.iter().any(|friend| friend.id == glide.shown.id);
+        self.glides.retain(is_here);
+        for friend in friends {
+            match self.glides.iter_mut().find(|g| g.shown.id == friend.id) {
+                Some(glide) => glide.follow(friend),
+                None => self.glides.push(Glide::at(*friend)),
+            }
+        }
+    }
+
     pub fn deliver(&mut self, memory: &mut dyn Memory, at: u32, friends: &[Friend]) -> bool {
         let found = memory.read(&[(at, HEADER.len())]).pop().flatten();
         if found.as_deref() != Some(&HEADER) {
             return false;
         }
         self.beat = self.beat.wrapping_add(1);
-        let count = friends.len().min(CAPACITY) as u32;
+        self.glide(friends);
+        let count = self.glides.len().min(CAPACITY) as u32;
         let mut body = [self.beat.to_le_bytes(), count.to_le_bytes()].concat();
-        body.extend(friends.iter().take(CAPACITY).flat_map(Friend::entry));
+        let shown = self.glides.iter().take(CAPACITY);
+        body.extend(shown.flat_map(|glide| glide.shown.entry()));
         body.resize(SIZE - HEADER.len(), 0);
         memory.write(at + HEADER.len() as u32, &body)
     }

@@ -121,6 +121,27 @@ fn a_friend_is_written_after_the_header_with_a_beat() {
 }
 
 #[test]
+fn a_friend_glides_between_two_steps_and_jumps_when_far() {
+    let here = Some(spot(6, 0.0));
+    let mut ram = Ram::holding(&HEADER);
+    let mut postman = Postman::default();
+    let mut seen = |x| {
+        let friends = friends(here, &far(&[("alice", pose(6, x))]));
+        assert!(postman.deliver(&mut ram, AT, &friends));
+        f32::from_bits(ram.word(24))
+    };
+    assert_eq!(seen(100.0), 100.0);
+    let steps: Vec<f32> = (0..7).map(|_| seen(106.0)).collect();
+    for (step, wanted) in steps
+        .iter()
+        .zip([101.0, 102.0, 103.0, 104.0, 105.0, 106.0, 106.0])
+    {
+        assert!((step - wanted).abs() < 0.01, "{steps:?}");
+    }
+    assert_eq!(seen(300.0), 300.0);
+}
+
+#[test]
 fn a_friend_who_leaves_is_erased() {
     let here = Some(spot(6, 0.0));
     let mut ram = Ram::holding(&HEADER);

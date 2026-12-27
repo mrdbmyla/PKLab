@@ -33,7 +33,6 @@ impl Walker {
                 }
             }
             _ => {
-                self.facing = None;
                 self.last = Some(spot);
             }
         }

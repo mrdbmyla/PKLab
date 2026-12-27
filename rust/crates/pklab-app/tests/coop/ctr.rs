@@ -330,13 +330,16 @@ fn a_3ds_soul_link_lives_through_a_hunt_and_a_return() {
 }
 
 #[test]
-fn a_3ds_position_reaches_the_partner_without_opening_the_ordinary_coop() {
+fn an_ordinary_3ds_coop_shows_the_partner_where_the_game_can() {
     let (_folder, alice, bob) = friends();
     let (first, second) = (
         game(&alice, "MarcheA.3ds", RUBY),
         game(&bob, "MarcheB.3ds", RUBY),
     );
-    let made = create(&alice, "POKEMON OR", &first, &bob.me, true);
+    let seen = alice.coop(json!({"action": "validate", "rom": first}));
+    assert_eq!(seen["soulOnly"], false, "{seen}");
+    let made = create(&alice, "POKEMON OR", &first, &bob.me, false);
+    assert_eq!(made["ok"], true, "{made}");
     let session = made["session"]["id"].clone();
     let joined = bob.coop(
         json!({"action": "join", "game": "POKEMON OR", "rom": second,
@@ -390,19 +393,14 @@ fn a_3ds_position_reaches_the_partner_without_opening_the_ordinary_coop() {
         assert_eq!(seat.coop(json!({"action": "spectate_list"})), nothing);
         assert_eq!(deck.partners(), []);
     }
-    until("lien Soul Link", || {
-        let state = alice.coop(json!({"action": "soul_join", "session": session}));
-        (state["ok"] == true).then_some(())
-    });
-
     BUSY.store(true, Ordering::Relaxed);
-    until("position retirée", || {
-        decks.iter().all(|deck| deck.far().is_empty()).then_some(())
-    });
     until("boîte vidée", || (count() == 0).then_some(()));
+    assert!(decks.iter().all(|deck| deck.far().len() == 1));
     let emptied = *mailbox(200.0).lock().unwrap();
     assert!(emptied[16..].iter().all(|byte| *byte == 0));
-    for seat in [&alice, &bob] {
-        seat.post("stop", json!({}));
-    }
+    bob.post("stop", json!({}));
+    until("position retirée", || {
+        decks[0].far().is_empty().then_some(())
+    });
+    alice.post("stop", json!({}));
 }

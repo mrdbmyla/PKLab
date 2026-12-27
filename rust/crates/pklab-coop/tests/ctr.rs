@@ -94,22 +94,23 @@ fn a_slow_step_is_seen_once_it_adds_up() {
 }
 
 #[test]
-fn a_menu_sends_nothing_and_only_an_unmoved_player_keeps_facing() {
+fn a_menu_sends_nothing_and_the_player_keeps_facing_the_same_way() {
     let mut walker = Walker::default();
     walker.pose(at(242, 100.0, 0.0, 100.0));
     assert!(walker.pose(at(242, 100.0, 0.0, 118.0)).is_some());
     assert_eq!(walker.pose(None), None);
     assert_eq!(walker.pose(at(242, 100.0, 0.0, 118.0)).unwrap().facing, 1);
     assert_eq!(walker.pose(None), None);
-    assert_eq!(walker.pose(at(242, 300.0, 0.0, 118.0)), None);
+    assert_eq!(walker.pose(at(242, 300.0, 0.0, 118.0)).unwrap().facing, 1);
     assert_eq!(walker.pose(at(242, 318.0, 0.0, 118.0)).unwrap().facing, 3);
 }
 
 #[test]
-fn a_new_zone_forgets_which_way_the_player_looked() {
+fn a_player_is_seen_in_a_new_zone_before_the_next_step() {
     let mut walker = Walker::default();
     walker.pose(at(242, 100.0, 0.0, 100.0));
     assert!(walker.pose(at(242, 100.0, 0.0, 118.0)).is_some());
-    assert_eq!(walker.pose(at(243, 100.0, 0.0, 136.0)), None);
+    let arrived = walker.pose(at(243, 100.0, 0.0, 136.0)).unwrap();
+    assert_eq!((arrived.zone, arrived.facing), (243, 1));
     assert_eq!(walker.pose(at(243, 100.0, 0.0, 154.0)).unwrap().facing, 1);
 }

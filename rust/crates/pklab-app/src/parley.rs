@@ -11,7 +11,7 @@ use pklab_coop::runtime::{self, Input, Keys, Press, Runtime, Zone};
 use pklab_coop::talk::Pose;
 use pklab_coop::text::Font;
 use pklab_coop::toast::{notice, Bubbles, Toasts};
-use pklab_live::ctr::{Game, Memory, Span};
+use pklab_live::ctr::{Game, Memory, Reader, Span};
 use pklab_net::client::SocialClient;
 use pklab_play::live::Glance;
 use pklab_play::{Core, Guest, Sight};
@@ -419,6 +419,7 @@ pub struct Herald {
     glance: Glance,
     souls: Option<Toasts<Font>>,
     postman: Postman,
+    reader: Reader,
 }
 
 struct Port<'a>(&'a mut dyn Core);
@@ -448,8 +449,15 @@ impl Herald {
     fn post(&mut self, core: &mut dyn Core) {
         let game = core.title().and_then(Game::of_title);
         if let Some(at) = game.and_then(|game| mail::address(game.key)) {
+            let title = core.title();
+            let mut port = Port(core);
+            if self.reader.watch(title, monotonic()).is_some() {
+                self.deck.set_stand(self.reader.spot(&mut port));
+            }
             let friends = self.deck.mail();
-            self.postman.deliver(&mut Port(core), at, &friends);
+            if !self.postman.deliver(&mut port, at, &friends) {
+                self.deck.tell_unseen();
+            }
         }
     }
 
@@ -461,6 +469,7 @@ impl Herald {
             glance: glance.clone(),
             souls: font.map(|font| Toasts::new(font, SOUL_LASTS)),
             postman: Postman::default(),
+            reader: Reader::default(),
         }
     }
 }
