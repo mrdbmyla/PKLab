@@ -236,7 +236,11 @@ fn vertical_pulses(core: &mut Nintendo3Ds, reader: &Reader, mut frame: u32, trac
         (key::LEFT, "LEFT reposition", 60),
         (key::UP, "UP pulse", 18),
         (key::DOWN, "DOWN pulse", 18),
+        (key::RIGHT, "RIGHT reposition", 18),
+        (key::UP, "second UP pulse", 18),
+        (key::DOWN, "second DOWN pulse", 18),
     ] {
+        let (_, before, _) = trace.previous.unwrap();
         let mut resting = None;
         for elapsed in 1..=duration + 60 {
             core.run_frame(if elapsed <= duration { keys } else { 0 });
@@ -247,14 +251,29 @@ fn vertical_pulses(core: &mut Nintendo3Ds, reader: &Reader, mut frame: u32, trac
                 continue;
             }
             let state = format!("{input} held={duration} idle={}", elapsed - duration);
-            let found = spot(core, reader, frame, trace, &state)
-                .unwrap_or_else(|| panic!("RO: no spot at {frame} ({state})"));
+            let Some(found) = spot(core, reader, frame, trace, &state) else {
+                if keys == key::RIGHT && elapsed == duration {
+                    println!("RO: no spot at {frame} ({state}); waiting for release");
+                    continue;
+                }
+                panic!("RO: no spot at {frame} ({state})");
+            };
+            if keys == key::RIGHT && found.zone != 14 {
+                println!(
+                    "RO: second comparison stopped at {frame}: zone {}",
+                    found.zone
+                );
+                return;
+            }
             assert_eq!(found.zone, 14, "RO: left zone 14 at {frame} ({state})");
             if elapsed > duration {
                 if let Some(previous) = resting {
                     assert_eq!(found, previous, "RO: position not stable after {input}");
                     if keys == key::LEFT {
                         assert_eq!(found.point, [603.0, 20.0, 459.0], "RO: unexpected start");
+                    } else if keys == key::RIGHT {
+                        assert_ne!(found.point[0], before.point[0], "RO: no lateral movement");
+                        assert_ne!(found.point[0], 603.0, "RO: same start for both sequences");
                     }
                 }
                 resting = Some(found);
