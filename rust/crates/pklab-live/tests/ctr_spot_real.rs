@@ -6,7 +6,9 @@ use std::{fs::File, io::BufWriter};
 use tempfile::TempDir;
 
 fn boot_keys(frame: u32) -> u32 {
-    if frame % 120 < 8 {
+    if (600..608).contains(&frame) {
+        key::START
+    } else if (1_200..1_208).contains(&frame) || (1_800..1_808).contains(&frame) {
         key::A
     } else {
         0
@@ -18,6 +20,12 @@ fn boot_input_is_seen_across_sampling_phases() {
     for step in 2..=4 {
         for phase in 0..step {
             assert!(
+                (600 + phase..608)
+                    .step_by(step as usize)
+                    .any(|frame| boot_keys(frame) & key::START != 0),
+                "start, step {step}, phase {phase}"
+            );
+            assert!(
                 (phase..1_800)
                     .step_by(step as usize)
                     .any(|frame| boot_keys(frame) & key::A != 0),
@@ -25,6 +33,17 @@ fn boot_input_is_seen_across_sampling_phases() {
             );
         }
     }
+}
+
+#[test]
+fn title_gets_time_to_render_before_start_input() {
+    assert!((0..600).all(|frame| boot_keys(frame) == 0));
+    assert!((600..608).all(|frame| boot_keys(frame) == key::START));
+    assert!((608..1_200).all(|frame| boot_keys(frame) == 0));
+    assert!((1_200..1_208).all(|frame| boot_keys(frame) == key::A));
+    assert!((1_208..1_800).all(|frame| boot_keys(frame) == 0));
+    assert!((1_800..1_808).all(|frame| boot_keys(frame) == key::A));
+    assert!((1_808..2_400).all(|frame| boot_keys(frame) == 0));
 }
 
 const ROOT: &str = r"C:\pkmn\_3dstest\exe2m\ctr23";
@@ -122,6 +141,11 @@ fn verify(title: u64, key_name: &str, file: &str) {
     )
     .unwrap();
     assert_eq!(core.title_id(), title);
+    let format: [u8; 16] = std::fs::read(save_path.parent().unwrap().with_extension("metadata"))
+        .unwrap()
+        .try_into()
+        .unwrap();
+    core.set_save_format(format).unwrap();
     core.load_save_data(&saved).unwrap();
     let game = Game::of(key_name).unwrap();
     let mut reader = Reader::default();
@@ -135,8 +159,9 @@ fn verify(title: u64, key_name: &str, file: &str) {
             !core.is_stopped(),
             "{key_name}: emulator stopped at frame {frame}"
         );
-        if frame % 15 == 0 {
+        if frame >= 2_400 && frame % 15 == 0 {
             if let Some(found) = spot(&mut core, &reader) {
+                println!("{key_name}: first candidate spot at frame {frame}");
                 first = Some(found);
                 break;
             }
@@ -163,6 +188,10 @@ fn verify(title: u64, key_name: &str, file: &str) {
         for _ in 0..60 {
             core.run_frame(direction);
         }
+        println!(
+            "{key_name} after direction {direction:#x}: {:?}",
+            spot(&mut core, &reader)
+        );
         for frame in 0..240 {
             core.run_frame(0);
             if frame % 12 == 0 {
@@ -178,7 +207,15 @@ fn verify(title: u64, key_name: &str, file: &str) {
             break;
         }
     }
-    let moved = moved.unwrap_or_else(|| panic!("{key_name}: spot did not change after movement"));
+    let moved = moved.unwrap_or_else(|| {
+        dump_state(&mut core, game, 0);
+        let name = key_name.replace(' ', "_").to_lowercase();
+        dump_frame(
+            &mut core,
+            &root.join(format!("ctr_spot_move_failure_{name}.png")),
+        );
+        panic!("{key_name}: spot did not change after movement")
+    });
     println!(
         "{key_name} moved: zone={} point={:?} delta={:?}",
         moved.zone,
