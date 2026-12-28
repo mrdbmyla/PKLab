@@ -1,18 +1,25 @@
-# PKLab — 27/12/2026
+# PKLab — 28/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
-## Coop 3DS : Rubis Oméga (27/12, FAIT et vu en jeu, commits fd87bae et 738864b, NON poussés)
-- Deux PKLab en Coop ordinaire dans Rubis Oméga : chacun voit l'autre marcher. Vu des deux côtés sur l'exe livré, deux copies de ROM/sauvegarde, deux profils, relais local. Captures regardées : `_3dstest/exe2m/ctr23/duo/captures` (01 à 04 marche, 05 sauvegarde, 06 porte puis coupure, 07 relance sans patch, 08 combat sauvage) et `captures_iterations` (boutique à deux, A face à l'ami avant la version finale).
-- Chemin : `Herald` lit la position à chaque image -> `crew::turn` (lien direct ou relais) -> `Postman` (lissage sur 6 images) -> boîte PKLM -> code natif `pklab-emu/src/ctr/oras/avatar.c`.
-- Le patch n'est posé qu'en mémoire, au lancement d'une Coop ou d'un Soul Link sur RO de build exact `ORAS_RUBY` (`Cartridge::with_guests`). Partie seule : jamais de patch. Autre build ou `code.ips` (level cap, natures) : le jeu démarre normalement, un message prévu dit que les amis ne sont pas visibles (NON vu en jeu).
-- Sauvegarde : patch actif -> sauvegarde en jeu -> fermeture -> relance sans patch : partie intacte (dresseur, équipe, position). Rien du patch n'est écrit dans la ROM. SHA-256 de la ROM et du `main` sources inchangés.
-- Corrigé pendant la preuve : A face à l'ami figeait le jeu ; l'ami barrait le chemin ; avatar oublié au changement de zone sans porte (corrigé dans le code, ce passage NON testé en jeu).
-- Limites voulues : même zone seulement ; un ami n'apparaît qu'après son premier pas ; même modèle (Flora) pour tous ; il reste visible sur place quand il est en menu ou en combat ; pas d'échange, de chat en jeu ni de spectateur en 3DS.
-- NON testé : deux vrais PC par Internet, 3 ou 4 joueurs, vélo, surf, plongée, vol, combat de dresseur, chasse x4 en Coop RO, longue partie, avatars pendant un vrai Soul Link.
-- X, Y, Saphir Alpha, 7G : Soul Link seulement. Prochain jeu = nouveau profil de build, adresses et essai réel ; ne pas réutiliser celles de RO.
-- Bancs : `duo/serveur.py` + `D:/pklab_cache/e2e/c.py <script>` (deux fenêtres), `avatar_run.py` + `pklab-coop/tests/oras_avatar.rs` (ignorés, 2 sur 2). Contrôles : `cargo.py check` 861 réussis, 0 échec, 22 ignorés ; Python 813, 0 échec, 1 ignoré ; page_fen et demandes_fen sans échec. Aucun RED en cours.
-- DERNIER livrable Rust : `C:\pkmn\_3dstest\rust_exe_110t\PKLab.exe`, sha256 `A8DF6270`, code 738864b, envoi : `reçu sur l'ordi principal, LocalSend code 0`.
+## Coop 3DS visible : Rubis Oméga, Y, Soleil, Ultra-Soleil (28/12, FAIT et vu en jeu, NON poussé)
+- Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
+- Vu en jeu, captures regardées dans `_3dstest/exe2m/ctr23/duo/captures_{Y,S,US}` et `*_herbe` : marche des deux côtés, porte ou changement de carte, combat sauvage, sauvegarde avec patch puis relance sans patch, coupure brutale de l'ami. ROM et `main` sources inchangés.
+- Code : 6G `pklab-emu/src/ctr/avatar/avatar.c`, 7G `alola.c` ; un `.h` d'adresses et un `.bin` par jeu (`build.cmd`). Empreintes et pages dans `ctr/native.rs`, boîte dans `pklab-coop/src/ctr/mail.rs`, position dans `pklab-live/src/ctr/mod.rs`, liste de l'interface `walkGames` dans `data/social.js`.
+- Le patch n'est posé qu'en mémoire, en Coop ou Soul Link, si l'empreinte du jeu est exacte. Sinon le jeu démarre normalement avec un message (NON vu en jeu).
+- X, Saphir Alpha, Lune, Ultra-Lune : Soul Link seulement dans PKLab, jamais essayés en jeu (ROM absentes). Jamais patchés : `mail::address` renvoie None. Détail dans la section suivante.
+- Limites : même zone seulement ; ami visible après son premier pas ; en 7G il porte la tenue du joueur local s'il est du même sexe, la tenue de départ sinon ; monture non affichée ; ami en combat ou en menu figé sur place ; zones au-delà de 614 ignorées.
+- NON testé : deux vrais PC par Internet, 3 ou 4 PKLab, joueuse fille comme joueur local, surf, vélo, combat de dresseur, longue partie, dialogue 7G avec l'exe 110t.
+- Bancs : `duo/serveur.py` (`DUO_GAME`, `DUO_HERBE=1`), scripts `s_*.py` et `us_*.py`, `multi/pr.py` (pilote sans fenêtre), `multi/dbg.py` (injection de réglages), source d'essai `garde/zz_probe.rs`.
 - Travail à préserver : changement étranger dans `rust_miroir` (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`.
+- Exe livré : `_3dstest/rust_exe_110u/PKLab.exe`, sha256 7C62390A, code 6aaf10e, reçu sur l'ordi principal. Il ne contient pas les profils préparés ni le nouveau message de version inconnue.
+
+## Jumeaux 3DS (28/12, préparé, NON exécutable, NON testé en jeu)
+- Lune v1.0 : profil exact `MOON` dans `native.rs`, même `s.bin` que Soleil. Hash publié par deux dépôts ; les 17 fonctions appelées ont la même empreinte que dans notre Soleil, `static.crs` identique.
+- Saphir Alpha Rev 2 : profil exact `ALPHA_SAPPHIRE`, `as.h` et `as.bin`. Seules dix adresses changent (-8). Hash publié par un seul dépôt ; octets non comparables sans la ROM.
+- X v1.0 : hash et segments publiés, code principal identique à Y partout où il est publié. Manque : FIELD_AT, PLACE et SETTLE dans `DllField.cro`, à 4 octets près. Aucun profil écrit.
+- Ultra-Lune v1.0 : hash publié. Manque : segments, BSS et adresses v1.0 (les tables publiques sont en v1.2). Aucun profil écrit.
+- Pour ouvrir Lune ou Saphir Alpha : ROM déchiffrée de la version ci-dessus, puis `mail::address`, `position()`, `walkGames`, et essai à deux fenêtres (`duo/serveur.py`). Pour X et Ultra-Lune : la ROM d'abord, puis `multi/sig.py` et `multi/us1.py`.
+- Preuves rejouables : `_3dstest/exe2m/ctr23/jumeaux/cmp*.py` (attendent les dépôts clonés dans `%TEMP%/opencode/jumeaux`).
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).

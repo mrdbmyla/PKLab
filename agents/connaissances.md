@@ -397,3 +397,21 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - Banc sans réseau : sans `map_cache` copié dans les données, les jeux 3G/4G n'ont aucun lieu, donc aucune capture n'est déclarée au Soul Link. Un vrai joueur hors ligne au premier lancement serait dans le même cas.
 - Plusieurs parties (27/12/2026) : le relais garde 20 sessions ouvertes par hôte et le suivi Soul Link est rangé par session (`soul_runs`) ; seule la page n'en montrait qu'une. La sauvegarde dépend du chemin de la ROM (GB, GBA, DS) ou du titre (3DS) : deux parties sur la même ROM écrivent dans la même sauvegarde. Dans `social.js`, utiliser `partyRom(session)`, jamais la ROM du jeu, pour une partie existante. Un message d'invitation n'a pas l'identifiant de la session : il est relié par mode puis par nom de jeu.
 - Test exe Rust (27/12/2026) : pour `page_fen.py`, donner `PKLAB_EXE_ESSAI` = binaire brut de build (son parent fournit `build/webview2-com-sys/*/out/x64/WebView2Loader.dll`) et `PKLAB_EXE_FINAL` = exe empaqueté ; le module passé est `playwright_parties`, pas `tests.playwright_parties` (le script insère directement `C:\pkmn\tests` dans `sys.path`). Les différences de ressources trouvées par comparaison octet-à-octet étaient uniquement CRLF/LF ; normaliser avant de conclure à un contenu différent du HEAD Git.
+
+## Coop visible 3DS, 6G et 7G (28/12/2026, vérifié en jeu)
+- 7G : `FieldMoveModelManager` (r0 de `UpdateSubobject`) tient 32 objets à `+0xC`, joueur en case 0. Ultra-Soleil décale les tas de 0xC et la suite de 0x18 par rapport à Soleil. Symboles `S.syms` et `US.syms` : porter une adresse de Soleil à Ultra-Soleil = chercher le même nom.
+- 7G : la position de l'objet joueur (`+0x30`) est figée ; la vraie est dans le noeud du modèle, `[[objet+0xF8]+4]+0x20`. Animations : 0 arrêt, 1 marche (12 unités par mise à jour), 2 course (19).
+- 7G : les modèles 0 et 1 sont seulement les squelettes du héros et de l'héroïne. Il faut passer une tenue (`DressUpParam`) à `+0x20` de la ressource, sinon on voit une ombre et un carré noir.
+- 7G : une héroïne sur le squelette du héros reste invisible sauf le sac (61 articulations contre 60). Charger le modèle de l'autre sexe (1,2 Mo) dans le tas du terrain, et ses vêtements par `LoadDressUpPartsAsync`. Remettre ensuite `wardrobe+0x80` au sexe du joueur.
+- 7G : le tas d'un personnage ordinaire (128 Ko) est trop petit pour un héros habillé (155 à 301 Ko), d'où un plantage. Un tas par ami, avec contrôle de la place libre (`vtable+0x2C`).
+- 7G : la croix ne fait pas marcher, il faut le stick (`set_circle_pad`, échelle 32767).
+- Le sexe voyage dans `Pose.cap`, mais un combat remplace cette valeur par 6 : à la réception, garder le dernier sexe connu (test `a_battle_hides_the_sex_without_changing_the_look`).
+- Banc `duo` : les variables `DUO_*` doivent être posées dans la commande qui lance `serveur.py` ; sans `DUO_HERBE=1` on est en ville et aucun combat ne vient.
+
+## Jeux 3DS jumeaux sans la ROM (28/12/2026, vérifié sur métadonnées publiques)
+- Des dépôts de décompilation publient hash, segments et tables de fonctions. Utiliser les faits seulement (adresses, tailles, empreintes), jamais le code ni l'assembleur : `gradenGnostic/pokemoon` 7a5936e (Lune v1.0, sans licence), `Mewtwocoder1/Pokemon-Moon-Decomp` 4e14654 (même hash), `somefosterkid/ORAS-Decomp` f5527d9 (GPL-3.0, RO et SA Rev 2), `ImLunaHey/alpha-sapphire-recomp` be9a38f (hash et segments SA Europe Rev 2), `chanadinh/pokemon-x-decomp` 06c7496 (X v1.0), `Mars7x/usum-recomp` 40bf3da (hash US et UM v1.0), `ShiromiyaG/Solstice` de99112 (CC0, US et UM v1.2).
+- Une empreinte publiée par fonction prouve l'égalité avec notre jumeau sans posséder l'autre ROM : hacher les mêmes octets chez nous et comparer.
+- Même version de cartouche obligatoire : nos ROM sont RO Rev 2 et Y, S, US v1.0. Une table v1.4, v1.5 ou v1.2 donne de fausses adresses.
+- X et Y : `.rodata` et `.data` identiques, `.text` de même taille mais différent ; `DllField.cro` différent, décalé de 4 octets entre 0x75434 et 0x75688 au moins, revenu à zéro en 0x91330.
+- RO et SA : décalage 0, puis -4 à partir de 0x3D1A9C, puis -8 à partir de 0x3E97C0 (adresses RO). `DllField` garde ses adresses.
+- Les adresses de `DllField` du dépôt ImLunaHey partent de la section texte : ajouter 0x180.
