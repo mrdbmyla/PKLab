@@ -7,12 +7,13 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Vérifié : `cargo test --release --workspace` réussi (0 échec, tests marqués ignorés conservés); Python 813 tests, 0 échec, 1 ignoré; les 11 tests `ctr_mail` couvrent marche/course et changement de démarche. L’ouverture des 8 profils copiés réussit.
 - Reprise 28/12 : `staged_ctr_profiles -- --ignored --nocapture` relancé après `ab7e8f5` : RO/AS/X/Y/S/M/US/UM ouvrent leurs profils (8/8; aucun frame exécuté). `walking_guest` RO avait déjà traversé 14 → 266 → 14 et vérifié la réapparition de l’avatar. Ça ne prouve pas le comportement dans les huit jeux.
 
-## Coop 3DS : sortie d'intérieur (28/12, investigation en cours)
-- Correctif d’essai non commité : `mail::friends` garde les poses distantes lorsque la position locale vaut `None`; test `ctr_mail` ajouté et test d’intégration Coop ajusté pour vérifier la boîte conservée pendant `BUSY`. `pklab-coop` ciblé : 12/12; `cargo test --release --workspace` : 879 passés, 0 échec, 27 ignorés; Python : 813 passés, 0 échec, 1 ignoré. `cargo.py check` repassé après la correction Clippy : format, Clippy strict et suite Rust OK.
-- Test réel post-rebuild sur copie S avec l’exe `7158B3AE`, deux PKLab et Bob immobile : Alice entre puis ressort; elle n’est toujours pas visible chez Bob après 13 s, puis apparaît après un pas de Bob. Le scénario d’acceptation échoue donc encore : le correctif `local=None` ne suffit pas à résoudre le défaut. Captures `duo/captures_S/50` à `57`; ROMs et sauvegardes des deux copies inchangées (comparaison SHA-256 vraie). Aucune modification du patch natif.
-- Exe de test courant recompilé après le changement de syntaxe Clippy (même logique) : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`, SHA-256 `ACF533D0`; NON rejoué en jeu après cette recompilation.
-- Fichiers de code d’essai non commités : `rust/crates/pklab-coop/src/ctr/mail.rs`, `rust/crates/pklab-coop/tests/ctr_mail.rs`, `rust/crates/pklab-app/tests/coop/ctr.rs`. Ne pas considérer le défaut corrigé.
-- Prochaine étape précise : reproduire le scénario S avec observation de la pose reçue et de la boîte 3DS avant/après sortie, puis établir si le blocage est côté transport/mailbox ou `alola.c`; ne toucher au patch natif qu’avec cette preuve. Ensuite rejouer sur les autres éditions.
+## Coop 3DS : sortie d'intérieur (28/12, correctif validé sur copie S)
+- Correctif commité `98be4de` : `mail::friends` ne jette plus toutes les poses distantes quand la position locale est momentanément inconnue; test unitaire CTR et test d’intégration couvrent la conservation pendant `BUSY`.
+- Validation en Coop réelle sur deux copies de S : les deux poses ont d’abord été établies; Alice est entrée puis ressortie pendant que Bob restait immobile. Après 13 s, l’avatar d’Alice était visible chez Bob (capture `duo/captures_S/94-S-final-A-exit-B-still.png`). L’exe final sans instrumentation a été rejoué; SHA-256 `4ECD60F0`. Aucun changement du patch natif.
+- Le premier essai antérieur était invalide : aucun joueur n’avait publié de pose avant la transition. Les traces instrumentées ont ensuite montré la pose en boîte et le compteur à 1 après la sortie. Ne pas traiter ce premier résultat comme une réfutation du correctif.
+- Vérifications : `cargo.py check` (fmt, Clippy strict et suite Rust) OK; workspace Rust 879 passés, 0 échec, 27 ignorés; Python 813 passés, 0 échec, 1 ignoré.
+- Périmètre restant : validation réelle de la sortie d’intérieur dans les sept autres éditions; aucune conclusion d’exhaustivité pour RO/AS/Y/X/M/US/UM.
+- Exe de test : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`; aucun exe livré.
 
 ## Coop 3DS : code prêt pour les huit jeux; vu en jeu sur quatre (28/12, NON poussé)
 - Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
