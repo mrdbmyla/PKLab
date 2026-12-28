@@ -45,12 +45,11 @@ impl Friend {
 }
 
 pub fn friends(local: Option<Spot>, far: &[(String, Pose)]) -> Vec<Friend> {
-    let Some(local) = local else {
-        return Vec::new();
-    };
+    let local_zone = local.map(|local| local.zone);
     let shown = far.iter().filter_map(|(peer, pose)| {
         let spot = spot_of(pose).filter(|spot| {
-            spot.zone == local.zone && spot.point.iter().all(|value| value.abs() < WORLD_LIMIT)
+            local_zone.is_none_or(|zone| spot.zone == zone)
+                && spot.point.iter().all(|value| value.abs() < WORLD_LIMIT)
         })?;
         (pose.facing <= 3).then_some(Friend {
             id: map_code("friend", peer),

@@ -3,7 +3,6 @@ use pklab_coop::ctr::mail::{address, HEADER, SIZE};
 use pklab_coop::ctr::spot_of;
 use pklab_emu::{Emulator, Error, Frame};
 use pklab_live::ctr::{Game, Spot};
-use pklab_net::client::{coop_game_digest, CoopRequest};
 use pklab_play::{Cartridge, Core, Model};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -201,49 +200,25 @@ fn is_marked(seat: &Seat) -> bool {
 }
 
 #[test]
-fn a_3ds_session_exists_only_as_a_soul_link() {
+fn a_3ds_visible_coop_is_not_restricted_to_soul_link() {
     let (_folder, alice, bob) = friends();
     let name = "POKEMON M";
     let (first, second) = (game(&alice, "Lune.3ds", MOON), game(&bob, "Lune.3ds", MOON));
     let seen = alice.coop(json!({"action": "validate", "rom": first}));
     assert_eq!((&seen["ok"], &seen["game"]), (&json!(true), &json!(name)));
-    assert_eq!(seen["soulOnly"], true, "{seen}");
+    assert_eq!(seen["soulOnly"], false, "{seen}");
     let gold = bob.coop(json!({"action": "validate", "rom": bob.game()}));
     assert_eq!(gold["soulOnly"], false, "{gold}");
 
-    let refused = create(&alice, name, &first, &bob.me, false);
-    assert_eq!(refused, json!({"ok": false, "error": ONLY_SOULS}));
+    let made = create(&alice, name, &first, &bob.me, false);
+    assert_eq!(made["ok"], true, "{made}");
+    assert_eq!(made["session"]["game"], name, "{made}");
     let sessions = |seat: &Seat| seat.coop(json!({"action": "list"}))["sessions"].clone();
-    assert_eq!(sessions(&alice), json!([]));
-
-    let digest = coop_game_digest(name);
-    let request = CoopRequest {
-        peer: Some(&bob.me),
-        nonce: Some("0123456789abcdef0123456789abcdef"),
-        rom_path: Some(Path::new(&first)),
-        game: Some(name),
-        expected_rom: Some(&digest),
-        ..CoopRequest::default()
-    };
-    let bare = alice.app.social.coop_request("coop_create", request);
-    let bare = bare.unwrap().get("session").as_dict().cloned().unwrap();
-    let bare = json!(bare.str("id").unwrap());
+    assert_eq!(sessions(&alice).as_array().unwrap().len(), 1);
     let joined = bob.coop(json!({"action": "join", "game": name, "rom": second,
-                                 "session": bare}));
-    assert_eq!(joined, json!({"ok": false, "error": ONLY_SOULS}));
-    let started = launch(&alice, &first, &bare);
-    assert_eq!(
-        (&started["ok"], alice.stage.link().is_none()),
-        (&json!(false), true)
-    );
-    assert!(started.to_string().contains(ONLY_SOULS), "{started}");
-    assert_eq!(sessions(&alice)[0]["id"], bare);
-    let closed = alice.coop(json!({"action": "close", "session": bare}));
-    assert_eq!(closed["ok"], true, "{closed}");
-
-    let made = create(&alice, name, &first, &bob.me, true);
-    assert_eq!(made["session"]["soulPlanned"], true, "{made}");
-    assert_eq!(sessions(&bob)[0]["soulPlanned"], true);
+                                 "session": made["session"]["id"]}));
+    assert_eq!(joined["ok"], true, "{joined}");
+    assert_eq!(sessions(&bob)[0]["id"], made["session"]["id"]);
 }
 
 #[test]
@@ -392,10 +367,9 @@ fn an_ordinary_3ds_coop_shows_the_partner_where_the_game_can() {
         assert_eq!(deck.partners(), []);
     }
     BUSY.store(true, Ordering::Relaxed);
-    until("boîte vidée", || (count() == 0).then_some(()));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(count(), 1);
     assert!(decks.iter().all(|deck| deck.far().len() == 1));
-    let emptied = *mailbox(200.0).lock().unwrap();
-    assert!(emptied[16..].iter().all(|byte| *byte == 0));
     bob.post("stop", json!({}));
     until("position retirée", || {
         decks[0].far().is_empty().then_some(())

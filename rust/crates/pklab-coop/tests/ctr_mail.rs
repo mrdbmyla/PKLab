@@ -217,7 +217,7 @@ fn only_friends_who_can_be_shown_here_are_kept() {
     let mut backwards = crowd.clone();
     backwards.reverse();
     assert_eq!(friends(here, &crowd), friends(here, &backwards));
-    assert!(friends(None, &crowd).is_empty());
+    assert_eq!(friends(None, &crowd).len(), CAPACITY);
     assert!(friends(Some(spot(8, 0.0)), &crowd).is_empty());
 
     let sound = pose(6, 1.0);
@@ -255,6 +255,12 @@ fn only_friends_who_can_be_shown_here_are_kept() {
     assert!(friends(here, &hostile).is_empty());
     let twice = far(&[("a", pose(6, 1.0)), ("a", pose(6, 2.0))]);
     assert_eq!(friends(here, &twice).len(), 1);
+}
+
+#[test]
+fn a_remote_friend_is_kept_when_the_local_position_is_temporarily_unavailable() {
+    let remote = far(&[("alice", pose(6, 12.5))]);
+    assert_eq!(friends(None, &remote).len(), 1);
 }
 
 #[test]
