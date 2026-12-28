@@ -1,6 +1,14 @@
 # PKLab — 28/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
+## Animations marche/course Coop 3DS (28/12, correctif local)
+- Cause établie : `Pose.gait` (0 arrêté, 1 marche, 2 course) était jeté dans le mail 3DS; les patches natifs déduisaient la course du seul delta de position, trop petit après lissage.
+- Le mail transporte maintenant la démarche dans les bits hauts de l’octet direction, les deux bits bas restant le cap; 6G et 7G décodent ces bits pour jouer marche/course. Patches `or/as/y/s/us` reconstruits; les jumeaux X/M/UM réutilisent leurs profils natifs correspondants. Commit `ab7e8f5` (local, NON poussé).
+- Vérifié : `cargo test --release --workspace` réussi (0 échec, tests marqués ignorés conservés); Python 813 tests, 0 échec, 1 ignoré; les 11 tests `ctr_mail` couvrent marche/course et changement de démarche. L’ouverture des 8 profils copiés réussit.
+- Sortie d’intérieur : entrée puis sortie observées sur copie RO à deux fenêtres; aucun défaut reproductible dans ce scénario, et aucun code de transition modifié. NON vérifié après reconstruction; NON vérifié sur S/US et les autres éditions.
+- Exe local construit : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`, SHA-256 `A011A278`.
+- Prochaine étape précise : reproduire le défaut de sortie sur la version/intérieur qui pose problème, d’abord sur copie; si le scénario RO est celui visé, rejouer la sortie avec l’exe reconstruit.
+
 ## Coop 3DS : code prêt pour les huit jeux; vu en jeu sur quatre (28/12, NON poussé)
 - Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
 - Vu en jeu, captures regardées dans `_3dstest/exe2m/ctr23/duo/captures_{Y,S,US}` et `*_herbe` : marche des deux côtés, porte ou changement de carte, combat sauvage, sauvegarde avec patch puis relance sans patch, coupure brutale de l'ami. ROM et `main` sources inchangés.
