@@ -55,6 +55,17 @@ pub const ORAS_RUBY: Build = Build {
     ],
 };
 
+pub const ALPHA_SAPPHIRE: Build = Build {
+    title: 0x0004_0000_0011_C500,
+    text: [0x0010_0000, 0x47A, 0x0047_95FC],
+    sha256: [
+        0xB7, 0xF9, 0xCE, 0x60, 0x36, 0x1F, 0x37, 0x09, 0xED, 0x0C, 0xE8, 0x79, 0x65, 0x8A, 0xFE,
+        0x10, 0xA7, 0x12, 0xF7, 0xDB, 0x06, 0x06, 0x40, 0xFA, 0x72, 0xBB, 0xA8, 0x26, 0x30, 0x1B,
+        0x7C, 0x16,
+    ],
+    ..ORAS_RUBY
+};
+
 pub const Y: Build = Build {
     title: 0x0004_0000_0005_5E00,
     text: [0x0010_0000, 0x43C, 0x0043_BEDC],
@@ -83,6 +94,16 @@ pub const SUN: Build = Build {
         0x97, 0xE3,
     ],
     words: &[(0x003A_3958, 0xE92D_4070), (0x003A_395C, 0xE1A0_5000)],
+};
+
+pub const MOON: Build = Build {
+    title: 0x0004_0000_0017_5E00,
+    sha256: [
+        0xFB, 0xE0, 0xCE, 0x6D, 0xA2, 0x15, 0x42, 0x54, 0x2F, 0x49, 0x64, 0x5F, 0xFF, 0x78, 0xBA,
+        0x1B, 0x7E, 0x5E, 0x7C, 0xC1, 0x72, 0xCE, 0x4D, 0xAC, 0xEE, 0xB5, 0xC2, 0x6A, 0xB5, 0x4A,
+        0xDB, 0xA1,
+    ],
+    ..SUN
 };
 
 pub const ULTRA_SUN: Build = Build {
@@ -201,12 +222,18 @@ struct Avatar {
     image: &'static [u8],
 }
 
-const AVATARS: [Avatar; 4] = [
+const AVATARS: [Avatar; 6] = [
     Avatar {
         build: &ORAS_RUBY,
         page: 0x006A_F000,
         hook: 0x0010_8A48,
         image: include_bytes!("avatar/or.bin"),
+    },
+    Avatar {
+        build: &ALPHA_SAPPHIRE,
+        page: 0x006A_F000,
+        hook: 0x0010_8A48,
+        image: include_bytes!("avatar/as.bin"),
     },
     Avatar {
         build: &Y,
@@ -216,6 +243,12 @@ const AVATARS: [Avatar; 4] = [
     },
     Avatar {
         build: &SUN,
+        page: 0x006A_4000,
+        hook: 0x003A_3958,
+        image: include_bytes!("avatar/s.bin"),
+    },
+    Avatar {
+        build: &MOON,
         page: 0x006A_4000,
         hook: 0x003A_3958,
         image: include_bytes!("avatar/s.bin"),

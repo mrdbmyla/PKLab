@@ -799,8 +799,11 @@ impl Boarding {
         let deck = Arc::clone(&self.deck);
         if deck.apart {
             let app = ground.app.upgrade();
-            *held(&deck.unseen) =
-                app.map(|app| app.say("Cette ROM modifiée ne peut pas montrer tes amis."));
+            *held(&deck.unseen) = app.map(|app| {
+                app.say(
+                    "Cette version du jeu ne peut pas montrer tes amis. Ta partie reste jouable.",
+                )
+            });
             return Some(Box::new(Herald::new(&ground.stage, &deck, glance)));
         }
         let parley = Parley::new(

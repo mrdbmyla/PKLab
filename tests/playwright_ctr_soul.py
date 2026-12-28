@@ -33,14 +33,14 @@ class CtrSoul(unittest.TestCase):
         cls.addClassCleanup(cls.browser.close)
 
     def session(self, **extra):
-        return {"id": SESSION, "host": ME, "guest": FRIEND, "game": "POKEMON Y", "joined": True, "closed": False, "revision": 0, "confirmed": 0,
+        return {"id": SESSION, "host": ME, "guest": FRIEND, "game": "POKEMON X", "joined": True, "closed": False, "revision": 0, "confirmed": 0,
                 "members": {ME: {"nickname": "Alice", "joined": True}, FRIEND: {"nickname": "Bob", "joined": True}},
                 "soulPlanned": True, "soulReady": [], "soulStarted": False, "soulRules": {}, **extra}
 
-    def open(self, game="POKEMON Y", lang="fr", sessions=(), active=None, fail=None, plans=True, size=(1280, 800)):
+    def open(self, game="POKEMON X", lang="fr", sessions=(), active=None, fail=None, plans=True, size=(1280, 800)):
         self.sessions, self.active, self.refusal = list(sessions), active, fail
-        self.picked, self.asked, self.errors = "C:/roms/Y.3ds", [], []
-        friend = {"id": FRIEND, "nickname": "Bob", "state": "friend", "online": True, "avatar": 25, "game": "POKEMON Y", "unread": 0}
+        self.picked, self.asked, self.errors = "C:/roms/X.3ds", [], []
+        friend = {"id": FRIEND, "nickname": "Bob", "state": "friend", "online": True, "avatar": 25, "game": "POKEMON X", "unread": 0}
         social = {"ok": True, "ready": True, "me": ME, "nickname": "Alice", "avatar": 25, "friends": [friend], "rooms": [], "messages": [], "shinies": []}
         page = self.browser.new_page(viewport={"width": size[0], "height": size[1]}, locale="fr-FR", service_workers="block")
         self.addCleanup(page.close)
@@ -51,7 +51,7 @@ class CtrSoul(unittest.TestCase):
                 return {"ok": True, "available": True, "gameOpen": bool(self.active), "active": self.active, "sessions": self.sessions}
             if action == "validate":
                 ctr = data["rom"].endswith(".3ds")
-                return {"ok": True, "game": "POKEMON Y" if ctr else "CRYSTAL", "engine": "azahar" if ctr else "mgba", "soulOnly": ctr}
+                return {"ok": True, "game": "POKEMON X" if ctr else "CRYSTAL", "engine": "azahar" if ctr else "mgba", "soulOnly": ctr}
             if action == "create":
                 if self.refusal and self.refusal != "plan":
                     return {"ok": False, "error": self.refusal}
@@ -80,7 +80,7 @@ class CtrSoul(unittest.TestCase):
         page.on("pageerror", lambda error: self.errors.append(str(error)))
         page.add_init_script("for (const [k,v] of Object.entries({welcomed:1,langChosen:1,seenVersion:'1.0.7',lang:'%s'})) localStorage.setItem('pklab.'+k,v);"
                              "if (!localStorage.getItem('pklabBW2CoopGame')) { localStorage.setItem('pklabBW2CoopGame','%s'); localStorage.setItem('pklabCoopRom:%s','%s'); }"
-                             % (lang, game, game, "C:/roms/Y.3ds" if game == "POKEMON Y" else "C:/roms/Cristal.gbc"))
+                             % (lang, game, game, "C:/roms/X.3ds" if game == "POKEMON X" else "C:/roms/Cristal.gbc"))
         page.goto(ORIGIN + "/pklab.html")
         page.locator("#socialLibrary").click()
         expect(page.locator("#socialHostCard")).to_be_visible()
@@ -122,7 +122,17 @@ class CtrSoul(unittest.TestCase):
                 page.keyboard.press("Enter")
                 expect(page.locator("#socialHostDialog")).to_be_hidden()
                 made = self.sent("coop", "create")
-                self.assertEqual([(data["game"], data["soul"]) for data in made], [("POKEMON Y", True)])
+                self.assertEqual([(data["game"], data["soul"]) for data in made], [("POKEMON X", True)])
+                self.assertEqual(self.errors, [])
+
+    def test_a_3ds_game_with_visible_partners_opens_a_coop(self):
+        for game in ("POKEMON OR", "POKEMON Y", "POKEMON S", "POKEMON US"):
+            with self.subTest(game=game):
+                page = self.open(game=game)
+                page.locator("#socialHostOpen").click()
+                coop = page.locator("[name=socialHostMode][value=coop]")
+                expect(coop).to_be_enabled()
+                expect(coop).to_be_checked()
                 self.assertEqual(self.errors, [])
 
     def test_another_game_keeps_the_choice(self):

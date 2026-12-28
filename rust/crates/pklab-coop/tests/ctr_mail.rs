@@ -221,3 +221,10 @@ fn a_battle_hides_the_sex_without_changing_the_look() {
     assert_eq!(show(Some(1), 900.0), 1);
     assert_eq!(show(None, 901.0), 1);
 }
+
+#[test]
+fn a_game_never_seen_running_with_friends_stays_closed() {
+    for game in ["POKEMON X", "POKEMON AS", "POKEMON M", "POKEMON UM"] {
+        assert_eq!(address(game), None, "{game}");
+    }
+}

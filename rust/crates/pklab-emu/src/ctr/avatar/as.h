@@ -1,0 +1,24 @@
+#define GS 0x0062f7c4
+#define FIELD_STUB 0x0019c354
+#define FIELD_AT 0x8ee38
+#define PLACE 0x86ef8
+#define SETTLE 0x8710c
+#define ADD 0x003f5828
+#define ENROLL 0x003f60f4
+#define REMOVE 0x003f6c68
+#define FIND 0x004e366c
+#define MOVE 0x003f234c
+#define COMMIT 0x003f2dfc
+#define DRAWN 0x004e3d8c
+#define FACE 0x003f11f4
+#define IDLE 0x004e3fc8
+#define ACT 0x003fae48
+#define LIST 0x369c
+#define STRIDE 0xab0
+#define TERRAIN 0x8a0
+#define READY 0xa1c
+#define ZONE 0xf0
+#define FREE(vt) ((vt)==dll+0x107800 || (vt)==0x005ded7c)
+#define BOY 172
+#define GIRL 171
+#define LAST_ZONE 614

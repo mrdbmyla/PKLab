@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 const Y: u64 = 0x0004_0000_0005_5E00;
-const SUN: u64 = 0x0004_0000_0016_4800;
+const MOON: u64 = 0x0004_0000_0017_5E00;
 const ONLY_SOULS: &str = "coop_3ds_soul_only";
 const WIDTH: usize = 400;
 const HEIGHT: usize = 480;
@@ -166,7 +166,7 @@ pub fn opener(path: &Path, consoles: &Path) -> Result<Cartridge, String> {
             }));
         }
     }
-    let title = if path.ends_with("Soleil.3ds") { SUN } else { Y };
+    let title = if path.ends_with("Lune.3ds") { MOON } else { Y };
     Ok(Cartridge::with_core(Model::Nintendo3Ds, move || {
         Ok(Box::new(Blank(title)))
     }))
@@ -203,11 +203,8 @@ fn is_marked(seat: &Seat) -> bool {
 #[test]
 fn a_3ds_session_exists_only_as_a_soul_link() {
     let (_folder, alice, bob) = friends();
-    let name = "POKEMON S";
-    let (first, second) = (
-        game(&alice, "Soleil.3ds", SUN),
-        game(&bob, "Soleil.3ds", SUN),
-    );
+    let name = "POKEMON M";
+    let (first, second) = (game(&alice, "Lune.3ds", MOON), game(&bob, "Lune.3ds", MOON));
     let seen = alice.coop(json!({"action": "validate", "rom": first}));
     assert_eq!((&seen["ok"], &seen["game"]), (&json!(true), &json!(name)));
     assert_eq!(seen["soulOnly"], true, "{seen}");
