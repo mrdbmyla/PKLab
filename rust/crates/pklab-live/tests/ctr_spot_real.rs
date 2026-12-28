@@ -181,10 +181,118 @@ fn field(base: u32, offset: i32, size: u32) -> u32 {
 }
 
 fn pointer(core: &mut Nintendo3Ds, name: &str, at: u32) -> u32 {
+    assert!(
+        core.is_mapped(at, 4),
+        "unmapped pointer location: {at:#010X}"
+    );
     let value = u32::from_le_bytes(mapped(core, at));
     println!("{name}={value:#010X}");
-    assert!(core.is_mapped(field(value, 0, 4), 4), "unmapped {name}");
+    assert!(core.is_mapped(value, 4), "unmapped {name}: {value:#010X}");
     value
+}
+
+fn mapped_field(core: &Nintendo3Ds, base: u32, offset: i32, size: usize) -> u32 {
+    let at = base
+        .checked_add_signed(offset)
+        .unwrap_or_else(|| panic!("invalid mapped field: {base:#010X} {offset:+}"));
+    assert!(
+        core.is_mapped(at, size),
+        "unmapped field: {at:#010X} size {size}"
+    );
+    at
+}
+
+fn field_camera(core: &mut Nintendo3Ds, key: &str) {
+    let global = match key {
+        "POKEMON S" => 0x0067_206C,
+        "POKEMON US" => 0x006A_3984,
+        _ => panic!("unsupported camera probe: {key}"),
+    };
+    let manager = pointer(core, "GameManager", global);
+    let field_proc = pointer(core, "Field", mapped_field(core, manager, 0x2C, 4));
+    let cameras = pointer(
+        core,
+        "CameraManager",
+        mapped_field(core, field_proc, 0xC0, 4),
+    );
+    let active = i32::from_le_bytes(mapped(core, mapped_field(core, cameras, 8, 4)));
+    let active = if active == -1 {
+        i32::from_le_bytes(mapped(core, mapped_field(core, cameras, 4, 4)))
+    } else {
+        active
+    };
+    assert!((0..3).contains(&active), "invalid camera index: {active}");
+    let slot = pointer(
+        core,
+        "CameraSlot",
+        mapped_field(core, cameras, 0x0C + active * 4, 4),
+    );
+    let base = pointer(core, "BaseCamera", mapped_field(core, slot, 8, 4));
+    let replacement = u32::from_le_bytes(mapped(core, mapped_field(core, slot, 0x0C, 4)));
+    println!("camera replacement={replacement:#010X}");
+    if replacement != 0 {
+        assert!(
+            core.is_mapped(replacement, 0x14),
+            "unmapped camera replacement"
+        );
+    }
+    assert!(core.is_mapped(base, 0x14), "unmapped BaseCamera");
+}
+
+fn probe_field_camera(title: u64, key: &str, file: &str) {
+    let root = Path::new(ROOT);
+    let rom = root.join("roms").join(file);
+    let save_path = save(root, title);
+    let saved = std::fs::read(&save_path).unwrap();
+    let sandbox = TempDir::new_in(root).unwrap();
+    let options = Options {
+        gpu: false,
+        ..Options::new(sandbox.path())
+    };
+    let mut core = native::open_avatar(&rom, options).unwrap();
+    let format: [u8; 16] = std::fs::read(save_path.parent().unwrap().with_extension("metadata"))
+        .unwrap()
+        .try_into()
+        .unwrap();
+    core.set_save_format(format).unwrap();
+    core.load_save_data(&saved).unwrap();
+    let game = Game::of(key).unwrap();
+    let position = match key {
+        "POKEMON S" => 0x006A_5014,
+        "POKEMON US" => 0x006D_6014,
+        _ => panic!("unsupported camera probe: {key}"),
+    };
+    let mut reader = Reader::default();
+    assert!(reader.watch(Some(core.title_id()), 5.0).is_some());
+    core.set_pictures(false);
+    for frame in 0..2_400 {
+        let keys = if (600..608).contains(&frame) {
+            key::START
+        } else if frame >= 1_200 && frame % 60 < 8 {
+            key::A
+        } else {
+            0
+        };
+        core.run_frame(keys);
+        assert!(!core.is_stopped(), "{key}: stopped at frame {frame}");
+        if frame % 120 == 119 && frame >= 599 {
+            let spans = [
+                (game.event - 0x20, 0x34),
+                (game.zone, 2),
+                (position, 12),
+                (game.me + 5, 1),
+            ];
+            let mut memory = Live(&mut core);
+            let raw = memory.read(&spans);
+            println!(
+                "{key} frame={frame} spot={:?} raw={raw:?}",
+                reader.spot(&mut memory)
+            );
+        }
+    }
+    field_camera(&mut core, key);
+    drop(core);
+    assert_eq!(std::fs::read(&save_path).unwrap(), saved);
 }
 
 #[derive(Default)]
@@ -494,6 +602,9 @@ fn verify(title: u64, key_name: &str, file: &str, table: Option<TableProbe>) {
         "{key_name} initial: zone={} point={:?}",
         first.zone, first.point
     );
+    if matches!(key_name, "POKEMON S" | "POKEMON US") {
+        field_camera(&mut core, key_name);
+    }
 
     let mut moved = None;
     for (direction, input) in [
@@ -605,6 +716,18 @@ fn y_spot_tracks_a_real_game() {
 #[ignore = "requires copied 3DS ROMs and copied saves in C:\\pkmn\\_3dstest\\exe2m\\ctr23"]
 fn or_spot_tracks_a_real_game() {
     verify(OR_TITLE, "POKEMON OR", "RO.3ds", None);
+}
+
+#[test]
+#[ignore = "requires the copied S ROM and save"]
+fn field_s_camera_probe() {
+    probe_field_camera(0x0004_0000_0016_4800, "POKEMON S", "S.3ds");
+}
+
+#[test]
+#[ignore = "requires the copied US ROM and save"]
+fn field_us_camera_probe() {
+    probe_field_camera(0x0004_0000_001B_5000, "POKEMON US", "US.3ds");
 }
 
 #[test]
