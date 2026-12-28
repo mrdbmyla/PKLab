@@ -6,6 +6,7 @@ fn at(zone: u16, x: f32, y: f32, z: f32) -> Option<Spot> {
     Some(Spot {
         zone,
         point: [x, y, z],
+        is_girl: false,
     })
 }
 
@@ -113,4 +114,19 @@ fn a_player_is_seen_in_a_new_zone_before_the_next_step() {
     let arrived = walker.pose(at(243, 100.0, 0.0, 136.0)).unwrap();
     assert_eq!((arrived.zone, arrived.facing), (243, 1));
     assert_eq!(walker.pose(at(243, 100.0, 0.0, 154.0)).unwrap().facing, 1);
+}
+
+#[test]
+fn the_sex_travels_and_an_older_partner_stays_a_girl() {
+    for is_girl in [false, true] {
+        let mut here = at(242, 1.0, 0.0, 1.0).unwrap();
+        here.is_girl = is_girl;
+        let mut walker = Walker::default();
+        walker.pose(Some(here));
+        here.point[0] = 19.0;
+        let mut pose = walker.pose(Some(here)).unwrap();
+        assert_eq!(spot_of(&pose), Some(here));
+        pose.cap = None;
+        assert!(spot_of(&pose).unwrap().is_girl);
+    }
 }

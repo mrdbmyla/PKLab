@@ -362,6 +362,7 @@ fn an_ordinary_3ds_coop_shows_the_partner_where_the_game_can() {
         let wanted = Some(Spot {
             zone: 6,
             point: [x, height, z],
+            is_girl: false,
         });
         until("position reçue", || {
             let found = decks[of].far();

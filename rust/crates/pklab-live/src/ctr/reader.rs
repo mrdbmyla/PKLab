@@ -26,11 +26,13 @@ const CLOCK_SIZE: usize = 0x50;
 const CLOCK_MARK: &[u8] = &[0x11, 0x09, 0x11, 0x20];
 const LONGEST_SHIFT: u64 = 48 * 3600;
 const WORLD_LIMIT: f32 = 70_000.0;
+const SEX: u32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spot {
     pub zone: u16,
     pub point: [f32; 3],
+    pub is_girl: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,6 +150,7 @@ impl Reader {
             (game.event - EVENT_BACK, EVENT_SIZE),
             (game.zone, 2),
             (position, 12),
+            (game.me + SEX, 1),
         ]);
         let event = raw
             .first()?
@@ -156,6 +159,7 @@ impl Reader {
         check_free(game, event).ok()?;
         let zone = raw.get(1)?.as_ref().filter(|bytes| bytes.len() == 2)?;
         let point = raw.get(2)?.as_ref().filter(|bytes| bytes.len() == 12)?;
+        let is_girl = raw.get(3)?.as_deref() == Some(&[1]);
         let zone = u16_at(zone, 0)?;
         if zone == 0 || zone == u16::MAX {
             return None;
@@ -168,7 +172,11 @@ impl Reader {
         point
             .iter()
             .all(|value| value.is_finite() && value.abs() < WORLD_LIMIT)
-            .then_some(Spot { zone, point })
+            .then_some(Spot {
+                zone,
+                point,
+                is_girl,
+            })
     }
 
     pub fn snapshot(&mut self, memory: &mut dyn Memory, now: f64) -> Option<Snapshot> {

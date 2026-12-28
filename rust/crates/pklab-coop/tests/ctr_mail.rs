@@ -51,6 +51,7 @@ fn spot(zone: u16, x: f32) -> Spot {
     Spot {
         zone,
         point: [x, 2.0, 30.0],
+        is_girl: false,
     }
 }
 
@@ -71,17 +72,11 @@ fn far(players: &[(&str, Pose)]) -> Vec<(String, Pose)> {
 
 #[test]
 fn only_the_game_with_a_planned_address_has_a_mailbox() {
-    assert_eq!(address("POKEMON OR"), Some(0x0057_9700));
-    for game in [
-        "POKEMON Y",
-        "POKEMON X",
-        "POKEMON AS",
-        "POKEMON S",
-        "CRYSTAL",
-    ] {
+    assert_eq!(address("POKEMON OR"), Some(0x006A_F100));
+    assert_eq!(address("POKEMON Y"), Some(0x0066_1100));
+    for game in ["POKEMON X", "POKEMON AS", "POKEMON S", "CRYSTAL"] {
         assert_eq!(address(game), None, "{game}");
     }
-    const { assert!(0x0057_9700 + SIZE <= 0x0057_A000) };
 }
 
 #[test]

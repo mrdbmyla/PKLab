@@ -8,7 +8,7 @@ use tempfile::TempDir;
 
 const ROOT: &str = r"C:\pkmn\_3dstest\exe2m\ctr23";
 const SAVE: &str = "azahar/user/sdmc/Nintendo 3DS/00000000000000000000000000000000/00000000000000000000000000000000/title/00040000/0011c400/data/00000001/main";
-const STATE: u32 = 0x006A_F000;
+const STATE: u32 = 0x006B_0000;
 
 struct Port<'a>(&'a mut Nintendo3Ds);
 
@@ -28,7 +28,7 @@ impl Memory for Port<'_> {
     }
 
     fn write(&mut self, at: u32, bytes: &[u8]) -> bool {
-        assert_eq!(at, 0x0057_9708);
+        assert_eq!(at, 0x006A_F108);
         assert_eq!(bytes.len(), 68);
         assert!(self.0.is_mapped(at, bytes.len()));
         self.0.write(at, bytes);
@@ -201,6 +201,7 @@ fn walking_guest() {
     let peer = |x| Spot {
         zone: 14,
         point: [x, 20., 513.],
+        is_girl: false,
     };
     run.walker.pose(Some(peer(602.)));
     run.hold(0, 100, Some(peer(603.)));

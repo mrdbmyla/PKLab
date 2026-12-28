@@ -12,7 +12,11 @@ const GLIDE: u8 = 6;
 const LEAP: f32 = 90.0;
 
 pub fn address(game: &str) -> Option<u32> {
-    (game == "POKEMON OR").then_some(0x0057_9700)
+    match game {
+        "POKEMON OR" => Some(0x006A_F100),
+        "POKEMON Y" => Some(0x0066_1100),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,6 +32,7 @@ impl Friend {
         entry[..4].copy_from_slice(&self.id.to_le_bytes());
         entry[4..6].copy_from_slice(&self.spot.zone.to_le_bytes());
         entry[6] = self.facing;
+        entry[7] = self.spot.is_girl.into();
         for (cell, value) in entry[8..].as_chunks_mut().0.iter_mut().zip(self.spot.point) {
             *cell = value.to_le_bytes();
         }

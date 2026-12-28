@@ -3,7 +3,7 @@ use crate::{Emulator, Error};
 use sha2::{Digest, Sha256};
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
-use zakuro_core::memory::Permission;
+use zakuro_core::memory::{MemoryState, Permission};
 use zakuro_core::mods;
 use zakuro_fs::ncch::ExHeader;
 use zakuro_fs::{lz77, Title};
@@ -53,6 +53,21 @@ pub const ORAS_RUBY: Build = Build {
         (0x0010_8A48, 0xE92D_4070),
         (0x0010_8A4C, 0xE1A0_4000),
     ],
+};
+
+pub const Y: Build = Build {
+    title: 0x0004_0000_0005_5E00,
+    text: [0x0010_0000, 0x43C, 0x0043_BEDC],
+    rodata: [0x0053_C000, 0x6A, 0x0006_9A44],
+    data: [0x005A_6000, 0x45, 0x0004_40C0],
+    bss: 0x0007_6858,
+    code_size: 0x004E_B000,
+    sha256: [
+        0x62, 0x55, 0x4A, 0xC3, 0xD4, 0x94, 0xF6, 0xA3, 0x33, 0xD9, 0x2B, 0x15, 0x6A, 0xD2, 0x39,
+        0x01, 0x71, 0x14, 0xEC, 0xF9, 0x53, 0x67, 0xA9, 0x7D, 0xB5, 0x7E, 0x25, 0x14, 0x56, 0x69,
+        0x2F, 0xE7,
+    ],
+    words: &[(0x0010_8A88, 0xE92D_4070), (0x0010_8A8C, 0xE1A0_4000)],
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -149,49 +164,57 @@ fn mod_file(data_dir: &Path, title: u64) -> Option<PathBuf> {
     places.find(|path| !matches!(path.try_exists(), Ok(false)))
 }
 
-fn avatar_matches(image: &[u8]) -> bool {
-    image.len() <= 0x9FC
-        && image.get(252..260) == Some(b"PKLM\x01\x00\x03\x00")
-        && Sha256::digest(image)[..]
-            == [
-                0x77, 0x29, 0xe1, 0x2e, 0x81, 0x4b, 0xf6, 0x88, 0xf3, 0xaa, 0x72, 0x10, 0x90, 0xc3,
-                0xc8, 0xe7, 0xf5, 0x60, 0x7f, 0x81, 0x73, 0xaa, 0xcd, 0xab, 0x20, 0x02, 0x4e, 0xaf,
-                0x5b, 0x1e, 0xe2, 0x02,
-            ]
+struct Avatar {
+    build: &'static Build,
+    page: u32,
+    hook: u32,
+    image: &'static [u8],
 }
 
+const AVATARS: [Avatar; 2] = [
+    Avatar {
+        build: &ORAS_RUBY,
+        page: 0x006A_F000,
+        hook: 0x0010_8A48,
+        image: include_bytes!("avatar/or.bin"),
+    },
+    Avatar {
+        build: &Y,
+        page: 0x0066_1000,
+        hook: 0x0010_8A88,
+        image: include_bytes!("avatar/y.bin"),
+    },
+];
+
 pub fn open_avatar(rom: &Path, options: Options) -> Result<Nintendo3Ds, Refusal> {
-    use zakuro_core::memory::MemoryState;
-    const STATE: u32 = 0x006A_F000;
-    const HOOK: u32 = 0x0010_8A48;
-    const ENTRY: u32 = 0x0057_9604;
-    let image = include_bytes!("oras/avatar.bin");
-    if !avatar_matches(image) {
-        return Err(Refusal::Code);
-    }
-    let mut core = open(rom, options, &ORAS_RUBY)?;
+    let title = catch_unwind(|| zakuro_fs::Title::load(rom).map(|title| title.program_id()))
+        .ok()
+        .and_then(Result::ok)
+        .ok_or(Refusal::Unreadable)?;
+    let avatar = AVATARS.iter().find(|avatar| avatar.build.title == title);
+    let Avatar {
+        build,
+        page,
+        hook,
+        image,
+    } = avatar.ok_or(Refusal::Title)?;
+    let mut core = open(rom, options, build)?;
+    let region = core.system.kernel.memory_region;
     let memory = &mut core.system.memory;
-    if memory.mapping_at(STATE).is_some() {
-        return Err(Refusal::Layout);
+    for (at, permission) in [(*page, Permission::RX), (page + 4096, Permission::RW)] {
+        if memory.mapping_at(at).is_some() {
+            return Err(Refusal::Layout);
+        }
+        let block = memory.phys.allocate_top(region, 4096);
+        let block = block.ok_or(Refusal::Layout)?;
+        if !memory.zero_physical(block.addr, 4096) {
+            return Err(Refusal::Layout);
+        }
+        memory.map(at, block.addr, 4096, permission, MemoryState::Private);
     }
-    let block = memory
-        .phys
-        .allocate_top(core.system.kernel.memory_region, 4096)
-        .ok_or(Refusal::Layout)?;
-    if !memory.zero_physical(block.addr, 4096) {
-        return Err(Refusal::Layout);
-    }
-    memory.map(
-        STATE,
-        block.addr,
-        4096,
-        Permission::RW,
-        MemoryState::Private,
-    );
-    let branch = (0xEA00_0000 | ((ENTRY - HOOK - 8) >> 2)).to_le_bytes();
-    core.write(ENTRY, image);
-    core.write(HOOK, &branch);
-    for (address, bytes) in [(ENTRY, image.as_slice()), (HOOK, branch.as_slice())] {
+    let branch = (0xEA00_0000 | ((page - hook - 8) >> 2)).to_le_bytes();
+    for (address, bytes) in [(*page, *image), (*hook, branch.as_slice())] {
+        core.write(address, bytes);
         if read(&mut core, address, bytes.len() as u64).as_deref() != Some(bytes) {
             return Err(Refusal::Image(address));
         }

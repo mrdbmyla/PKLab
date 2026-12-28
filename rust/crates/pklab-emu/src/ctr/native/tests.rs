@@ -15,14 +15,14 @@ fn console(folder: &TempDir) -> Nintendo3Ds {
 }
 
 #[test]
-fn avatar_accepts_only_the_pinned_mail_image() {
-    let image = include_bytes!("../oras/avatar.bin");
-    assert!(super::avatar_matches(image));
-    let mut changed = image.to_vec();
-    changed[0] ^= 1;
-    assert!(!super::avatar_matches(&changed));
-    assert!(!super::avatar_matches(&image[..252]));
-    assert!(!super::avatar_matches(&[0; 0x9FD]));
+fn every_avatar_image_fits_its_page_and_carries_the_mail_box() {
+    for avatar in &super::AVATARS {
+        assert!(avatar.image.len() <= 4096);
+        let header = avatar.image.get(256..264);
+        assert_eq!(header, Some(b"PKLM\x01\x00\x03\x00".as_slice()));
+        assert!(avatar.build.is_complete());
+        assert!(avatar.build.words.iter().any(|&(at, _)| at == avatar.hook));
+    }
 }
 
 #[test]

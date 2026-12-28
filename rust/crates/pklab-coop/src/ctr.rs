@@ -64,6 +64,7 @@ fn encode(spot: &Spot, facing: u8) -> Option<Pose> {
         height: fixed(height)?,
         z: SHIFT + fixed(z)?,
         facing,
+        cap: Some(spot.is_girl.into()),
         ..Pose::default()
     })
 }
@@ -80,5 +81,6 @@ pub fn spot_of(pose: &Pose) -> Option<Spot> {
             value(pose.height),
             value(pose.z.checked_sub(SHIFT)?),
         ],
+        is_girl: pose.cap != Some(0),
     })
 }

@@ -313,6 +313,7 @@ fn gen6_spot_reads_zone_and_coordinates_together() {
         let mut ram = Ram(vec![
             (game.event - 0x20, spot_event(game)),
             (zone, 0x1234_u16.to_le_bytes().to_vec()),
+            (game.me + 5, vec![1]),
             (
                 position,
                 [
@@ -330,6 +331,7 @@ fn gen6_spot_reads_zone_and_coordinates_together() {
             Some(Spot {
                 zone: 0x1234,
                 point: [12.5, -3.0, 44.0],
+                is_girl: true,
             })
         );
     }
@@ -385,6 +387,7 @@ fn gen6_spot_refuses_unreadable_or_invalid_coordinates() {
         Some(Spot {
             zone: 0x1234,
             point: [69_999.0, 2.0, 3.0],
+            is_girl: false,
         })
     );
 
@@ -463,6 +466,7 @@ fn the_state_exposes_only_the_position_of_the_last_reading() {
     let here = Some(Spot {
         zone: 6,
         point: [1.0, 2.0, 3.0],
+        is_girl: false,
     });
     assert_eq!(state.spot(10.0), None);
     tick(&mut state, &mut ram, game.title, 10.0);

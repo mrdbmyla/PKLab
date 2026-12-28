@@ -96,6 +96,7 @@ fn or_pair_needs_movement_in_one_zone_even_if_raw_does_not_change() {
     let mut spot = Spot {
         zone: 14,
         point: [675.0, 20.0, 495.0],
+        is_girl: false,
     };
     trace.record(1, spot, 1, "idle");
     spot.zone = 266;
@@ -287,7 +288,15 @@ fn observe_or(
     let point = std::array::from_fn(|i| f32::from_le_bytes(xyz[i * 4..][..4].try_into().unwrap()));
     let raw = u16::from_le_bytes(mapped(core, field(p, 2, 2)));
     println!("P={p:#010X}");
-    assert_eq!(Spot { zone, point }, expected, "RO frame {frame}");
+    assert_eq!(
+        Spot {
+            zone,
+            point,
+            is_girl: expected.is_girl
+        },
+        expected,
+        "RO frame {frame}"
+    );
     if let Some(probe) = table {
         probe.sample(core, frame, zone, fm, mmm);
     }
