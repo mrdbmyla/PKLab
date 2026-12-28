@@ -1,5 +1,6 @@
 use pklab_emu::ctr::{native, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator};
+use pklab_live::ctr::camera::View;
 use pklab_live::ctr::{Game, Memory, Reader, Span, Spot};
 use std::path::{Path, PathBuf};
 use std::{fs::File, io::BufWriter};
@@ -235,8 +236,28 @@ fn field_camera(core: &mut Nintendo3Ds, key: &str) {
             core.is_mapped(replacement, 0x14),
             "unmapped camera replacement"
         );
+        println!(
+            "camera replacement raw={:02X?}",
+            mapped::<0x14>(core, replacement)
+        );
     }
     assert!(core.is_mapped(base, 0x14), "unmapped BaseCamera");
+    let camera_at = mapped_field(core, base, 0x68, 0x50);
+    let camera = mapped::<0x50>(core, camera_at);
+    let fields: Vec<f32> = camera[8..]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|bytes| f32::from_le_bytes(*bytes))
+        .collect();
+    println!(
+        "BaseCamera mode={} kind={} fields={fields:?}",
+        camera[0], camera[1]
+    );
+    assert!(
+        View::read(&mut Live(core), key).is_some(),
+        "camera reader rejected {key}"
+    );
 }
 
 fn probe_field_camera(title: u64, key: &str, file: &str) {
@@ -265,10 +286,10 @@ fn probe_field_camera(title: u64, key: &str, file: &str) {
     let mut reader = Reader::default();
     assert!(reader.watch(Some(core.title_id()), 5.0).is_some());
     core.set_pictures(false);
-    for frame in 0..2_400 {
+    for frame in 0..1_440 {
         let keys = if (600..608).contains(&frame) {
             key::START
-        } else if frame >= 1_200 && frame % 60 < 8 {
+        } else if (1_200..1_208).contains(&frame) {
             key::A
         } else {
             0
@@ -290,7 +311,33 @@ fn probe_field_camera(title: u64, key: &str, file: &str) {
             );
         }
     }
+    if key == "POKEMON US" {
+        for frame in 0..240 {
+            core.run_frame(if frame % 45 < 8 { key::A } else { 0 });
+            if reader.spot(&mut Live(&mut core)).is_some() {
+                break;
+            }
+        }
+    }
     field_camera(&mut core, key);
+    dump_frame(&mut core, &root.join("ctr_camera_field_s.png"));
+    let before = reader.spot(&mut Live(&mut core)).unwrap();
+    for frame in 0..600 {
+        core.run_frame(if frame % 30 < 8 { key::A } else { 0 });
+    }
+    let ready = reader.spot(&mut Live(&mut core));
+    println!("after dialogue input spot={ready:?}");
+    core.set_circle_pad(0, -i16::MAX);
+    for _ in 0..60 {
+        core.run_frame(0);
+    }
+    core.set_circle_pad(0, 0);
+    for _ in 0..60 {
+        core.run_frame(0);
+    }
+    let after = reader.spot(&mut Live(&mut core));
+    println!("movement before={before:?} after={after:?}");
+    dump_frame(&mut core, &root.join("ctr_camera_field_s_moved.png"));
     drop(core);
     assert_eq!(std::fs::read(&save_path).unwrap(), saved);
 }

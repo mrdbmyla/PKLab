@@ -165,6 +165,17 @@ impl Deck {
         held(&self.far).clone()
     }
 
+    pub(crate) fn ctr_name(&self, id: u32) -> Option<String> {
+        let far = self.far();
+        let (peer, _) = far
+            .iter()
+            .find(|(peer, _)| pklab_coop::place::map_code("friend", peer) == id)?;
+        let members = held(&self.members);
+        let member = members.get(peer).as_dict()?;
+        let nickname = member.get("nickname").as_str()?;
+        (member.get("joined").truthy() && !nickname.is_empty()).then(|| nickname.to_owned())
+    }
+
     pub(crate) fn set_stand(&self, spot: Option<Spot>) {
         *held(&self.stand) = Some((spot, monotonic()));
     }
@@ -652,6 +663,36 @@ fn state(social: &SocialClient, session: &str) -> Result<Dict> {
     };
     let answer = social.coop_request("coop_state", request)?;
     dict(&answer, "session").cloned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ctr_name_requires_a_joined_far_peer() {
+        let deck = Deck::new("session", false);
+        let peer = "friend";
+        *held(&deck.members) = Dict::new().with(
+            peer,
+            Dict::new().with("joined", true).with("nickname", "Kris"),
+        );
+        held(&deck.far).push((peer.into(), Pose::default()));
+        assert_eq!(
+            deck.ctr_name(pklab_coop::place::map_code("friend", peer))
+                .as_deref(),
+            Some("Kris")
+        );
+        assert_eq!(deck.ctr_name(0), None);
+        *held(&deck.members) = Dict::new().with(
+            peer,
+            Dict::new().with("joined", false).with("nickname", "Kris"),
+        );
+        assert_eq!(
+            deck.ctr_name(pklab_coop::place::map_code("friend", peer)),
+            None
+        );
+    }
 }
 
 #[derive(Clone)]

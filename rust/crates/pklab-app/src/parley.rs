@@ -6,11 +6,12 @@ use pklab_coop::ctr::mail::{self, Postman};
 use pklab_coop::dialogue::{Answer, Request};
 use pklab_coop::dialogue_draw::{DialogueView, Fonts};
 use pklab_coop::partner::{Partner, Screen};
-use pklab_coop::plate::trade_icon_frame;
+use pklab_coop::plate::{small_name, trade_icon_frame, NAME_COLOR};
 use pklab_coop::runtime::{self, Input, Keys, Press, Runtime, Zone};
 use pklab_coop::talk::Pose;
 use pklab_coop::text::Font;
 use pklab_coop::toast::{notice, Bubbles, Toasts};
+use pklab_live::ctr::camera::View;
 use pklab_live::ctr::{Game, Memory, Reader, Span};
 use pklab_net::client::SocialClient;
 use pklab_play::live::Glance;
@@ -418,6 +419,7 @@ pub struct Herald {
     deck: Arc<Deck>,
     glance: Glance,
     souls: Option<Toasts<Font>>,
+    names: Option<Font>,
     postman: Postman,
     reader: Reader,
 }
@@ -446,28 +448,85 @@ impl Memory for Port<'_> {
 }
 
 impl Herald {
-    fn post(&mut self, core: &mut dyn Core) {
-        let game = core.title().and_then(Game::of_title);
-        if let Some(at) = game.and_then(|game| mail::address(game.key)) {
-            let title = core.title();
-            let mut port = Port(core);
-            if self.reader.watch(title, monotonic()).is_some() {
-                self.deck.set_stand(self.reader.spot(&mut port));
+    fn labels(&self, core: &mut dyn Core, screen: &mut Screen) {
+        let Some(font) = self.names.as_ref() else {
+            return;
+        };
+        if screen.width != 400 || screen.height < 240 || screen.pixels.len() < 400 * 240 {
+            return;
+        }
+        let Some(game) = core.title().and_then(Game::of_title) else {
+            return;
+        };
+        let Some(view) = View::read(&mut Port(core), game.key) else {
+            return;
+        };
+        let Some(pixels) = screen.pixels.get_mut(..400 * 240) else {
+            return;
+        };
+        let mut upper = Screen {
+            width: 400,
+            height: 240,
+            pixels,
+        };
+        for (id, spot) in self.postman.shown() {
+            let Some(name) = self.deck.ctr_name(id) else {
+                continue;
+            };
+            let point = [spot.point[0], spot.point[1] + 145.0, spot.point[2]];
+            let Some((x, y)) = view.project(point, (upper.width, upper.height)) else {
+                continue;
+            };
+            let name: String = name.chars().take(24).collect();
+            let label = small_name(&name, NAME_COLOR, font);
+            if label.width > upper.width
+                || x < 0.0
+                || x >= upper.width as f32
+                || y < 0.0
+                || y >= 240.0
+            {
+                continue;
             }
-            let friends = self.deck.mail();
-            if !self.postman.deliver(&mut port, at, &friends) {
-                self.deck.tell_unseen();
-            }
+            overlay(
+                &mut upper,
+                &label,
+                (x - label.width as f32 * 0.5).round() as i32,
+                (y - label.height as f32 - 2.0).round() as i32,
+            );
         }
     }
 
+    fn post(&mut self, core: &mut dyn Core) -> bool {
+        let game = core.title().and_then(Game::of_title);
+        let Some(at) = game.and_then(|game| mail::address(game.key)) else {
+            return false;
+        };
+        let title = core.title();
+        let mut port = Port(core);
+        if self.reader.watch(title, monotonic()).is_some() {
+            self.deck.set_stand(self.reader.spot(&mut port));
+        }
+        let friends = self.deck.mail();
+        if !self.postman.deliver(&mut port, at, &friends) {
+            self.deck.tell_unseen();
+            return false;
+        }
+        true
+    }
+
     pub fn new(stage: &Arc<Stage>, deck: &Arc<Deck>, glance: &Glance) -> Self {
-        let font = font_file("tahoma.ttf").and_then(|plain| Font::new(&[&plain], 11));
+        let (names, souls) = font_file("tahoma.ttf").map_or((None, None), |plain| {
+            (
+                Font::new(&[&plain], 11),
+                Font::new(&[&plain], 11).map(|font| Toasts::new(font, SOUL_LASTS)),
+            )
+        });
         Self {
             stage: Arc::clone(stage),
             deck: Arc::clone(deck),
             glance: glance.clone(),
-            souls: font.map(|font| Toasts::new(font, SOUL_LASTS)),
+            names,
+            souls,
             postman: Postman::default(),
             reader: Reader::default(),
         }
@@ -480,7 +539,9 @@ impl Guest for Herald {
     }
 
     fn paint(&mut self, core: &mut dyn Core, _: Sight, screen: &mut Screen) {
-        self.post(core);
+        if self.post(core) {
+            self.labels(core, screen);
+        }
         let Some(souls) = self.souls.as_mut().filter(|_| !self.deck.is_closed()) else {
             return;
         };

@@ -1,5 +1,6 @@
 use pklab_coop::ctr::mail::{address, friends, Postman, CAPACITY, HEADER, SIZE};
 use pklab_coop::ctr::Walker;
+use pklab_coop::place::map_code;
 use pklab_live::ctr::{Memory, Span, Spot};
 use pklab_net::pose::Pose;
 
@@ -73,12 +74,14 @@ fn far(players: &[(&str, Pose)]) -> Vec<(String, Pose)> {
 #[test]
 fn only_the_game_with_a_planned_address_has_a_mailbox() {
     assert_eq!(address("POKEMON OR"), Some(0x006A_F100));
+    assert_eq!(address("POKEMON AS"), Some(0x006A_F100));
     assert_eq!(address("POKEMON Y"), Some(0x0066_1100));
+    assert_eq!(address("POKEMON X"), Some(0x0066_1100));
     assert_eq!(address("POKEMON S"), Some(0x006A_4100));
+    assert_eq!(address("POKEMON M"), Some(0x006A_4100));
     assert_eq!(address("POKEMON US"), Some(0x006D_5100));
-    for game in ["POKEMON X", "POKEMON AS", "POKEMON M", "CRYSTAL"] {
-        assert_eq!(address(game), None, "{game}");
-    }
+    assert_eq!(address("POKEMON UM"), Some(0x006D_5100));
+    assert_eq!(address("CRYSTAL"), None);
 }
 
 #[test]
@@ -125,6 +128,11 @@ fn a_friend_glides_between_two_steps_and_jumps_when_far() {
     let mut seen = |x| {
         let friends = friends(here, &far(&[("alice", pose(6, x))]));
         assert!(postman.deliver(&mut ram, AT, &friends));
+        let shown = postman.shown();
+        assert_eq!(shown.len(), 1);
+        let friend = shown.first().unwrap();
+        assert_eq!(friend.0, map_code("friend", "alice"));
+        assert_eq!(friend.1.point.first().unwrap().to_bits(), ram.word(24));
         f32::from_bits(ram.word(24))
     };
     assert_eq!(seen(100.0), 100.0);
@@ -223,8 +231,6 @@ fn a_battle_hides_the_sex_without_changing_the_look() {
 }
 
 #[test]
-fn a_game_never_seen_running_with_friends_stays_closed() {
-    for game in ["POKEMON X", "POKEMON AS", "POKEMON M", "POKEMON UM"] {
-        assert_eq!(address(game), None, "{game}");
-    }
+fn an_unplanned_game_stays_closed() {
+    assert_eq!(address("POKEMON Z"), None);
 }
