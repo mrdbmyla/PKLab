@@ -6,20 +6,26 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Vu en jeu, captures regardées dans `_3dstest/exe2m/ctr23/duo/captures_{Y,S,US}` et `*_herbe` : marche des deux côtés, porte ou changement de carte, combat sauvage, sauvegarde avec patch puis relance sans patch, coupure brutale de l'ami. ROM et `main` sources inchangés.
 - Code : 6G `pklab-emu/src/ctr/avatar/avatar.c`, 7G `alola.c` ; un `.h` d'adresses et un `.bin` par jeu (`build.cmd`). Empreintes et pages dans `ctr/native.rs`, boîte dans `pklab-coop/src/ctr/mail.rs`, position dans `pklab-live/src/ctr/mod.rs`, liste de l'interface `walkGames` dans `data/social.js`.
 - Le patch n'est posé qu'en mémoire, en Coop ou Soul Link, si l'empreinte du jeu est exacte. Sinon le jeu démarre normalement avec un message (NON vu en jeu).
-- X, Saphir Alpha, Lune, Ultra-Lune : Soul Link seulement dans PKLab, jamais essayés en jeu (ROM absentes). Jamais patchés : `mail::address` renvoie None. Détail dans la section suivante.
+- X, Saphir Alpha, Lune, Ultra-Lune : Soul Link seulement dans PKLab, jamais validés en jeu. Les copies des huit ROMs sont maintenant présentes au banc; ces quatre profils n’ont pas encore été sondés. Jamais patchés côté avatar : `mail::address` renvoie None.
 - Limites : même zone seulement ; ami visible après son premier pas ; en 7G il porte la tenue du joueur local s'il est du même sexe, la tenue de départ sinon ; monture non affichée ; ami en combat ou en menu figé sur place ; zones au-delà de 614 ignorées.
 - NON testé : deux vrais PC par Internet, 3 ou 4 PKLab, joueuse fille comme joueur local, surf, vélo, combat de dresseur, longue partie, dialogue 7G avec l'exe 110t.
 - Bancs : `duo/serveur.py` (`DUO_GAME`, `DUO_HERBE=1`), scripts `s_*.py` et `us_*.py`, `multi/pr.py` (pilote sans fenêtre), `multi/dbg.py` (injection de réglages), source d'essai `garde/zz_probe.rs`.
 - Travail à préserver : changement étranger dans `rust_miroir` (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`.
 - Exe livré : `_3dstest/rust_exe_110u/PKLab.exe`, sha256 7C62390A, code 6aaf10e, reçu sur l'ordi principal. Il ne contient pas les profils préparés ni le nouveau message de version inconnue.
 
-## Jumeaux 3DS (28/12, préparé, NON exécutable, NON testé en jeu)
+## Jumeaux 3DS (28/12, profils préparés, validation partielle)
 - Lune v1.0 : profil exact `MOON` dans `native.rs`, même `s.bin` que Soleil. Hash publié par deux dépôts ; les 17 fonctions appelées ont la même empreinte que dans notre Soleil, `static.crs` identique.
 - Saphir Alpha Rev 2 : profil exact `ALPHA_SAPPHIRE`, `as.h` et `as.bin`. Seules dix adresses changent (-8). Hash publié par un seul dépôt ; octets non comparables sans la ROM.
 - X v1.0 : hash et segments publiés, code principal identique à Y partout où il est publié. Manque : FIELD_AT, PLACE et SETTLE dans `DllField.cro`, à 4 octets près. Aucun profil écrit.
 - Ultra-Lune v1.0 : hash publié. Manque : segments, BSS et adresses v1.0 (les tables publiques sont en v1.2). Aucun profil écrit.
 - Pour ouvrir Lune ou Saphir Alpha : ROM déchiffrée de la version ci-dessus, puis `mail::address`, `position()`, `walkGames`, et essai à deux fenêtres (`duo/serveur.py`). Pour X et Ultra-Lune : la ROM d'abord, puis `multi/sig.py` et `multi/us1.py`.
 - Preuves rejouables : `_3dstest/exe2m/ctr23/jumeaux/cmp*.py` (attendent les dépôts clonés dans `%TEMP%/opencode/jumeaux`).
+
+## Probe Soleil 7G position/caméra (28/12, partiel, NON poussé)
+- Dans `rust/crates/pklab-live/tests/ctr_spot_real.rs`, la sonde doit ouvrir avec `native::open_avatar` : la page lue par `Reader::spot` n’existe pas avec `Nintendo3Ds::open`. Avec le patch avatar en RAM, Soleil donne `Spot { zone: 77, point: [15253.0, 213.9375, 30524.6] }` dès l’image 1 439, puis position stable au repos jusqu’à 2 399; event `+0x2C` passe de 1 à 0. La sauvegarde source reste identique.
+- Chaîne caméra terrain mappée en exécution : `*0x67206C → GameManager → +0x2C Field → +0xC0 CameraManager → slot actif → BaseCamera`; remplacement du slot non nul et mappé. Matrices, projection écran, déplacement corrélé et pseudo NON testés. Aucun résultat Ultra-Soleil/X/RO/AS/M/UM sur cette sonde; aucun build final.
+- Commit `5c2f11d` ajoute la sonde ignorée. Vérifié ensuite : `python -B C:\pkmn\rust\cargo.py check` (fmt, Clippy strict et suite Rust : 868 passés, 0 échec, 25 ignorés); Python : 813 passés, 0 échec, 1 ignoré.
+- Prochaine étape : relever les matrices et valider la projection du joueur sur l’image Soleil, puis rejouer avec mouvement.
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
