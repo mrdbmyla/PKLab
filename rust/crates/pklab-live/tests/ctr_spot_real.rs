@@ -16,6 +16,14 @@ fn boot_keys(frame: u32) -> u32 {
     }
 }
 
+fn probe_boot_keys(frame: u32, key_name: &str) -> u32 {
+    if key_name == "POKEMON Y" && (2_400..4_080).contains(&frame) && (frame - 2_400) % 120 < 8 {
+        key::B
+    } else {
+        boot_keys(frame)
+    }
+}
+
 #[test]
 fn boot_input_is_seen_across_sampling_phases() {
     for step in 2..=4 {
@@ -203,6 +211,221 @@ fn mapped_field(core: &Nintendo3Ds, base: u32, offset: i32, size: usize) -> u32 
     at
 }
 
+#[test]
+fn gen6_camera_requires_the_owner_and_relocated_field_vtable() {
+    for (title, global, stub, entry, slot, member, vtable) in [
+        (
+            OR_TITLE, 0x62F7C4, 0x19C354, 0x8EE38, 0x100, 0xAA0, 0x1075EC,
+        ),
+        (Y_TITLE, 0x5E9E90, 0x19AA50, 0x89A4C, 0xF0, 0xAB4, 0x105A8C),
+    ] {
+        let (gs, fm, owner, camera, dll) =
+            (0x08001000u32, 0x08002000, 0x08003000, 0x14C01000, 0x920000);
+        let mut words = std::collections::BTreeMap::<u32, u32>::from([
+            (global, gs),
+            (gs, 0),
+            (gs + 0x48, fm),
+            (fm, 0),
+            (fm + slot, owner),
+            (owner, 0),
+            (owner + 0x14, gs),
+            (owner + member, camera),
+            (camera, dll + vtable),
+            (stub, dll + entry),
+            (dll, 0),
+            (dll + entry, 0),
+            (dll + vtable, 0),
+        ]);
+        let mut fields = [0f32; 31];
+        fields[..3].copy_from_slice(&[441., 2., 2385.]);
+        fields[26..29].copy_from_slice(&[0.524, 32., 2000.]);
+        let probe = |words: &std::collections::BTreeMap<u32, u32>, len: usize| {
+            gen6_camera(title, |at, size| {
+                if at == camera + 0xBC {
+                    assert_eq!(size, 0x7C);
+                    let mut raw = fields.map(f32::to_le_bytes).as_flattened().to_vec();
+                    raw.resize(len, 0);
+                    return Some(raw);
+                }
+                assert_eq!(size, 4);
+                Some(words.get(&at)?.to_le_bytes().to_vec())
+            })
+        };
+        assert_eq!(probe(&words, 124).unwrap(), fields);
+        assert!(probe(&words, 123).is_none());
+        assert!(probe(&words, 125).is_none());
+        words.insert(dll + vtable + 4, 0);
+        words.insert(dll + entry + 4, 0);
+        words.insert(camera + 2, dll + vtable);
+        words.insert(0xFFFF_FFFC, 0);
+        for at in [gs, fm, owner, dll, dll + entry, dll + vtable] {
+            let value = words.remove(&at).unwrap();
+            assert!(probe(&words, 124).is_none());
+            words.insert(at, value);
+        }
+        for (at, bad) in [
+            (owner + 0x14, fm),
+            (camera, dll + vtable + 4),
+            (stub, dll + entry + 4),
+            (stub, 4),
+            (owner + member, camera + 2),
+            (global, 0xFFFF_FFFC),
+        ] {
+            let value = words.insert(at, bad).unwrap();
+            assert!(probe(&words, 124).is_none());
+            words.insert(at, value);
+        }
+    }
+}
+
+fn gen6_camera(
+    title: u64,
+    mut read: impl FnMut(u32, usize) -> Option<Vec<u8>>,
+) -> Option<[f32; 31]> {
+    let (global, stub, entry, slot, member, vtable) = match title {
+        OR_TITLE => (0x62F7C4, 0x19C354, 0x8EE38, 0x100, 0xAA0, 0x1075EC),
+        Y_TITLE => (0x5E9E90, 0x19AA50, 0x89A4C, 0xF0, 0xAB4, 0x105A8C),
+        _ => return None,
+    };
+    let mut pointer = |at: u32| {
+        let value = u32::from_le_bytes(read(at, 4)?.try_into().ok()?);
+        if value == 0 || !value.is_multiple_of(4) || read(value, 4)?.len() != 4 {
+            return None;
+        }
+        Some(value)
+    };
+    let gs = pointer(global)?;
+    let fm = pointer(gs.checked_add(0x48)?)?;
+    let owner = pointer(fm.checked_add(slot)?)?;
+    let back = pointer(owner.checked_add(0x14)?)?;
+    let camera = pointer(owner.checked_add(member)?)?;
+    let actual = pointer(camera)?;
+    let dll = pointer(stub)?.checked_sub(entry)?;
+    println!(
+        "GS={gs:#010X} FM={fm:#010X} owner={owner:#010X} back={back:#010X} \
+         camera={camera:#010X} DllField={dll:#010X} vtable={actual:#010X}"
+    );
+    if back != gs
+        || dll == 0
+        || !dll.is_multiple_of(4096)
+        || read(dll, 4)?.len() != 4
+        || actual != dll.checked_add(vtable)?
+    {
+        return None;
+    }
+    camera.checked_add(0x137)?;
+    let bytes = read(camera + 0xBC, 0x7C)?;
+    let (words, []) = bytes.as_chunks::<4>() else {
+        return None;
+    };
+    let words: &[[u8; 4]; 31] = words.try_into().ok()?;
+    Some(words.map(f32::from_le_bytes))
+}
+
+#[test]
+fn y_camera_probe_backs_out_of_post_continue_menus() {
+    for pulse in 0..14 {
+        let frame = 2_400 + pulse * 120;
+        assert_eq!(probe_boot_keys(frame, "POKEMON Y"), key::B);
+        assert_eq!(probe_boot_keys(frame + 7, "POKEMON Y"), key::B);
+        assert_eq!(probe_boot_keys(frame + 8, "POKEMON Y"), 0);
+    }
+}
+
+fn probe_gen6_movement(core: &mut Nintendo3Ds, reader: &Reader, key: &str) {
+    let title = core.title_id();
+    let ready = (0..5_400).find(|&frame| {
+        core.run_frame(probe_boot_keys(frame, key));
+        assert!(!core.is_stopped(), "{key}: stopped at frame {frame}");
+        frame >= 2_400 && frame % 15 == 0 && reader.spot(&mut Live(core)).is_some()
+    });
+    println!("{key} field frame={}", ready.expect("no overworld spot"));
+    let mut idle = None;
+    let mut previous_object: Option<Vec<u8>> = None;
+    for (phase, x, frames) in [("idle", 0, 60), ("stick", i16::MAX, 18), ("release", 0, 60)] {
+        core.set_circle_pad(x, 0);
+        for _ in 0..frames {
+            core.run_frame(0);
+            assert!(!core.is_stopped(), "{key}: stopped during {phase}");
+        }
+        let mut memory = Live(core);
+        let spot = reader.spot(&mut memory);
+        let mut camera_at = None;
+        let fields = gen6_camera(title, |at, size| {
+            if size == 0x7C {
+                camera_at = at.checked_sub(0xBC);
+            }
+            memory.read(&[(at, size)]).pop()?
+        })
+        .unwrap_or_else(|| panic!("{key} {phase}: invalid FieldStereoCamera chain"));
+        let camera_at = camera_at.expect("camera data address");
+        let object = [0x400, 0x300, 0x200, 0x180, 0x140, 0x138]
+            .into_iter()
+            .find_map(|size| memory.read(&[(camera_at, size)]).pop().flatten())
+            .expect("mapped camera object");
+        let vector = |at| {
+            [
+                f32::from_le_bytes(object[at..at + 4].try_into().unwrap()),
+                f32::from_le_bytes(object[at + 4..at + 8].try_into().unwrap()),
+                f32::from_le_bytes(object[at + 8..at + 12].try_into().unwrap()),
+            ]
+        };
+        let vtable = u32::from_le_bytes(
+            memory
+                .read(&[(camera_at, 4)])
+                .pop()
+                .flatten()
+                .unwrap()
+                .try_into()
+                .unwrap(),
+        );
+        let methods = [0x40, 0x20, 0x10, 4]
+            .into_iter()
+            .find_map(|size| memory.read(&[(vtable, size)]).pop().flatten())
+            .unwrap();
+        let methods: Vec<_> = methods
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|bytes| u32::from_le_bytes(*bytes))
+            .collect();
+        let target = [fields[0], fields[1], fields[2]];
+        let alternate = [fields[16], fields[17], fields[18]];
+        let (fov, near, far) = (fields[26], fields[27], fields[28]);
+        assert!(target.iter().chain(&alternate).all(|v| v.is_finite()));
+        let (first, second) = *idle.get_or_insert((target, alternate));
+        println!(
+            "{key} {phase} spot={spot:?} vector+BC={target:?} changed={} \
+             vector+FC={alternate:?} changed={} fov={fov} near={near} far={far} fields={fields:?}",
+            target != first,
+            alternate != second
+        );
+        println!(
+            "{key} {phase} candidate vectors +210={:?} +21C={:?} +27C={:?}",
+            vector(0x210),
+            vector(0x21C),
+            vector(0x27C)
+        );
+        println!("{key} {phase} camera vtable={vtable:#010X} methods={methods:?}");
+        if let Some(previous) = &previous_object {
+            for offset in (0..previous.len().min(object.len()).saturating_sub(3)).step_by(4) {
+                let before: [u8; 4] = previous[offset..offset + 4].try_into().unwrap();
+                let after: [u8; 4] = object[offset..offset + 4].try_into().unwrap();
+                if before != after {
+                    println!(
+                        "{key} {phase} camera+{offset:#X}: {:#010X} ({}) -> {:#010X} ({})",
+                        u32::from_le_bytes(before),
+                        f32::from_le_bytes(before),
+                        u32::from_le_bytes(after),
+                        f32::from_le_bytes(after)
+                    );
+                }
+            }
+        }
+        previous_object = Some(object);
+    }
+}
+
 fn field_camera(core: &mut Nintendo3Ds, key: &str) {
     let global = match key {
         "POKEMON S" => 0x0067_206C,
@@ -270,7 +493,12 @@ fn probe_field_camera(title: u64, key: &str, file: &str) {
         gpu: false,
         ..Options::new(sandbox.path())
     };
-    let mut core = native::open_avatar(&rom, options).unwrap();
+    let mut core = match title {
+        OR_TITLE => native::open(&rom, options, &native::ORAS_RUBY).unwrap(),
+        Y_TITLE => Nintendo3Ds::open(&rom, options).unwrap(),
+        _ => native::open_avatar(&rom, options).unwrap(),
+    };
+    assert_eq!(core.title_id(), title);
     let format: [u8; 16] = std::fs::read(save_path.parent().unwrap().with_extension("metadata"))
         .unwrap()
         .try_into()
@@ -278,14 +506,20 @@ fn probe_field_camera(title: u64, key: &str, file: &str) {
     core.set_save_format(format).unwrap();
     core.load_save_data(&saved).unwrap();
     let game = Game::of(key).unwrap();
+    let mut reader = Reader::default();
+    assert!(reader.watch(Some(core.title_id()), 5.0).is_some());
+    core.set_pictures(false);
+    if matches!(title, OR_TITLE | Y_TITLE) {
+        probe_gen6_movement(&mut core, &reader, key);
+        drop(core);
+        assert_eq!(std::fs::read(&save_path).unwrap(), saved);
+        return;
+    }
     let position = match key {
         "POKEMON S" => 0x006A_5014,
         "POKEMON US" => 0x006D_6014,
         _ => panic!("unsupported camera probe: {key}"),
     };
-    let mut reader = Reader::default();
-    assert!(reader.watch(Some(core.title_id()), 5.0).is_some());
-    core.set_pictures(false);
     for frame in 0..1_440 {
         let keys = if (600..608).contains(&frame) {
             key::START
@@ -763,6 +997,18 @@ fn y_spot_tracks_a_real_game() {
 #[ignore = "requires copied 3DS ROMs and copied saves in C:\\pkmn\\_3dstest\\exe2m\\ctr23"]
 fn or_spot_tracks_a_real_game() {
     verify(OR_TITLE, "POKEMON OR", "RO.3ds", None);
+}
+
+#[test]
+#[ignore = "requires the copied RO ROM and save"]
+fn field_or_camera_probe() {
+    probe_field_camera(OR_TITLE, "POKEMON OR", "RO.3ds");
+}
+
+#[test]
+#[ignore = "requires the copied Y ROM and save"]
+fn field_y_camera_probe() {
+    probe_field_camera(Y_TITLE, "POKEMON Y", "Y.3ds");
 }
 
 #[test]
