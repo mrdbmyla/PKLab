@@ -24,6 +24,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 const LETTERS: usize = 256;
+const NAME_LIFT: f32 = 145.0;
 const UPPER: usize = 192;
 const NOTICE_AT: f64 = 0.14;
 const CHAT_LASTS: f64 = 4.0;
@@ -473,8 +474,7 @@ impl Herald {
             let Some(name) = self.deck.ctr_name(id) else {
                 continue;
             };
-            let point = [spot.point[0], spot.point[1] + 145.0, spot.point[2]];
-            let Some((x, y)) = view.project(point, (upper.width, upper.height)) else {
+            let Some((x, y)) = label_anchor(&view, spot.point, (upper.width, upper.height)) else {
                 continue;
             };
             let name: String = name.chars().take(24).collect();
@@ -533,6 +533,15 @@ impl Herald {
     }
 }
 
+fn label_anchor(view: &View, point: [f32; 3], dimensions: (usize, usize)) -> Option<(f32, f32)> {
+    let raised = [point[0], point[1] + NAME_LIFT, point[2]];
+    let (raised_x, y) = view.project(raised, dimensions)?;
+    let x = view
+        .project(point, dimensions)
+        .map_or(raised_x, |avatar| avatar.0);
+    Some((x, y))
+}
+
 impl Guest for Herald {
     fn keys(&mut self, _: &mut dyn Core, keys: u32) -> u32 {
         keys
@@ -565,6 +574,30 @@ mod tests {
     use super::*;
     use pklab_net::client::Transport;
     use pklab_wire::value::Dict;
+
+    #[test]
+    fn name_anchor_stays_over_the_avatar_when_the_camera_is_rolled() {
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let view = View {
+            position: [0.0; 3],
+            rotation: [0.0, 0.0, half, half],
+            near: 1.0,
+            far: 1000.0,
+            fov: 1.0,
+            aspect: 400.0 / 240.0,
+        };
+        let point = [0.0, 0.0, -100.0];
+        let expected_x = view.project(point, (400, 240)).unwrap().0;
+        let expected_y = view
+            .project([point[0], point[1] + NAME_LIFT, point[2]], (400, 240))
+            .unwrap()
+            .1;
+
+        let (x, y) = label_anchor(&view, point, (400, 240)).unwrap();
+
+        assert!((x - expected_x).abs() < 0.01);
+        assert!((y - expected_y).abs() < 0.01);
+    }
 
     struct Offline;
 

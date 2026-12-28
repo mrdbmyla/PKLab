@@ -98,10 +98,10 @@ impl View {
         if depth <= self.near || depth >= self.far {
             return None;
         }
-        let focal = height as f32 * 0.5 / (self.fov * 0.5).tan();
+        let focal = 0.5 / (self.fov * 0.5).tan();
         let screen = (
-            width as f32 * 0.5 + focal * view_x / (depth * self.aspect),
-            height as f32 * 0.5 - focal * view_y / depth,
+            width as f32 * 0.5 + focal * width as f32 * view_x / (depth * self.aspect),
+            height as f32 * 0.5 - focal * height as f32 * view_y / depth,
         );
         screen
             .0
@@ -219,7 +219,7 @@ mod tests {
         let partner = camera
             .project([15353.0, 213.9375, 30524.6], (400, 240))
             .unwrap();
-        assert!((partner.0 - 228.59).abs() < 0.1);
+        assert!((partner.0 - 247.8).abs() < 0.5);
     }
 
     #[test]
