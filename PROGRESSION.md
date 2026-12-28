@@ -7,13 +7,13 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Vérifié : `cargo test --release --workspace` réussi (0 échec, tests marqués ignorés conservés); Python 813 tests, 0 échec, 1 ignoré; les 11 tests `ctr_mail` couvrent marche/course et changement de démarche. L’ouverture des 8 profils copiés réussit.
 - Reprise 28/12 : `staged_ctr_profiles -- --ignored --nocapture` relancé après `ab7e8f5` : RO/AS/X/Y/S/M/US/UM ouvrent leurs profils (8/8; aucun frame exécuté). `walking_guest` RO avait déjà traversé 14 → 266 → 14 et vérifié la réapparition de l’avatar. Ça ne prouve pas le comportement dans les huit jeux.
 
-## Coop 3DS : sortie d'intérieur (28/12, correctif validé sur copie S)
-- Correctif commité `98be4de` : `mail::friends` ne jette plus toutes les poses distantes quand la position locale est momentanément inconnue; test unitaire CTR et test d’intégration couvrent la conservation pendant `BUSY`.
-- Validation en Coop réelle sur deux copies de S : les deux poses ont d’abord été établies; Alice est entrée puis ressortie pendant que Bob restait immobile. Après 13 s, l’avatar d’Alice était visible chez Bob (capture `duo/captures_S/94-S-final-A-exit-B-still.png`). L’exe final sans instrumentation a été rejoué; SHA-256 `4ECD60F0`. Aucun changement du patch natif.
-- Le premier essai antérieur était invalide : aucun joueur n’avait publié de pose avant la transition. Les traces instrumentées ont ensuite montré la pose en boîte et le compteur à 1 après la sortie. Ne pas traiter ce premier résultat comme une réfutation du correctif.
-- Vérifications : `cargo.py check` (fmt, Clippy strict et suite Rust) OK; workspace Rust 879 passés, 0 échec, 27 ignorés; Python 813 passés, 0 échec, 1 ignoré.
-- Périmètre restant : validation réelle de la sortie d’intérieur dans les sept autres éditions; aucune conclusion d’exhaustivité pour RO/AS/Y/X/M/US/UM.
-- Exe de test : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`; aucun exe livré.
+## Envoi et lancement de l’exe Coop 3DS (28/12)
+- Cause du lancement-échec signalé : le premier transfert (`rust_target\pklab\release\PKLab.exe`, `4ECD60F0`) était le binaire Cargo brut. Il ne contenait pas le paquet `pklab_res`; le banc avait masqué le défaut en fournissant `PKLAB_RES_DIR=C:/pkmn`.
+- Rebuild conforme à `agents/build_publication.md` via `propre_d.py rust_exe_110u rust_exe_110v`, ressources incluses; archive interne valide (3 799 fichiers, `testzip=None`), 56 130 315 octets, SHA-256 `5E33FC9C777F…`. Envoi LocalSend confirmé vers Handsome Raspberry.
+- La construction depuis HEAD a exposé le module caméra non exporté; `pub mod camera` et les lecteurs de position X/AS/M/UM sont enregistrés dans `60c4ae8`. `data/social.js` active les huit jeux 3DS (`5fee5ba`); les tests UI périmés ont été adaptés (`12a9cfa`).
+- Vérifié sans fournir `PKLAB_RES_DIR` : `page_fen.py playwright_ctr_soul` 6/6; `demandes_fen.py or` ouvre la fenêtre, lance la ROM de copie `GOLD`, affiche puis ferme le pop-up normalement; `python -m pyflakes tests\playwright_ctr_soul.py` OK; Python 813 passés, 0 échec, 1 ignoré. La suite `page_fen.py` complète avait passé tous ses autres modules; ses assertions Coop obsolètes ont été remplacées et le module ciblé repasse.
+- Coop 3DS validée en jeu seulement sur copie S; les sept autres éditions restent NON testées en Coop réelle. Si le nouvel exe échoue encore au lancement, récupérer le texte exact de l’alerte et le journal Windows de l’application.
+- Exe empaqueté envoyé : `C:\pkmn\_3dstest\rust_exe_110v\PKLab.exe`; ne plus utiliser l’exe brut `rust_target`.
 
 ## Coop 3DS : code prêt pour les huit jeux; vu en jeu sur quatre (28/12, NON poussé)
 - Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
