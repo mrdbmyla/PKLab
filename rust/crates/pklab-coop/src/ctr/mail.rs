@@ -13,10 +13,10 @@ const LEAP: f32 = 90.0;
 
 pub fn address(game: &str) -> Option<u32> {
     match game {
-        "POKEMON OR" => Some(0x006A_F100),
-        "POKEMON Y" => Some(0x0066_1100),
-        "POKEMON S" => Some(0x006A_4100),
-        "POKEMON US" => Some(0x006D_5100),
+        "POKEMON OR" | "POKEMON AS" => Some(0x006A_F100),
+        "POKEMON Y" | "POKEMON X" => Some(0x0066_1100),
+        "POKEMON S" | "POKEMON M" => Some(0x006A_4100),
+        "POKEMON US" | "POKEMON UM" => Some(0x006D_5100),
         _ => None,
     }
 }
@@ -26,6 +26,7 @@ pub struct Friend {
     id: u32,
     spot: Spot,
     facing: u8,
+    gait: u8,
     has_sex: bool,
 }
 
@@ -34,7 +35,7 @@ impl Friend {
         let mut entry = [0; ENTRY];
         entry[..4].copy_from_slice(&self.id.to_le_bytes());
         entry[4..6].copy_from_slice(&self.spot.zone.to_le_bytes());
-        entry[6] = self.facing;
+        entry[6] = self.facing | (self.gait << 2);
         entry[7] = self.spot.is_girl.into();
         for (cell, value) in entry[8..].as_chunks_mut().0.iter_mut().zip(self.spot.point) {
             *cell = value.to_le_bytes();
@@ -55,6 +56,7 @@ pub fn friends(local: Option<Spot>, far: &[(String, Pose)]) -> Vec<Friend> {
             id: map_code("friend", peer),
             spot,
             facing: pose.facing,
+            gait: pose.gait.unwrap_or(0).min(2),
             has_sex: pose.cap.is_some(),
         })
     });
@@ -88,6 +90,7 @@ impl Glide {
             (self.aim, self.left) = (friend.spot, GLIDE);
         }
         self.shown.facing = friend.facing;
+        self.shown.gait = friend.gait;
         if self.left > 0 {
             let part = 1.0 / f32::from(self.left);
             for (value, aim) in self.shown.spot.point.iter_mut().zip(self.aim.point) {
@@ -113,6 +116,14 @@ pub struct Postman {
 }
 
 impl Postman {
+    pub fn shown(&self) -> Vec<(u32, Spot)> {
+        self.glides
+            .iter()
+            .take(CAPACITY)
+            .map(|glide| (glide.shown.id, glide.shown.spot))
+            .collect()
+    }
+
     fn glide(&mut self, friends: &[Friend]) {
         let is_here = |glide: &Glide| friends.iter().any(|friend| friend.id == glide.shown.id);
         self.glides.retain(is_here);

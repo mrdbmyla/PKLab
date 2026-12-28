@@ -44,7 +44,7 @@ static U create(U manager,U obj,const volatile Friend *f) {
     H hdr[24] __attribute__((aligned(8)))={0};
     hdr[0]=obj;
     hdr[1]=f->girl ? GIRL : BOY;
-    hdr[6]=f->dir;
+    hdr[6]=f->dir&3;
     hdr[20]=f->x>0 ? (U)(f->x/18.f) : 0;
     hdr[21]=f->z>0 ? (U)(f->z/18.f) : 0;
     *(float *)&hdr[22]=f->y;
@@ -76,18 +76,19 @@ static void place(Owner *o,const volatile Friend *f,U dll) {
     S->stage=7;
     if (dm) CALL(dll+SETTLE,void,U)(dm);
     W(mm+8)|=0x40000000;
-    CALL(FACE,void,U,U)(mm,f->dir);
+    CALL(FACE,void,U,U)(mm,f->dir&3);
     float dx=in[1]-o->x, dz=in[3]-o->z;
     if (dx!=0 || dz!=0) {
         o->moving=5;
-        o->action=(dx*dx+dz*dz>3.f) ? 30 : 29;
+        U gait=f->dir>>2;
+        o->action=(gait==2 || (!gait && dx*dx+dz*dz>3.f)) ? RUN_ACTION : WALK_ACTION;
         o->x=in[1]; o->z=in[3];
     }
     S->stage=8;
     if (o->moving) {
         o->moving--;
         if (CALL(IDLE,U,U)(mm))
-            CALL(ACT,void,U,U,U)(mm,o->action,f->dir);
+            CALL(ACT,void,U,U,U)(mm,o->action,f->dir&3);
     }
 }
 
@@ -119,8 +120,8 @@ void update(U gs,U after) {
         Owner *o=&S->owner[i];
         const volatile Friend *f=&M->row[i];
         U obj=0xd0+i;
-        int want=i<n && f->zone==zone && zone>=2 && zone<=LAST_ZONE && f->id &&
-            f->dir<4 && valid(f->x) && valid(f->y) && valid(f->z);
+        int want=i<n && f->zone==zone && zone<=LAST_ZONE && f->id &&
+            f->dir<12 && valid(f->x) && valid(f->y) && valid(f->z);
         if (!o->model && !want) continue;
         S->stage=2;
         U existing=CALL(FIND,U,U,U)(manager,obj);

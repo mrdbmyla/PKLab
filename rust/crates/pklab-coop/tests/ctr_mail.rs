@@ -85,6 +85,51 @@ fn only_the_game_with_a_planned_address_has_a_mailbox() {
 }
 
 #[test]
+fn mailbox_preserves_the_remote_running_gait_with_facing() {
+    let mut running = pose(6, 1.0);
+    running.gait = Some(2);
+    let facing = running.facing;
+    let friends = friends(Some(spot(6, 0.0)), &far(&[("a", running)]));
+    let mut ram = Ram::holding(&HEADER);
+    assert!(Postman::default().deliver(&mut ram, AT, &friends));
+    assert_eq!(ram.bytes[22] & 3, facing);
+    assert_eq!(ram.bytes[22] >> 2, 2);
+}
+
+#[test]
+fn mailbox_preserves_the_remote_walking_gait_with_facing() {
+    let mut walking = pose(6, 1.0);
+    walking.gait = Some(1);
+    let facing = walking.facing;
+    let friends = friends(Some(spot(6, 0.0)), &far(&[("a", walking)]));
+    let mut ram = Ram::holding(&HEADER);
+    assert!(Postman::default().deliver(&mut ram, AT, &friends));
+    assert_eq!(ram.bytes[22] & 3, facing);
+    assert_eq!(ram.bytes[22] >> 2, 1);
+}
+
+#[test]
+fn mailbox_updates_gait_between_remote_steps() {
+    let mut walking = pose(6, 1.0);
+    walking.gait = Some(1);
+    let mut postman = Postman::default();
+    let mut ram = Ram::holding(&HEADER);
+    assert!(postman.deliver(
+        &mut ram,
+        AT,
+        &friends(Some(spot(6, 0.0)), &far(&[("a", walking)])),
+    ));
+    let mut running = pose(6, 2.0);
+    running.gait = Some(2);
+    assert!(postman.deliver(
+        &mut ram,
+        AT,
+        &friends(Some(spot(6, 0.0)), &far(&[("a", running)])),
+    ));
+    assert_eq!(ram.bytes[22] >> 2, 2);
+}
+
+#[test]
 fn nothing_is_written_into_a_game_that_does_not_carry_the_mailbox() {
     let friends = friends(Some(spot(6, 0.0)), &far(&[("a", pose(6, 1.0))]));
     let mut old = HEADER;

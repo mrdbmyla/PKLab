@@ -146,7 +146,7 @@ static void show(U manager,Owner *o,U i,const volatile Friend *f) {
     U space=i==0 ? W(HEAP(manager)) : i==1 ? W(wardrobe+0x20) : FIELD(manager);
     if (slot<FIRST || !spare(space,0x4c000)) return;
     static const signed char side[4][2]={{0,-1},{0,1},{-1,0},{1,0}};
-    o->sin=side[f->dir][0]; o->cos=side[f->dir][1];
+    o->sin=side[f->dir&3][0]; o->cos=side[f->dir&3][1];
     U work[10]={0}, look[27]={0};
     float *at=(float *)&work[2], *pose=(float *)look;
     work[0]=name(i);
@@ -186,7 +186,8 @@ static void place(U manager,Owner *o,const volatile Friend *f) {
     S->stage=7;
     CALL(SET_PLACE,void,U,float*)(model,at);
     CALL(SET_TURN,void,U,float*)(model,&at[3]);
-    U action=o->moving ? (o->pace>RUN ? 2 : 1) : 0;
+    U gait=f->dir>>2;
+    U action=o->moving ? (gait==2 || (!gait && o->pace>RUN) ? 2 : 1) : 0;
     if (action==o->action) return;
     S->stage=8;
     VIRTUAL(model,0x34,void,U,U,U,U,U)(model,action,1,0,BITS);
@@ -213,7 +214,7 @@ void update(U manager,U after) {
     for (U i=0;i<3;i++) {
         Owner *o=&S->owner[i];
         const volatile Friend *f=&M->row[i];
-        int want=i<n && W(OBJECT(manager,0)+HAS_MODEL) && f->zone==zone && f->id && f->dir<4 && f->girl<2 &&
+        int want=i<n && W(OBJECT(manager,0)+HAS_MODEL) && f->zone==zone && f->id && f->dir<12 && f->girl<2 &&
             valid(f->x) && valid(f->y) && valid(f->z);
         if (o->slot && !owned(manager,o,i)) o->slot=0;
         if (o->slot && (!want || o->id!=f->id || o->girl!=f->girl)) {

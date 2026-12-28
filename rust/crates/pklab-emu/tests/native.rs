@@ -1,7 +1,7 @@
 mod native_rom;
 
 use native_rom::{build, build_of, code, rom_of, BSS, CODE, COUNT, DATA, HOLE, RODATA, TITLE};
-use pklab_emu::ctr::native::{open, Build, Refusal, ORAS_RUBY};
+use pklab_emu::ctr::native::{open, open_avatar, Build, Refusal, ORAS_RUBY};
 use pklab_emu::ctr::{Nintendo3Ds, Options};
 use pklab_emu::{Emulator, Error};
 use sha2::{Digest, Sha256};
@@ -28,6 +28,63 @@ fn word(core: &mut Nintendo3Ds, address: u32) -> u32 {
 
 fn refusal(rom: &Path, data: &Path, build: &Build) -> Option<Refusal> {
     open(rom, options(data), build).err()
+}
+
+#[test]
+fn y_avatar_uses_y_walk_and_run_actions() {
+    let image = include_bytes!("../src/ctr/avatar/y.bin");
+    let actions = [0x8EC, 0x8F8]
+        .map(|offset| u32::from_le_bytes(image[offset..offset + 4].try_into().unwrap()) & 0xFF);
+    assert_eq!(actions, [27, 26]);
+}
+
+#[test]
+#[ignore = "reads the staged 3DS ROM copies without running frames"]
+fn staged_ctr_profiles() {
+    for (name, id, hook) in [
+        ("RO", 0x0004_0000_0011_C400, 0x0010_8A48),
+        ("AS", 0x0004_0000_0011_C500, 0x0010_8A48),
+        ("Y", 0x0004_0000_0005_5E00, 0x0010_8A88),
+        ("X", 0x0004_0000_0005_5D00, 0x0010_8A88),
+        ("S", 0x0004_0000_0016_4800, 0x003A_3958),
+        ("M", 0x0004_0000_0017_5E00, 0x003A_3958),
+        ("US", 0x0004_0000_001B_5000, 0x003B_2AE0),
+        ("UM", 0x0004_0000_001B_5100, 0x003B_2AE0),
+    ] {
+        let path = Path::new(r"C:\pkmn\_3dstest\exe2m\ctr23\roms").join(format!("{name}.3ds"));
+        let folder = TempDir::new().unwrap();
+        open_avatar(&path, options(&folder.path().join("console")))
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        let title = zakuro_fs::Title::load(path).unwrap();
+        let header = &title.exheader;
+        let segments = [header.text, header.rodata, header.data]
+            .map(|segment| [segment.address, segment.num_pages, segment.size]);
+        let code = title.code().unwrap();
+        let digest: [u8; 32] = Sha256::digest(&code).into();
+        let offset = (hook - 0x0010_0000) as usize;
+        let words = [
+            u32::from_le_bytes(code[offset..offset + 4].try_into().unwrap()),
+            u32::from_le_bytes(code[offset + 4..offset + 8].try_into().unwrap()),
+        ];
+        println!(
+            "{name} title={:016X} segments={segments:X?} bss={:X} code_size={:X} sha256={digest:02X?} hook={words:08X?}",
+            title.program_id(),
+            header.bss_size,
+            code.len()
+        );
+        if name == "UM" {
+            let target = (0x003B_2A80 - 0x0010_0000) as usize;
+            let words = [0, 4].map(|offset| {
+                u32::from_le_bytes(
+                    code[target + offset..target + offset + 4]
+                        .try_into()
+                        .unwrap(),
+                )
+            });
+            println!("UM branch target=003B2A80 words={words:08X?}");
+        }
+        assert_eq!(title.program_id(), id, "{name}");
+    }
 }
 
 fn mods(data: &Path) -> PathBuf {
