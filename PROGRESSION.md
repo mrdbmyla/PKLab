@@ -13,6 +13,15 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Travail à préserver : changement étranger dans `rust_miroir` (`rust/crates/pklab-app/src/routes.rs`). Ne pas lancer `_3dstest\rust_proto\lot.py`.
 - Exe livré : `_3dstest/rust_exe_110u/PKLab.exe`, sha256 7C62390A, code 6aaf10e, reçu sur l'ordi principal. Il ne contient pas les profils préparés ni le nouveau message de version inconnue.
 
+## Pseudos au-dessus des avatars 7G (28/12, testés sur copies Soleil et Ultra-Soleil, NON poussés)
+- `Herald::labels` dessine avec `small_name` / `NAME_COLOR`, après remise à jour de la boîte, et seulement pour une chaîne caméra supportée. Alice/Bob vus au-dessus des avatars mobiles dans les deux fenêtres, pendant déplacements, combat, transitions et relance. Avant la première pose distante, rien n’est affiché (attendu).
+- Captures Soleil : `_3dstest/exe2m/ctr23/duo/captures_S_overlay`; Ultra-Soleil : `duo/captures_US_overlay`. ROMs/sauvegardes sources intactes; les deux copies actives étaient dans `duo/run`.
+- Chaînes caméra lues dynamiquement : Soleil `*0x67206C → GameManager → +0x2C Field → +0xC0 CameraManager → slot actif → BaseCamera`; US `*0x6A3984 → GameManager (0x33F67FE0) → Field (0x303B743C) → CameraManager (0x300049F4) → slot → BaseCamera (0x30006200)`. Aucune extrapolation à M/UM. Le décalage vertical `+145` reste heuristique et X/Y/RO/AS n’ont pas encore de pseudo projeté.
+- Première sonde US : le lecteur caméra a reconnu des champs plausibles, mais la scène « Excuse me » gardait l’événement occupé et la position était refusée. Après une courte séquence A, le test réel a réussi (1/1); il affirme que `View::read` accepte les champs et que le fichier `main` reste octet-identique. SHA-256 du `main` après l’essai : `867B423A`. Les captures deux fenêtres montrent les noms en jeu. La sonde n’asserte pas encore un delta de position avant/après stick; ne pas prétendre avoir prouvé ce mouvement par cette sonde.
+- Validation logicielle finale de cette tranche : `cargo.py check` = fmt OK, Clippy strict OK, 873 tests Rust passés, 0 échec, 25 ignorés; Python 813 passés, 0 échec, 1 ignoré. Le test de cadence x1 a d’abord échoué à 54,99 puis le test isolé et la suite complète suivante ont réussi.
+- Exe de test local (pas un livrable) : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`, SHA-256 `7127C366`, construit depuis les sources de travail pour vérifier l’overlay.
+- Prochaine étape : relever dynamiquement les caméras 6G et valider les profils X/AS/UM en copies, puis étendre projection/étiquettes aux jeux restants.
+
 ## Jumeaux 3DS (28/12, profils préparés, validation partielle)
 - Lune v1.0 : profil exact `MOON` dans `native.rs`, même `s.bin` que Soleil. Hash publié par deux dépôts ; les 17 fonctions appelées ont la même empreinte que dans notre Soleil, `static.crs` identique.
 - Saphir Alpha Rev 2 : profil exact `ALPHA_SAPPHIRE`, `as.h` et `as.bin`. Seules dix adresses changent (-8). Hash publié par un seul dépôt ; octets non comparables sans la ROM.
@@ -23,9 +32,9 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
 ## Probe Soleil 7G position/caméra (28/12, partiel, NON poussé)
 - Dans `rust/crates/pklab-live/tests/ctr_spot_real.rs`, la sonde doit ouvrir avec `native::open_avatar` : la page lue par `Reader::spot` n’existe pas avec `Nintendo3Ds::open`. Avec le patch avatar en RAM, Soleil donne `Spot { zone: 77, point: [15253.0, 213.9375, 30524.6] }` dès l’image 1 439, puis position stable au repos jusqu’à 2 399; event `+0x2C` passe de 1 à 0. La sauvegarde source reste identique.
-- Chaîne caméra terrain mappée en exécution : `*0x67206C → GameManager → +0x2C Field → +0xC0 CameraManager → slot actif → BaseCamera`; remplacement du slot non nul et mappé. Matrices, projection écran, déplacement corrélé et pseudo NON testés. Aucun résultat Ultra-Soleil/X/RO/AS/M/UM sur cette sonde; aucun build final.
+- Chaîne caméra terrain mappée en exécution sur Soleil et Ultra-Soleil; projection et pseudos vus en deux fenêtres sur les deux copies 7G. La hauteur du nom (`+145`) n’est pas calibrée quantitativement. Aucun résultat X/RO/AS/M/UM sur cette sonde.
 - Commit `5c2f11d` ajoute la sonde ignorée. Vérifié ensuite : `python -B C:\pkmn\rust\cargo.py check` (fmt, Clippy strict et suite Rust : 868 passés, 0 échec, 25 ignorés); Python : 813 passés, 0 échec, 1 ignoré.
-- Prochaine étape : relever les matrices et valider la projection du joueur sur l’image Soleil, puis rejouer avec mouvement.
+- Prochaine étape : établir dynamiquement la caméra 6G sur copies, puis reprendre le test réel des profils X, AS et UM.
 
 ## Plusieurs parties Coop et Soul Link (27/12, fini, page seulement)
 - Demande : ne plus devoir supprimer la coop pour lancer un Soul Link. Commit f9dff05, NON poussé. Cause : `data/social.js` ne gardait qu'une partie hébergée ; relais et application en gardaient déjà plusieurs (20 par hôte).
@@ -84,6 +93,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Incident du 24/12 (08 h 19 à 08 h 32) : un banc d'essai a envoyé par erreur 6 inscriptions (pseudo « N », aucune donnée de l'utilisateur) au vrai relais social.pklab.fr. 3 acceptées et 1 refusée observées, 2 autres sans doute acceptées : jusqu'à 5 profils « N » vides y restent probablement. NON nettoyé, à décider par l'utilisateur. Garde ajoutée aux bancs, NON commitée.
 
 ## Dernière étape
+- 28/12 : overlay 7G validé en deux fenêtres sur Soleil et Ultra-Soleil en copies de banc. `cargo.py check` : fmt/Clippy strict OK, Rust 873 passés, 0 échec, 25 ignorés; Python 813 passés, 0 échec, 1 ignoré. Sonde caméra US réelle 1/1; son mouvement n’est pas asserté. NON testé sur M/UM et les jeux 6G restants, ni sur l’exe livré.
 - Livrable Rust précédent (26/12, 17 h 21) : `C:\pkmn\_3dstest\rust_exe_110q\PKLab.exe`, sha256 `BC9FCFDF`, reçu sur l'ordi principal (LocalSend, code 0). Construit par `_3dstest/propre_d.py rust_exe_110p rust_exe_110q` depuis `c8f9339`. Cinq demandes : pop-up nature à côté du jeu (`4214a56`), manette branchée en cours de partie, panneau à quatre onglets, stick/croix/les deux (`80369b8`, copie corrigée `rust/vendor/gilrs-core`), ordre de l'équipe et glisser des bannières (`605da4f`).
 - Vérifié sur 110q en vraie fenêtre, 19 jeux sur 19 (`_3dstest/rust_proto/app/ordre_fen.py` et `ordre_ctr_fen.py`) : glisser, refus menu ouvert, nature avec jeu visible, sauvegarde puis relance avec le nouvel ordre sur Or, Argent, Cristal, Rubis, Saphir, Émeraude, Rouge Feu, Vert Feuille, Diamant, Perle, Platine, SoulSilver, Blanche, Noire 2, Blanche 2, Y, Rubis Oméga, Soleil, Ultra-Soleil. 774 tests Rust, 811 Python (1 ignoré), 15 Node, 92 essais de page sur l'exe.
 - NON testé : vraie manette (cause du défaut probable, non prouvée), stick/croix en jeu, nature en plein combat, refus en échange et coop en vraie partie, refus en combat sur Y et Soleil. Pas de ROM : Noire, HeartGold, X (réservé à l'utilisateur), Saphir Alpha, Lune, Ultra-Lune ; Rouge/Bleu/Jaune non essayés. HGSS : le Pokémon suiveur change après un combat ou le menu Pokémon.
