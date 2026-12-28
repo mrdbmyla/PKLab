@@ -9,7 +9,7 @@ from playwright_library import ORIGIN, respond
 OUT = Path(__file__).resolve().parents[1] / "_3dstest" / "soul3ds"
 ME, FRIEND = "a" * 24, "b" * 24
 SESSION = "c" * 32
-APART = {"fr": "chacun joue sa partie", "en": "each player plays their own game", "es": "cada jugador juega su partida"}
+APART = {"fr": "chacun joue sa partie", "en": "everyone plays their own game", "es": "cada jugador juega su partida"}
 CONTRAST = """element => {
     const parse = text => { const n = text.match(/[\\d.]+/g).map(Number); return n.length < 4 ? [...n, 1] : n; };
     const mix = (over, under) => [0, 1, 2].map(i => over[i] * over[3] + under[i] * (1 - over[3])).concat(1);
@@ -51,7 +51,7 @@ class CtrSoul(unittest.TestCase):
                 return {"ok": True, "available": True, "gameOpen": bool(self.active), "active": self.active, "sessions": self.sessions}
             if action == "validate":
                 ctr = data["rom"].endswith(".3ds")
-                return {"ok": True, "game": "POKEMON X" if ctr else "CRYSTAL", "engine": "azahar" if ctr else "mgba", "soulOnly": ctr}
+                return {"ok": True, "game": "POKEMON X" if ctr else "CRYSTAL", "engine": "azahar" if ctr else "mgba", "soulOnly": False}
             if action == "create":
                 if self.refusal and self.refusal != "plan":
                     return {"ok": False, "error": self.refusal}
@@ -89,23 +89,25 @@ class CtrSoul(unittest.TestCase):
     def sent(self, kind, action):
         return [data for path, data in self.asked if path == kind and data["action"] == action]
 
-    def test_a_3ds_game_forces_the_soul_link_mode_with_the_keyboard_too(self):
+    def test_a_3ds_game_offers_soul_link_as_a_keyboard_selectable_mode(self):
         for lang, text in APART.items():
             with self.subTest(lang=lang):
                 page = self.open(lang=lang)
                 page.locator("#socialHostOpen").focus()
                 page.keyboard.press("Enter")
                 coop, soul = (page.locator(f"[name=socialHostMode][value={value}]") for value in ("coop", "soul"))
-                expect(soul).to_be_checked()
-                expect(coop).to_be_disabled()
-                expect(page.locator("#socialHostRules")).to_be_visible()
+                expect(coop).to_be_checked()
+                expect(coop).to_be_enabled()
+                expect(soul).to_be_enabled()
+                expect(page.locator("#socialHostRules")).to_be_hidden()
                 note = page.locator("#socialHostApart")
                 expect(note).to_contain_text(re.compile(text, re.I))
                 self.assertGreaterEqual(note.evaluate(CONTRAST), 4.5)
                 self.assertEqual(page.locator("#socialHostMode").get_attribute("aria-describedby"), "socialHostApart")
-                soul.focus()
-                page.keyboard.press("ArrowLeft")
+                coop.focus()
+                page.keyboard.press("ArrowRight")
                 expect(soul).to_be_checked()
+                expect(page.locator("#socialHostRules")).to_be_visible()
                 box = page.locator("#socialHostFriends input")
                 for _ in range(12):
                     if box.evaluate("e => e === document.activeElement"):
@@ -126,7 +128,10 @@ class CtrSoul(unittest.TestCase):
                 self.assertEqual(self.errors, [])
 
     def test_a_3ds_game_with_visible_partners_opens_a_coop(self):
-        for game in ("POKEMON OR", "POKEMON Y", "POKEMON S", "POKEMON US"):
+        for game in (
+            "POKEMON OR", "POKEMON AS", "POKEMON Y", "POKEMON X",
+            "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM",
+        ):
             with self.subTest(game=game):
                 page = self.open(game=game)
                 page.locator("#socialHostOpen").click()
@@ -143,7 +148,7 @@ class CtrSoul(unittest.TestCase):
         expect(coop).to_be_enabled()
         expect(page.locator("#socialHostApart")).to_be_hidden()
         page.locator("[data-host-rom]").click()
-        expect(coop).to_be_disabled()
+        expect(coop).to_be_enabled()
         expect(page.locator("#socialHostApart")).to_be_visible()
         self.picked = "C:/roms/Cristal.gbc"
         page.locator("[data-host-rom]").click()
@@ -159,6 +164,8 @@ class CtrSoul(unittest.TestCase):
             with self.subTest(fail=fail):
                 page = self.open(fail=fail, plans=plans)
                 page.locator("#socialHostOpen").click()
+                page.locator('[name="socialHostMode"][value="coop"]').focus()
+                page.keyboard.press("ArrowRight")
                 page.locator("#socialHostFriends label").click()
                 page.locator("#socialHostSend").click()
                 told = page.locator("#socialHostStatus")
@@ -187,10 +194,10 @@ class CtrSoul(unittest.TestCase):
     def test_the_invite_button_of_a_friend_starts_a_soul_link(self):
         page = self.open()
         button = page.locator("[data-social-action=coop_create]").first
-        expect(button).to_have_text("Inviter en Soul Link")
+        expect(button).to_have_text("Inviter en coop")
         button.click()
-        expect(page.locator("#socialHostTitle")).to_have_text("Ta partie Soul Link")
-        self.assertTrue(self.sent("coop", "create")[0]["soul"])
+        expect(page.locator("#socialHostTitle")).to_have_text("Ta partie coop")
+        self.assertFalse(self.sent("coop", "create")[0]["soul"])
 
 
 if __name__ == "__main__":
