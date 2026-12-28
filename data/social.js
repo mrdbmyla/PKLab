@@ -23,7 +23,10 @@
     let watchOrder = 0;
     let talkBusy = false;
     const coopEngines = {2: "mgba", 3: "mgba", 4: "melonds", 5: "melonds", 6: "azahar", 7: "azahar"};
-    const walkGames = new Set(["POKEMON OR", "POKEMON Y", "POKEMON S", "POKEMON US"]);
+    const walkGames = new Set([
+        "POKEMON OR", "POKEMON AS", "POKEMON Y", "POKEMON X",
+        "POKEMON S", "POKEMON M", "POKEMON US", "POKEMON UM",
+    ]);
     const apartGame = game => genOf(game) > 5;
     const soulOnly = game => apartGame(game) && !walkGames.has(game);
     const apartText = "Sur 3DS, seul le Soul Link est possible : chacun joue sa partie. Pas de marche à deux, d'échange ni de spectateur.";
