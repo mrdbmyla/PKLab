@@ -427,3 +427,4 @@ Une ligne par leçon : constat → solution, avec la date. Générales (Windows,
 - X et Y : `.rodata` et `.data` identiques, `.text` de même taille mais différent ; `DllField.cro` différent, décalé de 4 octets entre 0x75434 et 0x75688 au moins, revenu à zéro en 0x91330.
 - RO et SA : décalage 0, puis -4 à partir de 0x3D1A9C, puis -8 à partir de 0x3E97C0 (adresses RO). `DllField` garde ses adresses.
 - Les adresses de `DllField` du dépôt ImLunaHey partent de la section texte : ajouter 0x180.
+- Site public (29/12/2026) : les pages `site_pklab` peuvent diverger du depot publie; verifier les faits contre `git show HEAD:docs/...` avant sync. Pour tester GitHub Pages localement, le serveur doit resoudre `/help` vers `help.html`; un 404 du serveur statique simple ne prouve pas une route publiee cassee. A 320 px, `.verif .btn.vt` avec marge gauche 48 px debordait; borner sa largeur a `calc(100% - 48px)` et verifier `scrollWidth <= innerWidth` dans Playwright.

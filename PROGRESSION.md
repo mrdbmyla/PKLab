@@ -1,17 +1,15 @@
-# PKLab — 28/12/2026
+# PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — thème aléatoire au démarrage
-- `27a9585` : à chaque nouvelle session de page, choix aléatoire parmi les 3 fonds existants (`bleu`, `noir`, `clair`) et les 8 accents fixes existants. La paire est écrite dans `localStorage` pour que les réglages et l’affichage la reflètent.
-- `sessionStorage` garde un marqueur pendant la session du WebView : un rechargement de page conserve la paire; un nouveau contexte repart avec un nouveau tirage. Accent « jeu » exclu du tirage pour que le lancement d’un jeu ne modifie pas ensuite l’accent pendant la session.
-- Tests : suite Python `814` passés, `0` échec, `1` ignoré; `pyflakes tests/test_teintes.py tests/playwright_library.py` OK. Playwright source `tests.playwright_library` 6/6, dont reload stable et deux sessions avec tirages contrôlés distincts. Même suite contre l’exe Rust empaqueté : 6/6, aucun fichier intégré manquant.
-- Exe empaqueté depuis `27a9585`, testé : `_3dstest\rust_exe_110x\PKLab.exe`, SHA-256 `7A0B9EA50323…`; LocalSend confirmé vers Handsome Raspberry.
-- NON testé en jeu (changement UI seulement). Aucun changement de version/release ni push.
+## Dernière étape — refonte du site public
+- `e82b693` : nouvelle direction visuelle claire indigo pour accueil, aide et confidentialité EN/FR/ES. Contenus, liens, routes et téléchargements conservés; captures réelles, navigation et contenus d’aide restent présents. Ajout de `docs/DESIGN.md`, carrousel accessible au clavier et pause au focus.
+- Corrigé un décalage entre les pages source et le contenu déjà publié : les pages source disaient v1.0.4 / 0 sur 63; les valeurs conservées du dépôt publié sont v1.0.6 / 0 sur 66 (même date et rapport VirusTotal du dépôt).
+- Corrigé le débordement horizontal du bouton VirusTotal dans la section sombre à 320 px (`max-width` borné après son retrait de 48 px).
+- Vérifications : suite Python 814 passés, 0 échec, 1 ignoré. Playwright Chromium 16/16 : accueils EN/FR/ES à 320, 768, 1024 et 1440 px; aides EN/FR/ES à 320 px (19 articles, confidentialité, images); carrousel Espace et `prefers-reduced-motion`. Aucun débordement, image cassée ni erreur JS. Les 9 fichiers `site_pklab`/`github/docs` correspondent; `git diff --check` OK.
+- NON vérifié : téléphone réel, lecteur d’écran, polices Google en ligne (bloquées pendant le test local), rendu GitHub Pages après publication. NON testé en jeu. Aucun push ni release.
 
-## Coop 3DS (état conservé)
-- Centrage des pseudos corrigé en `d1b613f`, suivi `7cab2d2`; vérifié sur copies Soleil et Ultra-Soleil. Hauteur `+145` heuristique; les autres éditions et caméras 6G ne sont pas validées.
-- Huit éditions RO/AS/Y/X/S/M/US/UM ont leurs profils, boîtes et lecteurs de position. Coop à deux vue en jeu sur RO, Y, S et US. X, AS, M, UM : Coop réelle NON testée.
-- Aucun test Internet deux PC, 3/4 joueurs ou sessions longues.
+## Tranche en cours
+- Aucune.
 
 ## Travail à préserver / contraintes
 - Travail étranger : `rust_miroir\rust\crates\pklab-app\src\routes.rs`; ne pas modifier. Ne pas lancer `_3dstest\rust_proto\lot.py`.
@@ -19,5 +17,11 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Pas de push/release. Commits locaux; l’utilisateur publie lui-même.
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
+## Exes construits
+- Aucun pour cette étape.
+
+## Problèmes ouverts
+- Aucun blocage technique. Rendu sur appareil réel et revue par lecteur d’écran non vérifiés.
+
 ## Prochaine étape
-- Aucune action technique requise pour le thème. Au prochain lancement, vérifier avec l’utilisateur que fond et accent changent bien; conserver ses préférences manuelles en cours de session.
+- Après publication manuelle du commit `e82b693`, vérifier les routes EN/FR/ES et les polices sur le site en ligne et sur un téléphone réel.
