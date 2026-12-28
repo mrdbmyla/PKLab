@@ -15,6 +15,8 @@ pub fn address(game: &str) -> Option<u32> {
     match game {
         "POKEMON OR" => Some(0x006A_F100),
         "POKEMON Y" => Some(0x0066_1100),
+        "POKEMON S" => Some(0x006A_4100),
+        "POKEMON US" => Some(0x006D_5100),
         _ => None,
     }
 }
@@ -24,6 +26,7 @@ pub struct Friend {
     id: u32,
     spot: Spot,
     facing: u8,
+    has_sex: bool,
 }
 
 impl Friend {
@@ -52,6 +55,7 @@ pub fn friends(local: Option<Spot>, far: &[(String, Pose)]) -> Vec<Friend> {
             id: map_code("friend", peer),
             spot,
             facing: pose.facing,
+            has_sex: pose.cap.is_some(),
         })
     });
     let mut friends: Vec<Friend> = shown.collect();
@@ -68,11 +72,16 @@ struct Glide {
 }
 
 impl Glide {
-    fn follow(&mut self, friend: &Friend) {
+    fn follow(&mut self, mut friend: Friend) {
+        if friend.has_sex {
+            self.shown.spot.is_girl = friend.spot.is_girl;
+        } else {
+            friend.spot.is_girl = self.shown.spot.is_girl;
+        }
         let far = |(a, b): (f32, f32)| (a - b).abs() > LEAP;
         let mut gaps = friend.spot.point.into_iter().zip(self.shown.spot.point);
         if friend.spot.zone != self.shown.spot.zone || gaps.any(far) {
-            *self = Self::at(*friend);
+            *self = Self::at(friend);
             return;
         }
         if friend.spot != self.aim {
@@ -109,7 +118,7 @@ impl Postman {
         self.glides.retain(is_here);
         for friend in friends {
             match self.glides.iter_mut().find(|g| g.shown.id == friend.id) {
-                Some(glide) => glide.follow(friend),
+                Some(glide) => glide.follow(*friend),
                 None => self.glides.push(Glide::at(*friend)),
             }
         }

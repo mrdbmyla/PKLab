@@ -1,3 +1,7 @@
+#include GAME
+#ifndef KEEP
+#define KEEP mov r4,r0
+#endif
 .syntax unified
 .arm
 .section .entry,"ax"
@@ -18,7 +22,7 @@ entry:
     pop {r4-r6,pc}
 original:
     push {r4-r6,lr}
-    mov r4,r0
+    KEEP
     ldr pc,=HOOK+8
 .ltorg
 .global memset

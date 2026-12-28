@@ -46,6 +46,8 @@ impl Game {
         match self.key {
             "POKEMON Y" => Some(0x08C6_7190),
             "POKEMON OR" => Some(0x08C6_A7C0),
+            "POKEMON S" => Some(0x006A_5014),
+            "POKEMON US" => Some(0x006D_6014),
             _ => None,
         }
     }

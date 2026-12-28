@@ -1,0 +1,21 @@
+#define KEEP mov r5,r0
+#define SHIFT 0
+#define EVENT 0x341836bc
+#define ZONE 0x3038244a
+#define ADD_WORK 0x003a4908
+#define ADD_MODEL 0x003a4fc4
+#define REMOVE 0x003a5174
+#define SET_PLACE 0x004170e4
+#define SET_TURN 0x00417668
+#define RUN 15.f
+#define HERO 0x003ed72c
+#define HEROINE 0x003ed79c
+#define LOAD 0x0041460c
+#define IS_LOADED 0x00414568
+#define SETUP 0x00414724
+#define WAIT 0x00415c2c
+#define UNLOAD 0x00414460
+#define LOAD_BODY 0x0041163c
+#define SETUP_BODY 0x004113f4
+#define IS_LOADED_BODY 0x004a4ca0
+#define UNLOAD_BODY 0x00412c64

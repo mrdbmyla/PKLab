@@ -74,7 +74,9 @@ fn far(players: &[(&str, Pose)]) -> Vec<(String, Pose)> {
 fn only_the_game_with_a_planned_address_has_a_mailbox() {
     assert_eq!(address("POKEMON OR"), Some(0x006A_F100));
     assert_eq!(address("POKEMON Y"), Some(0x0066_1100));
-    for game in ["POKEMON X", "POKEMON AS", "POKEMON S", "CRYSTAL"] {
+    assert_eq!(address("POKEMON S"), Some(0x006A_4100));
+    assert_eq!(address("POKEMON US"), Some(0x006D_5100));
+    for game in ["POKEMON X", "POKEMON AS", "POKEMON M", "CRYSTAL"] {
         assert_eq!(address(game), None, "{game}");
     }
 }
@@ -200,4 +202,22 @@ fn only_friends_who_can_be_shown_here_are_kept() {
     assert!(friends(here, &hostile).is_empty());
     let twice = far(&[("a", pose(6, 1.0)), ("a", pose(6, 2.0))]);
     assert_eq!(friends(here, &twice).len(), 1);
+}
+
+#[test]
+fn a_battle_hides_the_sex_without_changing_the_look() {
+    let mut ram = Ram::holding(&HEADER);
+    let mut postman = Postman::default();
+    let mut show = |cap: Option<u8>, x: f32| {
+        let seen = Pose { cap, ..pose(6, x) };
+        let friends = friends(Some(spot(6, 0.0)), &far(&[("a", seen)]));
+        assert!(postman.deliver(&mut ram, AT, &friends));
+        ram.bytes[HEADER.len() + 8 + 7]
+    };
+    assert_eq!(show(None, 1.0), 1);
+    assert_eq!(show(Some(0), 1.0), 0);
+    assert_eq!(show(None, 1.0), 0);
+    assert_eq!(show(None, 900.0), 0);
+    assert_eq!(show(Some(1), 900.0), 1);
+    assert_eq!(show(None, 901.0), 1);
 }

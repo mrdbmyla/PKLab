@@ -524,14 +524,7 @@ fn a_position_that_is_no_longer_refreshed_expires() {
 
 #[test]
 fn unsupported_spot_addresses_are_not_guessed() {
-    for key in [
-        "POKEMON US",
-        "POKEMON X",
-        "POKEMON AS",
-        "POKEMON S",
-        "POKEMON UM",
-        "POKEMON M",
-    ] {
+    for key in ["POKEMON X", "POKEMON AS", "POKEMON UM", "POKEMON M"] {
         let game = Game::of(key).unwrap();
         assert_eq!(game.position(), None, "{key}");
         let mut reader = Reader::default();
