@@ -37,6 +37,7 @@ class Library(unittest.TestCase):
         pw = sync_playwright().start()
         cls.addClassCleanup(pw.stop)
         browser = pw.chromium.launch(headless=True)
+        cls.browser = browser
         cls.addClassCleanup(browser.close)
         page = cls.page = browser.new_page(viewport={"width": 1920, "height": 1009}, locale="fr-FR",
                                            service_workers="block", offline=True)
@@ -92,6 +93,41 @@ class Library(unittest.TestCase):
             for key in body.locator("[data-link]").evaluate_all("a => a.map(e => e.dataset.link)"):
                 self.assertIn(f'("{key}", "https://', known)
             self.page.keyboard.press("Escape")
+
+    def test_random_theme_stays_stable_after_page_reload(self):
+        theme = self.page.evaluate("""() => ({
+            fond: localStorage.getItem("pklab.fond"),
+            teinte: localStorage.getItem("pklab.teinte"),
+            fondActif: document.documentElement.dataset.fond || "bleu",
+            session: sessionStorage.getItem("pklab.themeSession")
+        })""")
+        self.assertIn(theme["fond"], ("bleu", "noir", "clair"))
+        self.assertTrue(self.page.evaluate("teinte => Object.hasOwn(TEINTES, teinte)", theme["teinte"]))
+        self.assertEqual(theme["fondActif"], theme["fond"])
+        self.assertEqual(theme["session"], "1")
+        self.page.reload()
+        reloaded = self.page.evaluate("""() => ({
+            fond: localStorage.getItem("pklab.fond"),
+            teinte: localStorage.getItem("pklab.teinte"),
+            fondActif: document.documentElement.dataset.fond || "bleu",
+            session: sessionStorage.getItem("pklab.themeSession")
+        })""")
+        self.assertEqual(reloaded, theme)
+
+    def test_new_page_sessions_can_choose_different_themes(self):
+        themes = []
+        for value in (0, 0.999):
+            context = self.browser.new_context(locale="fr-FR", service_workers="block")
+            context.add_init_script(f"Math.random = () => {value}")
+            context.route("**/*", respond)
+            page = context.new_page()
+            page.goto(ORIGIN + "/pklab.html")
+            themes.append(page.evaluate("""() => [
+                localStorage.getItem("pklab.fond"),
+                localStorage.getItem("pklab.teinte")
+            ]"""))
+            context.close()
+        self.assertEqual(themes, [["bleu", "violet"], ["clair", "argent"]])
 
 
 if __name__ == "__main__":

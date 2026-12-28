@@ -68,6 +68,20 @@ const TEINTES = {
     "violet": ["#a892ff", "#6444e4"], "magenta": ["#f06fd8", "#b21995"], "rose": ["#ff8dbb", "#be1b5d"], "corail": ["#ff8a66", "#ae3c19"],
     "turquoise": ["#45d6c4", "#186f64"], "menthe": ["#74dfa0", "#1a723e"], "glacier": ["#74b8ff", "#1964b1"], "argent": ["#d5dcea", "#4d638f"]
 };
+function initialiserThemeAleatoire() {
+    try {
+        if (sessionStorage.getItem("pklab.themeSession") === "1") return;
+        const pick = values => values[Math.floor(Math.random() * values.length)];
+        const fond = pick(["bleu", "noir", "clair"]);
+        const teinte = pick(Object.keys(TEINTES));
+        localStorage.setItem("pklab.fond", fond);
+        localStorage.setItem("pklab.teinte", teinte);
+        if (fond === "bleu") delete document.documentElement.dataset.fond;
+        else document.documentElement.dataset.fond = fond;
+        sessionStorage.setItem("pklab.themeSession", "1");
+    } catch (e) {  }
+}
+initialiserThemeAleatoire();
 let teinteJeu = null;
 function teinteChoisie() {
     let k = null;
