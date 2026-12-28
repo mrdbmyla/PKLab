@@ -5,9 +5,10 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Cause établie : `Pose.gait` (0 arrêté, 1 marche, 2 course) était jeté dans le mail 3DS; les patches natifs déduisaient la course du seul delta de position, trop petit après lissage.
 - Le mail transporte maintenant la démarche dans les bits hauts de l’octet direction, les deux bits bas restant le cap; 6G et 7G décodent ces bits pour jouer marche/course. Patches `or/as/y/s/us` reconstruits; les jumeaux X/M/UM réutilisent leurs profils natifs correspondants. Commit `ab7e8f5` (local, NON poussé).
 - Vérifié : `cargo test --release --workspace` réussi (0 échec, tests marqués ignorés conservés); Python 813 tests, 0 échec, 1 ignoré; les 11 tests `ctr_mail` couvrent marche/course et changement de démarche. L’ouverture des 8 profils copiés réussit.
+- Reprise 28/12 : `staged_ctr_profiles -- --ignored --nocapture` relancé après `ab7e8f5` : RO/AS/X/Y/S/M/US/UM ouvrent leurs profils (8/8; aucun frame exécuté). `walking_guest` RO avait déjà traversé 14 → 266 → 14 et vérifié la réapparition de l’avatar. Ça ne prouve pas le comportement dans les huit jeux.
 - Sortie d’intérieur : entrée puis sortie observées sur copie RO à deux fenêtres; aucun défaut reproductible dans ce scénario, et aucun code de transition modifié. NON vérifié après reconstruction; NON vérifié sur S/US et les autres éditions.
 - Exe local construit : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`, SHA-256 `A011A278`.
-- Prochaine étape précise : reproduire le défaut de sortie sur la version/intérieur qui pose problème, d’abord sur copie; si le scénario RO est celui visé, rejouer la sortie avec l’exe reconstruit.
+- Prochaine étape précise : identifier l’édition et le scénario d’intérieur qui échouent, puis ajouter une transition reproduisible sur copie dans `rust/crates/pklab-coop/tests/oras_avatar.rs` avant de modifier `rust/crates/pklab-emu/src/ctr/avatar/avatar.c` ou `alola.c`.
 
 ## Coop 3DS : code prêt pour les huit jeux; vu en jeu sur quatre (28/12, NON poussé)
 - Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
