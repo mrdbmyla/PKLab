@@ -1,12 +1,12 @@
 # PKLab — 28/12/2026
 Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 
-## Coop 3DS visible : Rubis Oméga, Y, Soleil, Ultra-Soleil (28/12, FAIT et vu en jeu, NON poussé)
+## Coop 3DS : code prêt pour les huit jeux; vu en jeu sur quatre (28/12, NON poussé)
 - Deux PKLab par le vrai chemin produit se voient marcher dans ces quatre jeux. Commits : fd87bae, 738864b (RO), d0cd714 (Y, apparence garçon ou fille), 6aaf10e (Soleil, Ultra-Soleil).
 - Vu en jeu, captures regardées dans `_3dstest/exe2m/ctr23/duo/captures_{Y,S,US}` et `*_herbe` : marche des deux côtés, porte ou changement de carte, combat sauvage, sauvegarde avec patch puis relance sans patch, coupure brutale de l'ami. ROM et `main` sources inchangés.
 - Code : 6G `pklab-emu/src/ctr/avatar/avatar.c`, 7G `alola.c` ; un `.h` d'adresses et un `.bin` par jeu (`build.cmd`). Empreintes et pages dans `ctr/native.rs`, boîte dans `pklab-coop/src/ctr/mail.rs`, position dans `pklab-live/src/ctr/mod.rs`, liste de l'interface `walkGames` dans `data/social.js`.
-- Le patch n'est posé qu'en mémoire, en Coop ou Soul Link, si l'empreinte du jeu est exacte. Sinon le jeu démarre normalement avec un message (NON vu en jeu).
-- X, Saphir Alpha, Lune, Ultra-Lune : Soul Link seulement dans PKLab, jamais validés en jeu. Les copies des huit ROMs sont maintenant présentes au banc; ces quatre profils n’ont pas encore été sondés. Jamais patchés côté avatar : `mail::address` renvoie None.
+- Les huit éditions ont un profil natif d'avatar, un lecteur de position et une adresse de boîte mémoire; la liste Coop de `data/social.js` inclut les huit. `staged_ctr_profiles` ouvre avec succès les huit ROMs copiées et vérifie l'initialisation du patch, sans exécuter de frame. Tests d'adresse de position (`all_eight_xy_oras_sm_usum_editions_have_position_readers`) et de boîte (`only_the_game_with_a_planned_address_has_a_mailbox`) couvrent les huit.
+- Jeu réel à deux PKLab : Coop visible éprouvée sur Rubis Oméga, Y, Soleil et Ultra-Soleil. X, Saphir Alpha, Lune et Ultra-Lune ne sont pas encore validés en Coop réelle; ne pas les présenter comme testés en jeu.
 - Limites : même zone seulement ; ami visible après son premier pas ; en 7G il porte la tenue du joueur local s'il est du même sexe, la tenue de départ sinon ; monture non affichée ; ami en combat ou en menu figé sur place ; zones au-delà de 614 ignorées.
 - NON testé : deux vrais PC par Internet, 3 ou 4 PKLab, joueuse fille comme joueur local, surf, vélo, combat de dresseur, longue partie, dialogue 7G avec l'exe 110t.
 - Bancs : `duo/serveur.py` (`DUO_GAME`, `DUO_HERBE=1`), scripts `s_*.py` et `us_*.py`, `multi/pr.py` (pilote sans fenêtre), `multi/dbg.py` (injection de réglages), source d'essai `garde/zz_probe.rs`.
@@ -22,13 +22,10 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Exe de test local (pas un livrable) : `C:\pkmn\_3dstest\rust_target\pklab\release\PKLab.exe`, SHA-256 `7127C366`, construit depuis les sources de travail pour vérifier l’overlay.
 - Prochaine étape : relever dynamiquement les caméras 6G et valider les profils X/AS/UM en copies, puis étendre projection/étiquettes aux jeux restants.
 
-## Jumeaux 3DS (28/12, profils préparés, validation partielle)
-- Lune v1.0 : profil exact `MOON` dans `native.rs`, même `s.bin` que Soleil. Hash publié par deux dépôts ; les 17 fonctions appelées ont la même empreinte que dans notre Soleil, `static.crs` identique.
-- Saphir Alpha Rev 2 : profil exact `ALPHA_SAPPHIRE`, `as.h` et `as.bin`. Seules dix adresses changent (-8). Hash publié par un seul dépôt ; octets non comparables sans la ROM.
-- X v1.0 : hash et segments publiés, code principal identique à Y partout où il est publié. Manque : FIELD_AT, PLACE et SETTLE dans `DllField.cro`, à 4 octets près. Aucun profil écrit.
-- Ultra-Lune v1.0 : hash publié. Manque : segments, BSS et adresses v1.0 (les tables publiques sont en v1.2). Aucun profil écrit.
-- Pour ouvrir Lune ou Saphir Alpha : ROM déchiffrée de la version ci-dessus, puis `mail::address`, `position()`, `walkGames`, et essai à deux fenêtres (`duo/serveur.py`). Pour X et Ultra-Lune : la ROM d'abord, puis `multi/sig.py` et `multi/us1.py`.
-- Preuves rejouables : `_3dstest/exe2m/ctr23/jumeaux/cmp*.py` (attendent les dépôts clonés dans `%TEMP%/opencode/jumeaux`).
+## Profils Coop 3DS (28/12, les huit profils ouvrent les copies)
+- `native.rs` possède les profils et patches pour RO, AS, Y, X, S, M, US et UM. Test réel sans frames `staged_ctr_profiles` : 8/8 `open_avatar` réussis sur les ROMs copiées; confirme le profil, pas le déplacement ni la Coop en jeu.
+- Les boîtes mémoire (`mail::address`), lecteurs de position (`Game::position`) et choix UI `walkGames` couvrent aussi les huit éditions. Test local du lobby Coop non-Soul-Link réussi sur Lune; la boîte est testée pour chacune des huit.
+- Coop réelle à deux fenêtres NON testée ici : X, Saphir Alpha, Lune et Ultra-Lune. Prochaine vérification utile : refaire le banc Coop à deux fenêtres sur ces quatre copies, sans autre recherche caméra.
 
 ## Probe Soleil 7G position/caméra (28/12, partiel, NON poussé)
 - Dans `rust/crates/pklab-live/tests/ctr_spot_real.rs`, la sonde doit ouvrir avec `native::open_avatar` : la page lue par `Reader::spot` n’existe pas avec `Nintendo3Ds::open`. Avec le patch avatar en RAM, Soleil donne `Spot { zone: 77, point: [15253.0, 213.9375, 30524.6] }` dès l’image 1 439, puis position stable au repos jusqu’à 2 399; event `+0x2C` passe de 1 à 0. La sauvegarde source reste identique.
@@ -99,6 +96,7 @@ Source : C:\pkmn ; dépôt C:\pkmn\github. Lire AGENTS.md.
 - Incident du 24/12 (08 h 19 à 08 h 32) : un banc d'essai a envoyé par erreur 6 inscriptions (pseudo « N », aucune donnée de l'utilisateur) au vrai relais social.pklab.fr. 3 acceptées et 1 refusée observées, 2 autres sans doute acceptées : jusqu'à 5 profils « N » vides y restent probablement. NON nettoyé, à décider par l'utilisateur. Garde ajoutée aux bancs, NON commitée.
 
 ## Dernière étape
+- 28/12 : l'état actuel du code couvre déjà les huit éditions 3DS; aucune modification de code nécessaire. `staged_ctr_profiles` a ouvert les 8 ROMs copiées via `open_avatar` (1/1 test); le test Coop lobby sur Lune et le test des huit boîtes mémoire ont passé. NON testé en jeu à deux : X, AS, M, UM. Suite ciblée exécutée, pas de nouveau build ni de push.
 - 28/12 : commit local `7784b25`, sonde caméra Y 6G enrichie sur copie; vtable et champs réactifs relevés sans leur attribuer de sémantique. Sonde réelle 1/1 (77,40 s), fmt/Clippy OK, Rust 875/0/27 ignorés, Python 813/0/1 ignoré. NON testé en jeu avec avatar projeté; aucun code de production modifié.
 - 28/12 : overlay 7G validé en deux fenêtres sur Soleil et Ultra-Soleil en copies de banc. `cargo.py check` : fmt/Clippy strict OK, Rust 873 passés, 0 échec, 25 ignorés; Python 813 passés, 0 échec, 1 ignoré. Sonde caméra US réelle 1/1; son mouvement n’est pas asserté. NON testé sur M/UM et les jeux 6G restants, ni sur l’exe livré.
 - Livrable Rust précédent (26/12, 17 h 21) : `C:\pkmn\_3dstest\rust_exe_110q\PKLab.exe`, sha256 `BC9FCFDF`, reçu sur l'ordi principal (LocalSend, code 0). Construit par `_3dstest/propre_d.py rust_exe_110p rust_exe_110q` depuis `c8f9339`. Cinq demandes : pop-up nature à côté du jeu (`4214a56`), manette branchée en cours de partie, panneau à quatre onglets, stick/croix/les deux (`80369b8`, copie corrigée `rust/vendor/gilrs-core`), ordre de l'équipe et glisser des bannières (`605da4f`).
