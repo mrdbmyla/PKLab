@@ -11,10 +11,11 @@ if(rig&&!calme&&matchMedia("(pointer:fine)").matches){
 addEventListener("pointermove",e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;rig.style.transform="rotateX("+(12-y*8)+"deg) rotateY("+(-10+x*18)+"deg)"})}
 
 const car=$("carrousel");
-if(car){const imgs=[...car.querySelectorAll("img")],cap=$("carrousel-cap");let k=0,pause=false;
-car.addEventListener("pointerenter",()=>pause=true);car.addEventListener("pointerleave",()=>pause=false);
-const montre=n=>{imgs[k].classList.remove("on");k=n;imgs[k].classList.add("on");cap.textContent=imgs[k].dataset.cap};
-car.addEventListener("click",()=>montre((k+1)%imgs.length));
+ if(car){const imgs=[...car.querySelectorAll("img")],cap=$("carrousel-cap");let k=0,pause=false;
+ car.addEventListener("pointerenter",()=>pause=true);car.addEventListener("pointerleave",()=>pause=false);car.addEventListener("focusin",()=>pause=true);car.addEventListener("focusout",()=>pause=false);
+ const montre=n=>{imgs[k].classList.remove("on");k=n;imgs[k].classList.add("on");cap.textContent=imgs[k].dataset.cap};
+ car.addEventListener("click",()=>montre((k+1)%imgs.length));
+ car.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();montre((k+1)%imgs.length)}});
 if(!calme)setInterval(()=>{if(!pause&&!document.hidden)montre((k+1)%imgs.length)},4000)}
 
 const dd=$("d-data");
