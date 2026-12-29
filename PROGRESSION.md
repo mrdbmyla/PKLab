@@ -7,6 +7,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Vérifié : `python -B -m unittest discover -s tests -q` → 814 tests OK, 1 ignoré ; Playwright tutoriel → 6 tests OK (dont 3 langues, glisser-déposer, toutes situations aux tailles/fonds couverts); `node --check data/tuto.js`; pyflakes du test OK.
 - NON vérifié : comportement de vraies triches/vitesse dans un jeu (exemples du tuto seulement), fenêtre pywebview, manette physique, exe (aucun construit).
 - Maquettes comparatives, archivées sous `_3dstest/tuto_alternatives/index.html`, restent indépendantes et inchangées.
+- Après retour utilisateur, les 5 scènes ont été harmonisées avec des captures de jeu et des panneaux PKLab en surimpression; rendu Chromium vérifié à 1366 px et au format étroit. Commit local `1219d80`; Playwright tuto 6/6, JS et pyflakes OK. Le détecteur Impeccable ne trouve plus que le warning ancien de la bordure du dialogue, hors périmètre.
 
 ## Étape précédente - concept 10 du site
 - `site_pklab/experience-10.html`, 10e article seulement, prototype local non commité et non publié ; rendu navigateur NON vérifié.
