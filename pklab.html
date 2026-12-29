@@ -2885,6 +2885,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
 </style>
 <link rel="stylesheet" href="/data/social.css">
 <link rel="stylesheet" href="/data/dpm.css">
+<link rel="stylesheet" href="/data/tuto.css">
 </head>
 <body>
     <div id="majGate" role="alertdialog" aria-modal="true" aria-labelledby="majGateTitle" aria-describedby="majGateState">
@@ -3085,7 +3086,10 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
                 </div>
             </div>
             <p class="welcome-note">Tu peux revoir cet écran à tout moment avec le bouton ? en haut à droite.</p>
-            <button id="welcomeOkBtn" type="button">C'est parti !</button>
+            <div class="welcome-acts" translate="no">
+                <button id="welcomeTutoBtn" type="button"></button>
+                <button id="welcomeOkBtn" type="button"></button>
+            </div>
         </div>
     </div>
 
@@ -5418,6 +5422,7 @@ async function autoUpdate() {
             majTries(0);
             if (d && d.ok) whatsNew(d);
             majGateLock(false);
+    if (!maj("welcomeScreen").hidden) maj("welcomeTutoBtn").focus({ preventScroll: true });
             majGate.classList.add("mg-out");
             setTimeout(() => { majGate.hidden = true; }, 400);
             return;
@@ -8487,7 +8492,7 @@ document.querySelectorAll(".lang-menu").forEach(menu => {
 });
 
 const welcomeScreen = document.getElementById("welcomeScreen");
-function showWelcome() { welcomeScreen.hidden = false; fitWelcome(); document.getElementById("welcomeOkBtn").focus({ preventScroll: true }); welcomeScreen.scrollTop = 0; }
+function showWelcome() { welcomeScreen.hidden = false; fitWelcome(); document.getElementById("welcomeTutoBtn").focus({ preventScroll: true }); welcomeScreen.scrollTop = 0; }
 function hideWelcome() {
     welcomeScreen.hidden = true;
     try { localStorage.setItem("pklab.welcomed", "1"); } catch (e) {  }
@@ -9959,6 +9964,7 @@ document.addEventListener("keydown", e => {
     <div id="socialStatus" role="status"></div>
 </dialog>
 <style>.gamepad-focus { outline: 2px solid var(--accent) !important; outline-offset: 3px; }</style>
+<script src="/data/tuto.js"></script>
 <script src="/data/gamepad.js"></script>
 <script src="/data/social.js"></script>
 <script>
