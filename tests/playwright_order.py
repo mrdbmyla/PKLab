@@ -43,7 +43,7 @@ class Order(unittest.TestCase):
         page = context.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         extra = f",fond:'{theme}'" if theme else ""
-        page.add_init_script("for (const [k,v] of Object.entries({welcomed:1,langChosen:1,seenVersion:'1.0.7',lang:'%s'%s})) localStorage.setItem('pklab.'+k,v)" % (lang, extra))
+        page.add_init_script("sessionStorage.setItem('pklab.themeSession','1'); for (const [k,v] of Object.entries({welcomed:1,langChosen:1,seenVersion:'1.0.7',lang:'%s'%s})) localStorage.setItem('pklab.'+k,v)" % (lang, extra))
         page.goto(ORIGIN + "/pklab.html")
         page.evaluate("hideLibraryScreen()")
         page.wait_for_function("document.querySelectorAll('#teamMe .tb-card').length === 6")
