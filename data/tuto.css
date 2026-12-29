@@ -130,28 +130,49 @@ html #welcomeScreen #welcomeOkBtn:hover { background: var(--plate-hover); }
 #tuto .tu-more :is(img, svg) { width: 30px; height: 30px; object-fit: contain; }
 #tuto .tu-more b { font-size: 16px; }
 #tuto .tu-more p { margin: 2px 0 0; font-size: 14px; color: var(--text-dim); }
-#tuto .tu-order { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
-#tuto .tu-banner { display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 8px 4px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--plate); cursor: grab; }
+#tuto .tu-team-demo { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; }
+#tuto .tu-team-screen, #tuto .tu-sheet-screen { min-height: 0; overflow: hidden; border-radius: 5px; background: var(--plate); }
+#tuto .tu-team-screen .tu-snap, #tuto .tu-sheet-screen .tu-snap { width: 100%; height: 100%; object-fit: cover; }
+#tuto .tu-team-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; padding: 6px; border: 1px solid var(--card-border); border-radius: 5px; background: var(--window); }
+#tuto .tu-team-strip > small { grid-column: 1 / -1; color: var(--accent); font-weight: 700; }
+#tuto .tu-banner { display: grid; grid-template-columns: 36px minmax(0, 1fr) 12px; align-items: center; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--card-border); border-radius: 5px; background: var(--plate); text-align: left; cursor: grab; }
 #tuto .tu-banner:active { cursor: grabbing; }
-#tuto .tu-banner img { width: 64px; height: 64px; object-fit: contain; }
-#tuto .tu-banner b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-#tuto .tu-banner span { color: var(--accent); }
-#tuto .tu-order > .tu-btn { grid-column: 1 / -1; }
-#tuto .tu-sheet-demo, #tuto .tu-cheats, #tuto .tu-speed, #tuto .tu-pad { display: grid; justify-items: center; gap: 12px; }
-#tuto .tu-sheet-demo header { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; background: var(--plate); border-radius: 6px; }
-#tuto .tu-sheet-demo header img { width: 64px; height: 64px; object-fit: contain; }
-#tuto .tu-sheet-demo header div { display: grid; gap: 5px; }
-#tuto .tu-sheet-demo header small { display: flex; align-items: center; gap: 5px; }
-#tuto .tu-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; width: 100%; }
-#tuto .tu-stats span { padding: 7px; border-radius: 5px; background: var(--plate); }
-#tuto .tu-sheet-demo p { display: flex; align-items: center; gap: 6px; margin: 0; }
-#tuto .tu-cheats { justify-items: stretch; width: 100%; }
-#tuto .tu-cheats > b { color: var(--accent); }
-#tuto .tu-cheats small { min-height: 18px; }
-#tuto .tu-speed { width: min(320px, 100%); }
-#tuto .tu-speed input { width: 100%; accent-color: var(--accent); }
-#tuto .tu-speed > div { display: flex; justify-content: space-between; width: 100%; color: var(--text-dim); }
-#tuto .tu-pad { grid-template-columns: 1fr 1fr; align-items: center; width: min(360px, 100%); }
+#tuto .tu-banner img { width: 34px; height: 34px; object-fit: contain; }
+#tuto .tu-banner b { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+#tuto .tu-banner span { color: var(--accent); font-size: 11px; }
+#tuto .tu-team-demo > .tu-btn { justify-self: center; }
+#tuto .tu-team-done { color: var(--ok); font-weight: 700; text-align: center; }
+#tuto .tu-sheet-demo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(150px, .88fr); gap: 8px; }
+#tuto .tu-sheet-card { align-self: center; display: grid; gap: 8px; padding: 10px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--card-border)); border-radius: 5px; background: var(--window); }
+#tuto .tu-sheet-card header { display: flex; align-items: center; gap: 8px; }
+#tuto .tu-sheet-card header img { width: 48px; height: 48px; object-fit: contain; }
+#tuto .tu-sheet-card header div { display: grid; gap: 4px; min-width: 0; }
+#tuto .tu-sheet-card header small { display: grid; gap: 3px; }
+#tuto .tu-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+#tuto .tu-stats span, #tuto .tu-sheet-extra span { padding: 4px 6px; border-radius: 4px; background: var(--plate); font-size: 11.5px; }
+#tuto .tu-sheet-extra { display: grid; gap: 4px; }
+#tuto .tu-sheet-extra span { display: flex; justify-content: space-between; gap: 4px; }
+#tuto .tu-sheet-card p { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; font-size: 11px; }
+#tuto .tu-sheet-card > .tu-main { padding: 7px; font-size: 12px; }
+#tuto .tu-cheat-scene, #tuto .tu-speed-scene, #tuto .tu-pad-scene { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 5px; background: var(--plate); }
+#tuto .tu-cheat-scene > .tu-snap, #tuto .tu-speed-scene > .tu-snap, #tuto .tu-pad-scene > .tu-snap { width: 100%; height: 100%; object-fit: cover; }
+#tuto .tu-cheat-panel, #tuto .tu-speed-panel, #tuto .tu-pad-panel { position: absolute; display: grid; gap: 8px; padding: 10px; border: 1px solid var(--card-border); border-radius: 5px; background: var(--window); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+#tuto .tu-cheat-panel { top: 10px; right: 10px; width: min(245px, 58%); }
+#tuto .tu-cheat-panel header, #tuto .tu-pad-panel header { display: grid; gap: 2px; }
+#tuto .tu-cheat-panel header b, #tuto .tu-speed-panel header b, #tuto .tu-pad-panel header b { color: var(--accent); }
+#tuto .tu-cheat-panel button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; padding: 7px; text-align: left; }
+#tuto .tu-cheat-panel button > span:last-child { display: grid; gap: 2px; min-width: 0; }
+#tuto .tu-cheat-panel button small { white-space: normal; }
+#tuto .tu-candy { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 6px; background: #d7efff; color: #2874bd; font-weight: 800; }
+#tuto .tu-speed-panel { top: 10px; right: 10px; width: min(250px, 63%); }
+#tuto .tu-speed-panel > div:first-child { display: flex; justify-content: space-between; align-items: center; }
+#tuto .tu-speed-panel > div:first-child span { color: var(--accent); font-size: 20px; font-weight: 800; }
+#tuto .tu-speed-panel input { width: 100%; accent-color: var(--accent); }
+#tuto .tu-speed-labels { display: flex; justify-content: space-between; color: var(--text-dim); font-size: 10px; }
+#tuto .tu-pad-panel { left: 10px; bottom: 10px; width: min(245px, 63%); grid-template-columns: 1fr auto; align-items: center; }
+#tuto .tu-pad-panel header { grid-column: 1 / -1; }
+#tuto .tu-pad-panel .tu-keyset { grid-column: 1; }
+#tuto .tu-pad-panel .tu-main { grid-column: 1 / -1; }
 #tuto .tu-keyset { display: grid; grid-template-columns: repeat(3, 42px); gap: 5px; justify-content: center; }
 #tuto .tu-keyset kbd { display: grid; place-items: center; min-height: 32px; margin: 0; border: 1px solid var(--card-border); background: var(--plate); }
 #tuto .tu-keyset kbd:first-child { grid-column: 2; }
