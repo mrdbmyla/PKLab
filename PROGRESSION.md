@@ -1,16 +1,12 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape - cadrage des spots (29/12)
-- Suite au retour utilisateur, le spot « Triches » couvre le panneau complet; le spot « Touches et manette » cible les boutons d’état rapide près de « Créer un état rapide ». Le texte FR/EN/ES décrit maintenant cette zone. Commit local `597fbe6` (après `3efa349`).
-- Modifiés : `data\tuto.js`, `tests\playwright_tuto.py`.
-- Vérifié : `python -B -m unittest discover -s tests -q` → 814 tests, OK, 1 ignoré; `python -B -m unittest playwright_tuto -q` → 8/8, 185,049 s; test ciblé des deux spots 1/1; `node --check data\tuto.js`; `python -m pyflakes tests\playwright_tuto.py`.
-- Prévisualisation Chromium visible sur `http://127.0.0.1:8732/pklab.html`, étape « Touches et manette » ouverte. Visuellement, le spot entoure bien « Créer un état rapide » et « Charger l’état rapide »; sur « Triches », il encadre le panneau complet. Aucune action du jeu n’est déclenchée.
-- NON testé en jeu : vraies triches/vitesse, manette physique, fenêtre pywebview et exe. Aucun exe construit.
-- Maquettes comparatives sous `_3dstest\tuto_alternatives\index.html` laissées intactes.
-
-## Étape précédente - concept 10 du site
-- `site_pklab/experience-10.html`, 10e article seulement, prototype local non commité et non publié ; rendu navigateur NON vérifié.
+## Dernière étape — bouton Controls and screens (29/12)
+- Amélioré `.dsm-menu-label` dans `pklab.html` : fond et bordure visibles, texte contrasté en gras, taille/hauteur accrues, états survol/actif et focus clavier. Transition limitée à la bordure pour éviter une baisse passagère du contraste.
+- Ajout du test Playwright `test_embedded_game_menu_control_is_visible_and_contrasting` pour la visibilité, le contraste WCAG 4.5:1 et le poids du texte sur les trois thèmes; il vérifie aussi l’état actif. Commit local `03a3e3e`.
+- Vérifié : `python -B -m unittest playwright_library -q` → 7 tests, OK; `python -m pyflakes tests\playwright_library.py` → aucune sortie; `python -B -m unittest discover -s tests -q` → 814 tests, OK, 1 ignoré.
+- Aperçu Chromium : styles calculés vérifiés en thème sombre; contrôle rendu à 147 × 34 px avec texte #f5f5f5 et fond #19191c. Le menu réel requiert un jeu actif, donc son rendu dans l’émulateur n’a pas été vérifié.
+- NON testé en jeu ni dans la fenêtre pywebview. Aucun exe construit; l’exe existant ne contient pas ce changement.
 
 ## Tranche en cours
 - Aucune.
@@ -22,10 +18,10 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
 ## Exes construits
-- Aucun pour cette étape.
+- Aucun.
 
 ## Problèmes ouverts
-- Aucun blocage connu sur les spots; la validation en jeu et dans pywebview reste hors exécution.
+- Rendu dans un jeu actif, pywebview et exe non validé.
 
 ## Prochaine étape
-- Vérifier le cadrage mis à jour sur `http://127.0.0.1:8732/pklab.html` et indiquer si une autre zone précise est visée par « Touches ».
+- Au prochain essai UI avec jeu actif, vérifier le menu « Controls and screens » et ses états clavier/survol.
