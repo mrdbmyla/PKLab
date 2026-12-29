@@ -533,6 +533,10 @@ if (I18N) {
     }
     .bar-btn:hover:not(:disabled) { border-color: var(--accent-dim); color: var(--accent); }
     .bar-btn:disabled { cursor: default; opacity: 0.6; }
+    html #topbar :is(#ndsStateSave, #ndsStateLoad) { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 44px; }
+    html #topbar :is(#ndsStateSave, #ndsStateLoad)[hidden] { display: none; }
+    html #topbar :is(#ndsStateSave, #ndsStateLoad) span { max-width: 88px; font-size: 10px; line-height: 11px; text-align: center; }
+    html #topbar :is(#ndsStateSave, #ndsStateLoad) kbd { border: 0; border-radius: 3px; padding: 0 4px; background: rgba(127, 196, 255, 0.18); color: var(--text); font-family: inherit; font-size: 10px; font-weight: 700; line-height: 13px; white-space: nowrap; }
     #socialSpectator[hidden], #socialSpectatorImage[hidden] { display: none; }
     #shiny4Bar { display: flex; align-items: center; gap: 6px; margin-right: 8px; }
     #shiny4Bar[hidden], #shiny4Btn[hidden] { display: none; }
@@ -2895,8 +2899,8 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
             <div id="status"><span class="dot"></span><span id="statusText">En attente de données...</span></div>
         </div>
         <div id="embeddedMenuBar"></div>
-        <button id="ndsStateSave" class="bar-btn" type="button" hidden>Créer un état rapide</button>
-        <button id="ndsStateLoad" class="bar-btn" type="button" hidden>Charger l’état rapide</button>
+        <button id="ndsStateSave" class="bar-btn" type="button" aria-keyshortcuts="Shift+F1" hidden><span>Créer un état rapide</span><kbd aria-hidden="true">Maj + F1</kbd></button>
+        <button id="ndsStateLoad" class="bar-btn" type="button" aria-keyshortcuts="F1" hidden><span>Charger l’état rapide</span><kbd aria-hidden="true">F1</kbd></button>
         <div id="topbarSpacer"></div>
         <button id="socialPlay" class="bar-btn" type="button" translate="no" aria-haspopup="dialog" aria-controls="socialDialog" aria-expanded="false">Amis</button>
         <div id="shiny4Bar" hidden>

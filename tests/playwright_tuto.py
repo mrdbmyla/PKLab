@@ -189,7 +189,29 @@ class Tuto(unittest.TestCase):
         expect(page.locator("#tuto h2")).to_have_text("Touches et manette")
         expect(page.locator("#tuto .tu-stage img")).to_have_attribute("src", "/data/tuto/jeu.png")
         keys = page.locator("#tutoSpot").evaluate("(e) => [e.style.left,e.style.top,e.style.width,e.style.height]")
-        self.assertEqual(keys, ["375px", "0px", "245px", "46px"])
+        self.assertEqual(keys, ["375px", "28px", "245px", "14px"])
+
+    def test_quick_state_buttons_show_their_keyboard_shortcuts(self):
+        page = self.start(size=(1600, 900))
+        page.locator("#welcomeOkBtn").click()
+        expect(page.locator("#ndsStateSave")).to_be_hidden()
+        page.evaluate("document.querySelectorAll('#ndsStateSave, #ndsStateLoad').forEach(button => button.hidden = false)")
+        expect(page.locator("#ndsStateSave")).to_be_visible()
+        expect(page.locator("#ndsStateSave kbd")).to_have_text("Maj + F1")
+        expect(page.locator("#ndsStateSave")).to_have_attribute("aria-keyshortcuts", "Shift+F1")
+        expect(page.locator("#ndsStateLoad kbd")).to_have_text("F1")
+        expect(page.locator("#ndsStateLoad")).to_have_attribute("aria-keyshortcuts", "F1")
+        key_box = page.locator("#ndsStateSave kbd").evaluate("(e) => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; }")
+        self.assertGreaterEqual(key_box["top"], 28, str(key_box))
+        self.assertLessEqual(key_box["bottom"], 42, str(key_box))
+        save_box = page.locator("#ndsStateSave").evaluate("(e) => { const r = e.getBoundingClientRect(); return {bottom: r.bottom}; }")
+        self.assertLessEqual(save_box["bottom"], 48, str(save_box))
+        self.assertEqual(self.errors, [])
+        for lang, shortcut in (("en", "Shift + F1"), ("es", "Mayús + F1")):
+            localized = self.start(size=(1600, 900), lang=lang)
+            localized.locator("#welcomeOkBtn").click()
+            localized.evaluate("document.querySelector('#ndsStateSave').hidden = false")
+            expect(localized.locator("#ndsStateSave kbd")).to_have_text(shortcut)
 
     def test_next_is_never_blocked_and_arrows_work(self):
         page = self.start()
