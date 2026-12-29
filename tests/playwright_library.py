@@ -66,6 +66,44 @@ class Library(unittest.TestCase):
         self.page.keyboard.press("Tab")
         expect(tools).to_be_focused()
 
+    def test_embedded_game_menu_control_is_visible_and_contrasting(self):
+        self.page.evaluate("""() => {
+            const menu = document.querySelector('#embeddedMenuBar');
+            menu.replaceChildren(Object.assign(document.createElement('button'), {
+                className: 'dsm-menu-label', textContent: 'Controls and screens'
+            }));
+            menu.classList.add('shown');
+        }""")
+        control = self.page.locator("#embeddedMenuBar .dsm-menu-label")
+        expect(control).to_be_visible()
+        def style():
+            return control.evaluate("""e => {
+            const s = getComputedStyle(e);
+            const rgb = s.color.match(/[\\d.]+/g).slice(0, 3).map(Number);
+            const bg = s.backgroundColor.match(/[\\d.]+/g).map(Number);
+            const linear = n => (n /= 255) <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+            const lum = rgb => .2126 * linear(rgb[0]) + .7152 * linear(rgb[1]) + .0722 * linear(rgb[2]);
+            const l1 = lum(rgb), l2 = lum(bg);
+            return {color:s.color, background:s.backgroundColor, weight:Number(s.fontWeight),
+                border:s.borderColor, contrast:(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05)};
+        }""")
+        original = self.page.evaluate("document.documentElement.dataset.fond || ''")
+        try:
+            for fond in ("bleu", "noir", "clair"):
+                self.page.evaluate("(fond) => document.documentElement.dataset.fond = fond", fond)
+                current = style()
+                self.assertNotEqual(current["background"], "rgba(0, 0, 0, 0)")
+                self.assertGreaterEqual(current["weight"], 600)
+                self.assertGreaterEqual(current["contrast"], 4.5, (fond, current))
+            control.evaluate("(e) => e.classList.add('active-trigger')")
+            active = style()
+            self.assertNotEqual(active["background"], current["background"])
+        finally:
+            self.page.evaluate("""fond => {
+                if (fond) document.documentElement.dataset.fond = fond;
+                else delete document.documentElement.dataset.fond;
+            }""", original)
+
     def test_about_updates_and_settings_are_full_pages(self):
         for button, page in (("#aboutBtn", "#aboutModal"), ("#majBtn", "#majModal"), ("#setBtn", "#setModal")):
             for leave in ("Escape", "back"):
