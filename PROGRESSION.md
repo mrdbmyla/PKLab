@@ -1,14 +1,17 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — reconstruction exe (29/12)
-- Reconstruit depuis le clone propre `C:\pkmn\_3dstest\build_03a3e3e_20261229`, HEAD `06791b8` (inclut le menu Controls and screens de `03a3e3e`), avec le venv dédié Python 3.11.9 / PyInstaller 6.22.3. Les 17 fichiers suivis divergents de `C:\pkmn` n’ont pas été modifiés.
-- Exe de test : `C:\pkmn\_3dstest\exe_909facb\PKLab.exe`, 100 170 826 octets, SHA-256 `909facbfcf2e`.
-- Validation archive : version 1.0.7; contrôles `social_progress`, `updater`, `save_editor`, `coop_trade_live` OK; HTML embarqué contient `.dsm-menu-label` et la taille 13 px. `melonds_runtime` et `melonds_guard.zip` absents comme attendu du code commité.
-- Essai réel de l’exe en bureau caché et sur copies muettes `_3dstest` : `essai_exe.py` → **9/9 conformes**, DS et mGBA, journal 15 lignes sans erreurs. Un premier essai n’était pas valide : le port 8732 était pris par l’aperçu statique; serveur de test identifié et arrêté, puis nouvel essai concluant.
-- Suite source : 814 tests OK, 1 ignoré. Build avec avertissements non bloquants sur sous-module Android optionnel et tables `pycparser`.
-- Exe envoyé par LocalSend : `ENVOYÉ` à Handsome Raspberry, hash court `909facbfcf2e`. Aucun exe placé dans `FINAL`; aucun push/release.
-- NON vérifié : apparence visuelle du menu dans une vraie fenêtre pywebview/jeu; le test exe valide le lancement et la lecture des équipes, pas ce rendu.
+## Dernière étape — paquet Rust Controls and screens
+- Rebuild Rust release depuis `2a864bc` avec `cargo build --release --locked --offline -p pklab-app` (3 min 06 s); paquet corrigé `C:\pkmn\_3dstest\rust_exe_110z\PKLab.exe`.
+- Ajout au paquet des ressources suivies absentes de l’ancien exe de base : `data/tuto.css`, `data/tuto.js`, `data/tuto/biblio.png`, `data/tuto/jeu.png`. Archive valide, 57 203 817 octets, SHA-256 court `9874481b815d`.
+- Fixture Playwright réparé : `playwright_order.py` initialise le marqueur de session avant le chargement pour que le thème explicitement demandé ne soit pas randomisé.
+- Tests Rust embarqués via `page_fen.py` : **118/118**, zéro échec/erreur; aucun fichier absent signalé. Suite standard : **814 tests OK, 1 ignoré**. Pyflakes sur le fichier modifié : OK.
+- Exe Rust envoyé par LocalSend à Handsome Raspberry, hash court `9874481b815d`. L’exe Python précédent `exe_909facb` avait été envoyé par erreur dans l’étape antérieure.
+- Commit du fixture : `15bddee`. Pas de push/release.
+
+## Testé / NON testé
+- Testé : archive ZIP, ressources du tutoriel et présence de `.dsm-menu-label`; interface Rust complète sur l’exe empaqueté, sans `PKLAB_RES_DIR`; suite Python.
+- NON testé en jeu : rendu visuel du menu dans une vraie fenêtre pywebview avec jeu actif; `demandes_fen.py` non exécuté.
 
 ## Tranche en cours
 - Aucune.
@@ -20,10 +23,10 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
 ## Exes construits
-- `C:\pkmn\_3dstest\exe_909facb\PKLab.exe` — SHA-256 court `909facbfcf2e`, testé et envoyé.
+- `C:\pkmn\_3dstest\rust_exe_110z\PKLab.exe` — SHA-256 court `9874481b815d`, testé et envoyé.
 
 ## Problèmes ouverts
-- Rendu visuel du menu dans l’exe/pywebview non vérifié.
+- Rendu visuel du menu dans l’exe/pywebview avec un jeu actif non vérifié.
 
 ## Prochaine étape
-- Tester le rendu du menu en fenêtre pywebview avec un jeu actif, sans toucher à l’exe installé dans `FINAL`.
+- Tester le rendu du menu Controls and screens dans l’exe Rust sur une copie de jeu, via `_3dstest\rust_proto\app\demandes_fen.py`, sans toucher à `FINAL`.
