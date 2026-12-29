@@ -1,17 +1,16 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — spotlight raccourcis
-- Le projecteur de l’étape 13/14 cible maintenant uniquement la ligne des touches des deux boutons d’état rapide (`Maj + F1` et `F1`), pas leurs libellés d’action. Les boutons conservent leurs actions; les raccourcis sont visibles, exposés par `aria-keyshortcuts` et traduits FR/EN/ES. Capture du tuto mise à jour.
-- Suite standard : **813 tests, 0 échec, 1 ignoré**, 188,384 s. Playwright `playwright_tuto` : **13/13**, 204,848 s; test ciblé et contrôle du rectangle après transition également OK. Pyflakes et `node --check` : OK.
-- Commit code local : `86e3c9a`. Pas de push/release.
-- L’illustration statique `data/tuto/jeu.png` affiche les deux badges dans la zone éclairée. L’image du test après la transition confirme que le projecteur tombe sur la ligne de touches.
-- Build Rust isolé depuis `86e3c9a` avec `cargo build --release --locked --offline -p pklab-app` (**4 min 25 s**), staging neuf `D:\PKLabRustTarget\build_86e3c9a` pour préserver `propre_src`/`propre_res`. ZIP : `testzip=None`, **3 803 entrées**; ressources attendues actualisées.
-- Exe `C:\pkmn\_3dstest\rust_exe_112z\PKLab.exe`, 57 211 289 octets, SHA-256 `EB6B2E84E4F1A07EEEE575716D4469330F61C66A82F229AA675CF9FB3E78B94B`; envoyé par LocalSend : **ENVOYÉ** à Handsome Raspberry.
+## Dernière étape — libellés de barre
+- Le projecteur de l’étape 13/14 reste cadré sur les raccourcis `Maj + F1` et `F1`. Pour éviter le texte tassé constaté en anglais, les boutons affichent maintenant « Save state » / « Load state » (ES : « Guardar estado » / « Cargar estado »); leurs noms français et actions restent inchangés. Largeur des boutons fixe; les touches gardent leur place.
+- Playwright `playwright_tuto` : **13/13**, 204,047 s; suite standard **813 tests, 0 échec, 1 ignoré**, 187,562 s; vérification ciblée dimensions/libellés FR/EN/ES, pyflakes et syntaxe JS : OK.
+- Commit code local : `236a45e`. Pas de push/release.
+- Build Rust isolé depuis `236a45e` avec `cargo build --release --locked --offline -p pklab-app` (**4 min 24 s**), staging neuf `D:\PKLabRustTarget\build_236a45e`. ZIP : `testzip=None`, **3 803 entrées**.
+- Exe `C:\pkmn\_3dstest\rust_exe_113z\PKLab.exe`, 57 211 995 octets, SHA-256 `7135B9FA36E7EFF1E51A8F1EEE2BBF30117F3C60BAD7AB29B69BF9E946F0B9C7`; envoyé par LocalSend : **ENVOYÉ** à Handsome Raspberry.
 
 ## Testé / NON testé
-- Testé : spotlight et bornes réelles de ses touches dans Chromium; raccourcis et attributs accessibles; traduction FR/EN/ES; suite standard, Playwright, pyflakes et syntaxe JS.
-- NON testé dans pywebview ou en jeu : deux processus PKLab utilisateur (`exe_909facb`) sont actifs; ne pas lancer d’exe d’essai avant leur fermeture. Pas de test manette physique.
+- Testé dans Chromium : spotlight, raccourcis, libellés FR/EN/ES, largeur fixe et non-débordement; suite standard, Playwright, pyflakes, syntaxe JS et archive.
+- NON testé en exécution pywebview/jeu : l’exe n’a pas été lancé afin de ne pas gêner la session PKLab de l’utilisateur. Pas de test manette physique.
 
 ## Tranche en cours
 - Aucune.
@@ -23,10 +22,10 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
 ## Exes construits
-- `C:\pkmn\_3dstest\rust_exe_112z\PKLab.exe` — SHA-256 court `eb6b2e84e4f1`, archive validée et envoyé.
+- `C:\pkmn\_3dstest\rust_exe_113z\PKLab.exe` — SHA-256 court `7135b9fa36e7`, archive validée et envoyé.
 
 ## Problèmes ouverts
-- L’exe n’a pas été lancé dans pywebview : deux processus PKLab utilisateur `exe_909facb` sont encore actifs.
+- Exe non lancé en pywebview/jeu; aucun test manuel de manette.
 
 ## Prochaine étape
-- Quand les processus PKLab utilisateur ne tournent plus, vérifier l’exe avec `page_fen.py` après le contrôle d’inactivité exigé; ne fermer ni remplacer aucun exe utilisateur.
+- Quand la session utilisateur sera terminée et le PC inactif selon `agents\emulateurs_tests.md`, vérifier l’exe avec `page_fen.py`; ne fermer ni remplacer aucun exe utilisateur.
