@@ -203,11 +203,11 @@ class Tuto(unittest.TestCase):
         expect(page.locator("#ndsStateSave")).to_have_attribute("aria-keyshortcuts", "Shift+F1")
         expect(page.locator("#ndsStateLoad kbd")).to_have_text("F1")
         expect(page.locator("#ndsStateLoad")).to_have_attribute("aria-keyshortcuts", "F1")
-        key_box = page.locator("#ndsStateSave kbd").evaluate("(e) => { const r = e.getBoundingClientRect(); return {top: r.top, bottom: r.bottom}; }")
-        self.assertGreaterEqual(key_box["top"], 27, str(key_box))
-        self.assertLessEqual(key_box["bottom"], 42, str(key_box))
-        save_box = page.locator("#ndsStateSave").evaluate("(e) => { const r = e.getBoundingClientRect(); return {bottom: r.bottom}; }")
-        self.assertLessEqual(save_box["bottom"], 48, str(save_box))
+        for button_id in ("ndsStateSave", "ndsStateLoad"):
+            layout = page.locator(f"#{button_id}").evaluate("(e) => { const r = e.getBoundingClientRect(), s = e.querySelector('span').getBoundingClientRect(), k = e.querySelector('kbd').getBoundingClientRect(); return {top: r.top, bottom: r.bottom, labelBottom: s.bottom, keyTop: k.top, keyBottom: k.bottom}; }")
+            self.assertLessEqual(layout["labelBottom"] + 1, layout["keyTop"], f"{button_id}: {layout}")
+            self.assertGreaterEqual(layout["top"], 0, f"{button_id}: {layout}")
+            self.assertLessEqual(layout["keyBottom"], 48, f"{button_id}: {layout}")
         self.assertEqual(self.errors, [])
         for lang, shortcut, save, load in (("en", "Shift + F1", "Save state", "Load state"),
                                             ("es", "Mayús + F1", "Guardar estado", "Cargar estado")):
@@ -218,11 +218,16 @@ class Tuto(unittest.TestCase):
             expect(localized.locator("#ndsStateSave span")).to_have_text(save)
             expect(localized.locator("#ndsStateLoad span")).to_have_text(load)
             expect(localized.locator("#ndsStateSave kbd")).to_have_text(shortcut)
-            layout = localized.locator("#ndsStateSave").evaluate("(e) => { const r = e.getBoundingClientRect(), s = e.querySelector('span').getBoundingClientRect(); return {width: r.width, labelWidth: s.width, labelHeight: s.height, labelScroll: e.querySelector('span').scrollWidth}; }")
-            self.assertEqual(layout["width"], 112, str(layout))
-            self.assertLessEqual(layout["labelWidth"], 88, str(layout))
-            self.assertLessEqual(layout["labelHeight"], 22, str(layout))
-            self.assertLessEqual(layout["labelScroll"], layout["labelWidth"] + 1, str(layout))
+            for button_id in ("ndsStateSave", "ndsStateLoad"):
+                layout = localized.locator(f"#{button_id}").evaluate("(e) => { const r = e.getBoundingClientRect(), s = e.querySelector('span').getBoundingClientRect(), k = e.querySelector('kbd').getBoundingClientRect(); return {height: r.height, labelRight: s.right, keyLeft: k.left, keyRight: k.right, width: r.width, labelScroll: e.querySelector('span').scrollWidth, labelWidth: s.width, labelBottom: s.bottom, keyTop: k.top}; }")
+                self.assertEqual(layout["height"], 36, f"{button_id}: {layout}")
+                self.assertLessEqual(layout["labelBottom"] + 1, layout["keyTop"], f"{button_id}: {layout}")
+                self.assertLessEqual(layout["labelScroll"], layout["labelWidth"] + 1, f"{button_id}: {layout}")
+            for width in (900, 1024, 1600, 1701, 1920):
+                localized.set_viewport_size({"width": width, "height": 900})
+                for button_id in ("ndsStateSave", "ndsStateLoad"):
+                    fits = localized.locator(f"#{button_id} span").evaluate("(e) => e.scrollWidth <= e.clientWidth + 1")
+                    self.assertTrue(fits, f"{lang} {width}px {button_id} label overflows")
 
     def test_next_is_never_blocked_and_arrows_work(self):
         page = self.start()
