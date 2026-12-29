@@ -1,13 +1,13 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape - visite guidée enrichie (29/12)
-- L'utilisateur a choisi la visite guidée; ajouté 5 situations jouables : réordonner les bannières (drag natif + raccourci accessible), ouvrir une fiche, appliquer une triche simulée, régler la vitesse simulée, revoir clavier/manette. Le récap final est conservé. FR/EN/ES.
-- Modifiés : `data/tuto.js`, `data/tuto.css`, `tests/playwright_tuto.py`; commit local `a7d8ad5`.
-- Vérifié : `python -B -m unittest discover -s tests -q` → 814 tests OK, 1 ignoré ; Playwright tutoriel → 6 tests OK (dont 3 langues, glisser-déposer, toutes situations aux tailles/fonds couverts); `node --check data/tuto.js`; pyflakes du test OK.
-- NON vérifié : comportement de vraies triches/vitesse dans un jeu (exemples du tuto seulement), fenêtre pywebview, manette physique, exe (aucun construit).
-- Maquettes comparatives, archivées sous `_3dstest/tuto_alternatives/index.html`, restent indépendantes et inchangées.
-- Après retour utilisateur, les 5 scènes ont été harmonisées avec des captures de jeu et des panneaux PKLab en surimpression; rendu Chromium vérifié à 1366 px et au format étroit. Commit local `1219d80`; Playwright tuto 6/6, JS et pyflakes OK. Le détecteur Impeccable ne trouve plus que le warning ancien de la bordure du dialogue, hors périmètre.
+## Dernière étape - visite guidée spotlight (29/12)
+- Remplacé les cartes de démonstration par la visite plein écran choisie dans `_3dstest\tuto_alternatives\1_visite.html` : capture de bibliothèque/jeu, zone spotlight, bulle et navigation, 14 étapes en FR/EN/ES. Les cinq sujets ajoutés sont réorganisation d’équipe, fiche technique, triches, vitesse et aide clavier/manette; aucune action de jeu n’est déclenchée.
+- Modifiés : `data\tuto.js`, `data\tuto.css`, `data\tuto\biblio.png`, `data\tuto\jeu.png`, `tests\playwright_tuto.py`. Commit local `3efa349`.
+- Vérifié : `python -B -m unittest discover -s tests -q` → 814 tests, OK, 1 ignoré; `python -B -m unittest playwright_tuto -q` → 7/7, 183,101 s; `node --check data\tuto.js`; `python -m pyflakes tests\playwright_tuto.py`.
+- Prévisualisation Chromium visible sur `http://127.0.0.1:8732/pklab.html`, tutoriel ouvert à l’étape 1/14. Réponses HTTP 200 vérifiées pour page, deux captures et repli JSON local. Des 404 antérieurs restent dans le journal console de l’outil; requête fraîche de `pokemon_battle_data.json` vérifiée 200.
+- NON testé en jeu : vraies triches/vitesse, manette physique, fenêtre pywebview et exe. Aucun exe construit.
+- Maquettes comparatives sous `_3dstest\tuto_alternatives\index.html` laissées intactes.
 
 ## Étape précédente - concept 10 du site
 - `site_pklab/experience-10.html`, 10e article seulement, prototype local non commité et non publié ; rendu navigateur NON vérifié.
@@ -25,8 +25,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Aucun pour cette étape.
 
 ## Problèmes ouverts
-- Le rendu et le cadrage de `in-game.jpg` ne peuvent pas être confirmés avant qu’une prévisualisation locale autorisée soit disponible.
+- Aucun blocage connu sur la visite; la validation en jeu et dans pywebview reste hors exécution.
 
 ## Prochaine étape
-- Aucune sur le tutoriel; l'utilisateur peut le relancer via « ? » en bibliothèque.
-- Quand l’aperçu local est autorisé, vérifier `site_pklab\experience-10.html` aux formats large et étroit et ajuster seulement le cadrage si nécessaire.
+- Tester la visite ouverte sur `http://127.0.0.1:8732/pklab.html` et signaler tout ajustement de contenu ou de cadrage souhaité.
