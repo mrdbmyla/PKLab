@@ -1,6 +1,7 @@
 # PKLab — connaissances vérifiées (relire avant tests, builds, déploiements)
 Une ligne par leçon : constat → solution, avec la date. Générales (Windows, SSH, PyInstaller) : `C:\Users\xKiiN\.config\opencode\CONNAISSANCES.md`.
 - Playwright PKLab (29/12/2026) : `tests/playwright_tuto.py` importe `playwright_library` comme module direct; les tests ciblés doivent tourner depuis `C:\pkmn\tests`, sinon le lancement depuis la racine échoue à l'import.
+- Barre d’état rapide (29/12/2026) : un badge `kbd` en position absolue chevauche le libellé français à deux lignes (7 px mesurés). Mettre libellé et raccourci dans le flux flex vertical normal; garder le texte sur une ligne, laisser la largeur intrinsèque aux boutons et valider FR/EN/ES aux largeurs 900–1920 px dans Chromium.
 
 ## Tests en émulateur / exe
 - Banc CTR Zakuro (27/12/2026) : recopier les 16 octets de `00000001.metadata` dans le format de sauvegarde avant `load_save_data`; appuyer sur START avant l'apparition de l'écran-titre ne produit aucun effet. Pokémon Y/RO exposent des coordonnées RAM plausibles même au titre/menu : n'accepter une position qu'après le parcours du démarrage, et prouver le lecteur avec un déplacement en jeu; le banc compare ensuite la sauvegarde source à ses octets initiaux.
