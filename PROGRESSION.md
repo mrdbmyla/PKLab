@@ -1,13 +1,13 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — agrandir les captures du concept 10
-- Dans `site_pklab\experience-10.html`, la piste 10 « À l’horizon » montre désormais `assets/in-game.jpg` en image de gameplay dominante, sur toute la largeur et 80 % de la hauteur. Le décor SVG et la petite vignette ont été remplacés; alt descriptif et lien d’aide conservés.
-- Les pistes 1–9, l’en-tête et le JavaScript sont déclarés inchangés par empreintes SHA-256. La maquette reste locale, hors commit, et le site public n’a pas été modifié.
-- Vérifications statiques : 10 articles; capture et asset présents; alt non vide; lien d’aide présent; `node --check` OK. Impeccable : `cramped-padding` ligne 306 et advisory préexistant `repeating-stripes-gradient`.
-- Suite complète : `python -B -m unittest discover -s tests -v` — 814 tests exécutés, 0 échec, 1 ignoré.
-- NON vérifié : rendu navigateur, cadrage exact de la capture, responsive et interactions; prévisualisation intégrée refusée par la politique. NON testé en jeu. Aucun push/release.
-- Documentation précédente : commits `243745b` et `ec2e786`.
+## Dernière étape — nouvelle direction visuelle du concept 10
+- Retravaillé uniquement le 10e article de `site_pklab\experience-10.html`, en s’inspirant à haut niveau du grand visuel d’ouverture et du bandeau lisible de TCG Pocket, sans reprendre ses illustrations, textes, marque ou composition exacte.
+- L’image principale reste la capture réelle `assets/in-game.jpg`; identité PKLab, titre « À toi de jouer ! », bandeau bleu et liens d’aide/coop.
+- Les articles 1–9, l’en-tête et le JavaScript sont déclarés inchangés par empreintes SHA-256. Prototype local non commité, non publié; site public intact.
+- Vérifications statiques : 10 articles; capture/asset et alt présents; lien d’aide valide; `node --check` OK. Impeccable final : seul advisory `repeating-stripes-gradient` (préexistant).
+- Suite complète : `python -B -m unittest discover -s tests -q` — 814 tests exécutés, 0 échec, 1 ignoré.
+- NON vérifié : rendu navigateur, cadrage exact et comportement responsive/interactions; prévisualisation intégrée refusée par la politique. NON testé en jeu. Documentation antérieure : commit `36d24f7`.
 
 ## Tranche en cours
 - Aucune.
@@ -22,8 +22,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Aucun pour cette étape.
 
 ## Problèmes ouverts
-- Le padding vertical signalé par Impeccable ligne 306 n’a pas été ajusté faute de rendu visuel pour évaluer son effet; l’advisory sur le motif répété est préexistant.
-- Cadrage de `in-game.jpg`, responsive et interactions restent à confirmer dans une prévisualisation autorisée.
+- Le rendu et le cadrage de `in-game.jpg` ne peuvent pas être confirmés avant qu’une prévisualisation locale autorisée soit disponible.
 
 ## Prochaine étape
-- Lorsque la prévisualisation est autorisée, vérifier `C:\pkmn\site_pklab\experience-10.html` aux formats large et étroit, puis ajuster le cadrage de la capture si nécessaire.
+- Quand l’aperçu local est autorisé, vérifier `site_pklab\experience-10.html` aux formats large et étroit et ajuster seulement le cadrage si nécessaire.
