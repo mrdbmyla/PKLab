@@ -1,10 +1,12 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape - tuto dans PKLab, puis 5 alternatives (29/12)
-- Tuto intégré : `data/tuto.js`, `data/tuto.css`, 4 points de branchement dans `pklab.html` (boutons de l'accueil, feuille, script, focus rendu après `majGate`). 7 situations jouables + récap, FR/EN/ES, passable à tout moment, revu par « ? ».
-- Testé : 814 tests Python (1 ignoré) ; `tests/playwright_tuto.py` 4/4 (5 tailles, 3 langues, 3 fonds, clavier) ; library, gamepad, fit, idle, modules OK. NON testé : vraie fenêtre, manette physique, exe (aucun construit).
-- L'utilisateur a demandé 5 alternatives pour choisir : `_3dstest/tuto_alternatives/index.html` (1 visite guidée, 2 dialogue, 3 aventure, 4 stories, 5 missions). Maquettes en français, sur captures de la vraie page (`_essais/captures.py`), essayées dans Chromium à 3 tailles (`_essais/essai.py [dossier]`). NON testé : pywebview, manette, lecteur d'écran.
+## Dernière étape - visite guidée enrichie (29/12)
+- L'utilisateur a choisi la visite guidée; ajouté 5 situations jouables : réordonner les bannières (drag natif + raccourci accessible), ouvrir une fiche, appliquer une triche simulée, régler la vitesse simulée, revoir clavier/manette. Le récap final est conservé. FR/EN/ES.
+- Modifiés : `data/tuto.js`, `data/tuto.css`, `tests/playwright_tuto.py`; commit local `a7d8ad5`.
+- Vérifié : `python -B -m unittest discover -s tests -q` → 814 tests OK, 1 ignoré ; Playwright tutoriel → 6 tests OK (dont 3 langues, glisser-déposer, toutes situations aux tailles/fonds couverts); `node --check data/tuto.js`; pyflakes du test OK.
+- NON vérifié : comportement de vraies triches/vitesse dans un jeu (exemples du tuto seulement), fenêtre pywebview, manette physique, exe (aucun construit).
+- Maquettes comparatives, archivées sous `_3dstest/tuto_alternatives/index.html`, restent indépendantes et inchangées.
 
 ## Étape précédente - concept 10 du site
 - `site_pklab/experience-10.html`, 10e article seulement, prototype local non commité et non publié ; rendu navigateur NON vérifié.
@@ -25,5 +27,5 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Le rendu et le cadrage de `in-game.jpg` ne peuvent pas être confirmés avant qu’une prévisualisation locale autorisée soit disponible.
 
 ## Prochaine étape
-- Attendre le choix de l'utilisateur entre le tuto intégré et les 5 alternatives, puis intégrer le choix dans `data/tuto.js` / `data/tuto.css` (3 langues, adapter `tests/playwright_tuto.py`).
+- Aucune sur le tutoriel; l'utilisateur peut le relancer via « ? » en bibliothèque.
 - Quand l’aperçu local est autorisé, vérifier `site_pklab\experience-10.html` aux formats large et étroit et ajuster seulement le cadrage si nécessaire.
