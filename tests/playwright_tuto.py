@@ -7,16 +7,16 @@ from playwright_library import ORIGIN, ROOT, respond
 
 OUT = Path(__file__).resolve().parents[1] / "_3dstest" / "tuto" / "vues"
 SIZES = ((1920, 1009), (1366, 768), (1280, 720), (1000, 720), (700, 720))
-PLAY = (("choix", "ok"), ("zi", "ch", "ok"), ("deja", "ok"), ("cree", "ko", "ok"), ("un", "ok"), ("shiny", "edit", "fix", "ok"), ("non", "ok"), ("order",), ("fiche",), ("rare_candy",), ("speed",), ("pad",), ())
 CHECK = """() => {
     const bad = [], box = document.getElementById('tuto'), R = e => e.getBoundingClientRect(), b = R(box);
-    if (b.left < 0 || b.right > innerWidth + 1 || b.top < 0 || b.bottom > innerHeight + 1) bad.push('fenetre');
-    if (innerWidth > 760 && box.scrollHeight > box.clientHeight + 1) bad.push('defile ' + (box.scrollHeight - box.clientHeight));
-    if (box.scrollWidth > box.clientWidth + 1) bad.push('large');
-    const scene = box.querySelector('.tu-scene'), s = R(scene);
-    if (scene.scrollHeight > scene.clientHeight + 1 || scene.scrollWidth > scene.clientWidth + 1) bad.push('scene');
-    for (const e of scene.querySelectorAll('*')) { const r = R(e); if (r.width && !e.closest('svg') && !e.closest('.ko') && (r.bottom > s.bottom + 1 || r.right > s.right + 1 || r.top < s.top - 1)) bad.push('dehors ' + e.className); }
-    for (const e of box.querySelectorAll('b, span, button, h2')) if (e.clientWidth && e.scrollWidth > e.clientWidth + 1) bad.push('coupe ' + e.textContent.trim());
+    if (b.left < -1 || b.right > innerWidth + 1 || b.top < -1 || b.bottom > innerHeight + 1) bad.push('fenetre');
+    const stage = R(box.querySelector('.tu-stage')), spot = R(box.querySelector('#tutoSpot')), tip = R(box.querySelector('.tu-tip'));
+    if (spot.left < stage.left - 1 || spot.right > stage.right + 1 || spot.top < stage.top - 1 || spot.bottom > stage.bottom + 1) bad.push('projecteur');
+    if (tip.left < stage.left - 1 || tip.right > stage.right + 1 || tip.top < stage.top - 1 || tip.bottom > stage.bottom + 1) bad.push('bulle');
+    const task = box.querySelector('.tu-todo'), label = R(task.querySelector('b')), detail = R(task.querySelector('span'));
+    if (!task.hidden && label.right > detail.left + 1) bad.push('consigne');
+    const dots = box.querySelector('.tu-dots');
+    if (dots.scrollWidth > dots.clientWidth + 1) bad.push('compteur');
     for (const i of box.querySelectorAll('img')) if (i.complete && !i.naturalWidth) bad.push('image ' + i.src);
     if (/undefined|POKEMON/.test(box.textContent)) bad.push('undefined');
     return [...new Set(bad)];
@@ -78,18 +78,32 @@ class Tuto(unittest.TestCase):
             expect(page.locator("#helpBtn")).to_be_focused()
         self.assertEqual(self.errors, [])
 
+    def test_tour_uses_the_selected_full_screen_spotlight(self):
+        page = self.start()
+        page.locator("#welcomeTutoBtn").click()
+        expect(page.locator("#tuto .tu-stage")).to_be_visible()
+        expect(page.locator("#tuto .tu-tip")).to_be_visible()
+        expect(page.locator("#tutoSpot")).to_be_visible()
+        expect(page.locator("#tuto .tu-stage img")).to_have_attribute("src", "/data/tuto/biblio.png")
+        expect(page.locator("#tuCount")).to_have_text("Étape 1 / 14")
+        self.assertEqual(page.locator("#tuto .tu-scene").count(), 0)
+        self.assertTrue(page.evaluate("document.querySelector('#tuto').getBoundingClientRect().width >= innerWidth - 1"))
+        page.locator("#tutoSpot").click()
+        expect(page.locator("#tuto h2")).to_have_text("Ton rival sort Gobou")
+        expect(page.locator("#tuto .tu-stage img")).to_have_attribute("src", "/data/tuto/jeu.png")
+
     def test_next_is_never_blocked_and_arrows_work(self):
         page = self.start()
         page.locator("#welcomeTutoBtn").click()
-        for _ in range(len(PLAY) - 1):
+        for _ in range(13):
             page.locator("#tutoNext").click()
         expect(page.locator("#tuto h2")).to_have_text("À toi de jouer !")
         page.keyboard.press("ArrowLeft")
         expect(page.locator("#tuto h2")).to_have_text("Touches et manette")
-        page.locator("#tuto [data-step='1']").click()
-        expect(page.locator("#tuto h2")).to_have_text("Ton rival sort Gobou")
-        page.locator(f"#tuto [data-step='{len(PLAY) - 1}']").click()
-        page.locator("#tutoNext").click()
+        page.locator("#tutoPrev").click()
+        expect(page.locator("#tuto h2")).to_have_text("Règle la vitesse")
+        for _ in range(3):
+            page.locator("#tutoNext").click()
         expect(page.locator("#tuto")).to_be_hidden()
 
     def test_new_topics_are_playable_in_three_languages(self):
@@ -98,35 +112,32 @@ class Tuto(unittest.TestCase):
                              ("es", ("Reordena tu equipo", "Abre la ficha técnica", "Usa un truco", "Ajusta la velocidad", "Teclado y mando"))):
             page = self.start(lang=lang)
             page.locator("#welcomeTutoBtn").click()
-            for step, move in enumerate(("order", "fiche", "rare_candy", "speed", "pad"), 7):
-                page.locator(f"#tuto [data-step='{step}']").click()
-                expect(page.locator("#tuto h2")).to_have_text(labels[step - 7])
-                page.locator(f"#tuto [data-do='{move}']").click()
-                expect(page.locator("#tuto .tu-say")).not_to_be_empty()
+            for _ in range(8):
                 page.locator("#tutoNext").click()
+            for title in labels:
+                expect(page.locator("#tuto h2")).to_have_text(title)
+                expect(page.locator("#tutoSpot")).to_be_visible()
+                page.locator("#tutoSpot").click()
             self.assertEqual(self.errors, [])
 
-    def test_team_banner_can_be_dragged_to_reorder(self):
+    def test_spotlight_guides_through_all_five_added_topics(self):
         page = self.start()
         page.locator("#welcomeTutoBtn").click()
-        page.locator("#tuto [data-step='7']").click()
-        page.locator("#tuto .tu-banner").nth(2).drag_to(page.locator("#tuto .tu-banner").nth(0))
-        expect(page.locator("#tuto .tu-banner").first).to_contain_text("Gobou")
-        expect(page.locator("#tuto .tu-say")).to_contain_text("C'est fait")
+        for _ in range(8):
+            page.locator("#tutoSpot").click()
+        for title in ("Réorganise ton équipe", "Ouvre la fiche technique", "Utilise une triche", "Règle la vitesse", "Touches et manette"):
+            expect(page.locator("#tuto h2")).to_have_text(title)
+            page.locator("#tutoNext").click()
+        expect(page.locator("#tuto h2")).to_have_text("À toi de jouer !")
 
     def test_every_situation_can_be_played_with_the_keyboard(self):
         page = self.start()
         page.keyboard.press("Enter")
-        for moves in PLAY:
-            for move in moves:
-                target = page.locator(f"#tuto [data-do='{move}']:not(:disabled)").first
-                target.focus()
-                page.keyboard.press("Enter")
-                self.assertTrue(page.locator("#tuto .tu-say").inner_text())
-                self.assertTrue(page.evaluate("document.activeElement.closest('#tuto') !== null"))
-            expect(page.locator("#tutoNext")).to_be_focused()
-            expect(page.locator("#tutoNext")).to_have_class("tu-main")
-            page.keyboard.press("Enter")
+        for _ in range(13):
+            page.keyboard.press("ArrowRight")
+            self.assertTrue(page.evaluate("document.activeElement.closest('#tuto') !== null"))
+        expect(page.locator("#tutoNext")).to_have_text("Commencer à jouer")
+        page.keyboard.press("Enter")
         expect(page.locator("#tuto")).to_be_hidden()
         self.assertEqual(self.errors, [])
 
@@ -135,17 +146,14 @@ class Tuto(unittest.TestCase):
         for size, lang, fond in cases:
             page = self.start(size, lang, fond)
             page.locator("#welcomeTutoBtn").click()
-            for step, moves in enumerate(PLAY):
-                for move in (None, *moves):
-                    if move:
-                        page.locator(f"#tuto [data-do='{move}']:not(:disabled)").first.click()
-                    page.wait_for_function("[...document.querySelectorAll('#tuto img')].every(i => i.complete)")
-                    page.wait_for_timeout(520 if move in ("ko", "ok") else 30)
-                    with self.subTest(size=size, lang=lang, fond=fond, step=step, move=move):
-                        self.assertEqual(page.evaluate(CHECK), [])
-                    if move in (None, "choix", "ok", "ko"):
-                        page.screenshot(path=OUT / f"{lang}_{fond}_{size[0]}_{step}_{move or 'debut'}.png")
-                page.locator("#tutoNext").click()
+            for step in range(14):
+                page.wait_for_function("[...document.querySelectorAll('#tuto img')].every(i => i.complete)")
+                with self.subTest(size=size, lang=lang, fond=fond, step=step):
+                    self.assertEqual(page.evaluate(CHECK), [])
+                if size == (1366, 768) and lang == "fr" and fond == "bleu" and step in (0, 3, 8, 10, 11, 12, 13):
+                    page.screenshot(path=OUT / f"spot_{step}.png")
+                if step < 13:
+                    page.locator("#tutoNext").click()
             self.assertEqual(self.errors, [])
 
 
