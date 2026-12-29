@@ -7,7 +7,7 @@ from playwright_library import ORIGIN, ROOT, respond
 
 OUT = Path(__file__).resolve().parents[1] / "_3dstest" / "tuto" / "vues"
 SIZES = ((1920, 1009), (1366, 768), (1280, 720), (1000, 720), (700, 720))
-PLAY = (("choix", "ok"), ("zi", "ch", "ok"), ("deja", "ok"), ("cree", "ko", "ok"), ("un", "ok"), ("shiny", "edit", "fix", "ok"), ("non", "ok"), ())
+PLAY = (("choix", "ok"), ("zi", "ch", "ok"), ("deja", "ok"), ("cree", "ko", "ok"), ("un", "ok"), ("shiny", "edit", "fix", "ok"), ("non", "ok"), ("order",), ("fiche",), ("rare_candy",), ("speed",), ("pad",), ())
 CHECK = """() => {
     const bad = [], box = document.getElementById('tuto'), R = e => e.getBoundingClientRect(), b = R(box);
     if (b.left < 0 || b.right > innerWidth + 1 || b.top < 0 || b.bottom > innerHeight + 1) bad.push('fenetre');
@@ -81,16 +81,38 @@ class Tuto(unittest.TestCase):
     def test_next_is_never_blocked_and_arrows_work(self):
         page = self.start()
         page.locator("#welcomeTutoBtn").click()
-        for _ in range(7):
+        for _ in range(len(PLAY) - 1):
             page.locator("#tutoNext").click()
         expect(page.locator("#tuto h2")).to_have_text("À toi de jouer !")
         page.keyboard.press("ArrowLeft")
-        expect(page.locator("#tuto h2")).to_have_text("Léa t'envoie une invitation")
+        expect(page.locator("#tuto h2")).to_have_text("Touches et manette")
         page.locator("#tuto [data-step='1']").click()
         expect(page.locator("#tuto h2")).to_have_text("Ton rival sort Gobou")
-        page.locator("#tuto [data-step='7']").click()
+        page.locator(f"#tuto [data-step='{len(PLAY) - 1}']").click()
         page.locator("#tutoNext").click()
         expect(page.locator("#tuto")).to_be_hidden()
+
+    def test_new_topics_are_playable_in_three_languages(self):
+        for lang, labels in (("fr", ("Réorganise ton équipe", "Ouvre la fiche technique", "Utilise une triche", "Règle la vitesse", "Touches et manette")),
+                             ("en", ("Reorder your team", "Open the info sheet", "Use a cheat", "Set the speed", "Keyboard and gamepad")),
+                             ("es", ("Reordena tu equipo", "Abre la ficha técnica", "Usa un truco", "Ajusta la velocidad", "Teclado y mando"))):
+            page = self.start(lang=lang)
+            page.locator("#welcomeTutoBtn").click()
+            for step, move in enumerate(("order", "fiche", "rare_candy", "speed", "pad"), 7):
+                page.locator(f"#tuto [data-step='{step}']").click()
+                expect(page.locator("#tuto h2")).to_have_text(labels[step - 7])
+                page.locator(f"#tuto [data-do='{move}']").click()
+                expect(page.locator("#tuto .tu-say")).not_to_be_empty()
+                page.locator("#tutoNext").click()
+            self.assertEqual(self.errors, [])
+
+    def test_team_banner_can_be_dragged_to_reorder(self):
+        page = self.start()
+        page.locator("#welcomeTutoBtn").click()
+        page.locator("#tuto [data-step='7']").click()
+        page.locator("#tuto .tu-banner").nth(2).drag_to(page.locator("#tuto .tu-banner").nth(0))
+        expect(page.locator("#tuto .tu-banner").first).to_contain_text("Gobou")
+        expect(page.locator("#tuto .tu-say")).to_contain_text("C'est fait")
 
     def test_every_situation_can_be_played_with_the_keyboard(self):
         page = self.start()

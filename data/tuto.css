@@ -130,6 +130,33 @@ html #welcomeScreen #welcomeOkBtn:hover { background: var(--plate-hover); }
 #tuto .tu-more :is(img, svg) { width: 30px; height: 30px; object-fit: contain; }
 #tuto .tu-more b { font-size: 16px; }
 #tuto .tu-more p { margin: 2px 0 0; font-size: 14px; color: var(--text-dim); }
+#tuto .tu-order { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: center; }
+#tuto .tu-banner { display: grid; justify-items: center; gap: 5px; min-width: 0; padding: 8px 4px; border: 1px solid var(--card-border); border-radius: 6px; background: var(--plate); cursor: grab; }
+#tuto .tu-banner:active { cursor: grabbing; }
+#tuto .tu-banner img { width: 64px; height: 64px; object-fit: contain; }
+#tuto .tu-banner b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#tuto .tu-banner span { color: var(--accent); }
+#tuto .tu-order > .tu-btn { grid-column: 1 / -1; }
+#tuto .tu-sheet-demo, #tuto .tu-cheats, #tuto .tu-speed, #tuto .tu-pad { display: grid; justify-items: center; gap: 12px; }
+#tuto .tu-sheet-demo header { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; background: var(--plate); border-radius: 6px; }
+#tuto .tu-sheet-demo header img { width: 64px; height: 64px; object-fit: contain; }
+#tuto .tu-sheet-demo header div { display: grid; gap: 5px; }
+#tuto .tu-sheet-demo header small { display: flex; align-items: center; gap: 5px; }
+#tuto .tu-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; width: 100%; }
+#tuto .tu-stats span { padding: 7px; border-radius: 5px; background: var(--plate); }
+#tuto .tu-sheet-demo p { display: flex; align-items: center; gap: 6px; margin: 0; }
+#tuto .tu-cheats { justify-items: stretch; width: 100%; }
+#tuto .tu-cheats > b { color: var(--accent); }
+#tuto .tu-cheats small { min-height: 18px; }
+#tuto .tu-speed { width: min(320px, 100%); }
+#tuto .tu-speed input { width: 100%; accent-color: var(--accent); }
+#tuto .tu-speed > div { display: flex; justify-content: space-between; width: 100%; color: var(--text-dim); }
+#tuto .tu-pad { grid-template-columns: 1fr 1fr; align-items: center; width: min(360px, 100%); }
+#tuto .tu-keyset { display: grid; grid-template-columns: repeat(3, 42px); gap: 5px; justify-content: center; }
+#tuto .tu-keyset kbd { display: grid; place-items: center; min-height: 32px; margin: 0; border: 1px solid var(--card-border); background: var(--plate); }
+#tuto .tu-keyset kbd:first-child { grid-column: 2; }
+#tuto .tu-pad p { margin: 0; text-align: center; }
+#tuto .tu-pad button { grid-column: 1 / -1; }
 
 @media (max-width: 760px) {
     #tuto .tu-body { grid-template-columns: minmax(0, 1fr); }
