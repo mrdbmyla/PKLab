@@ -46,12 +46,6 @@ class Teintes(unittest.TestCase):
             hue = colorsys.rgb_to_hls(*rgb(dark))[0] * 360
             self.assertFalse(36 <= hue <= 75, name)
 
-    def test_theme_is_randomized_once_per_page_session(self):
-        self.assertRegex(self.html, r'(?s)function initialiserThemeAleatoire\(\).*?sessionStorage\.getItem\("pklab\.themeSession"\)')
-        self.assertRegex(self.html, r'(?s)function initialiserThemeAleatoire\(\).*?sessionStorage\.setItem\("pklab\.themeSession", "1"\)')
-        self.assertRegex(self.html, r'(?s)function initialiserThemeAleatoire\(\).*?localStorage\.setItem\("pklab\.fond"')
-        self.assertRegex(self.html, r'(?s)function initialiserThemeAleatoire\(\).*?localStorage\.setItem\("pklab\.teinte"')
-
     def test_settings_name_every_colour_in_each_language(self):
         lists = re.findall(r"teintes: \{([^}]*)\}", self.html)
         self.assertEqual(3, len(lists))

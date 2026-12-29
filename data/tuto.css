@@ -20,8 +20,12 @@ html #welcomeScreen #welcomeOkBtn:hover { background: var(--plate-hover); }
 #tuto .tu-tip > small { display: block; margin-bottom: 8px; color: var(--text-dim); font-size: 15px; }
 #tuto .tu-tip h2 { margin: 0 0 8px; font-size: 28px; line-height: 1.15; font-weight: 800; }
 #tuto .tu-tip p { margin: 0; color: var(--text-dim); font-size: 19px; line-height: 1.45; }
-#tuto .tu-tip .tu-todo { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; color: var(--text); font-weight: 700; }
+#tuto .tu-tip .tu-todo:not([hidden]) { display: flex; align-items: baseline; gap: 8px; margin-top: 12px; color: var(--text); font-weight: 700; }
 #tuto .tu-tip .tu-todo b { flex: none; white-space: nowrap; }
+#tuto .tu-controls { width: 100%; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--plate); text-align: start; }
+#tuto .tu-controls:hover { border-color: var(--accent); background: var(--plate-hover); }
+#tuto .tu-controls span { display: block; margin-top: 2px; color: var(--text-dim); font-size: 17px; font-weight: 500; }
+#tuto .tu-tip .tu-controls-status:not(:empty) { margin-top: 8px; font-size: 17px; }
 #tuto .tu-tip footer { display: flex; align-items: center; gap: 10px; margin-top: 20px; }
 #tuto .tu-dots { flex: 1; color: var(--text-dim); font-size: 17px; white-space: nowrap; }
 #tuto .tu-tip footer button { padding: 12px 18px; border: 1px solid var(--card-border); border-radius: 7px; background: var(--plate); }

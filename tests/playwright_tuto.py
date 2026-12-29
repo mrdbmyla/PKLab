@@ -6,6 +6,7 @@ from playwright.sync_api import expect, sync_playwright
 from playwright_library import ORIGIN, ROOT, respond
 
 OUT = Path(__file__).resolve().parents[1] / "_3dstest" / "tuto" / "vues"
+PANEL = ROOT / "rust/crates/pklab-app/src/panel.js"
 SIZES = ((1920, 1009), (1366, 768), (1280, 720), (1000, 720), (700, 720))
 CHECK = """() => {
     const bad = [], box = document.getElementById('tuto'), R = e => e.getBoundingClientRect(), b = R(box);
@@ -41,19 +42,102 @@ class Tuto(unittest.TestCase):
         cls.browser = pw.chromium.launch(headless=True)
         cls.addClassCleanup(cls.browser.close)
 
-    def start(self, size=(1366, 768), lang="fr", fond="bleu", welcomed=False):
+    def start(self, size=(1366, 768), lang="fr", fond="bleu", welcomed=False, game=None, pads=()):
         context = self.browser.new_context(viewport={"width": size[0], "height": size[1]}, locale="fr-FR", service_workers="block")
         self.addCleanup(context.close)
         context.route("**/*", answer)
+        if game is not None:
+            context.add_init_script(path=PANEL)
+            context.route("**/api/game-settings", lambda route: route.fulfill(json=game))
+            context.route("**/api/game-pads", lambda route: route.fulfill(json={"held": [], "pads": list(pads)}))
         page = context.new_page()
         self.errors = []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         seen = "localStorage.setItem('pklab.welcomed',1);" if welcomed else ""
-        page.add_init_script("sessionStorage.setItem('pklab.themeSession','1');" + seen
+        page.add_init_script(seen
                              + f"for (const [k,v] of Object.entries({{langChosen:1,lang:'{lang}',fond:'{fond}',teinte:'violet'}})) localStorage.setItem('pklab.'+k,v)")
         page.goto(ORIGIN + "/pklab.html")
         expect(page.locator("#majGate")).to_be_hidden(timeout=15000)
         return page
+
+    def finish_tour(self, page):
+        page.locator("#welcomeTutoBtn").click()
+        for _ in range(12):
+            page.keyboard.press("ArrowRight")
+        expect(page.locator("#tuto .tu-todo")).to_be_visible(timeout=1000)
+        page.keyboard.press("ArrowRight")
+
+    def test_last_step_hides_the_task_but_previous_step_keeps_it(self):
+        for lang in ("fr", "en", "es"):
+            with self.subTest(lang=lang):
+                page = self.start(lang=lang)
+                self.finish_tour(page)
+                expect(page.locator("#tuto .tu-todo")).to_be_hidden(timeout=1000)
+                page.keyboard.press("ArrowLeft")
+                expect(page.locator("#tuto .tu-todo")).to_be_visible(timeout=1000)
+
+    def test_last_step_explains_how_to_open_controls_without_a_game(self):
+        for lang, label, advice in (("fr", "Touches et écrans", "Lance un jeu"),
+                                    ("en", "Controls and screens", "Start a game"),
+                                    ("es", "Controles y pantallas", "Inicia un juego")):
+            with self.subTest(lang=lang):
+                page = self.start(size=(700, 720), lang=lang, game={"model": None})
+                self.finish_tour(page)
+                button = page.get_by_role("button", name=label, exact=True)
+                expect(button).to_be_visible(timeout=1000)
+                button.focus()
+                page.keyboard.press("Enter")
+                expect(page.locator("#tuto").get_by_role("status").filter(has_text=advice)).to_be_visible(timeout=1000)
+                expect(page.locator("#tuto")).to_be_visible()
+                expect(button).to_be_focused()
+                self.assertEqual(page.evaluate(CHECK), [])
+                self.assertEqual(self.errors, [])
+
+    def test_last_step_opens_the_real_controls_panel_in_three_languages(self):
+        game = {"model": "ds", "settings": {"ds": {"A": 65}, "pad": {"A": ["South"]}, "shortcuts": {}}}
+        for lang, label in (("fr", "Touches et écrans"), ("en", "Controls and screens"), ("es", "Controles y pantallas")):
+            with self.subTest(lang=lang):
+                page = self.start(lang=lang, game=game)
+                self.finish_tour(page)
+                page.get_by_role("button", name=label, exact=True).click(timeout=1000)
+                panel = page.get_by_role("dialog", name=label)
+                expect(panel).to_be_visible(timeout=1000)
+                expect(panel.locator("#gp-pad")).to_be_focused()
+                expect(page.locator("#tuto")).to_be_hidden()
+                page.keyboard.press("Escape")
+                expect(panel).to_be_hidden()
+                expect(page.locator("#helpBtn")).to_be_focused()
+                self.assertEqual(self.errors, [])
+
+    def test_panel_shows_controller_symbols_and_accessible_binding_names(self):
+        bindings = {"Up": ["DPadUp", "StickUp"], "A": ["South"], "B": ["East"], "X": ["West"], "Y": ["North"]}
+        game = {"model": "ds", "settings": {"ds": dict.fromkeys(bindings, 65), "pad": bindings, "shortcuts": {}}}
+        for pad, names in (("Xbox Controller", ("A", "B", "X", "Y")),
+                           ("DualSense Wireless Controller", ("Cross", "Circle", "Square", "Triangle")),
+                           ("", ("A / Cross", "B / Circle", "X / Square", "Y / Triangle"))):
+            with self.subTest(pad=pad):
+                page = self.start(lang="en", welcomed=True, game=game, pads=(pad,) if pad else ())
+                page.route("**/api/embedded-menu", lambda route: route.fulfill(json={"menu": [{"label": "Controls and screens", "items": []}]}))
+                page.evaluate("loadEmbeddedMenu()")
+                page.locator("#embeddedMenuBar .dsm-menu-label").evaluate("button => button.click()")
+                panel = page.get_by_role("dialog", name="Controls and screens")
+                expect(panel).to_be_visible(timeout=1000)
+                device = f"Connected: {pad}" if pad else "Controller disconnected"
+                expect(panel.get_by_role("status").filter(has_text=device)).to_be_visible(timeout=1000)
+                expect(panel.get_by_role("button", name="Up, Controller : D-pad Up", exact=True).locator("svg")).to_be_visible(timeout=1000)
+                expect(panel.get_by_role("button", name="Up, Controller : Left stick Up", exact=True).locator("svg")).to_be_visible(timeout=1000)
+                for command, label in zip("ABXY", names):
+                    binding = panel.get_by_role("button", name=f"{command}, Controller : {label}", exact=True)
+                    glyphs = binding.locator("svg")
+                    expect(glyphs).to_have_count(2 if not pad else 1, timeout=1000)
+                    for glyph in glyphs.all():
+                        expect(glyph).to_be_visible()
+                        expect(glyph).to_have_attribute("aria-hidden", "true")
+                    if not pad.startswith("DualSense"):
+                        expect(glyphs.first).to_have_text(command)
+                    if not pad.startswith("Xbox"):
+                        expect(glyphs.last.locator("g")).to_be_visible()
+                self.assertEqual(self.errors, [])
 
     def test_first_launch_offers_the_tour_and_it_can_be_skipped(self):
         page = self.start()

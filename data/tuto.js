@@ -2,6 +2,7 @@
     const T = {
         fr: {
             name: "Tuto", start: "Voir le tuto (2 min)", pass: "Passer le tuto", skip: "Passer", prev: "Précédent", next: "Suivant", end: "Commencer à jouer", todo: "À toi", step: "Étape",
+            controlsUnavailable: "Lance un jeu depuis la bibliothèque, puis ouvre « Touches et écrans » dans la barre du jeu.",
             foe: "Rival", weak: "Faiblesses", team: "Ton équipe", got: "déjà capturé", zone: "Dans cette zone", you: "Toi", lv: "Nv.",
             resume: "Reprendre", normal: "Partie normale", save: "Créer un état rapide", load: "Charger l'état rapide", attack: "Attaquer", shift: "Maj + F1",
             hunt: "Chasse", closed: "Fermée", accept: "Accepter", refuse: "Refuser", invite: "Léa t'invite à jouer", coop: "Coop", joined: "Tu joues avec Léa",
@@ -35,6 +36,7 @@
         },
         en: {
             name: "Tutorial", start: "Take the tour (2 min)", pass: "Skip the tour", skip: "Skip", prev: "Back", next: "Next", end: "Start playing", todo: "Your turn", step: "Step",
+            controlsUnavailable: "Start a game from the library, then open “Controls and screens” in the game toolbar.",
             foe: "Rival", weak: "Weaknesses", team: "Your team", got: "already caught", zone: "In this area", you: "You", lv: "Lv.",
             resume: "Resume", normal: "Normal start", save: "Create a quick save state", load: "Load the quick save state", attack: "Attack", shift: "Shift + F1",
             hunt: "Hunt", closed: "Closed", accept: "Accept", refuse: "Decline", invite: "Léa invites you to play", coop: "Co-op", joined: "You are playing with Léa",
@@ -68,6 +70,7 @@
         },
         es: {
             name: "Tutorial", start: "Ver el tutorial (2 min)", pass: "Saltar el tutorial", skip: "Saltar", prev: "Anterior", next: "Siguiente", end: "Empezar a jugar", todo: "Te toca", step: "Paso",
+            controlsUnavailable: "Inicia un juego desde la biblioteca y abre «Controles y pantallas» en la barra del juego.",
             foe: "Rival", weak: "Debilidades", team: "Tu equipo", got: "ya capturado", zone: "En esta zona", you: "Tú", lv: "Nv.",
             resume: "Continuar", normal: "Partida normal", save: "Crear un estado rápido", load: "Cargar el estado rápido", attack: "Atacar", shift: "Mayús + F1",
             hunt: "Caza", closed: "Cerrada", accept: "Aceptar", refuse: "Rechazar", invite: "Léa te invita a jugar", coop: "Coop", joined: "Juegas con Léa",
@@ -122,11 +125,15 @@
     box.id = "tuto";
     box.setAttribute("translate", "no");
     box.setAttribute("aria-label", L.name);
-    box.innerHTML = `<main class="tu-stage"><img class="tu-screen" alt=""><button type="button" id="tutoSpot" aria-label="${escapeAttr(L.next)}"></button><section class="tu-tip" aria-labelledby="tuTitle"><small id="tuCount" role="status"></small><h2 id="tuTitle"></h2><p class="tu-p"></p><p class="tu-todo"><b>${L.todo}</b><span></span></p><footer><span class="tu-dots" aria-hidden="true"></span><button type="button" class="tu-btn" id="tutoPrev">${L.prev}</button><button type="button" class="tu-main" id="tutoNext">${L.next}</button></footer></section><button type="button" class="tu-btn" id="tutoSkip">${L.skip}</button></main>`;
+    box.innerHTML = `<main class="tu-stage"><img class="tu-screen" alt=""><button type="button" id="tutoSpot" aria-label="${escapeAttr(L.next)}"></button><section class="tu-tip" aria-labelledby="tuTitle"><small id="tuCount" role="status"></small><h2 id="tuTitle"></h2><p class="tu-p"></p><p class="tu-todo"><b>${L.todo}</b><span></span></p>
+        <button type="button" class="tu-controls" aria-labelledby="tuControlsTitle" aria-describedby="tuControlsDesc" hidden><b id="tuControlsTitle"></b><span id="tuControlsDesc"></span></button><p class="tu-controls-status" role="status"></p>
+        <footer><span class="tu-dots" aria-hidden="true"></span><button type="button" class="tu-btn" id="tutoPrev">${L.prev}</button><button type="button" class="tu-main" id="tutoNext">${L.next}</button></footer></section><button type="button" class="tu-btn" id="tutoSkip">${L.skip}</button></main>`;
     document.body.appendChild(box);
     const $ = q => box.querySelector(q);
     const screen = $(".tu-screen"), tip = $(".tu-tip");
     const spot = $("#tutoSpot"), next = $("#tutoNext"), prev = $("#tutoPrev");
+    const controls = $(".tu-controls"), controlsStatus = $(".tu-controls-status");
+    const help = document.getElementById("helpBtn");
     const LAST = L.steps.length - 1;
     let at = 0;
 
@@ -145,6 +152,13 @@
         $(".tu-p").textContent = nb(step.text);
         $(".tu-todo span").textContent = nb(step.todo || "");
         $(".tu-todo").hidden = !step.todo;
+        const pad = step.more?.find(([key]) => key === "pad");
+        controls.hidden = !pad;
+        if (pad) {
+            $("#tuControlsTitle").textContent = pad[1];
+            $("#tuControlsDesc").textContent = pad[2];
+        }
+        controlsStatus.textContent = "";
         $(".tu-dots").textContent = `${at + 1} / ${LAST + 1}`;
         prev.disabled = at === 0;
         next.textContent = at === LAST ? L.end : L.next;
@@ -164,6 +178,14 @@
     spot.addEventListener("click", advance);
     next.addEventListener("click", advance);
     prev.addEventListener("click", () => go(at - 1));
+    controls.addEventListener("click", async () => {
+        const opened = await window.openPklabGamePanel?.(() => {
+            if (!box.open || at !== LAST) return null;
+            box.close();
+            return document.querySelector("#embeddedMenuBar.shown .dsm-menu-label") || help;
+        });
+        if (!opened && box.open && at === LAST) controlsStatus.textContent = nb(L.controlsUnavailable);
+    });
     $("#tutoSkip").addEventListener("click", () => box.close());
     box.addEventListener("keydown", e => {
         if (e.key === "Escape") { e.preventDefault(); box.close(); }
@@ -173,7 +195,7 @@
     });
     box.addEventListener("close", () => {
         screen.removeAttribute("src");
-        document.getElementById("helpBtn").focus();
+        if (!document.getElementById("gamePanel")) help.focus();
     });
     addEventListener("resize", fit);
 

@@ -132,40 +132,36 @@ class Library(unittest.TestCase):
                 self.assertIn(f'("{key}", "https://', known)
             self.page.keyboard.press("Escape")
 
-    def test_random_theme_stays_stable_after_page_reload(self):
-        theme = self.page.evaluate("""() => ({
-            fond: localStorage.getItem("pklab.fond"),
-            teinte: localStorage.getItem("pklab.teinte"),
-            fondActif: document.documentElement.dataset.fond || "bleu",
-            session: sessionStorage.getItem("pklab.themeSession")
-        })""")
-        self.assertIn(theme["fond"], ("bleu", "noir", "clair"))
-        self.assertTrue(self.page.evaluate("teinte => Object.hasOwn(TEINTES, teinte)", theme["teinte"]))
-        self.assertEqual(theme["fondActif"], theme["fond"])
-        self.assertEqual(theme["session"], "1")
-        self.page.reload()
-        reloaded = self.page.evaluate("""() => ({
-            fond: localStorage.getItem("pklab.fond"),
-            teinte: localStorage.getItem("pklab.teinte"),
-            fondActif: document.documentElement.dataset.fond || "bleu",
-            session: sessionStorage.getItem("pklab.themeSession")
-        })""")
-        self.assertEqual(reloaded, theme)
+    def fresh_theme_page(self, storage_state=None):
+        context = self.browser.new_context(locale="fr-FR", service_workers="block", storage_state=storage_state)
+        self.addCleanup(context.close)
+        context.route("**/*", respond)
+        context.add_init_script("""Math.random = () => 0.999;
+            localStorage.setItem('pklab.welcomed', '1');""")
+        page = context.new_page()
+        page.goto(ORIGIN + "/pklab.html")
+        expect(page.locator("#majGate")).to_be_hidden(timeout=15000)
+        return page
 
-    def test_new_page_sessions_can_choose_different_themes(self):
-        themes = []
-        for value in (0, 0.999):
-            context = self.browser.new_context(locale="fr-FR", service_workers="block")
-            context.add_init_script(f"Math.random = () => {value}")
-            context.route("**/*", respond)
-            page = context.new_page()
-            page.goto(ORIGIN + "/pklab.html")
-            themes.append(page.evaluate("""() => [
-                localStorage.getItem("pklab.fond"),
-                localStorage.getItem("pklab.teinte")
-            ]"""))
-            context.close()
-        self.assertEqual(themes, [["bleu", "violet"], ["clair", "argent"]])
+    def test_fresh_profile_defaults_to_blue(self):
+        page = self.fresh_theme_page()
+        page.locator("#setBtn").click()
+        expect(page.locator("#setModal button[data-fond=bleu]")).to_have_attribute("aria-pressed", "true")
+
+    def test_manual_background_and_accent_survive_a_new_session(self):
+        page = self.fresh_theme_page()
+        page.locator("#setBtn").click()
+        page.locator("#setModal button[data-fond=noir]").click()
+        page.locator("#setModal button[data-teinte=menthe]").click()
+        state = page.context.storage_state()
+        for current in (page, self.fresh_theme_page(state)):
+            if current is page:
+                page.reload()
+                expect(page.locator("#majGate")).to_be_hidden(timeout=15000)
+            expect(current.locator("html")).to_have_attribute("data-fond", "noir")
+            current.locator("#setBtn").click()
+            expect(current.locator("#setModal button[data-fond=noir]")).to_have_attribute("aria-pressed", "true")
+            expect(current.locator("#setModal button[data-teinte=menthe]")).to_have_attribute("aria-pressed", "true")
 
 
 if __name__ == "__main__":

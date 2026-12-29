@@ -13,6 +13,7 @@
       turn: 'Rotation', gap: 'Écart', noGap: 'Aucun', swap: 'Inverser les deux écrans', whole: 'Pixels nets (taille entière)', resetScreens: 'Écrans par défaut',
       top: 'Haut', bottom: 'Bas', noTouch: "L'écran tactile n'est pas affiché : tu ne pourras pas toucher le jeu.",
       left: 'Gauche', up: 'Haut', right: 'Droite', down: 'Bas', enter: 'Entrée', back: 'Retour arrière', space: 'Espace', shift: 'Maj', key: 'Touche ', cross: 'Croix ',
+      faces: {South: 'Croix', East: 'Rond', West: 'Carré', North: 'Triangle'},
       shortcuts: 'Raccourcis', speedUp: 'Accélérer', speedDown: 'Ralentir', saveShortcut: 'Créer un état', loadShortcut: 'Charger un état', clear: 'Aucun',
       shortcutNote: 'F1 et Maj + F1 restent actifs. Les raccourcis sont prioritaires sur le jeu.',
     },
@@ -29,6 +30,7 @@
       turn: 'Rotation', gap: 'Gap', noGap: 'None', swap: 'Swap the two screens', whole: 'Sharp pixels (whole sizes)', resetScreens: 'Default screens',
       top: 'Top', bottom: 'Bottom', noTouch: 'The touch screen is hidden: you will not be able to touch the game.',
       left: 'Left', up: 'Up', right: 'Right', down: 'Down', enter: 'Enter', back: 'Backspace', space: 'Space', shift: 'Shift', key: 'Key ', cross: 'D-pad ',
+      faces: {South: 'Cross', East: 'Circle', West: 'Square', North: 'Triangle'},
       shortcuts: 'Shortcuts', speedUp: 'Speed up', speedDown: 'Slow down', saveShortcut: 'Create a save state', loadShortcut: 'Load a save state', clear: 'None',
       shortcutNote: 'F1 and Shift + F1 remain active. Shortcuts take priority over game controls.',
     },
@@ -45,6 +47,7 @@
       turn: 'Rotación', gap: 'Separación', noGap: 'Ninguna', swap: 'Intercambiar las dos pantallas', whole: 'Píxeles nítidos (tamaño entero)', resetScreens: 'Pantallas por defecto',
       top: 'Superior', bottom: 'Inferior', noTouch: 'La pantalla táctil no se muestra: no podrás tocar el juego.',
       left: 'Izquierda', up: 'Arriba', right: 'Derecha', down: 'Abajo', enter: 'Intro', back: 'Retroceso', space: 'Espacio', shift: 'Mayús', key: 'Tecla ', cross: 'Cruceta ',
+      faces: {South: 'Cruz', East: 'Círculo', West: 'Cuadrado', North: 'Triángulo'},
       shortcuts: 'Atajos', speedUp: 'Acelerar', speedDown: 'Reducir velocidad', saveShortcut: 'Crear un estado', loadShortcut: 'Cargar un estado', clear: 'Ninguno',
       shortcutNote: 'F1 y Mayús + F1 siguen activos. Los atajos tienen prioridad sobre el juego.',
     },
@@ -71,6 +74,9 @@
     #gamePanel .gp-slot button.gp {min-width:0;flex:1;padding:5px 4px;overflow-wrap:anywhere;border-color:var(--card-border)}
     #gamePanel .gp-slot button.gp:hover {border-color:var(--accent)}
     #gamePanel .gp-slot button.small {flex:0 0 34px;font-size:16px}
+    #gamePanel .gp-pad-icon, #gamePanel .gp-pad-cap {display:inline-block;vertical-align:middle;margin-inline:2px}
+    #gamePanel .gp-pad-icon {width:22px;height:22px}
+    #gamePanel .gp-pad-cap {padding:1px 5px;border:1px solid currentColor;border-radius:4px;font-size:.85em;font-weight:700}
     #gamePanel .gp-device, #gamePanel .gp-foot {display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
     #gamePanel .gp-device {padding:8px 0;color:var(--text-dim);overflow-wrap:anywhere}
     #gamePanel .gp-foot {border-top:1px solid var(--card-border);padding:10px 22px;background:var(--panel-deep)}
@@ -111,9 +117,16 @@
       #gamePanel .gp-slot button.gp {font-size:13px}
     }`;
   const PADS = {
-    South: 'A / ✕', East: 'B / ○', West: 'X / □', North: 'Y / △', LeftTrigger: 'LB / L1', RightTrigger: 'RB / R1', LeftTrigger2: 'LT / L2', RightTrigger2: 'RT / R2',
+    LeftTrigger: 'LB / L1', RightTrigger: 'RB / R1', LeftTrigger2: 'LT / L2', RightTrigger2: 'RT / R2',
     Select: 'View / Create', Start: 'Menu / Options', Mode: 'Xbox / PS', LeftThumb: 'LS / L3', RightThumb: 'RS / R3',
   };
+  const FACES = {
+    South: ['A', '<path d="m8 8 8 8m0-8-8 8"/>'],
+    East: ['B', '<circle cx="12" cy="12" r="4.5"/>'],
+    West: ['X', '<rect x="8" y="8" width="8" height="8" rx=".5"/>'],
+    North: ['Y', '<path d="m12 7 5 9H7Z"/>'],
+  };
+  const ROTATION = {Up: 0, Right: 90, Down: 180, Left: 270};
   const ARROWS = {Up: '↑', Down: '↓', Left: '←', Right: '→'};
   const CODES = {8: 'back', 13: 'enter', 16: 'shift', 32: 'space', 37: 'left', 38: 'up', 39: 'right', 40: 'down'};
   const PLAIN = {9: 'Tab', 17: 'Ctrl', 18: 'Alt', 33: 'Pg ↑', 34: 'Pg ↓'};
@@ -137,13 +150,39 @@
     if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90)) return String.fromCharCode(code);
     return labels()[code] || t.key + code;
   };
-  const padName = input => {
-    if (!input) return t.none;
-    if (input.startsWith('DPad')) return t.cross + ARROWS[input.slice(4)];
-    if (input.startsWith('Stick')) return t.stick + ' ' + ARROWS[input.slice(5)];
-    const text = PADS[input] || input;
-    if (/dualsense|dualshock|playstation|ps[345]|wireless controller/i.test(names[0]) && !/xbox/i.test(names[0])) return text.split(' / ').at(-1);
-    return /xbox|xinput/i.test(names[0]) ? text.split(' / ')[0] : text;
+  const padIcon = art => {
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('class', 'gp-pad-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = art;
+    return icon;
+  };
+  const padControl = input => {
+    const direction = /^(DPad|Stick)(Up|Right|Down|Left)$/.exec(input);
+    if (direction) {
+      const [, device, dir] = direction;
+      const stick = device === 'Stick';
+      const shape = stick
+        ? '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor"/><circle cx="12" cy="13" r="5" fill="currentColor" opacity=".28" stroke="currentColor"/><path d="m12 4 3 4H9Z" fill="currentColor"/>'
+        : '<path d="M8 2h8v6h6v8h-6v6H8v-6H2V8h6Z" fill="none" stroke="currentColor" stroke-linejoin="round"/><path d="m12 4 3 4H9Z" fill="currentColor"/>';
+      const name = (stick ? t.stick + ' ' : t.cross) + t[dir.toLowerCase()];
+      return {name, icons: [padIcon(`<g transform="rotate(${ROTATION[dir]} 12 12)">${shape}</g>`)]};
+    }
+    const face = FACES[input];
+    const labels = face ? [face[0], t.faces[input]] : (PADS[input] || input).split(' / ');
+    const isXbox = /xbox|xinput/i.test(names[0]);
+    const isPlayStation = !/xbox/i.test(names[0]) && /dualsense|dualshock|playstation|ps[345]|wireless controller/i.test(names[0]);
+    const buttonRing = '<circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.5"/>';
+    const indices = isPlayStation ? [labels.length - 1] : isXbox ? [0] : labels.map((_, index) => index);
+    const icons = indices.map(index => {
+      if (!face) return make('span', {className: 'gp-pad-cap', ariaHidden: 'true', textContent: labels[index]});
+      const mark = index === 0
+        ? `<text x="12" y="16" text-anchor="middle" fill="currentColor" font-size="12" font-weight="800">${face[0]}</text>`
+        : `<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${face[1]}</g>`;
+      return padIcon(buttonRing + mark);
+    });
+    return {name: indices.map(index => labels[index]).join(' / '), icons};
   };
   const say = text => { const place = root && root.querySelector('.gp-status'); if (place) place.textContent = text; };
   const button = (label, act, props = {}) => {
@@ -218,7 +257,8 @@
     const on = armed?.spot === spot;
     const label = quick ? actions()[name] : command(name);
     const conflict = !quick && shortcut(device, current);
-    const text = plus ? '+' : isPad ? padName(current) : keyName(current);
+    const control = isPad && current ? padControl(current) : null;
+    const text = plus ? '+' : isPad ? control?.name || t.none : keyName(current);
     const caption = conflict ? `${text} · ${actions()[conflict]}` : text;
     const el = marked(button(on ? t.press : caption, () => {
       if (busy) return;
@@ -230,6 +270,7 @@
       }
       draw(spot);
     }, {ariaLabel:`${label}, ${isPad ? t.pad : t.keyboard} : ${plus ? t.add : caption}`, title:plus ? t.add : caption}), spot);
+    if (!on && control) el.replaceChildren(...control.icons, ...(conflict ? [` · ${actions()[conflict]}`] : []));
     if (current != null) el.dataset[isPad ? 'input' : 'code'] = current;
     el.classList.toggle('armed', on);
     el.classList.toggle('small', plus && !on);
@@ -391,14 +432,18 @@
     root = null;
     before?.focus?.();
   };
-  const open = async () => {
-    if (root) return;
+  const open = async (returnFocus = () => document.activeElement) => {
+    if (root) return false;
     t = TEXTS[document.documentElement.lang] || TEXTS.en;
-    try { data = await ask('/api/game-settings'); } catch { return; }
-    if (!data.model || root) return;
+    let settings;
+    try { settings = await ask('/api/game-settings'); } catch { return false; }
+    if (!settings?.model || root) return false;
+    const target = returnFocus();
+    if (!target) return false;
+    data = settings;
     tab = 'pad';
     names = [];
-    before = document.activeElement;
+    before = target;
     const close = make('button', {type: 'button', className: 'tm-close', textContent: '×', ariaLabel: t.close});
     close.addEventListener('click', shut);
     root = make('div', {id: 'gamePanel', role: 'dialog', ariaModal: 'true', ariaLabel: t.title, translate: false},
@@ -413,7 +458,9 @@
     draw('tab-pad');
     heldBefore = null;
     listen();
+    return true;
   };
+  window.openPklabGamePanel = open;
   addEventListener('keydown', event => {
     if (!root) return;
     event.stopImmediatePropagation();
