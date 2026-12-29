@@ -1,12 +1,13 @@
 # PKLab — 29/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — dix directions de maquette locale
-- La refonte publique précédente reste au commit `e82b693`; elle n’a pas été modifiée dans cette étape. Le relais documentaire précédent est `67a7a1b`.
-- Créé `site_pklab\experience-10.html`, planche de dix compositions différentes (affiche, atlas, coop, planche d’étude, bureau, duel, pellicule, console, index, décor pixel). Chaque proposition s’ouvre en grand; la planche propose navigation clavier et commandes natives.
-- Les captures viennent de `site_pklab\assets`; liens d’aide vérifiés dans `fr\help.html`. La planche n’est pas commitée ni publiée pour préserver le site public.
-- Vérifications : 10 éléments `article`; syntaxe JavaScript `node --check` OK; Impeccable : un avertissement advisory `repeating-gradient stripes`, aucun diagnostic de contraste. Suite : `python -B -m unittest discover -s tests -q` — 814 tests exécutés, 0 échec, 1 ignoré.
-- NON vérifié : rendu navigateur, zoom, interaction réelle, responsive et lecteur d’écran; la politique a refusé la prévisualisation intégrée. NON testé en jeu. Aucun push ni release.
+## Dernière étape — dix alternatives pour la piste 10
+- La refonte publique précédente reste au commit `e82b693`; elle n’a pas été modifiée. Les relais précédents sont `67a7a1b` et `ec2e786`.
+- Créé `site_pklab\experience-10-alternatives.html`, planche locale 10A–10J de remplaçantes distinctes de la piste « À l’horizon » et des neuf autres directions de `experience-10.html`.
+- Chaque proposition est présentée dans une galerie avec agrandissement et navigation clavier. Images authentiques et liens d’aide relatifs.
+- Vérifications statiques : 10 éléments `article`, 8 liens d’aide vérifiés, 32 références d’assets présentes, syntaxe JavaScript `node --check` OK; Impeccable `[]`. Suite : `python -B -m unittest discover -s tests -v` — 814 tests exécutés, 0 échec, 1 ignoré.
+- NON vérifié : rendu navigateur, zoom/interactions réels, responsive et lecteur d’écran; prévisualisation intégrée refusée par la politique. NON testé en jeu. Les deux planches restent locales, non publiées et hors commit.
+- Relais documentation : à consigner dans le commit suivant.
 
 ## Tranche en cours
 - Aucune.
@@ -21,8 +22,8 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Aucun pour cette étape.
 
 ## Problèmes ouverts
-- Prévisualiser `experience-10.html` dans un navigateur autorisé avant de choisir une direction; en particulier contrôler le rendu réduit du prototype 07 « Le fil de la partie ».
-- Rendu sur appareil réel et revue par lecteur d’écran du site public non vérifiés.
+- Rendu visuel navigateur et interactions des deux planches non vérifiés.
+- Revue sur appareil réel et lecteur d’écran du site public non vérifiés.
 
 ## Prochaine étape
-- Ouvrir `C:\pkmn\site_pklab\experience-10.html` dans un navigateur autorisé; choisir une direction, puis ne prototyper cette piste qu’après vérification visuelle.
+- Quand une prévisualisation autorisée est disponible, ouvrir `C:\pkmn\site_pklab\experience-10-alternatives.html`, comparer les dix pistes, puis demander à l’utilisateur laquelle développer.
