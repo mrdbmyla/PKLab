@@ -92,6 +92,21 @@ class Tuto(unittest.TestCase):
         expect(page.locator("#tuto h2")).to_have_text("Ton rival sort Gobou")
         expect(page.locator("#tuto .tu-stage img")).to_have_attribute("src", "/data/tuto/jeu.png")
 
+    def test_cheat_and_keyboard_spotlights_cover_the_requested_controls(self):
+        page = self.start()
+        page.locator("#welcomeTutoBtn").click()
+        for _ in range(10):
+            page.locator("#tutoNext").click()
+        expect(page.locator("#tuto h2")).to_have_text("Utilise une triche")
+        cheat = page.locator("#tutoSpot").evaluate("(e) => [e.style.left,e.style.top,e.style.width,e.style.height]")
+        self.assertEqual(cheat, ["12px", "103px", "294px", "311px"])
+        for _ in range(2):
+            page.locator("#tutoNext").click()
+        expect(page.locator("#tuto h2")).to_have_text("Touches et manette")
+        expect(page.locator("#tuto .tu-stage img")).to_have_attribute("src", "/data/tuto/jeu.png")
+        keys = page.locator("#tutoSpot").evaluate("(e) => [e.style.left,e.style.top,e.style.width,e.style.height]")
+        self.assertEqual(keys, ["375px", "0px", "245px", "46px"])
+
     def test_next_is_never_blocked_and_arrows_work(self):
         page = self.start()
         page.locator("#welcomeTutoBtn").click()

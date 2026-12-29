@@ -28,7 +28,7 @@
                 { nav: "Fiche", title: "Ouvre la fiche technique", text: "Le bouton « Fiche » sur une bannière affiche stats, talent, nature et types.", todo: "Repère le bouton « Fiche »." },
                 { nav: "Triches", title: "Utilise une triche", text: "Dans PKLab, le panneau Triches propose des objets comme Super Bonbon. Cette visite montre où les trouver; elle n'applique rien au jeu.", todo: "Repère le Super Bonbon." },
                 { nav: "Vitesse", title: "Règle la vitesse", text: "Le curseur en haut accélère les passages lents. Cette visite ne change pas la vitesse du jeu.", todo: "Repère le curseur et le retour à ×1." },
-                { nav: "Touches", title: "Touches et manette", text: "Le bouton « ? » permet de revoir les aides clavier et manette, ainsi que les raccourcis.", todo: "Repère le bouton d'aide." },
+                { nav: "Touches", title: "Touches et manette", text: "Les raccourcis clavier sont près des boutons d'état rapide. Le bouton « ? » permet de revoir cette aide.", todo: "Repère les touches près de « Créer un état rapide »." },
                 { nav: "Fin", title: "À toi de jouer !", text: "Tu connais l'essentiel. Pour revoir ce tuto : bouton « ? » en haut de la bibliothèque.",
                   more: [["speed", "Vitesse", "Accélère les passages lents, de x1 à Max."], ["rare_candy", "Triches", "Super Bonbon, Master Ball, soin en un clic."], ["pad", "Touches et écrans", "Règle ton clavier, ta manette et l'affichage."], ["x_attack", "Historique", "Relis tes combats, tour par tour."]] }
             ]
@@ -61,7 +61,7 @@
                 { nav: "Info", title: "Open the info sheet", text: "The “Info” button on a banner shows stats, ability, nature and types.", todo: "Find the “Info” button." },
                 { nav: "Cheats", title: "Use a cheat", text: "PKLab's Cheats panel offers items such as Rare Candy. This tour shows where they are; it does not apply anything to the game.", todo: "Find Rare Candy." },
                 { nav: "Speed", title: "Set the speed", text: "The slider at the top speeds up slow parts. This tour does not change the game's speed.", todo: "Find the slider and the ×1 setting." },
-                { nav: "Controls", title: "Keyboard and gamepad", text: "The “?” button brings back keyboard and gamepad help, along with the shortcuts.", todo: "Find the Help button." },
+                { nav: "Controls", title: "Keyboard and gamepad", text: "Keyboard shortcuts are beside the quick-save buttons. The “?” button brings this help back.", todo: "Find the keys beside “Create a quick save state.”" },
                 { nav: "Done", title: "Your turn to play!", text: "You know the essentials. To see this tour again: the “?” button at the top of the library.",
                   more: [["speed", "Speed", "Speed up the slow parts, from x1 to Max."], ["rare_candy", "Cheats", "Rare Candy, Master Ball or healing in one click."], ["pad", "Controls and screens", "Set up your keyboard, gamepad and display."], ["x_attack", "History", "Read your battles again, turn by turn."]] }
             ]
@@ -94,7 +94,7 @@
                 { nav: "Ficha", title: "Abre la ficha técnica", text: "El botón «Ficha» de una banda muestra estadísticas, habilidad, naturaleza y tipos.", todo: "Encuentra el botón «Ficha»." },
                 { nav: "Trucos", title: "Usa un truco", text: "El panel Trucos de PKLab ofrece objetos como Caramelo Raro. Este recorrido muestra dónde están; no aplica nada al juego.", todo: "Encuentra Caramelo Raro." },
                 { nav: "Velocidad", title: "Ajusta la velocidad", text: "El control de arriba acelera las partes lentas. Este recorrido no cambia la velocidad del juego.", todo: "Encuentra el control y el ajuste ×1." },
-                { nav: "Controles", title: "Teclado y mando", text: "El botón «?» vuelve a mostrar la ayuda de teclado y mando, junto con los atajos.", todo: "Encuentra el botón de ayuda." },
+                { nav: "Controles", title: "Teclado y mando", text: "Los atajos de teclado están junto a los botones de estado rápido. El botón «?» vuelve a mostrar esta ayuda.", todo: "Encuentra las teclas junto a «Crear un estado rápido»." },
                 { nav: "Fin", title: "¡Te toca jugar!", text: "Ya sabes lo esencial. Para repetir el tutorial: botón «?» arriba en la biblioteca.",
                   more: [["speed", "Velocidad", "Acelera las partes lentas, de x1 a Max."], ["rare_candy", "Trucos", "Caramelo Raro, Master Ball o curación en un clic."], ["pad", "Controles y pantallas", "Ajusta tu teclado, tu mando y la imagen."], ["x_attack", "Historial", "Repasa tus combates, turno a turno."]] }
             ]
@@ -112,9 +112,9 @@
         ["biblio", 26, 76, 312, 96, 366, 200],
         ["jeu", 330, 60, 210, 319, 570, 210],
         ["jeu", 486, 109, 46, 22, 570, 80],
-        ["jeu", 160, 314, 125, 87, 320, 300],
+        ["jeu", 12, 103, 294, 311, 320, 300],
         ["jeu", 1237, 2, 360, 46, 900, 76],
-        ["biblio", 1436, 16, 42, 42, 1020, 80],
+        ["jeu", 375, 0, 245, 46, 900, 76],
         ["biblio", 1436, 16, 42, 42, 600, 300]
     ];
     const nb = text => (text || "").replace(/« /g, "«\u00a0").replace(/ ([»?!:;%])/g, "\u00a0$1");
