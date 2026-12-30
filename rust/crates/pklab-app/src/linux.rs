@@ -1,11 +1,12 @@
 use crate::app::App;
 use crate::stage::{cut, grid, pieces, turned, Area, Stage, Wanted};
 use gtk::gdk::{self, EventMask, ModifierType};
-use gtk::glib::{ControlFlow, Propagation};
+use gtk::gio;
+use gtk::glib::{markup_escape_text, ControlFlow, Propagation, Variant};
 use gtk::prelude::*;
 use pklab_play::Image;
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -16,6 +17,8 @@ use wry::{WebView, WebViewExtUnix};
 pub const NO_MENU: &str = "addEventListener('contextmenu', event => event.preventDefault());";
 const SHIFT: u16 = 0x10;
 const F1: u16 = 0x70;
+const NOTICE_LASTS: i32 = 15_000;
+const NOTICE_WAIT: i32 = 2_000;
 const SETTLING: Duration = Duration::from_secs(1);
 
 pub fn message(text: &str) {
@@ -23,6 +26,42 @@ pub fn message(text: &str) {
     if gtk::init().is_ok() {
         dialogs::tell(None, text);
     }
+}
+
+fn notice(title: &str, body: &str) -> Variant {
+    let hints: HashMap<String, Variant> = HashMap::new();
+    let body = markup_escape_text(body);
+    let actions: Vec<String> = vec![];
+    let body = body.as_str();
+    (
+        "PKLab",
+        0_u32,
+        "pklab",
+        title,
+        body,
+        actions,
+        hints,
+        NOTICE_LASTS,
+    )
+        .to_variant()
+}
+
+pub fn notify(title: &str, body: &str) -> bool {
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE);
+    let shown = bus.and_then(|bus| {
+        bus.call_sync(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            "org.freedesktop.Notifications",
+            "Notify",
+            Some(&notice(title, body)),
+            None,
+            gio::DBusCallFlags::NONE,
+            NOTICE_WAIT,
+            gio::Cancellable::NONE,
+        )
+    });
+    shown.is_ok()
 }
 
 pub mod dialogs {
@@ -471,7 +510,7 @@ impl Canvas {
 
 #[cfg(test)]
 mod tests {
-    use super::code;
+    use super::{code, notice};
     use gtk::gdk::keys::constants as k;
 
     #[test]
@@ -492,5 +531,14 @@ mod tests {
             assert_eq!(code(key), Some(number));
         }
         assert_eq!(code(k::eacute), None);
+    }
+
+    #[test]
+    fn a_notice_follows_the_desktop_standard_and_hides_no_markup() {
+        let notice = notice("Shiny !", "<b>Léa</b> & Bob");
+        assert_eq!(notice.type_().as_str(), "(susssasa{sv}i)");
+        assert_eq!(notice.child_value(3).str(), Some("Shiny !"));
+        let body = notice.child_value(4);
+        assert_eq!(body.str(), Some("&lt;b&gt;Léa&lt;/b&gt; &amp; Bob"));
     }
 }

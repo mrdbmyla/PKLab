@@ -18,6 +18,7 @@ use pklab_play::live::Glance;
 use pklab_play::{Core, Guest, Sight};
 use pklab_wire::clock::monotonic;
 use std::collections::{BTreeSet, VecDeque};
+#[cfg(windows)]
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -119,21 +120,44 @@ struct Tools {
     souls: Toasts<Font>,
 }
 
+#[cfg(windows)]
 fn font_file(name: &str) -> Option<Vec<u8>> {
     let folder = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
     std::fs::read(Path::new(&folder).join("Fonts").join(name)).ok()
 }
 
+#[cfg(not(windows))]
+const LETTERING: &[u8] = include_bytes!("../../../../data/fonts/HankenGrotesk-Variable.ttf");
+#[cfg(not(windows))]
+const SYMBOLS: &[u8] = include_bytes!("../fonts/DejaVuSans.ttf");
+
+pub(crate) fn name_font() -> Option<Font> {
+    #[cfg(windows)]
+    return Font::new(&[&font_file("tahoma.ttf")?], 11);
+    #[cfg(not(windows))]
+    Font::new(&[LETTERING, SYMBOLS], 11)
+}
+
 fn tools() -> Option<Tools> {
-    let (plain, bold) = (font_file("tahoma.ttf")?, font_file("tahomabd.ttf")?);
-    let symbols = font_file("seguisym.ttf");
-    let regular: Vec<&[u8]> = [Some(&plain), symbols.as_ref()]
+    #[cfg(windows)]
+    let (plain, bold, symbols) = (
+        font_file("tahoma.ttf")?,
+        font_file("tahomabd.ttf")?,
+        font_file("seguisym.ttf"),
+    );
+    #[cfg(windows)]
+    let regular: Vec<&[u8]> = [Some(plain.as_slice()), symbols.as_deref()]
         .into_iter()
         .flatten()
-        .map(Vec::as_slice)
         .collect();
+    #[cfg(not(windows))]
+    let regular = [LETTERING, SYMBOLS];
+    #[cfg(windows)]
+    let bold = bold.as_slice();
+    #[cfg(not(windows))]
+    let bold = LETTERING;
     Some(Tools {
-        view: DialogueView::new(Fonts::new(&regular, &[&bold])?),
+        view: DialogueView::new(Fonts::new(&regular, &[bold])?),
         label: Font::new(&regular, 11)?,
         chats: Toasts::new(Font::new(&regular, 11)?, CHAT_LASTS),
         souls: Toasts::new(Font::new(&regular, 11)?, SOUL_LASTS),
@@ -515,12 +539,8 @@ impl Herald {
     }
 
     pub fn new(stage: &Arc<Stage>, deck: &Arc<Deck>, glance: &Glance) -> Self {
-        let (names, souls) = font_file("tahoma.ttf").map_or((None, None), |plain| {
-            (
-                Font::new(&[&plain], 11),
-                Font::new(&[&plain], 11).map(|font| Toasts::new(font, SOUL_LASTS)),
-            )
-        });
+        let names = name_font();
+        let souls = name_font().map(|font| Toasts::new(font, SOUL_LASTS));
         Self {
             stage: Arc::clone(stage),
             deck: Arc::clone(deck),
@@ -569,11 +589,19 @@ impl Drop for Parley {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use pklab_net::client::Transport;
     use pklab_wire::value::Dict;
+
+    #[test]
+    fn coop_fonts_cover_localized_dialogue_and_chat() {
+        let tools = tools().expect("dialogue, chat and Soul Link fonts");
+        assert!(tools.label.covers("Échange d’œufs… ¿Qué tal? ¡Sí! × ₽"));
+        #[cfg(not(windows))]
+        assert!(tools.label.covers("▏✦♂♀♥"));
+    }
 
     #[test]
     fn name_anchor_stays_over_the_avatar_when_the_camera_is_rolled() {
@@ -635,7 +663,9 @@ mod tests {
                 parley,
                 partners: vec![partner],
             };
+            let start = std::time::Instant::now();
             while scene.parley.tools.is_none() {
+                assert!(start.elapsed() < std::time::Duration::from_secs(10));
                 scene.is_drawn(false);
             }
             scene

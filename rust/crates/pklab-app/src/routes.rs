@@ -296,9 +296,6 @@ fn start(
         if known.is_none() {
             return refused("Session coopérative invalide");
         }
-        if !cfg!(windows) {
-            return refused("La coop exige Windows");
-        }
         match coop::identity(rom) {
             Err(error) => return refused(&error.to_string()),
             Ok((_, needed)) if needed != engine => return refused("coop_incompatible_rom"),

@@ -22,6 +22,8 @@ pub enum Wish {
     Say(String),
     Choose(String, Sender<Option<bool>>),
     Arrange,
+    #[cfg(not(windows))]
+    Attract,
     Reload,
     Close,
 }
@@ -105,8 +107,14 @@ impl Desktop for Arc<Shell> {
     }
 
     #[cfg(not(windows))]
-    fn notify(&self, _title: &str, _body: &str) -> bool {
-        false
+    fn attract(&self) {
+        self.wish(Wish::Attract);
+    }
+
+    #[cfg(not(windows))]
+    fn notify(&self, title: &str, body: &str) -> bool {
+        self.attract();
+        crate::linux::notify(title, body)
     }
 }
 
@@ -192,6 +200,10 @@ fn grant(window: &Window, app: &App, wish: Wish) -> bool {
         Wish::Say(text) => dialogs::say(window, &text),
         Wish::Choose(text, to) => {
             let _ = to.send(dialogs::choose(window, app, &text));
+        }
+        #[cfg(not(windows))]
+        Wish::Attract => {
+            window.request_user_attention(Some(tao::window::UserAttentionType::Informational));
         }
         Wish::Arrange | Wish::Reload => {}
         Wish::Close => return true,

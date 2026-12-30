@@ -287,10 +287,7 @@ struct Names(Option<Font>);
 
 impl Names {
     fn open() -> Self {
-        let folder = std::env::var_os("WINDIR").unwrap_or_else(|| "C:\\Windows".into());
-        let file = Path::new(&folder).join("Fonts").join("tahoma.ttf");
-        let file = std::fs::read(file).ok();
-        Self(file.and_then(|file| Font::new(&[&file], 11)))
+        Self(crate::parley::name_font())
     }
 
     fn draw(&self, partner: &Partner) -> Sprite {
@@ -668,6 +665,17 @@ fn state(social: &SocialClient, session: &str) -> Result<Dict> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coop_fonts_draw_partner_names() {
+        let names = Names::open();
+        let partner = Partner {
+            nickname: "Éloïse".into(),
+            ..Partner::default()
+        };
+        let sprite = names.draw(&partner);
+        assert!(sprite.width > 1 && sprite.height > 1);
+    }
 
     #[test]
     fn ctr_name_requires_a_joined_far_peer() {

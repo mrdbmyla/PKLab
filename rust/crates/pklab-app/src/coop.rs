@@ -174,12 +174,8 @@ fn menu(app: &App, data: &Value) -> Outcome<Result<Dict>> {
     let Some(action) = text(data, "action") else {
         return Ok(refuse("invalid"));
     };
-    let none = || Wire::from(Vec::<Wire>::new());
     Ok(match action {
         "collision" => collision(app, data),
-        _ if !cfg!(windows) => Ok(Dict::new()
-            .with("available", false)
-            .with("sessions", none())),
         "talk" => {
             let deck = app.live.deck();
             Ok(deck.map_or_else(Dict::new, |deck| deck.take_call()))

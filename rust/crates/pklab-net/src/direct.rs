@@ -59,20 +59,34 @@ fn host_name() -> String {
         .unwrap_or_default()
 }
 
-pub fn direct_address() -> Ipv4Addr {
-    let found = (host_name().as_str(), 0u16)
-        .to_socket_addrs()
-        .into_iter()
-        .flatten()
-        .find_map(|address| match address.ip() {
-            IpAddr::V4(address)
-                if is_private(address) && !address.is_loopback() && !address.is_link_local() =>
-            {
-                Some(address)
-            }
-            _ => None,
-        });
+fn local(address: SocketAddr) -> Option<Ipv4Addr> {
+    match address.ip() {
+        IpAddr::V4(address)
+            if is_private(address)
+                && !address.is_loopback()
+                && !address.is_link_local()
+                && !address.is_unspecified() =>
+        {
+            Some(address)
+        }
+        _ => None,
+    }
+}
+
+fn routed() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    local(socket.local_addr().ok()?)
+}
+
+fn address_of(name: &str) -> Ipv4Addr {
+    let named = (name, 0u16).to_socket_addrs().into_iter().flatten();
+    let found = { named }.find_map(local).or_else(routed);
     found.unwrap_or(Ipv4Addr::LOCALHOST)
+}
+
+pub fn direct_address() -> Ipv4Addr {
+    address_of(&host_name())
 }
 
 fn values_of(pose: Option<&Pose>) -> ([i32; 4], u8) {
@@ -645,6 +659,14 @@ mod tests {
     use proptest::prelude::*;
 
     const SESSION: &str = "00112233445566778899aabbccddeeff";
+
+    #[test]
+    fn a_name_on_the_loopback_still_gives_the_network_address() {
+        assert_eq!(
+            address_of("localhost"),
+            routed().unwrap_or(Ipv4Addr::LOCALHOST)
+        );
+    }
 
     #[test]
     fn a_sequence_never_goes_back() {
