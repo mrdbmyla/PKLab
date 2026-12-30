@@ -1,14 +1,15 @@
 # PKLab — relais du 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — refonte des 30 directions visuelles
-- Après rejet explicite de la planche précédente, remplacement complet de `C:\pkmn\site_pklab\experience-30.html`; aucune page publique, autre maquette ou autre fichier produit modifié.
-- Nouvelle structure : 30 premiers écrans pleine taille empilés, index et navigation de planche; directions et compositions réécrites, pas un recoloriage des vignettes antérieures.
-- Pistes (noms/références consignés dans les légendes du HTML) : Alphabet machine/Stedelijk; Stratifié/Memphis; Compté à la main/Dear Data; Page blanche/Brodovitch; Acide/Designers Republic; Photocopie/Sniffin’ Glue; Grand bazar/Donki; Bloc à bloc/Messenger; Bleu unique/Yves Klein; Couloir rapide/Lando Norris; Aluminium/teenage engineering; Partition libre/Cardew; Grande gueule/Tomaszewski; Ligne d’horizon/Kenya Hara; Étui déplié/Geigy; Paquebot/Cassandre; Fillmore/Wes Wilson; Courbes de niveau/swisstopo; Deux encres/Hato Press; Salle verte/Rijksmuseum; Aqua 2006/Frutiger Aero; Index brut/Brutalist Websites; Petit objet/Think Small; Largeur variable/Exat; Pièces emboîtées/Enzo Mari; Enseigne du désert/Neon Museum; Béton banché/Barbican; Pavillons/Code international des signaux; Alphabet plastique/Vasarely; Figures noires/Exékias.
-- Contrôles finaux : 30 articles et IDs uniques; 42 images avec alt; 23 ressources image/SVG locales; cibles locales/fragments valides; JavaScript validé par Node. Suite `python -B -m unittest discover -s tests -q` : 813 tests, 0 échec, 1 ignoré.
-- Détecteur Impeccable exécuté une fois; corrections manuelles postérieures non rescannées. Restent signalées : 2 alertes de contraste direction 28, 15 alertes de marges serrées (compositions fond perdu en partie intentionnelles), 5 effets intentionnels.
-- Aucun navigateur/aperçu lancé (interdit). Rendu, responsive réel, cadrage et interactions visuelles : NON vérifiés. Polices Google Fonts distantes : apparence typographique dégradée hors connexion.
-- Cette planche locale est non commitée/non publiée. Le précédent relais documentaire `8a7e855`/`f08043b` concernait l’ancienne planche et est dépassé.
+## Dernière étape — accueil bleu nuit, inspiration Store
+- Refonte locale des trois pages d’accueil : `site_pklab\index.html`, `site_pklab\fr\index.html`, `site_pklab\es\index.html`, à la demande de l’utilisateur. Inspiration : navigation claire, collections à parcourir et mise en scène éditoriale de l’Apple Store; aucun texte/visuel Apple repris.
+- Ajout de `site_pklab\css\home.css`, chargé seulement par les accueils; `site_pklab\DESIGN.md` consigne le nouveau système. Brief interne : `site_pklab\.impeccable\surfaces\index-html.md`.
+- Les pages d’aide, `site_pklab\css\site.css`, `site_pklab\js\site.js`, `PRODUCT.md` et `experience-30.html` n’ont pas été modifiés. Pas de publication ni de déploiement.
+- Style nuit bleu, nav compacte et téléchargement persistant, capture large, rail de 11 onglets avec aperçu réel, démonstration existante, jeux par console, second rail éditorial, étapes/aide, FAQ et téléchargement final. Flèches des rails gérées par script inline; défilement natif au toucher/clavier.
+- Vérification statique finale indépendante : 3 HTML, IDs uniques (37/39/39), 30 images chacune avec attribut alt, 11 onglets, 9 FAQ, chemins locaux et ancres résolus; script inline parsé par Node. Suite PKLab avant changement : 813 tests, 0 échec, 1 ignoré.
+- Impeccable lancé une fois : alertes initiales d’interlignage et de marge corrigées ensuite; pas de second passage. Contrastes ont été calculés statiquement par l’agent (minimum annoncé 4,8:1), pas mesurés sur rendu.
+- Aucun aperçu navigateur/serveur lancé. Aspect, responsive, cadrage, comportement visuel des rails et interactions navigateur : NON vérifiés.
+- Limitation visuelle connue des captures existantes : étagère DS montre 8 vignettes pour 9 titres (la dernière montre « Resume » à la place de Platine); 3DS montre 7 vignettes pour 8 titres. Les listes textuelles restent complètes et factuelles.
 
 ## Tranche en cours
 - Aucune.
@@ -23,8 +24,9 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Aucun.
 
 ## Problèmes ouverts
-- Qualité visuelle non confirmée dans un rendu réel; corriger seulement après aperçu explicitement autorisé.
-- Contrastes et marges des directions 28 et fond perdu à réexaminer visuellement; les corrections après Impeccable n’ont pas été rescannées.
+- Rendu visuel, responsive et interactions non vérifiés, conformément à l’interdiction d’aperçu local.
+- Le détecteur Impeccable n’a pas été relancé après ses corrections.
+- Revoir les vignettes de l’étagère DS/3DS uniquement si de meilleures captures réelles existent; ne pas fabriquer de jaquettes.
 
 ## Prochaine étape
-- Attendre le retour de l’utilisateur sur ces 30 directions. Ne pas lancer d’aperçu local ni publier sans autorisation explicite.
+- Attendre le retour de l’utilisateur; si aperçu local autorisé, vérifier large/étroit, rails, menu, carrousel, démo et contraste avant de publier.
