@@ -69,9 +69,10 @@ h1, h2, h3 { font-family: var(--title); line-height: 1.04; letter-spacing: -.035
 .carte-hero img.on { animation: settle 4.4s ease-out both; }
 @keyframes settle { from { transform: scale(1.035); } to { transform: scale(1); } }
 .carte-hero figcaption { position: absolute; right: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 5px 10px; background: var(--indigo-deep); color: var(--white); font-size: 13px; font-weight: 700; }
-.essai { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--indigo); font-weight: 700; }
-.essai .mot { font-family: var(--title); font-size: 20px; font-weight: 700; }
-.essai .crayon { width: 76px; height: 46px; overflow: visible; }
+.essai { display: inline-flex; min-height: 60px; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; border: 1px solid #9aa8c2; border-radius: 99px; padding: 8px 20px; background: var(--water); box-shadow: 0 8px 18px -12px #18264f80; color: var(--indigo-deep); font-weight: 700; text-decoration: none; transition: background-color .18s ease, transform .18s ease; }
+.essai:hover { background: #fff; transform: translateY(-2px); }
+.essai .mot { font-family: var(--title); font-size: clamp(24px, 2.4vw, 32px); font-weight: 700; line-height: 1.1; }
+.essai .crayon { width: 88px; height: 54px; overflow: visible; }
 .essai .crayon path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.4; }
 .essai .eclats, .essai .souligne { display: none; }
 .hero .btn.fonce { background: var(--indigo-deep); color: var(--white); }
@@ -293,7 +294,7 @@ ol.pas li::before { display: grid; width: 28px; height: 28px; place-items: cente
   .hero { padding: 38px 0 44px; }
   .hero h1 { max-width: none; font-size: clamp(48px, 10vw, 76px); }
   .vitrine { width: 100%; }
-  .essai { display: none; }
+  .essai { display: inline-flex; width: 100%; margin-top: 14px; }
   .hero .bas { padding-top: 0; }
   .hero .actions { margin-top: 18px; }
   .scene { height: auto; perspective: none; }
