@@ -15,11 +15,14 @@ use crate::linux::dialogs;
 
 const QUIET: &str = include_str!("window.js");
 const PANEL: &str = include_str!("panel.js");
+#[cfg(not(windows))]
+const ZOOM: &str = include_str!("zoom.js");
 
 pub enum Wish {
     Open(Ask, Sender<Option<String>>),
     Save(Ask, Sender<Option<String>>),
     Say(String),
+    Zoom(f64),
     Choose(String, Sender<Option<bool>>),
     Arrange,
     #[cfg(not(windows))]
@@ -187,6 +190,15 @@ fn may_leave(window: &Window, app: &App) -> bool {
     }
 }
 
+fn zoom_scale(message: &str) -> Option<f64> {
+    let scale = message.strip_prefix("pklab:zoom:")?.parse::<f64>().ok()?;
+    (scale.is_finite() && (0.5..=2.0).contains(&scale)).then_some(scale)
+}
+
+fn ipc_wish(message: String) -> Wish {
+    zoom_scale(&message).map_or_else(|| Wish::Say(message), Wish::Zoom)
+}
+
 fn grant(window: &Window, app: &App, wish: Wish) -> bool {
     match wish {
         Wish::Open(ask, to) => {
@@ -205,6 +217,7 @@ fn grant(window: &Window, app: &App, wish: Wish) -> bool {
         Wish::Attract => {
             window.request_user_attention(Some(tao::window::UserAttentionType::Informational));
         }
+        Wish::Zoom(_) => {}
         Wish::Arrange | Wish::Reload => {}
         Wish::Close => return true,
     }
@@ -245,8 +258,10 @@ fn view(
             NewWindowResponse::Deny
         })
         .with_ipc_handler(move |request| {
-            let _ = proxy.send_event(Wish::Say(request.body().clone()));
+            let _ = proxy.send_event(ipc_wish(request.body().clone()));
         });
+    #[cfg(not(windows))]
+    let builder = builder.with_initialization_script_for_main_only(ZOOM, true);
     #[cfg(windows)]
     {
         use wry::WebViewBuilderExtWindows;
@@ -378,6 +393,14 @@ pub fn run(
                 }
                 false
             }
+            Event::UserEvent(Wish::Zoom(scale)) => {
+                if let Some((view, _)) = &shown {
+                    if let Err(error) = view.zoom(scale) {
+                        app.log.ignored(&error);
+                    }
+                }
+                false
+            }
             Event::UserEvent(wish) => grant(&window, &app, wish),
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -399,10 +422,20 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
-    use super::frame_builder;
+    use super::{frame_builder, ipc_wish, zoom_scale, Wish};
 
     #[test]
     fn window_starts_maximized_on_every_platform() {
         assert!(frame_builder("PKLab".into()).window.maximized);
+    }
+
+    #[test]
+    fn zoom_requests_are_limited_to_supported_levels() {
+        assert_eq!(zoom_scale("pklab:zoom:1.1"), Some(1.1));
+        assert_eq!(zoom_scale("pklab:zoom:0.4"), None);
+        assert_eq!(zoom_scale("pklab:zoom:2.1"), None);
+        assert_eq!(zoom_scale("alert"), None);
+        assert!(matches!(ipc_wish("pklab:zoom:1.5".into()), Wish::Zoom(1.5)));
+        assert!(matches!(ipc_wish("not a zoom".into()), Wish::Say(_)));
     }
 }
