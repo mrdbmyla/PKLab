@@ -2,7 +2,7 @@
 Source : `C:\pkmn`; dépôt : `C:\pkmn\github`. Répondre en français.
 
 ## Dernière étape — fusion de main et corrections vérifiées
-- Fusion sans réécriture de `origin/main` (commit distant `e2a6f8b`) dans les 374 commits locaux; merge `7e39f68`. `origin/main` est ancêtre de `main`; branche locale en avance de 376 commits, aucun retard.
+- Fusion sans réécriture de `origin/main` (commit distant `e2a6f8b`) dans les 374 commits locaux; merge `7e39f68`. Fusion et corrections poussées sans force; `main` et `origin/main` étaient identiques au dernier contrôle.
 - Commit `8fc7b29` limite `Game::position` aux jeux dont l’adresse de position est vérifiée (Y, OR, S, US). Les variantes X, AS, M et UM restent non prises en charge; le test ciblé passe.
 - Accueil EN/FR/ES : hash VirusTotal v1.1.0 officiel conservé, aucune détection non confirmée annoncée, CTA de démo agrandi, images Friends/Co-op/Soul Link distinctes. `docs/DESIGN.md` correspond au thème fusionné.
 - Visuels desktop/mobile des trois langues relus; Impeccable `detect` = `[]`; vérifications statiques et `git diff --check` propres.
@@ -24,8 +24,8 @@ Aucune.
 - Aucun exe construit pendant cette étape. Exe antérieur : `_3dstest\rust_exe_115z\PKLab.exe`, SHA-256 `6ce822a75445...`, déjà envoyé.
 
 ## Publication et problèmes ouverts
-- Push non forcé effectué; `git ls-remote origin refs/heads/main` a confirmé le SHA `2e81bbbb3951d614f7c926e69a01f221b5ab51a7`, identique au `main` local à cette vérification.
-- Pour ce SHA, GitHub Actions `Tests` était en cours et `pages build and deployment` en file d’attente; conclusions non encore vérifiées.
+- Push non forcé effectué; dernier SHA confirmé par `git ls-remote origin refs/heads/main` : `daf29cf31528c2b84926bfea8d8d793d28fe2bfc`, identique au `main` local à cette vérification.
+- Pour ce SHA, GitHub Actions `Tests` et `pages build and deployment` étaient en cours; conclusions non encore vérifiées.
 - Le rendu iframe en contexte HTTP/public reste non vérifié. Le job Rust/Linux n’a pas été exécuté localement.
 
 ## Prochaine étape précise
