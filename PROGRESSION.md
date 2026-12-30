@@ -1,19 +1,19 @@
 # PKLab - relais du 30/12/2026
 Source: `C:\pkmn`; depot: `C:\pkmn\github`. Repondre en francais. Aucun push ni release.
 
-## Derniere etape - diagnostic focus manette Linux
-- Aucun code `pads*` modifié : impossible de vérifier qu'un agent SDL3 n'est plus actif; aucun worktree additionnel et dépôt sans modifications locales observés, mais cela ne prouve pas l'absence d'une session active.
-- Écart confirmé par lecture : `pads/native.rs::Reader::read` (Gilrs, Linux) transmet les boutons tenus sans consulter le focus; `pads/sdl.rs::Reader::read` (SDL3, Windows) vide les entrées quand `in_front()` est faux et supprime aussi les raccourcis au retour au premier plan. `PadDesk::mask` ne filtre pas le focus, seuls les raccourcis utilisent `Stage::shortcut_focus`.
-- Docs consultées : gilrs 0.11.2 et Tao 0.38.0; le focus du widget GTK n'est pas à lui seul une preuve que la fenêtre de premier plan est PKLab. `GtkWindow::is_active` existe, mais il faut établir un indicateur sûr pour le thread des pads et un test avant tout correctif.
-- Vérifications de l'étape précédente inchangées : Python 813 réussis, 0 échec, 1 ignoré; les fichiers de tests et Rust sont intacts. NON testé en jeu/Linux réel.
-- Prochaine action : coordonner explicitement la fin du chantier SDL3; ensuite concevoir un test de perte/retour de focus et modifier en tranche coordonnée `pads.rs`, `pads/native.rs` et l'intégration GTK de `linux.rs`.
+## Derniere etape - focus manette Linux
+- Commit local `2ea29e2`: la fenêtre Tao fournit l'état initial et les événements `Focused`; `Stage` le partage avec le thread pads. Les masques manette sont à zéro hors focus et les raccourcis sont aussi bloqués. Aucun changement dans `pads/native.rs` ni `pads/sdl.rs`.
+- Tests: Linux conteneur `pklab-app --lib` 58/58, `cargo clippy --workspace --all-targets -D warnings` et fmt OK; Windows `pklab-app --lib` 55/55. Python: 813 réussis, 0 échec, 1 ignoré.
+- NON vérifié: vraie fenêtre WebKitGTK/Wayland/X11, manette physique et comportement en jeu; pas de build AppImage ni de test Rust workspace complet.
+- Coordination SDL3: status git propre avant commit, empreintes source/dépôt identiques et aucun worktree additionnel listé; les sessions actives ne sont pas consultables par les outils disponibles. La demande « continue » a été suivie; rester vigilant au prochain changement partagé.
+- Prochaine étape: valider l'aller-retour de focus dans une session Linux graphique avec une manette, puis lancer la suite Rust workspace séquentielle.
 
 ## Etape precedente - zoom Linux et politique CPU
-- Commit local `b269722`: Wry ne prend pas en charge les raccourcis natifs zoom sur Linux; `zoom.js` les implémente avec Ctrl+plus/moins/0 et Ctrl+molette via `WebView::zoom`, échelle 50–200 %, mémorisée dans le profil WebView. Le message IPC est validé côté Rust. Aucun fichier manette SDL3 modifié.
+- Commit local `b269722`: Wry ne prend pas en charge les raccourcis natifs zoom sur Linux; `zoom.js` les implémente avec Ctrl+plus/moins/0 et Ctrl+molette via `WebView::zoom`, échelle 50–200 %, mémorisée dans le profil WebView. Le message IPC est validé côté Rust.
 - L'optimisation `fast_cores` est propre à Windows (efficiency class + power throttling). Pas de pinning Linux ajouté: `sched_setaffinity` est par thread et l'affinité réelle peut être réduite par les cgroups; le planificateur garde sa politique.
 - Vérifié: Linux `pklab-app --lib` 57/57, clippy workspace et fmt OK; Windows 54/54 et `cargo check -p pklab-app` OK. Playwright `tests/playwright_rust_zoom.py` et pyflakes OK. Python suite: 813 réussis, 0 échec, 1 ignoré.
 - NON vérifié: zoom réel dans WebKitGTK/une fenêtre Linux; le test Playwright vérifie les événements et les messages IPC simulés, pas le rendu natif. AppImage non reconstruite. La suite workspace Rust n'est pas entièrement verte: le test coop 3DS intermittent passe seul, mais a échoué deux fois dans le workspace complet.
-- Prochaine action: coordonner le chantier SDL3 avant d'inspecter/modifier le focus manette Linux; ne pas éditer `rust/crates/pklab-app/src/pads*` tant que le chevauchement n'est pas levé.
+- Prochaine action: focus manette repris dans le commit `2ea29e2`; vérifier avec une fenêtre Linux réelle.
 
 ## Etape precedente - maximisation Linux
 - Commit local `d1fafb3`: la fenetre demande maintenant l'etat maximise sur tous les OS au lieu de Windows seul; test du `WindowBuilder` ajoute. Aucun changement SDL3.
@@ -36,8 +36,8 @@ Source: `C:\pkmn`; depot: `C:\pkmn\github`. Repondre en francais. Aucun push ni 
 - Source verifiee: `rust/crates/pklab-play/src/cartridge.rs` ouvre les coeurs `pklab-emu` GB/GBA/DS/3DS; `play.rs::engine_of` garde les anciens identifiants pour compatibilite interne. Pages site locales hors depot; aucun push.
 
 ## Etat code et relais
-- Commits locaux recents: `b269722`, `d1fafb3`, `9bbae1c`, `2015025`, `b86487d`, `fcfa812` (parite Linux), `3656376` (manettes SDL3/Game Bar), `21b5f78` (demo accueil), `521c0b9` (coop 3DS). Aucune publication.
+- Commits locaux recents: `2ea29e2`, `b8761cb`, `b269722`, `d1fafb3`, `9bbae1c`, `2015025`, `b86487d`, `fcfa812` (parite Linux), `3656376` (manettes SDL3/Game Bar), `21b5f78` (demo accueil), `521c0b9` (coop 3DS). Aucune publication.
 - Build Windows de la tranche manettes: `_3dstest\rust_exe_115z\PKLab.exe`, SHA-256 `6ce822a75445...`, envoye; physique Bluetooth/Game Bar NON verifie.
 - Travail a preserver: SDL3 dans `C:\pkmn\rust`; `rust_miroir\rust\crates\pklab-app\src\routes.rs`; correctif natif melonDS dans `app\app.py`, `app\shiny4.py`, `app\PKLab.spec`, `app\melonds_runtime.py`, `app\melonDS-1.1-state-rom.patch`, `app\melonds_bundle\melonds_guard.zip`. Ne pas toucher sans demande.
 - Tranche RED: aucune. Exes construits pour cette etape: aucun. Probleme site ouvert: captures contenant des noms/chemins personnels, a reexaminer avant publication.
-- Prochaine etape precise: coordonner la fin du chantier SDL3 avant toute modification des fichiers `pads*`.
+- Prochaine etape precise: tester la perte et la reprise de focus avec une manette sous Linux graphique, puis suite Rust workspace sequentielle.
