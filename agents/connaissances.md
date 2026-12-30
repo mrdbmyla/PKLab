@@ -2,6 +2,7 @@
 Une ligne par leçon : constat → solution, avec la date. Générales (Windows, SSH, PyInstaller) : `C:\Users\xKiiN\.config\opencode\CONNAISSANCES.md`.
 - Playwright PKLab (29/12/2026) : `tests/playwright_tuto.py` importe `playwright_library` comme module direct; les tests ciblés doivent tourner depuis `C:\pkmn\tests`, sinon le lancement depuis la racine échoue à l'import.
 - HTML multilingue et PowerShell (30/12/2026) : une chaîne Unicode passée via un script PowerShell peut arriver en Python altérée (`é` devient `?`); pour les petits scripts de réécriture, coder les caractères non ASCII avec des échappements `\u` et vérifier le rendu UTF-8 ainsi que les fins de ligne avant/après.
+- Tests Rust Linux isolés (30/12/2026) : les tests d’API résolvent `pklab.html` en remontant depuis `CARGO_MANIFEST_DIR`; monter seulement `rust/` et `data/` dans Docker produit des échecs en cascade. Monter aussi `app/` et `pklab.html` comme dans le banc validé. Les versions rustfmt 1.11.0-stable du conteneur et de Windows ont différé sur la mise en forme d’une chaîne d’itérateurs; préférer une liaison intermédiaire simple pour obtenir un `fmt --check` vert sur les deux.
 - Barre d’état rapide (29/12/2026) : un badge `kbd` en position absolue chevauche le libellé français à deux lignes (7 px mesurés). Mettre libellé et raccourci dans le flux flex vertical normal; garder le texte sur une ligne, laisser la largeur intrinsèque aux boutons et valider FR/EN/ES aux largeurs 900–1920 px dans Chromium.
 
 ## Tests en émulateur / exe

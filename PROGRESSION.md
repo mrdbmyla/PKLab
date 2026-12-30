@@ -1,6 +1,13 @@
 # PKLab — relais du 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
+## Dernière étape — parité Linux (30/12/2026)
+- Corrigé `rust/crates/pklab-app/src/paths.rs` : les dossiers de ROM rapides lisent `XDG_CONFIG_HOME/user-dirs.dirs`, respectent les chemins localisés absolus et gardent les noms anglais en repli.
+- Corrigé `rust/crates/pklab-app/src/desktop.rs` : l’URI `file://` de révélation encode espace, `#`, `%`, `?`, apostrophe, guillemet, barre oblique inverse et UTF-8.
+- Vérifié sous Linux en conteneur isolé : fmt 0, clippy 0, suite Rust 879 réussis, 0 échec, 27 ignorés. Windows : fmt OK et test URI ciblé 1/1. Python au début : 813 réussis, 0 échec, 1 ignoré.
+- Commit local `fcfa812` (code + `rust/PORTAGE.md`), aucun push. NON testé : fenêtre et gestionnaire de fichiers réels sous Linux; aucun essai AppImage après ces deux changements.
+- Prochaine tranche : proxy système Linux et emplacements de sockets Discord Snap/Vesktop; garder les fichiers de manette SDL3 intacts. Puis traiter focus manette, zoom, maximisation et accélération 3DS.
+
 ## Dernière étape — manettes Windows et Game Bar (30/12/2026)
 - Commits locaux : `3656376` (SDL3/prise en charge des manettes et réglage Game Bar), `2061c99` (normalisation de licence, ensuite réparée), `f1129e3` (restauration exacte de la licence depuis le parent).
 - Vérifié : `cargo.py check` (fmt, clippy, tests Rust), `cargo.py test --quiet --locked` et 813 tests Python (1 ignoré), tous sans échec. Test Windows ciblé du registre réussi. Dans un banc cloné sous `exe2m` : `page_fen.py playwright_library` = 7 essais, 0 échec/erreur/ignoré; 441 réponses, 87 fichiers, aucun absent. `demandes_fen.py rf` = `ok: True`, `FIRERED` détecté, pop-up Nature ouvert puis jeu restauré, aucune erreur de page. Le registre HKCU a été relu à `0`.
@@ -56,4 +63,4 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Revoir les vignettes de l’étagère DS/3DS uniquement si de meilleures captures réelles existent; ne pas fabriquer de jaquettes.
 
 ## Prochaine étape
-- Retour de l’utilisateur sur la démo; avant publication, copier aussi `site_pklab\app`, `js\demo-app.js` et `assets\demo\route101.png` vers `github\docs`.
+- Continuer la parité Linux dans `rust/crates/pklab-net/src/net.rs` et `rust/crates/pklab-app/src/discord.rs` (proxy système et sockets Snap/Vesktop), sans toucher aux fichiers de manette SDL3.
