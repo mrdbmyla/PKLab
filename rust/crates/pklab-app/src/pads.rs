@@ -100,8 +100,8 @@ impl PadDesk {
         held(&self.listened).is_some_and(|since| since.elapsed() < LISTENED)
     }
 
-    fn mask(&self, inputs: &Held) -> u32 {
-        if self.listening() {
+    fn mask(&self, inputs: &Held, focused: bool) -> u32 {
+        if self.listening() || !focused {
             return 0;
         }
         let buttons = held(&self.bound);
@@ -173,7 +173,7 @@ impl Pads {
                         now.pads.push(pad.name);
                     }
                 }
-                let mask = desk.mask(&now.held);
+                let mask = desk.mask(&now.held, stage.window_focused());
                 if !frame.fresh {
                     for wanted in desk.actions_pressed(&now.held, &before, stage.shortcut_focus()) {
                         stage.wish(wanted);
@@ -222,14 +222,28 @@ mod tests {
             ("South".into(), Key::B.mask()),
         ]);
         let held = Held::from(["LeftTrigger2", "StickLeft", "East"]);
-        assert_eq!(desk.mask(&held), Key::A.mask() | Key::Left.stick());
+        assert_eq!(desk.mask(&held, true), Key::A.mask() | Key::Left.stick());
         let up: Vec<_> = pushed(0.48, 0.5).collect();
         assert_eq!(up, ["StickUp"]);
-        assert_eq!(desk.mask(&Held::from(["StickUp"])), Key::Up.stick());
-        assert_eq!(desk.mask(&Held::from(["StickDown"])), Key::Down.stick());
-        assert_eq!(desk.mask(&Held::from(["StickRight"])), Key::Right.stick());
+        assert_eq!(desk.mask(&Held::from(["StickUp"]), true), Key::Up.stick());
+        assert_eq!(
+            desk.mask(&Held::from(["StickDown"]), true),
+            Key::Down.stick()
+        );
+        assert_eq!(
+            desk.mask(&Held::from(["StickRight"]), true),
+            Key::Right.stick()
+        );
         desk.listen();
-        assert_eq!(desk.mask(&held), 0);
+        assert_eq!(desk.mask(&held, true), 0);
+    }
+
+    #[test]
+    fn gamepad_inputs_are_suppressed_outside_the_window() {
+        let desk = PadDesk::default();
+        desk.bind(vec![("South".into(), Key::A.mask())]);
+        assert_eq!(desk.mask(&Held::from(["South"]), false), 0);
+        assert_eq!(desk.mask(&Held::from(["South"]), true), Key::A.mask());
     }
 
     #[test]
@@ -245,9 +259,12 @@ mod tests {
     fn remapped_stick_direction_does_not_also_move_the_game() {
         let desk = PadDesk::default();
         desk.bind(vec![("StickLeft".into(), Key::A.mask())]);
-        assert_eq!(desk.mask(&Held::from(["StickLeft"])), Key::A.mask());
+        assert_eq!(desk.mask(&Held::from(["StickLeft"]), true), Key::A.mask());
         desk.bind(Vec::new());
-        assert_eq!(desk.mask(&Held::from(["StickLeft"])), Key::Left.stick());
+        assert_eq!(
+            desk.mask(&Held::from(["StickLeft"]), true),
+            Key::Left.stick()
+        );
     }
 
     #[test]
@@ -266,7 +283,7 @@ mod tests {
             desk.actions_pressed(&south, &Held::new(), true),
             [Wanted::SaveState]
         );
-        assert_eq!(desk.mask(&south), 0);
+        assert_eq!(desk.mask(&south, true), 0);
         assert!(desk.actions_pressed(&south, &Held::new(), false).is_empty());
     }
 

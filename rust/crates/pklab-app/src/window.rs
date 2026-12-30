@@ -310,6 +310,10 @@ pub fn run(
 ) -> Result<(), String> {
     let events = EventLoopBuilder::<Wish>::with_user_event().build();
     let window = frame(&events, app)?;
+    #[cfg(not(windows))]
+    stage.set_window_focus(window.is_focused());
+    #[cfg(not(windows))]
+    let window_stage = Arc::clone(stage);
     #[cfg(windows)]
     let handle = tao::platform::windows::WindowExtWindows::hwnd(&window);
     #[cfg(not(windows))]
@@ -365,6 +369,14 @@ pub fn run(
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
+        #[cfg(not(windows))]
+        if let Event::WindowEvent {
+            event: WindowEvent::Focused(focused),
+            ..
+        } = &event
+        {
+            window_stage.set_window_focus(*focused);
+        }
         #[cfg(windows)]
         if let Some(canvas) = &mut canvas {
             match &event {

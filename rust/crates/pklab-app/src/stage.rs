@@ -526,6 +526,8 @@ pub struct Stage {
     key_shortcuts: Mutex<Vec<KeyShortcut>>,
     pressed_shortcuts: Mutex<BTreeSet<u16>>,
     shortcut_focus: AtomicBool,
+    #[cfg(not(windows))]
+    window_focus: AtomicBool,
 }
 
 impl Stage {
@@ -556,7 +558,23 @@ impl Stage {
     }
 
     pub fn shortcut_focus(&self) -> bool {
-        self.shortcut_focus.load(Ordering::Relaxed)
+        self.shortcut_focus.load(Ordering::Relaxed) && self.window_focused()
+    }
+
+    pub fn window_focused(&self) -> bool {
+        #[cfg(windows)]
+        {
+            true
+        }
+        #[cfg(not(windows))]
+        {
+            self.window_focus.load(Ordering::Relaxed)
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub fn set_window_focus(&self, focused: bool) {
+        self.window_focus.store(focused, Ordering::Relaxed);
     }
 
     pub fn shortcut_key(&self, code: u16, down: bool) -> bool {
@@ -701,6 +719,18 @@ impl Stage {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn window_focus_gates_gamepad_shortcuts() {
+        let stage = Stage::default();
+        stage.set_shortcut_focus(true);
+        assert!(!stage.shortcut_focus());
+        stage.set_window_focus(true);
+        assert!(stage.shortcut_focus());
+        stage.set_window_focus(false);
+        assert!(!stage.shortcut_focus());
+    }
 
     fn area(x: i32, y: i32, width: i32, height: i32) -> Area {
         Area {
