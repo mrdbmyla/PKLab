@@ -1,6 +1,14 @@
 # PKLab — relais du 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
+## Linux : Coop et AppImage (30/12/2026)
+- Fait, commit `4d4bb06` : Coop, Soul Link, spectateur, sessions multiples et notifications sous Linux. AppImage : `_3dstest\rust_linux\courant\sortie\PKLab-x86_64.AppImage` (108 849 656 octets, sha256 `c28444ef1671`).
+- Testé en conteneur : 876 tests Linux, Coop Noire 2 vrai jeu 6/6, deux AppImage ensemble (`essais\duo.py`, `vue.py`). Windows `pklab-app` et `pklab-net` : 183 OK. Python : 813 OK, 1 ignoré. NON testé : vraie machine Linux, GPU, son, manettes, Coop 3DS sous Linux.
+- Ne pas publier `_3dstest\rust_linux\sortie` (25/12, Coop désactivée).
+- L'AppImage contient des correctifs 3DS NON commités de `C:\pkmn\rust` : `pklab-coop` (`ctr.rs`, `tests/ctr.rs`), `pklab-emu/src/ctr` (`native.rs`, `avatar/{as,or,y}.h`), `pklab-live/src/ctr` (`reader.rs`, `tests.rs`), zone 0 dans `pklab-net/src/direct.rs`. Sans eux, un test 3DS du dépôt échoue. À commiter par leur auteur ou sur demande.
+- Travail en cours d'un autre agent dans `C:\pkmn\rust` : manettes SDL3 (`Cargo.toml`, `Cargo.lock`, `pads*`, `win.rs`, `pklab-play`), absent de l'AppImage.
+- Exe Windows `_3dstest\rust_exe_110s\PKLab.exe` (`DA6B7B4DAFD7`) : antérieur au tutoriel et à ce commit, à reconstruire avant publication.
+
 ## Démo « Essaie » : la vraie interface (30/12/2026)
 - Les trois accueils chargent dans un cadre `site_pklab\app\pklab.html`, copie générée du vrai `pklab.html`. Régénérer après tout changement d’interface : `python C:\pkmn\site_demo.py` (2175 fichiers, 20,0 Mo).
 - `site_pklab\js\demo-app.js` remplace le serveur Rust : réponses par défaut relevées sur `examples/serveur.rs` (`_3dstest\site_demo\reponses.json`), partie de Pokémon Saphir enregistrée (`assets\demo`). Actions impossibles sans l’application : message explicite. Une politique CSP bloque tout accès à un PKLab local.
