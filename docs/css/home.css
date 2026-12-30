@@ -79,10 +79,11 @@ h2 { font-size: clamp(34px, 4.2vw, 60px); }
 .hero h1 span + span { color: #9db8ff; }
 .hero .offre > p { max-width: 36em; font-size: 19px; line-height: 1.5; }
 .hero .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
-.btn.vt { background: #a5e6c4; color: #0b1640; }
-.btn.vt:hover { background: #c1f1d8; }
+.btn.vt { align-items: center; border: 1px solid #15803d; background: #15803d; color: #fff; padding: 10px 16px; }
+.btn.vt:hover { border-color: #166534; background: #166534; }
+.btn.vt small { opacity: .78; }
 .hero .actions .btn.vt { padding-inline: 18px; }
-.hero .carte-hero { position: relative; overflow: hidden; width: 100%; aspect-ratio: 2 / 1; margin-top: 38px; border-radius: 26px; background: var(--deep); cursor: pointer; }
+.hero .carte-hero { position: relative; overflow: hidden; width: min(100%, 1120px); aspect-ratio: 2.1 / 1; margin: 24px auto 0; border-radius: 26px; background: var(--deep); cursor: pointer; }
 .carte-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; clip-path: inset(0 0 0 100%); transition: clip-path .01s .9s; }
 .carte-hero img.on { z-index: 1; clip-path: inset(0); transition: clip-path .9s var(--ease); }
 .carte-hero img[src*="coop"] { object-position: 50% 48%; }
@@ -91,12 +92,13 @@ h2 { font-size: clamp(34px, 4.2vw, 60px); }
 .carte-hero .suivant { right: 18px; display: grid; width: 46px; height: 46px; place-items: center; border-radius: 50%; }
 .carte-hero:hover .suivant { background: var(--ice); color: var(--night); }
 .suivant svg, .fleches svg { width: 20px; height: 20px; }
-.reperes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 30px; margin-top: 18px; color: var(--soft); }
+.reperes { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 30px; margin-top: 22px; color: var(--text); }
 .faits { display: flex; flex-wrap: wrap; gap: 2px 24px; }
 .reperes .btn.vt { min-height: 44px; padding: 0; color: var(--soft); font-weight: 400; }
 .reperes .btn.vt:hover { color: var(--text); text-decoration: underline; }
-.essai { display: inline-flex; min-height: 60px; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 99px; padding: 8px 20px; background: var(--panel); color: var(--ice); font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; line-height: 1.15; text-decoration: none; transition: background-color .18s ease, transform .18s ease; }
-.essai:hover { background: var(--royal); transform: translateY(-2px); }
+.essai { display: inline-flex; min-height: 60px; align-items: center; justify-content: center; border: 1px solid #738cf1; border-radius: 99px; padding: 8px 20px; background: linear-gradient(110deg, var(--panel) 0%, #304bb5 42%, #607be4 50%, #304bb5 58%, var(--panel) 100%); background-size: 220% 100%; color: var(--ice); font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; line-height: 1.15; text-decoration: none; animation: essai-brillance 4.5s ease-in-out infinite; transition: transform .18s ease; }
+.essai:hover { transform: translateY(-2px); animation-play-state: paused; }
+@keyframes essai-brillance { 0%, 62% { background-position: 100% 0; } 86%, 100% { background-position: 0 0; } }
 
 .tete { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; align-items: end; gap: 14px 64px; margin-bottom: 34px; }
 .tete .intro { max-width: 34em; color: var(--soft); font-size: 18px; line-height: 1.5; }
@@ -221,7 +223,7 @@ details p { max-width: 66ch; padding: 0 34px 24px 0; color: var(--soft); }
   .wrap { width: calc(100% - 48px); }
   .hero { padding: 36px 0 52px; }
   .hero .accroche, .tete, .scene3d .tete, .jeux .tete, .demarrer .tete, .vue, .questions .wrap, .pied .wrap { grid-template-columns: minmax(0, 1fr); }
-  .hero .carte-hero { aspect-ratio: 16 / 10; margin-top: 30px; }
+  .hero .carte-hero { aspect-ratio: 16 / 10; margin-top: 22px; }
   .fleches { justify-self: start; }
   .vue figure { order: 0; }
   .legende { padding: 24px; gap: 14px; }
@@ -245,7 +247,7 @@ details p { max-width: 66ch; padding: 0 34px 24px 0; color: var(--soft); }
   .hero .offre > p { font-size: 17px; }
   .hero .actions .btn { width: 100%; }
   .essai { width: 100%; }
-  .hero .carte-hero { aspect-ratio: 5 / 4; border-radius: 20px; }
+  .hero .carte-hero { aspect-ratio: 16 / 10; border-radius: 20px; }
   .carte-hero img[src*="in-game"] { object-position: 78% 0; }
   .carte-hero figcaption, .carte-hero .suivant { bottom: 12px; }
   .carte-hero figcaption { left: 12px; font-size: 13px; }
