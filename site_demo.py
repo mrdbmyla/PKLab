@@ -59,6 +59,9 @@ def build(out):
         shutil.copytree(ROOT / "data" / name, data / name)
     shutil.copytree(ROOT / "boxart", out / "boxart")
     shutil.copy2(ROOT / "map_cache" / "pokeruby" / "images" / "Route101.png", SITE / "assets" / "demo" / "route101.png")
+    for path in list(out.rglob("*.json")):
+        name = path.relative_to(out).as_posix()
+        path.with_name(path.name + ".js").write_bytes(f'(window.demoFichiers ??= {{}})["{name}"] = '.encode() + path.read_bytes().strip() + b";\n")
     files = [path for path in out.rglob("*") if path.is_file()]
     return len(files), sum(path.stat().st_size for path in files)
 

@@ -142,6 +142,33 @@ class SiteDemo(unittest.TestCase):
         blocked = page.frames[1].evaluate("fetch('http://127.0.0.1:8731/pklab.html').then(() => 'ouvert', () => 'bloque')")
         self.assertEqual(blocked, "bloque")
 
+    def test_works_when_the_file_is_opened_directly(self):
+        for lang, path in PAGES.items():
+            with self.subTest(lang=lang):
+                page = self.browser.new_page(viewport={"width": 1440, "height": 1000}, locale="fr-FR")
+                self.addCleanup(page.close)
+                page.goto((SITE / path.removeprefix("/base/")).as_uri())
+                page.locator("#demo").scroll_into_view_if_needed()
+                app, button, status = page.frame_locator("#d-cadre"), page.locator("#d-btn"), page.locator("#d-statut")
+                said = json.loads(page.locator("#d-data").text_content() or "{}")["s"]
+                expect(button).to_be_enabled(timeout=20000)
+                expect(app.locator("#majGate")).to_be_hidden(timeout=10000)
+                expect(app.locator("#cheatButtons .cheat-btn")).to_have_count(6)
+                button.click()
+                expect(status).to_have_text(said[1], timeout=9000)
+                expect(app.locator("#teamFoe .tb-sheet")).to_have_count(1)
+                button.click()
+                expect(status).to_have_text(said[2])
+                expect(app.locator("#teamFoe .tb-ball b")).to_have_text("100 %")
+                me, foe, picture = (app.locator(name).bounding_box() or {} for name in ("#teamMe", "#teamFoe", "#demoJeu"))
+                self.assertGreaterEqual(picture["x"], me["x"] + me["width"] - 1)
+                self.assertLessEqual(picture["x"] + picture["width"], foe["x"] + 1)
+                self.shot(page, f"{lang}_fichier")
+                button.click()
+                expect(status).to_have_text(said[3], timeout=9000)
+                app.locator("#teamMe .tb-more").first.click()
+                expect(app.locator("#ficheBody .fiche-sec").nth(3)).to_be_visible(timeout=8000)
+
     def test_page_never_overflows(self):
         for size in ((1920, 1080), (1024, 768), (768, 1024), (390, 844), (320, 640)):
             with self.subTest(size=size):
