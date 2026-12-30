@@ -39,6 +39,6 @@ Use broad indigo fields and a restrained royal accent. Maintain readable contras
 
 - Navigation, download paths, locale switching, feature tabs, FAQ disclosures, demo, and help search remain functional.
 - The screenshot carousel supports pointer, Enter, and Space; it pauses while focused.
-- Motion is limited to brief image settling and transitions. `prefers-reduced-motion` disables authored motion; content remains visible without it.
+- The demo CTA is the hero's authored motion focal point: marker-stroke drawing, twinkling accents, and a passing highlight. Hover or keyboard focus makes the label more lively; `prefers-reduced-motion` leaves a still, fully visible illustration.
 - At tablet and phone widths, the home actions and feature content stack, the demo CTA remains prominent, and game families become a single column.
 
