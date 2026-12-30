@@ -3,10 +3,12 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 
 ## Dernière étape — accueil bleu nuit, inspiration Store
 - Refonte locale des trois pages d’accueil : `site_pklab\index.html`, `site_pklab\fr\index.html`, `site_pklab\es\index.html`, à la demande de l’utilisateur. Inspiration : navigation claire, collections à parcourir et mise en scène éditoriale de l’Apple Store; aucun texte/visuel Apple repris.
+- Suite demandée le 30/12 : le titre « Ce que PKLab fait pour toi » est remplacé par « Juste PKLab. Rien d'autre à installer. » (et traductions EN/ES); la section du rail suivant a un titre distinct. Les cinq mentions demandées sont en gras sur les trois pages.
+- Le carrousel d’accueil utilise maintenant les trois captures réelles de l’interface Rust déjà présentes dans `site_pklab\assets` (welcome, bibliothèque, liste de jeux; fichiers `current-*.jpg`, datés du 28/12/2026). Les anciennes captures spécifiques aux fonctions restent faute d’équivalents récents vérifiés; elles ne sont pas présentées comme nouvelles.
 - Ajout de `site_pklab\css\home.css`, chargé seulement par les accueils; `site_pklab\DESIGN.md` consigne le nouveau système. Brief interne : `site_pklab\.impeccable\surfaces\index-html.md`.
 - Les pages d’aide, `site_pklab\css\site.css`, `site_pklab\js\site.js`, `PRODUCT.md` et `experience-30.html` n’ont pas été modifiés. Pas de publication ni de déploiement.
 - Style nuit bleu, nav compacte et téléchargement persistant, capture large, rail de 11 onglets avec aperçu réel, démonstration existante, jeux par console, second rail éditorial, étapes/aide, FAQ et téléchargement final. Flèches des rails gérées par script inline; défilement natif au toucher/clavier.
-- Vérification statique finale indépendante : 3 HTML, IDs uniques (37/39/39), 30 images chacune avec attribut alt, 11 onglets, 9 FAQ, chemins locaux et ancres résolus; script inline parsé par Node. Suite PKLab avant changement : 813 tests, 0 échec, 1 ignoré.
+- Vérification statique finale indépendante : 3 HTML, IDs uniques, 30 images chacune avec attribut alt, 11 onglets, 9 FAQ, chemins locaux et ancres résolus; script inline parsé par Node. Après la demande Rust : titre exact, cinq mentions fortes, trois nouvelles captures et liens/ancres locaux revérifiés. Suite PKLab avant changement : 813 tests, 0 échec, 1 ignoré.
 - Impeccable lancé une fois : alertes initiales d’interlignage et de marge corrigées ensuite; pas de second passage. Contrastes ont été calculés statiquement par l’agent (minimum annoncé 4,8:1), pas mesurés sur rendu.
 - Aucun aperçu navigateur/serveur lancé. Aspect, responsive, cadrage, comportement visuel des rails et interactions navigateur : NON vérifiés.
 - Limitation visuelle connue des captures existantes : étagère DS montre 8 vignettes pour 9 titres (la dernière montre « Resume » à la place de Platine); 3DS montre 7 vignettes pour 8 titres. Les listes textuelles restent complètes et factuelles.
@@ -24,7 +26,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Aucun.
 
 ## Problèmes ouverts
-- Rendu visuel, responsive et interactions non vérifiés, conformément à l’interdiction d’aperçu local.
+- Rendu visuel, responsive et interactions non vérifiés, conformément à l’interdiction d’aperçu local; les captures des fonctions non équivalentes restent anciennes.
 - Le détecteur Impeccable n’a pas été relancé après ses corrections.
 - Revoir les vignettes de l’étagère DS/3DS uniquement si de meilleures captures réelles existent; ne pas fabriquer de jaquettes.
 
