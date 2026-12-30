@@ -1,17 +1,18 @@
-# PKLab — 29/12/2026
+# PKLab — 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — boutons d’état rapide
-- Cause confirmée par Chromium : le badge de raccourci absolu recouvrait de 7 px la deuxième ligne du libellé FR. Le badge est maintenant dans le flux vertical normal; le libellé reste entier sur une ligne, a une priorité visuelle plus nette, et les boutons prennent leur largeur intrinsèque. Barre de 48 px, actions et raccourcis inchangés.
-- Playwright `playwright_tuto` : **13/13**, 206,425 s; suite standard **813 tests, 0 échec, 1 ignoré**, 187,379 s; libellés, séparation et absence de débordement à 900/1024/1600/1701/1920 px vérifiés. Pyflakes OK.
-- Détecteur Impeccable : aucune alerte sur les boutons; les avertissements sont dans d’autres zones du fichier.
-- Commit code local : `959cb5b`; documentation et connaissance : `38cd9b4`. Pas de push/release.
-- Build Rust isolé depuis HEAD `38cd9b4` avec `cargo build --release --locked --offline -p pklab-app` (**4 min 24 s**), staging `D:\\PKLabRustTarget\\build_959cb5b`. Archive ZIP : `testzip=None`, **3 803 entrées**.
-- Exe `C:\\pkmn\\_3dstest\\rust_exe_114z\\PKLab.exe`, 57 211 202 octets, SHA-256 `7B63E09112A47F992B04F8BBE55CF98FDA52ECE2B96AE44D371ADDCB2A983BBF`; envoyé à Handsome Raspberry : **ENVOYÉ**.
+## Dernière étape — planche de 30 maquettes du site
+- Créé `C:\pkmn\site_pklab\experience-30.html`, nouvelle planche locale séparée des pages publiques et planches précédentes. 30 pistes avec compositions, copy et usages différents; zoom/modal, navigation clavier et interactions de démonstration.
+- Inspirations visuelles vérifiées : Pokémon TCG Pocket, HOME, Sleep, GO, Legends: Z-A, Zelda TOTK, Mario Wonder, Silksong, Tomb Raider/Awwwards, Hellboy: Web of Wyrd et Den of Wolves. Principes réinterprétés, aucune composition ou identité copiée.
+- Contrôle final indépendant : 30 noms uniques; 67 images avec alt; 20 fichiers image locaux existants; 43 liens locaux/fragments résolus; IDs uniques; script JS syntaxiquement valide. Test de cohérence : aucun raccourci Ctrl+K inventé.
+- Impeccable exécuté une fois par le sous-agent : avertissements de contraste et de couleur corrigés ensuite; restent deux alertes de marge serrée aux pistes 10 et 20. Aucun second passage.
+- Suite standard après correction : `python -B -m unittest discover -s tests -q` — 813 tests, 0 échec, 1 ignoré.
+- `site_pklab` est hors du dépôt Git; aucune page publique modifiée, aucune publication, aucun commit de maquette. Docs de relais commitées séparément.
 
 ## Testé / NON testé
-- Testé dans Chromium : séparations libellé/badge, présence des libellés FR/EN/ES et absence de débordement à 900–1920 px; suite standard, Playwright et pyflakes.
-- NON testé en exécution pywebview/jeu : deux processus PKLab utilisateur sont encore actifs; pas de test manuel.
+- Testé statiquement : quantités, noms, alts, fichiers d’images, liens et fragments; syntaxe JavaScript; suite complète.
+- NON vérifié : rendu navigateur, cadrage des captures, responsive réel et interactions au clavier/pointeur. L’aperçu local reste interdit; aucun contournement par serveur ou URL temporaire.
+- NON testé en jeu : la maquette ne change pas le logiciel.
 
 ## Tranche en cours
 - Aucune.
@@ -19,14 +20,15 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 ## Travail à préserver / contraintes
 - Travail étranger : `rust_miroir\rust\crates\pklab-app\src\routes.rs`; ne pas modifier. Ne pas lancer `_3dstest\rust_proto\lot.py`.
 - Correctif natif melonDS NON validé : `app\app.py` (écart 13/1, modifier les deux copies par script), `app\shiny4.py` (écart 2 lignes), `app\PKLab.spec`, `app\melonds_runtime.py`, `app\melonDS-1.1-state-rom.patch`, `app\melonds_bundle\melonds_guard.zip` hors dépôt.
-- Pas de push/release. Commits locaux; l’utilisateur publie lui-même.
+- Pas de push/release. Commits locaux seulement; l’utilisateur publie lui-même.
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
 ## Exes construits
-- `C:\pkmn\_3dstest\rust_exe_114z\PKLab.exe` — SHA-256 court `7b63e09112a4`, archive validée et envoyé.
+- Aucun pour cette étape.
 
 ## Problèmes ouverts
-- Exe non lancé en pywebview/jeu; aucun test manuel de manette.
+- Le rendu et les interactions restent non confirmés visuellement.
+- Deux alertes Impeccable de marge serrée subsistent dans la planche.
 
 ## Prochaine étape
-- Aucun travail de code restant. Si besoin d’une vérification pywebview, attendre la fermeture de la session utilisateur et appliquer `agents\emulateurs_tests.md`; ne fermer aucun processus utilisateur.
+- Ouvrir `site_pklab\experience-30.html` dans un aperçu local autorisé, puis vérifier les formats large et étroit et les interactions; ne pas modifier ni publier le site avant cette revue.
