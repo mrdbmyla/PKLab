@@ -7,7 +7,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Contrôle final indépendant : 30 noms uniques; 67 images avec alt; 20 fichiers image locaux existants; 43 liens locaux/fragments résolus; IDs uniques; script JS syntaxiquement valide. Test de cohérence : aucun raccourci Ctrl+K inventé.
 - Impeccable exécuté une fois par le sous-agent : avertissements de contraste et de couleur corrigés ensuite; restent deux alertes de marge serrée aux pistes 10 et 20. Aucun second passage.
 - Suite standard après correction : `python -B -m unittest discover -s tests -q` — 813 tests, 0 échec, 1 ignoré.
-- `site_pklab` est hors du dépôt Git; aucune page publique modifiée, aucune publication, aucun commit de maquette. Docs de relais commitées séparément.
+- `site_pklab` est hors du dépôt Git; aucune page publique modifiée, aucune publication, aucun commit de maquette. Docs/knowledge commit local : `8a7e855`.
 
 ## Testé / NON testé
 - Testé statiquement : quantités, noms, alts, fichiers d’images, liens et fragments; syntaxe JavaScript; suite complète.
