@@ -22,6 +22,7 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Les trois accueils chargent dans un cadre `site_pklab\app\pklab.html`, copie générée du vrai `pklab.html`. Régénérer après tout changement d’interface : `python C:\pkmn\site_demo.py` (2175 fichiers, 20,0 Mo).
 - `site_pklab\js\demo-app.js` remplace le serveur Rust : réponses par défaut relevées sur `examples/serveur.rs` (`_3dstest\site_demo\reponses.json`), partie de Pokémon Saphir enregistrée (`assets\demo`). Actions impossibles sans l’application : message explicite. Une politique CSP bloque tout accès à un PKLab local.
 - Testé en Chromium sans fenêtre : `cd tests; python -B playwright_site_demo.py`, 5 tests OK (histoire FR/EN/ES, page ouverte directement en `file://`, fiche, carte, bibliothèque, 5 largeurs). Suite PKLab : 813 tests OK, 1 ignoré. NON testé : Firefox, Safari, vrai téléphone, bouton plein écran.
+- Relecture de la démo FR/EN/ES : intros clarifiées comme séquence préenregistrée, panneau Triches, taux de capture espagnol, compteur final corrigé à 98; message des actions indisponibles harmonisé. 5 tests Chromium et suite complète (813 OK, 1 ignoré). Source locale uniquement; rien publié. Test ajusté, commit `21b5f78`.
 - Pages d’avant : `site_pklab_sauvegardes\avant_demo_reelle_20261230`. Fins de ligne `\r\r\n` des trois accueils réparées.
 
 ## Dernière étape — accueil bleu nuit, inspiration Store
