@@ -1,6 +1,13 @@
 # PKLab — relais du 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
+## Dernière étape — manettes Windows et Game Bar (30/12/2026)
+- Commits locaux : `3656376` (SDL3/prise en charge des manettes et réglage Game Bar), `2061c99` (normalisation de licence, ensuite réparée), `f1129e3` (restauration exacte de la licence depuis le parent).
+- Vérifié : `cargo.py check` (fmt, clippy, tests Rust), `cargo.py test --quiet --locked` et 813 tests Python (1 ignoré), tous sans échec. Le test Windows ciblé du registre a réussi.
+- Build depuis HEAD : `_3dstest\rust_exe_115z\PKLab.exe`, 61 382 195 octets, SHA-256 `6CE822A75445542776F1454FE1CC380347CCE276C0E14141CA43EB3A023822ED`.
+- NON vérifié en fenêtre : les scripts disponibles écrivent leur environnement de test sous `_3dstest\rust_proto\app\jeu`, pas dans le répertoire autorisé `_3dstest\exe2m`; aucun test UI n’a été lancé. Exe non envoyé. Manette Bluetooth réelle et disparition du sélecteur Windows NON vérifiées.
+- Tranche RED : aucune. Prochaine étape : préparer un banc d’interface conforme à l’isolation `exe2m`, puis tester l’exe et l’envoyer seulement après réussite.
+
 ## Linux : Coop et AppImage (30/12/2026)
 - Fait, commit `4d4bb06` : Coop, Soul Link, spectateur, sessions multiples et notifications sous Linux. AppImage : `_3dstest\rust_linux\courant\sortie\PKLab-x86_64.AppImage` (108 849 656 octets, sha256 `c28444ef1671`).
 - Testé en conteneur : 876 tests Linux, Coop Noire 2 vrai jeu 6/6, deux AppImage ensemble (`essais\duo.py`, `vue.py`). Windows `pklab-app` et `pklab-net` : 183 OK. Python : 813 OK, 1 ignoré. NON testé : vraie machine Linux, GPU, son, manettes, Coop 3DS sous Linux.
