@@ -3,10 +3,12 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 
 ## Dernière étape — manettes Windows et Game Bar (30/12/2026)
 - Commits locaux : `3656376` (SDL3/prise en charge des manettes et réglage Game Bar), `2061c99` (normalisation de licence, ensuite réparée), `f1129e3` (restauration exacte de la licence depuis le parent).
-- Vérifié : `cargo.py check` (fmt, clippy, tests Rust), `cargo.py test --quiet --locked` et 813 tests Python (1 ignoré), tous sans échec. Le test Windows ciblé du registre a réussi.
+- Vérifié : `cargo.py check` (fmt, clippy, tests Rust), `cargo.py test --quiet --locked` et 813 tests Python (1 ignoré), tous sans échec. Test Windows ciblé du registre réussi. Dans un banc cloné sous `exe2m` : `page_fen.py playwright_library` = 7 essais, 0 échec/erreur/ignoré; 441 réponses, 87 fichiers, aucun absent. `demandes_fen.py rf` = `ok: True`, `FIRERED` détecté, pop-up Nature ouvert puis jeu restauré, aucune erreur de page. Le registre HKCU a été relu à `0`.
+- Écart du test de ressources : cinq fichiers servis diffèrent de la copie de travail `C:\pkmn` (`data/social.css`, `data/social.js`, `data/tuto.css`, `data/tuto.js`, `pklab.html`); aucun fichier attendu n’est absent et aucun test n’échoue.
 - Build depuis HEAD : `_3dstest\rust_exe_115z\PKLab.exe`, 61 382 195 octets, SHA-256 `6CE822A75445542776F1454FE1CC380347CCE276C0E14141CA43EB3A023822ED`.
-- NON vérifié en fenêtre : les scripts disponibles écrivent leur environnement de test sous `_3dstest\rust_proto\app\jeu`, pas dans le répertoire autorisé `_3dstest\exe2m`; aucun test UI n’a été lancé. Exe non envoyé. Manette Bluetooth réelle et disparition du sélecteur Windows NON vérifiées.
-- Tranche RED : aucune. Prochaine étape : préparer un banc d’interface conforme à l’isolation `exe2m`, puis tester l’exe et l’envoyer seulement après réussite.
+- Envoyé par LocalSend à `Handsome Raspberry` : `ENVOYÉ` (61 382 195 octets, SHA-256 préfixe `6ce822a75445`).
+- NON vérifié : manette Bluetooth physique et apparition/disparition réelle du sélecteur Xbox Game Bar Windows.
+- Tranche RED : aucune. Prochaine étape : validation sur matériel Bluetooth si disponible; sinon attendre le retour d’usage. Aucun push.
 
 ## Linux : Coop et AppImage (30/12/2026)
 - Fait, commit `4d4bb06` : Coop, Soul Link, spectateur, sessions multiples et notifications sous Linux. AppImage : `_3dstest\rust_linux\courant\sortie\PKLab-x86_64.AppImage` (108 849 656 octets, sha256 `c28444ef1671`).
