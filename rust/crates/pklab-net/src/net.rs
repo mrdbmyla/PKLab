@@ -290,8 +290,29 @@ fn system_bypass(host: &str, list: &str) -> bool {
     list.split(';').map(str::trim).any(|test| match test {
         "<local>" => !host.contains('.'),
         _ if test.len() > 256 => false,
+        _ if cidr_matches(host, test) => true,
         _ => wildcard(&chars(&test.replace("**", "*")), &chars(host)),
     })
+}
+
+fn cidr_matches(host: &str, pattern: &str) -> bool {
+    let Some((network, prefix)) = pattern.split_once('/') else {
+        return false;
+    };
+    let Ok(prefix) = prefix.parse::<u32>() else {
+        return false;
+    };
+    match (host.parse::<IpAddr>(), network.parse::<IpAddr>()) {
+        (Ok(IpAddr::V4(host)), Ok(IpAddr::V4(network))) if prefix <= 32 => {
+            let shift = 32 - prefix;
+            prefix == 0 || u32::from(host) >> shift == u32::from(network) >> shift
+        }
+        (Ok(IpAddr::V6(host)), Ok(IpAddr::V6(network))) if prefix <= 128 => {
+            let shift = 128 - prefix;
+            prefix == 0 || u128::from(host) >> shift == u128::from(network) >> shift
+        }
+        _ => false,
+    }
 }
 
 #[cfg(windows)]
@@ -318,8 +339,131 @@ fn system_proxy(host: &str) -> Option<Pairs> {
 }
 
 #[cfg(not(windows))]
-fn system_proxy(_host: &str) -> Option<Pairs> {
+fn take_gvariant_string(value: &str) -> Option<(String, &str)> {
+    let value = value.trim_start().strip_prefix('\'')?;
+    let mut out = String::new();
+    let mut escaped = false;
+    for (at, ch) in value.char_indices() {
+        if escaped {
+            match ch {
+                '\\' | '\'' => out.push(ch),
+                _ => return None,
+            }
+            escaped = false;
+        } else {
+            match ch {
+                '\\' => escaped = true,
+                '\'' => return Some((out, &value[at + 1..])),
+                _ => out.push(ch),
+            }
+        }
+    }
     None
+}
+
+#[cfg(not(windows))]
+fn gvariant_string(value: &str) -> Option<String> {
+    let (value, rest) = take_gvariant_string(value)?;
+    rest.trim().is_empty().then_some(value)
+}
+
+#[cfg(not(windows))]
+fn gvariant_strings(value: &str) -> Option<Vec<String>> {
+    let mut rest = value.trim().strip_prefix('[')?.strip_suffix(']')?.trim();
+    let mut values = Vec::new();
+    while !rest.is_empty() {
+        let (value, tail) = take_gvariant_string(rest)?;
+        values.push(value);
+        rest = tail.trim_start();
+        if rest.is_empty() {
+            break;
+        }
+        rest = rest.strip_prefix(',')?.trim_start();
+    }
+    Some(values)
+}
+
+#[cfg(not(windows))]
+fn gnome_value<'a>(settings: &'a str, schema: &str, key: &str) -> Option<&'a str> {
+    settings.lines().find_map(|line| {
+        let (found_schema, rest) = line.split_once(' ')?;
+        let (found_key, value) = rest.split_once(' ')?;
+        (found_schema == schema && found_key == key).then_some(value)
+    })
+}
+
+#[cfg(not(windows))]
+fn gnome_proxy_pairs(settings: &str, host: &str) -> Option<Pairs> {
+    if gnome_value(settings, "org.gnome.system.proxy", "mode")
+        .and_then(gvariant_string)
+        .as_deref()
+        != Some("manual")
+    {
+        return None;
+    }
+    let ignored = gnome_value(settings, "org.gnome.system.proxy", "ignore-hosts")
+        .and_then(gvariant_strings)?;
+    if ignored.iter().any(|pattern| system_bypass(host, pattern)) {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for (protocol, schema) in [
+        ("http", "org.gnome.system.proxy.http"),
+        ("https", "org.gnome.system.proxy.https"),
+        ("socks", "org.gnome.system.proxy.socks"),
+    ] {
+        let address = gnome_value(settings, schema, "host").and_then(gvariant_string)?;
+        let port = gnome_value(settings, schema, "port")?
+            .trim()
+            .parse::<u16>()
+            .ok()?;
+        if address.is_empty() || port == 0 {
+            continue;
+        }
+        let address = if address.contains(':') {
+            format!("[{address}]")
+        } else {
+            address
+        };
+        let scheme = if protocol == "socks" { "socks" } else { "http" };
+        entries.push(format!("{protocol}={scheme}://{address}:{port}"));
+    }
+    if !entries.iter().any(|entry| entry.starts_with("https=")) {
+        if let Some(http) = entries.iter().find(|entry| entry.starts_with("http=")) {
+            entries.push(http.replacen("http=", "https=", 1));
+        }
+    }
+    (!entries.is_empty()).then(|| system_pairs(&entries.join(";")))
+}
+
+#[cfg(not(windows))]
+fn system_proxy(host: &str) -> Option<Pairs> {
+    let mut settings = String::new();
+    for (schema, key) in [
+        ("org.gnome.system.proxy", "mode"),
+        ("org.gnome.system.proxy", "ignore-hosts"),
+        ("org.gnome.system.proxy.http", "host"),
+        ("org.gnome.system.proxy.http", "port"),
+        ("org.gnome.system.proxy.https", "host"),
+        ("org.gnome.system.proxy.https", "port"),
+        ("org.gnome.system.proxy.socks", "host"),
+        ("org.gnome.system.proxy.socks", "port"),
+    ] {
+        let output = std::process::Command::new("gsettings")
+            .args(["get", schema, key])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        settings.push_str(schema);
+        settings.push(' ');
+        settings.push_str(key);
+        settings.push(' ');
+        settings.push_str(std::str::from_utf8(&output.stdout).ok()?.trim());
+        settings.push('\n');
+    }
+    gnome_proxy_pairs(&settings, host)
 }
 
 fn choose(pairs: &Pairs, schemes: &[&str]) -> io::Result<Option<Proxy>> {
@@ -335,7 +479,10 @@ pub fn proxy_for(target: &Target, schemes: &[&str]) -> io::Result<Option<Proxy>>
         guard(&target.host)?;
     }
     let pairs = process_environment();
-    if pairs.is_empty() {
+    if pairs.iter().all(|(name, _)| name == "no") {
+        if environment_bypass(&target.netloc, &pairs) {
+            return Ok(None);
+        }
         return match system_proxy(&target.host) {
             Some(pairs) => choose(&pairs, schemes),
             None => Ok(None),
@@ -489,6 +636,49 @@ mod tests {
         assert!(system_bypass("pc", "*.lan;<local>"));
         assert!(system_bypass("a.LAN", "*.lan;<local>"));
         assert!(!system_bypass("social.pklab.fr", "*.lan;<local>;10.*"));
+        assert!(cidr_matches("2001:db8::5", "2001:db8::/32"));
+        assert!(!cidr_matches("2001:db9::5", "2001:db8::/32"));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn manual_gnome_proxy_uses_protocol_fallbacks_and_ignored_hosts() {
+        let settings = concat!(
+            "org.gnome.system.proxy mode 'manual'\n",
+            "org.gnome.system.proxy ignore-hosts ['localhost', '127.0.0.0/8']\n",
+            "org.gnome.system.proxy.http host 'proxy.local'\n",
+            "org.gnome.system.proxy.http port 8080\n",
+            "org.gnome.system.proxy.https host ''\n",
+            "org.gnome.system.proxy.https port 0\n",
+            "org.gnome.system.proxy.socks host ''\n",
+            "org.gnome.system.proxy.socks port 0\n",
+        );
+        let pairs = gnome_proxy_pairs(settings, "api.example").unwrap();
+        let proxy = choose(&pairs, &["https"]).unwrap().unwrap();
+        assert_eq!((proxy.host.as_str(), proxy.port), ("proxy.local", 8080));
+        assert!(gnome_proxy_pairs(settings, "localhost").is_none());
+        assert!(gnome_proxy_pairs(settings, "127.10.2.3").is_none());
+        assert!(
+            gnome_proxy_pairs(&settings.replace("'manual'", "'auto'"), "api.example").is_none()
+        );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn gnome_socks_proxy_is_used_when_no_protocol_proxy_is_set() {
+        let settings = concat!(
+            "org.gnome.system.proxy mode 'manual'\n",
+            "org.gnome.system.proxy ignore-hosts []\n",
+            "org.gnome.system.proxy.http host ''\n",
+            "org.gnome.system.proxy.http port 0\n",
+            "org.gnome.system.proxy.https host ''\n",
+            "org.gnome.system.proxy.https port 0\n",
+            "org.gnome.system.proxy.socks host 'socks.local'\n",
+            "org.gnome.system.proxy.socks port 1080\n",
+        );
+        let pairs = gnome_proxy_pairs(settings, "api.example").unwrap();
+        let proxy = choose(&pairs, &["https"]).unwrap().unwrap();
+        assert_eq!((proxy.host.as_str(), proxy.port), ("socks.local", 1080));
     }
 
     #[test]

@@ -32,6 +32,15 @@ async fn connect() -> Option<tokio::net::windows::named_pipe::NamedPipeClient> {
 }
 
 #[cfg(not(windows))]
+fn runtime_roots(runtime: &std::path::Path) -> [std::path::PathBuf; 3] {
+    [
+        runtime.join("app/com.discordapp.Discord"),
+        runtime.join("snap.discord"),
+        runtime.join(".flatpak/dev.vencord.Vesktop/xdg-run"),
+    ]
+}
+
+#[cfg(not(windows))]
 async fn connect() -> Option<tokio::net::UnixStream> {
     use std::path::PathBuf;
     let names = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"];
@@ -41,7 +50,7 @@ async fn connect() -> Option<tokio::net::UnixStream> {
         .map(PathBuf::from)
         .collect();
     if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
-        roots.push(PathBuf::from(runtime).join("app/com.discordapp.Discord"));
+        roots.extend(runtime_roots(&PathBuf::from(runtime)));
     }
     roots.push("/tmp".into());
     for root in roots {
@@ -136,6 +145,20 @@ pub async fn run(stop: Arc<Notify>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn linux_socket_roots_include_sandboxed_discord_clients() {
+        let runtime = std::path::Path::new("/run/user/1000");
+        assert_eq!(
+            runtime_roots(runtime),
+            [
+                runtime.join("app/com.discordapp.Discord"),
+                runtime.join("snap.discord"),
+                runtime.join(".flatpak/dev.vencord.Vesktop/xdg-run"),
+            ]
+        );
+    }
 
     async fn frame(peer: &mut tokio::io::DuplexStream) -> (u32, Value) {
         let code = peer.read_u32_le().await.expect("code");
