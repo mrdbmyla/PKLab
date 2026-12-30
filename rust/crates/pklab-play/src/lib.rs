@@ -19,7 +19,6 @@ pub mod keymap;
 pub mod live;
 mod luck;
 mod pace;
-pub mod pads;
 pub mod sound;
 
 pub use cartridge::{Cartridge, Core, Model};

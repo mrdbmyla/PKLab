@@ -45,6 +45,25 @@ pub fn programs() -> Option<Vec<String>> {
         .collect()
 }
 
+pub fn in_front() -> bool {
+    HWND::GetForegroundWindow()
+        .is_some_and(|front| front.GetWindowThreadProcessId().1 == std::process::id())
+}
+
+pub fn prevent_gamebar_controller_launch() -> io::Result<()> {
+    set_gamebar_controller_launch(r"Software\Microsoft\GameBar", false)
+}
+
+fn set_gamebar_controller_launch(key: &str, enabled: bool) -> io::Result<()> {
+    winsafe::HKEY::CURRENT_USER
+        .RegSetKeyValue(
+            Some(key),
+            Some("UseNexusForGameBarEnabled"),
+            winsafe::RegistryValue::Dword(u32::from(enabled)),
+        )
+        .map_err(other)
+}
+
 pub fn flash(raw: isize) {
     let own = window(raw);
     if HWND::GetForegroundWindow().is_some_and(|front| front == own) {
@@ -509,5 +528,23 @@ impl Canvas {
         {
             self.own.SetFocus();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disables_controller_gamebar_launch_for_current_user() {
+        let key = format!("Software\\PKLabTests\\GameBar\\{}", std::process::id());
+        let _ = winsafe::HKEY::CURRENT_USER.RegDeleteTree(Some(&key));
+        let result = set_gamebar_controller_launch(&key, false);
+        let value = winsafe::HKEY::CURRENT_USER
+            .RegOpenKeyEx(Some(&key), co::REG_OPTION::default(), co::KEY::QUERY_VALUE)
+            .and_then(|key| key.RegQueryValueEx(Some("UseNexusForGameBarEnabled")));
+        let _ = winsafe::HKEY::CURRENT_USER.RegDeleteTree(Some(&key));
+        assert!(result.is_ok());
+        assert!(matches!(value, Ok(winsafe::RegistryValue::Dword(0))));
     }
 }

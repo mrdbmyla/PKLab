@@ -18,7 +18,6 @@ pklab-relay = { path = "../pklab-relay" }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 flate2 = "1"
 getrandom = "0.4"
-gilrs = { version = "0.11.2", default-features = false, features = ["wgi"] }
 http-body-util = { version = "0.1.5", features = ["channel"] }
 httpdate = "1"
 image-webp = "0.2.5"
@@ -46,9 +45,11 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 
 [target.'cfg(windows)'.dependencies]
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source-static", "no-sdl-camera", "no-sdl-dialog", "no-sdl-gpu", "no-sdl-power", "no-sdl-render", "no-sdl-sensor", "no-sdl-tray", "no-sdl-video"] }
 winsafe = { version = "0.0.29", features = ["gdi", "shell"] }
 
 [target.'cfg(not(windows))'.dependencies]
+gilrs = "0.11.2"
 gtk = "0.19"
 rustix = { version = "1", features = ["fs"] }
 

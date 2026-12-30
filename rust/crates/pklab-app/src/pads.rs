@@ -1,35 +1,41 @@
 use crate::app::held;
 use crate::stage::{Stage, Wanted};
-use gilrs::{Axis, Button, Gamepad, GilrsBuilder};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+#[cfg(not(windows))]
+#[path = "pads/native.rs"]
+mod source;
+#[cfg(windows)]
+#[path = "pads/sdl.rs"]
+mod source;
+
 const EVERY: Duration = Duration::from_millis(4);
 const LISTENED: Duration = Duration::from_millis(600);
 const STICK: f32 = 16_000.0 / 32_767.0;
 const TRIGGER: f32 = 0.5;
 
-pub const INPUTS: [(&str, Button); 17] = [
-    ("South", Button::South),
-    ("East", Button::East),
-    ("West", Button::West),
-    ("North", Button::North),
-    ("LeftTrigger", Button::LeftTrigger),
-    ("RightTrigger", Button::RightTrigger),
-    ("LeftTrigger2", Button::LeftTrigger2),
-    ("RightTrigger2", Button::RightTrigger2),
-    ("Select", Button::Select),
-    ("Start", Button::Start),
-    ("Mode", Button::Mode),
-    ("LeftThumb", Button::LeftThumb),
-    ("RightThumb", Button::RightThumb),
-    ("DPadUp", Button::DPadUp),
-    ("DPadDown", Button::DPadDown),
-    ("DPadLeft", Button::DPadLeft),
-    ("DPadRight", Button::DPadRight),
+const INPUTS: [&str; 17] = [
+    "South",
+    "East",
+    "West",
+    "North",
+    "LeftTrigger",
+    "RightTrigger",
+    "LeftTrigger2",
+    "RightTrigger2",
+    "Select",
+    "Start",
+    "Mode",
+    "LeftThumb",
+    "RightThumb",
+    "DPadUp",
+    "DPadDown",
+    "DPadLeft",
+    "DPadRight",
 ];
 const STICKS: [(&str, usize); 4] = [
     ("StickUp", 9),
@@ -39,7 +45,7 @@ const STICKS: [(&str, usize); 4] = [
 ];
 
 pub fn known(input: &str) -> bool {
-    INPUTS.iter().any(|(name, _)| *name == input) || STICKS.iter().any(|(name, _)| *name == input)
+    INPUTS.contains(&input) || STICKS.iter().any(|(name, _)| *name == input)
 }
 
 type Held = BTreeSet<&'static str>;
@@ -50,6 +56,17 @@ struct Seen {
     pads: Vec<String>,
 }
 
+struct Pad {
+    id: usize,
+    name: String,
+    held: Held,
+}
+
+struct Frame {
+    fresh: bool,
+    pads: Vec<Pad>,
+}
+
 #[derive(Default)]
 pub struct PadDesk {
     bound: Mutex<Vec<(String, u32)>>,
@@ -58,26 +75,10 @@ pub struct PadDesk {
     listened: Mutex<Option<Instant>>,
 }
 
-fn stick(x: f32, y: f32) -> impl Iterator<Item = &'static str> {
-    let pushed = [y > STICK, y < -STICK, x < -STICK, x > STICK];
+fn pushed(x: f32, y: f32) -> impl Iterator<Item = &'static str> {
+    let on = [y > STICK, y < -STICK, x < -STICK, x > STICK];
     let names = STICKS.iter().map(|(name, _)| *name);
-    names
-        .zip(pushed)
-        .filter(|(_, on)| *on)
-        .map(|(name, _)| name)
-}
-
-fn pressed(pad: &Gamepad, button: Button) -> bool {
-    pad.is_pressed(button)
-        || pad
-            .button_data(button)
-            .is_some_and(|data| data.value() > TRIGGER)
-}
-
-fn inputs(pad: &Gamepad) -> Held {
-    let buttons = INPUTS.iter().filter(|(_, button)| pressed(pad, *button));
-    let stick = stick(pad.value(Axis::LeftStickX), pad.value(Axis::LeftStickY));
-    buttons.map(|(name, _)| *name).chain(stick).collect()
+    names.zip(on).filter(|(_, on)| *on).map(|(name, _)| name)
 }
 
 impl PadDesk {
@@ -148,7 +149,7 @@ impl Pads {
                 if stopped.load(Ordering::Relaxed) {
                     return;
                 }
-                if let Ok(pads) = GilrsBuilder::new().build() {
+                if let Ok(pads) = source::Reader::open() {
                     break pads;
                 }
                 std::thread::park_timeout(Duration::from_secs(2));
@@ -157,30 +158,23 @@ impl Pads {
             let mut before = Held::new();
             let mut active = None;
             while !stopped.load(Ordering::Relaxed) {
-                let mut connected = false;
-                while let Some(event) = pads.next_event() {
-                    if matches!(event.event, gilrs::EventType::Connected) {
-                        connected = true;
-                    }
-                }
+                let frame = pads.read();
                 let mut now = Seen::default();
-                for (id, pad) in pads.gamepads() {
-                    let pressed = inputs(&pad);
-                    if !pressed.is_empty() {
-                        active = Some(id);
+                for pad in &frame.pads {
+                    if !pad.held.is_empty() {
+                        active = Some(pad.id);
                     }
-                    now.held.extend(pressed);
+                    now.held.extend(&pad.held);
                 }
-                for (id, pad) in pads.gamepads() {
-                    let name = pad.name().to_string();
-                    if active == Some(id) {
-                        now.pads.insert(0, name);
+                for pad in frame.pads {
+                    if active == Some(pad.id) {
+                        now.pads.insert(0, pad.name);
                     } else {
-                        now.pads.push(name);
+                        now.pads.push(pad.name);
                     }
                 }
                 let mask = desk.mask(&now.held);
-                if !connected {
+                if !frame.fresh {
                     for wanted in desk.actions_pressed(&now.held, &before, stage.shortcut_focus()) {
                         stage.wish(wanted);
                     }
@@ -229,7 +223,7 @@ mod tests {
         ]);
         let held = Held::from(["LeftTrigger2", "StickLeft", "East"]);
         assert_eq!(desk.mask(&held), Key::A.mask() | Key::Left.stick());
-        let up: Vec<_> = stick(0.48, 0.5).collect();
+        let up: Vec<_> = pushed(0.48, 0.5).collect();
         assert_eq!(up, ["StickUp"]);
         assert_eq!(desk.mask(&Held::from(["StickUp"])), Key::Up.stick());
         assert_eq!(desk.mask(&Held::from(["StickDown"])), Key::Down.stick());
@@ -274,33 +268,6 @@ mod tests {
         );
         assert_eq!(desk.mask(&south), 0);
         assert!(desk.actions_pressed(&south, &Held::new(), false).is_empty());
-    }
-
-    mod inventory {
-        include!("../../../vendor/gilrs-core/src/platform/windows_wgi/inventory.rs");
-    }
-
-    #[test]
-    fn late_pad_retries_first_read_and_reconnects_without_resetting_others() {
-        let mut active = Vec::new();
-        let mut changes = Vec::new();
-        for frame in [
-            vec![],
-            vec![(1, false)],
-            vec![(1, true)],
-            vec![(1, true), (2, true)],
-            vec![(2, true)],
-            vec![(1, true), (2, true)],
-            vec![],
-        ] {
-            inventory::reconcile(&mut active, &frame, |id, _| changes.push(-*id));
-            for (id, ready) in frame {
-                if inventory::connect(&mut active, id, || ready.then_some(())).is_some() {
-                    changes.push(id);
-                }
-            }
-        }
-        assert_eq!(changes, [1, 2, -1, 1, -2, -1]);
     }
 
     #[test]

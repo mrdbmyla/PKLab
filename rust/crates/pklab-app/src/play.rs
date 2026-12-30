@@ -1282,6 +1282,10 @@ impl Live for Player {
     fn start(&self, app: &Arc<App>) {
         let _ = self.app.set(Arc::downgrade(app));
         self.follow(&self.prefs(app), None);
+        #[cfg(windows)]
+        if let Err(error) = crate::win::prevent_gamebar_controller_launch() {
+            app.log.ignored(&error);
+        }
         match Pads::start(Arc::clone(&self.desk), Arc::clone(&self.stage)) {
             Ok(pads) => *held(&self.pads) = Some(pads),
             Err(error) => app.log.ignored(&error),
