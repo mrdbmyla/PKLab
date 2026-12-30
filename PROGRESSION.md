@@ -1,13 +1,12 @@
 # PKLab — relais du 30/12/2026
 Source : `C:\pkmn`; dépôt : `C:\pkmn\github`. Répondre en français.
 
-## Dernière étape — publication du site
-- Commit publié sur `origin/main` : `e2a6f8b` (`docs: publish localized homepage updates`), préparé dans un worktree isolé depuis `1f541c9`. Le `main` local (363 commits en avance) n’a pas été poussé ni modifié par cette publication.
-- GitHub Pages a signalé `success` pour le SHA `e2a6f8bad110e8ba0938b0295fb66c4cb93f478b`. Les routes publiques EN/FR/ES servent les nouvelles pages.
-- Vérifié dans Chromium en production : chaque démo passe à la rencontre suivante (« wild Wurmple », « Chenipotte sauvage », « Wurmple salvaje »); ressources de l’iframe en HTTP 200; aucune erreur console sur les essais frais. Une ancienne version restait en cache navigateur, un rechargement sans cache a affiché la version publiée.
-- Publication limitée à 2 190 fichiers sous `docs/`. Aucun exe, ROM ou fichier de sauvegarde publié. Les captures exposant un chemin Windows, un profil/code ami et un nom d’utilisateur ROM ont été exclues de la copie publique et remplacées par les visuels génériques existants. Originaux locaux inchangés.
-- Suite Python : `python -B -m unittest discover -s tests -v` — 813 tests passés, 0 échec, 1 ignoré.
-- NON testé en jeu : aucune ROM ni aucun émulateur utilisés; la démo web est une simulation préenregistrée.
+## Dernière étape — accueil local VirusTotal et captures
+- Modifié localement `site_pklab/index.html`, `fr/index.html`, `es/index.html`, `css/home.css`: le lien VirusTotal cible le SHA-256 officiel de `PKLab.exe` v1.1.0 (`6ce822a75445542776f1454fe1cc380347cce276c0e14141ca43eb3a023822ed`); les anciens liens/mentions `0/66` ont été retirés. Aucun rapport du nouveau hash n’a été confirmé, le texte parle donc d’une recherche.
+- Les trois onglets amis utilisent des visuels différents et vérifiés : `assets/friends.jpg`, `assets/coop.jpg`, `assets/soul-link.jpg`. Le lien d’essai est un bouton plus grand, pleine largeur sur mobile.
+- Rendu Impeccable capturé en EN/FR/ES aux tailles 1440×900 et 390×844; visuels relus, textes et vignettes visibles sans débordement. Vérification statique : trois pages, deux liens par page vers le hash courant, aucun ancien hash/0-66, neuf associations distinctes vers les fichiers présents. `unittest discover -s tests -q`: 813 tests exécutés, 0 échec, 1 ignoré.
+- `site_pklab` n’est pas un dépôt Git. Changements gardés en local; `C:\pkmn\github\docs` et GitHub Pages non modifiés/non publiés. Prévisualisation intégrée `workspace://` non fiable (cache/chargement d’images); les captures Impeccable locales sont la vérification visuelle.
+- NON testé en jeu : cette étape ne lance ni ROM ni émulateur.
 
 ## Tranche en cours
 Aucune.
@@ -23,4 +22,4 @@ Aucune.
 - Le test Rust `ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return` a échoué de façon intermittente dans deux exécutions précédentes du workspace complet, mais passe seul; cause inconnue. Ce point n’a pas été retesté dans cette étape.
 
 ## Prochaine étape précise
-Valider la perte et la reprise de focus avec une manette sous Linux graphique, puis lancer la suite Rust workspace séquentielle.
+Ne pas publier le site sans demande explicite. Si demandé, reporter les corrections ciblées dans `C:\pkmn\github\docs` EN/FR/ES, puis vérifier les routes publiques; garder la validation Rust du focus Linux comme tâche distincte.
