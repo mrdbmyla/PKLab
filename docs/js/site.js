@@ -6,10 +6,6 @@ const $=id=>document.getElementById(id);
 const bg=$("burger"),menu=$("menu");
 if(bg)bg.addEventListener("click",()=>{const v=menu.classList.toggle("ouvert");bg.setAttribute("aria-expanded",v)});
 
-const rig=$("rig");
-if(rig&&!calme&&matchMedia("(pointer:fine)").matches){
-addEventListener("pointermove",e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;rig.style.transform="rotateX("+(12-y*8)+"deg) rotateY("+(-10+x*18)+"deg)"})}
-
 const car=$("carrousel");
  if(car){const imgs=[...car.querySelectorAll("img")],cap=$("carrousel-cap");let k=0,pause=false;
  car.addEventListener("pointerenter",()=>pause=true);car.addEventListener("pointerleave",()=>pause=false);car.addEventListener("focusin",()=>pause=true);car.addEventListener("focusout",()=>pause=false);
@@ -19,29 +15,26 @@ const car=$("carrousel");
 if(!calme)setInterval(()=>{if(!pause&&!document.hidden)montre((k+1)%imgs.length)},4000)}
 
 const dd=$("d-data");
-if(dd){const D=JSON.parse(dd.textContent),jeu=$("d-jeu"),pan=$("d-panneau"),fen=$("d-fen-panneau"),kim=$("d-triches"),kfen=$("d-fen-triches"),cur=$("d-curseur"),btn=$("d-btn"),st=$("d-statut"),fin=$("d-fin");
-const A=B+"assets/demo/",S=D.steps;
-const pre=new Set();S.forEach(t=>{if(t.a)pre.add(t.a+".webp");pre.add(t.f);t.ev.forEach(([,x])=>{const v=x.split(":")[1];if(/\.(jpg|png)$/.test(v))pre.add(v)})});
-Object.values(D.clicks).forEach(c=>{pre.add(c[2]);pre.add(c[3])});pre.forEach(u=>{const i=new Image();i.src=A+u});
-let etape=0,occupe=false,timers=[],ct=[],fait=new Set();
-const flash=f=>{f.classList.remove("maj");void f.offsetWidth;f.classList.add("maj")};
-const range=()=>{cur.style.opacity=0;cur.style.left="55%";cur.style.top="105%";cur.classList.remove("clic")};
-const clic=(k,vite)=>{const[x,y,i1,i2]=D.clicks[k];if(vite||calme){kim.src=A+i2;return}
-cur.classList.remove("clic");cur.style.opacity=1;cur.style.left=x+"%";cur.style.top=y+"%";
-ct.push(setTimeout(()=>{cur.classList.add("clic");kim.src=A+i1;flash(kfen)},900));ct.push(setTimeout(()=>cur.classList.remove("clic"),1150));
-ct.push(setTimeout(range,1800));ct.push(setTimeout(()=>{kim.src=A+i2},3000))};
-const action=(x,n,vite)=>{const id=n+":"+x;if(fait.has(id))return;fait.add(id);const[t,v]=x.split(":");
-if(t==="p"){pan.src=A+v;flash(fen)}else if(t==="k")kim.src=A+v;else if(t==="g")jeu.src=A+v;else if(t==="click")clic(v,vite)};
-const etat=()=>{btn.hidden=etape>=S.length;btn.textContent=occupe?D.skip:D.labels[S[Math.min(etape,S.length-1)].btn];btn.classList.toggle("contour",occupe);btn.classList.toggle("jaune",!occupe)};
-const finEtape=n=>{const vite=occupe&&timers.length>0;timers.forEach(clearTimeout);timers=[];S[n].ev.forEach(([,x])=>action(x,n,true));jeu.src=A+S[n].f;st.textContent=D.s[n+1];etape=n+1;occupe=false;etat();
-if(etape>=S.length){fin.hidden=false;rig.classList.add("fini");requestAnimationFrame(()=>fin.classList.add("on"));if(matchMedia("(max-width:980px)").matches)fin.firstElementChild.scrollIntoView({block:"center",behavior:calme?"auto":"smooth"});$("d-rejouer").focus({preventScroll:true})}else btn.focus({preventScroll:true})};
-const reset=()=>{timers.forEach(clearTimeout);ct.forEach(clearTimeout);timers=[];ct=[];etape=0;occupe=false;fait.clear();fin.classList.remove("on");fin.hidden=true;rig.classList.remove("fini");
-jeu.src=A+"f_route.png";pan.src=A+"q0.jpg";kim.src=A+"kD.jpg";range();st.textContent=D.s[0];etat();btn.focus({preventScroll:true})};
-btn.addEventListener("click",()=>{if(occupe){finEtape(etape);return}if(etape>=S.length)return;
-const n=etape,t=S[n];occupe=true;etat();if(t.a)jeu.src=A+t.a+".webp?"+Date.now();
-t.ev.forEach(([ms,x])=>timers.push(setTimeout(()=>action(x,n),ms)));timers.push(setTimeout(()=>finEtape(n),t.d))});
-$("d-rejouer").addEventListener("click",reset);
-etat()}
+if(dd){const D=JSON.parse(dd.textContent),appli=$("d-appli"),ecran=$("d-ecran"),cale=$("d-cale"),cadre=$("d-cadre"),btn=$("d-btn"),plein=$("d-plein"),st=$("d-statut"),fin=$("d-fin");
+let etat={step:0,busy:false,running:true},retour=0;
+const dis=t=>{if(st.textContent!==t)st.textContent=t};
+const peint=()=>{const bout=etat.step>=D.labels.length;clearTimeout(retour);
+dis(etat.running?D.s[etat.step]:D.stopped);
+btn.textContent=!etat.running?D.back:bout?D.again:etat.busy?D.skip:D.labels[etat.step];
+btn.classList.toggle("contour",etat.busy);btn.classList.toggle("jaune",!etat.busy);fin.hidden=!(etat.running&&bout)};
+const taille=()=>{const w=ecran.clientWidth,seul=document.fullscreenElement===appli;if(!w)return;
+const z=Math.min(1,Math.max(.6,w/1240)),l=Math.max(w/z,1240),h=seul?ecran.clientHeight/z:Math.max(700,Math.min(820,l*.6));
+cadre.style.width=l+"px";cadre.style.height=h+"px";cadre.style.transform="scale("+z+")";cale.style.width=l*z+"px";cale.style.height=h*z+"px"};
+addEventListener("message",e=>{if(e.source!==cadre.contentWindow||!e.data||!e.data.pklab)return;
+if(e.data.onlyApp){dis(D.only);clearTimeout(retour);retour=setTimeout(peint,5000);return}
+etat=e.data;btn.disabled=false;peint()});
+const envoie=m=>cadre.contentWindow.postMessage({pklabDemo:m},"*");
+cadre.addEventListener("load",()=>envoie("hello"));envoie("hello");
+btn.addEventListener("click",()=>envoie("next"));
+if(!appli.requestFullscreen)plein.hidden=true;
+plein.addEventListener("click",()=>document.fullscreenElement?document.exitFullscreen():appli.requestFullscreen().catch(()=>{}));
+document.addEventListener("fullscreenchange",()=>{plein.textContent=document.fullscreenElement?D.small:D.full;taille()});
+new ResizeObserver(taille).observe(ecran);taille()}
 
 const liste=$("liste");
 if(liste){const bs=[...liste.querySelectorAll("button")],img=$("v-img"),txt=$("v-txt"),lien=$("v-lien");

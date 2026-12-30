@@ -2,20 +2,23 @@
 
 ## Direction
 
-The website is a pale indigo ink basin: a single readable surface, shaped by quiet water contours and sharp, dark ink. The product's actual interface and real feature captures remain the proof; the site does not simulate or redraw them. This replaces the previous yellow-and-black comic treatment.
+The public site uses a deep indigo canvas with layered blue surfaces, bright readable type, and real PKLab screenshots. The interface itself is the evidence: product captures stay authentic and are not redrawn or recoloured. The home page is a feature-led landing page; the help reader remains a focused documentation surface.
 
 ## Palette
 
-- Paper: `#f5f7fb`
-- Water: `#e8edf7`
-- Main ink: `#171d2b`
-- Secondary ink: `#46516a`
-- Indigo: `#263d79`
-- Deep indigo: `#18264f`
-- Rules: `#aab6d0`
-- Confirmed status: `#176345`
+- Night: `#0b1640`
+- Deep background: `#070e2d`
+- Panel: `#14235e`
+- Raised surface: `#1e327f`
+- Royal accent: `#2743b8`
+- Ice foreground: `#dbe5ff`
+- Main text: `#f2f5ff`
+- Secondary text: `#bac7f0`
+- Rules: `#34488f`
+- Link: `#a9c5ff`
+- Focus: `#ffd84d`
 
-Use broad paper and indigo fields, not scattered accent decoration. Body text and controls maintain readable contrast; colour never carries status alone.
+Use broad indigo fields and a restrained royal accent. Maintain readable contrast and visible keyboard focus; colour never carries status alone.
 
 ## Type
 
@@ -25,17 +28,17 @@ Use broad paper and indigo fields, not scattered accent decoration. Body text an
 
 ## Composition and components
 
-- A slim paper navigation keeps the language selector and Windows download accessible.
-- The home opening puts the offer, primary download, and authentic PKLab screenshot above the fold on narrow screens as well as wide ones.
-- The product demo, feature selector, supported-game index, FAQ, and privacy/help reader each keep their existing content and behavior.
-- Sections alternate water and deep-indigo surfaces; thin rules and open space organize content instead of stacked card grids.
+- A slim dark navigation keeps locale switching and the Windows download accessible.
+- The home opening pairs the offer and actions with an authentic PKLab screenshot, then presents a horizontally navigable feature selector.
+- The product demo, supported-game index, product overview, FAQ, and privacy/help reader preserve their content and behavior.
+- Sections alternate deep backgrounds and raised indigo panels; thin rules and open space organize the content.
+- Friends, Co-op, and Soul Link use their distinct authentic feature screenshots.
 - The help sidebar is a scannable index; article copy stays in a constrained reading measure.
-- Real product screenshots are not recoloured or redrawn.
 
 ## Interaction, motion, and adaptation
 
-- Existing navigation, download paths, locale switching, feature tabs, FAQ disclosures, demo, and help search remain functional.
+- Navigation, download paths, locale switching, feature tabs, FAQ disclosures, demo, and help search remain functional.
 - The screenshot carousel supports pointer, Enter, and Space; it pauses while focused.
 - Motion is limited to brief image settling and transitions. `prefers-reduced-motion` disables authored motion; content remains visible without it.
-- At tablet and phone widths, the home action moves before its screenshot, feature navigation and content stack, game families become a single column, and the help index becomes an expandable section.
+- At tablet and phone widths, the home actions and feature content stack, the demo CTA remains prominent, and game families become a single column.
 

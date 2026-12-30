@@ -1,0 +1,1 @@
+(window.demoFichiers ??= {})["data/ui/hist/colors.json"] = {"box": ["#414141", "#ded5b4"], "mm": ["#4a4a4a", "#d5d5cd"], "pp": [["#d5c500", "#fff68b"], ["#ff8300", "#ffee73"], ["#e61800", "#f6de9c"], ["#4a4a4a", "#dedede"]]};
