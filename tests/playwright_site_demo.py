@@ -124,7 +124,7 @@ class SiteDemo(unittest.TestCase):
         self.shot(page, "fr_carte")
         app.locator("#mapModalClose").click()
         app.locator('[data-cheat="repel"]').click()
-        expect(page.locator("#d-statut")).to_contain_text("disponible dans PKLab")
+        expect(page.locator("#d-statut")).to_contain_text("a besoin de l'application")
         app.locator("#reopenLibraryBtn").click()
         expect(app.locator("#libraryScreen")).to_be_visible()
         expect(page.locator("#d-btn")).to_have_text("Relancer la partie")
