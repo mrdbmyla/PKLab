@@ -60,6 +60,37 @@ pub fn say(text: &str) {
     system::message(text);
 }
 
+#[cfg(any(test, not(windows)))]
+const FILE_URI_PATH: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'%')
+    .add(b'\'')
+    .add(b'?')
+    .add(b'\\');
+
+#[cfg(any(test, not(windows)))]
+fn file_uri(path: &str) -> String {
+    format!(
+        "file://{}",
+        percent_encoding::utf8_percent_encode(path, FILE_URI_PATH)
+    )
+}
+
+#[cfg(test)]
+mod uri_tests {
+    use super::file_uri;
+
+    #[test]
+    fn file_manager_uri_escapes_uri_and_gdbus_string_delimiters() {
+        assert_eq!(
+            file_uri("/tmp/A #%?é'\\test"),
+            "file:///tmp/A%20%23%25%3F%C3%A9%27%5Ctest"
+        );
+    }
+}
+
 #[cfg(windows)]
 mod system {
     pub use crate::win::{message, open, trash};
@@ -121,7 +152,7 @@ mod system {
 
     pub fn reveal(path: &str) -> io::Result<bool> {
         let path = crate::py::absolute(path);
-        let uri = percent_encoding::utf8_percent_encode(&path, percent_encoding::CONTROLS);
+        let uri = super::file_uri(&path);
         let shown = quiet("gdbus")
             .args([
                 "call",
@@ -131,10 +162,7 @@ mod system {
             ])
             .args(["--object-path", "/org/freedesktop/FileManager1"])
             .args(["--method", "org.freedesktop.FileManager1.ShowItems"])
-            .arg(format!(
-                "['file://{}']",
-                uri.to_string().replace('\'', "%27")
-            ))
+            .arg(format!("['{uri}']"))
             .arg("")
             .status();
         if !shown.is_ok_and(|status| status.success()) {

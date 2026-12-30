@@ -30,6 +30,86 @@ pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }
 
+fn default_user_dirs(home: &Path) -> [PathBuf; 3] {
+    ["Downloads", "Desktop", "Documents"].map(|name| home.join(name))
+}
+
+#[cfg(not(windows))]
+fn user_dir(line: &str, home: &Path) -> Option<PathBuf> {
+    let (_, value) = line.split_once('=')?;
+    let value = value
+        .trim()
+        .strip_prefix('"')?
+        .strip_suffix('"')?
+        .replace("\\\"", "\"")
+        .replace("\\\\", "\\");
+    let home = home.to_string_lossy();
+    let value = value.replace("${HOME}", &home).replace("$HOME", &home);
+    if value.contains('$') {
+        return None;
+    }
+    let path = PathBuf::from(value);
+    path.is_absolute().then_some(path)
+}
+
+#[cfg(not(windows))]
+fn user_dirs(text: &str, home: &Path) -> [PathBuf; 3] {
+    let mut folders = default_user_dirs(home);
+    let names = ["XDG_DOWNLOAD_DIR", "XDG_DESKTOP_DIR", "XDG_DOCUMENTS_DIR"];
+    for (name, folder) in names.into_iter().zip(folders.iter_mut()) {
+        if let Some(path) = text
+            .lines()
+            .filter(|line| {
+                line.split_once('=')
+                    .is_some_and(|(key, _)| key.trim() == name)
+            })
+            .find_map(|line| user_dir(line, home))
+        {
+            *folder = path;
+        }
+    }
+    folders
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::{user_dir, user_dirs};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn linux_user_directories_follow_the_desktop_configuration() {
+        let home = Path::new("/home/test");
+        let text = concat!(
+            "XDG_DOWNLOAD_DIR=\"$HOME/Téléchargements\"\n",
+            "XDG_DESKTOP_DIR=\"${HOME}/Bureau\"\n",
+            "XDG_DOCUMENTS_DIR=\"$HOME/Documents\"\n",
+        );
+        assert_eq!(
+            user_dirs(text, home),
+            [
+                PathBuf::from("/home/test/Téléchargements"),
+                PathBuf::from("/home/test/Bureau"),
+                PathBuf::from("/home/test/Documents"),
+            ]
+        );
+    }
+
+    #[test]
+    fn invalid_or_missing_desktop_directories_keep_english_fallbacks() {
+        let home = Path::new("/home/test");
+        let text = "XDG_DOWNLOAD_DIR=\"relative\"\nXDG_DESKTOP_DIR=\"/home/test/Desktop\"\n";
+        assert_eq!(
+            user_dirs(text, home),
+            [
+                PathBuf::from("/home/test/Downloads"),
+                PathBuf::from("/home/test/Desktop"),
+                PathBuf::from("/home/test/Documents"),
+            ]
+        );
+        assert_eq!(user_dir("XDG_DESKTOP_DIR=\"$OTHER/Bureau\"", home), None);
+    }
+}
+
 fn exe_folder() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
     exe.parent().map(Path::to_path_buf).unwrap_or_default()
@@ -116,9 +196,16 @@ impl Paths {
             return vec![roms.clone()];
         }
         let home = home();
-        ["Downloads", "Desktop", "Documents"]
-            .map(|name| home.join(name))
-            .to_vec()
+        #[cfg(windows)]
+        return default_user_dirs(&home).into();
+        #[cfg(not(windows))]
+        {
+            let config = variable("XDG_CONFIG_HOME")
+                .filter(|path| path.is_absolute())
+                .unwrap_or_else(|| home.join(".config"));
+            let text = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
+            user_dirs(&text, &home).into()
+        }
     }
 
     pub fn in_test_library(&self, path: &str) -> bool {
