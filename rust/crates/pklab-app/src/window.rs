@@ -264,17 +264,21 @@ fn view(
     }
 }
 
+fn frame_builder(title: String) -> WindowBuilder {
+    WindowBuilder::new()
+        .with_title(title)
+        .with_inner_size(LogicalSize::new(1180.0, 820.0))
+        .with_min_inner_size(LogicalSize::new(760.0, 560.0))
+        .with_maximized(true)
+}
+
 fn frame(events: &EventLoop<Wish>, app: &App) -> Result<Window, String> {
     let title = if app.paths.test_roms.is_some() {
         format!("PKLab test {}", app.paths.port)
     } else {
         "PKLab".into()
     };
-    let builder = WindowBuilder::new()
-        .with_title(title)
-        .with_inner_size(LogicalSize::new(1180.0, 820.0))
-        .with_min_inner_size(LogicalSize::new(760.0, 560.0))
-        .with_maximized(cfg!(windows));
+    let builder = frame_builder(title);
     #[cfg(windows)]
     let builder = {
         use tao::platform::windows::IconExtWindows;
@@ -391,4 +395,14 @@ pub fn run(
             *flow = ControlFlow::Exit;
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::frame_builder;
+
+    #[test]
+    fn window_starts_maximized_on_every_platform() {
+        assert!(frame_builder("PKLab".into()).window.maximized);
+    }
 }
