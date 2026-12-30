@@ -23,9 +23,10 @@ Aucune.
 ## Exes construits
 - Aucun exe construit pendant cette étape. Exe antérieur : `_3dstest\rust_exe_115z\PKLab.exe`, SHA-256 `6ce822a75445...`, déjà envoyé.
 
-## Problèmes ouverts
-- Le push est expressément autorisé par l’utilisateur, mais pas encore tenté. `git credential-manager github list` n’a pas confirmé de compte; ne pas prétendre que l’authentification est disponible.
-- Le rendu iframe en contexte HTTP/public et le job CI Linux restent non vérifiés.
+## Publication et problèmes ouverts
+- Push non forcé effectué; `git ls-remote origin refs/heads/main` a confirmé le SHA `2e81bbbb3951d614f7c926e69a01f221b5ab51a7`, identique au `main` local à cette vérification.
+- Pour ce SHA, GitHub Actions `Tests` était en cours et `pages build and deployment` en file d’attente; conclusions non encore vérifiées.
+- Le rendu iframe en contexte HTTP/public reste non vérifié. Le job Rust/Linux n’a pas été exécuté localement.
 
 ## Prochaine étape précise
-Tenter le push non forcé de `main` vers `origin/main`; si l’authentification bloque, conserver les commits locaux et documenter la reprise. Si le push réussit, vérifier le SHA distant et les workflows.
+Vérifier sur GitHub Actions la conclusion des workflows `Tests` et `pages build and deployment` pour le dernier SHA de `main`; relever toute erreur sans relancer ni modifier le code à l’aveugle.
