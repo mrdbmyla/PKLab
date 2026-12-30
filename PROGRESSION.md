@@ -1,18 +1,14 @@
-# PKLab — 30/12/2026
+# PKLab — relais du 30/12/2026
 Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `AGENTS.md`.
 
-## Dernière étape — planche de 30 maquettes du site
-- Créé `C:\pkmn\site_pklab\experience-30.html`, nouvelle planche locale séparée des pages publiques et planches précédentes. 30 pistes avec compositions, copy et usages différents; zoom/modal, navigation clavier et interactions de démonstration.
-- Inspirations visuelles vérifiées : Pokémon TCG Pocket, HOME, Sleep, GO, Legends: Z-A, Zelda TOTK, Mario Wonder, Silksong, Tomb Raider/Awwwards, Hellboy: Web of Wyrd et Den of Wolves. Principes réinterprétés, aucune composition ou identité copiée.
-- Contrôle final indépendant : 30 noms uniques; 67 images avec alt; 20 fichiers image locaux existants; 43 liens locaux/fragments résolus; IDs uniques; script JS syntaxiquement valide. Test de cohérence : aucun raccourci Ctrl+K inventé.
-- Impeccable exécuté une fois par le sous-agent : avertissements de contraste et de couleur corrigés ensuite; restent deux alertes de marge serrée aux pistes 10 et 20. Aucun second passage.
-- Suite standard après correction : `python -B -m unittest discover -s tests -q` — 813 tests, 0 échec, 1 ignoré.
-- `site_pklab` est hors du dépôt Git; aucune page publique modifiée, aucune publication, aucun commit de maquette. Docs/knowledge commit local : `8a7e855`.
-
-## Testé / NON testé
-- Testé statiquement : quantités, noms, alts, fichiers d’images, liens et fragments; syntaxe JavaScript; suite complète.
-- NON vérifié : rendu navigateur, cadrage des captures, responsive réel et interactions au clavier/pointeur. L’aperçu local reste interdit; aucun contournement par serveur ou URL temporaire.
-- NON testé en jeu : la maquette ne change pas le logiciel.
+## Dernière étape — refonte des 30 directions visuelles
+- Après rejet explicite de la planche précédente, remplacement complet de `C:\pkmn\site_pklab\experience-30.html`; aucune page publique, autre maquette ou autre fichier produit modifié.
+- Nouvelle structure : 30 premiers écrans pleine taille empilés, index et navigation de planche; directions et compositions réécrites, pas un recoloriage des vignettes antérieures.
+- Pistes (noms/références consignés dans les légendes du HTML) : Alphabet machine/Stedelijk; Stratifié/Memphis; Compté à la main/Dear Data; Page blanche/Brodovitch; Acide/Designers Republic; Photocopie/Sniffin’ Glue; Grand bazar/Donki; Bloc à bloc/Messenger; Bleu unique/Yves Klein; Couloir rapide/Lando Norris; Aluminium/teenage engineering; Partition libre/Cardew; Grande gueule/Tomaszewski; Ligne d’horizon/Kenya Hara; Étui déplié/Geigy; Paquebot/Cassandre; Fillmore/Wes Wilson; Courbes de niveau/swisstopo; Deux encres/Hato Press; Salle verte/Rijksmuseum; Aqua 2006/Frutiger Aero; Index brut/Brutalist Websites; Petit objet/Think Small; Largeur variable/Exat; Pièces emboîtées/Enzo Mari; Enseigne du désert/Neon Museum; Béton banché/Barbican; Pavillons/Code international des signaux; Alphabet plastique/Vasarely; Figures noires/Exékias.
+- Contrôles finaux : 30 articles et IDs uniques; 42 images avec alt; 23 ressources image/SVG locales; cibles locales/fragments valides; JavaScript validé par Node. Suite `python -B -m unittest discover -s tests -q` : 813 tests, 0 échec, 1 ignoré.
+- Détecteur Impeccable exécuté une fois; corrections manuelles postérieures non rescannées. Restent signalées : 2 alertes de contraste direction 28, 15 alertes de marges serrées (compositions fond perdu en partie intentionnelles), 5 effets intentionnels.
+- Aucun navigateur/aperçu lancé (interdit). Rendu, responsive réel, cadrage et interactions visuelles : NON vérifiés. Polices Google Fonts distantes : apparence typographique dégradée hors connexion.
+- Cette planche locale est non commitée/non publiée. Le précédent relais documentaire `8a7e855`/`f08043b` concernait l’ancienne planche et est dépassé.
 
 ## Tranche en cours
 - Aucune.
@@ -24,11 +20,11 @@ Source : `C:\pkmn` ; dépôt : `C:\pkmn\github`. Répondre en français. Lire `A
 - Tests émulateur exclusivement sur copies dans `_3dstest`, audio muet, bureau caché et PC inactif 60 s. Port 8731 réservé à l’utilisateur.
 
 ## Exes construits
-- Aucun pour cette étape.
+- Aucun.
 
 ## Problèmes ouverts
-- Le rendu et les interactions restent non confirmés visuellement.
-- Deux alertes Impeccable de marge serrée subsistent dans la planche.
+- Qualité visuelle non confirmée dans un rendu réel; corriger seulement après aperçu explicitement autorisé.
+- Contrastes et marges des directions 28 et fond perdu à réexaminer visuellement; les corrections après Impeccable n’ont pas été rescannées.
 
 ## Prochaine étape
-- Ouvrir `site_pklab\experience-30.html` dans un aperçu local autorisé, puis vérifier les formats large et étroit et les interactions; ne pas modifier ni publier le site avant cette revue.
+- Attendre le retour de l’utilisateur sur ces 30 directions. Ne pas lancer d’aperçu local ni publier sans autorisation explicite.
