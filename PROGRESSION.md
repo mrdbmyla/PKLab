@@ -1,7 +1,14 @@
 # PKLab - relais du 30/12/2026
 Source: `C:\pkmn`; depot: `C:\pkmn\github`. Repondre en francais. Aucun push ni release.
 
-## Derniere etape - zoom Linux et politique CPU
+## Derniere etape - diagnostic focus manette Linux
+- Aucun code `pads*` modifié : impossible de vérifier qu'un agent SDL3 n'est plus actif; aucun worktree additionnel et dépôt sans modifications locales observés, mais cela ne prouve pas l'absence d'une session active.
+- Écart confirmé par lecture : `pads/native.rs::Reader::read` (Gilrs, Linux) transmet les boutons tenus sans consulter le focus; `pads/sdl.rs::Reader::read` (SDL3, Windows) vide les entrées quand `in_front()` est faux et supprime aussi les raccourcis au retour au premier plan. `PadDesk::mask` ne filtre pas le focus, seuls les raccourcis utilisent `Stage::shortcut_focus`.
+- Docs consultées : gilrs 0.11.2 et Tao 0.38.0; le focus du widget GTK n'est pas à lui seul une preuve que la fenêtre de premier plan est PKLab. `GtkWindow::is_active` existe, mais il faut établir un indicateur sûr pour le thread des pads et un test avant tout correctif.
+- Vérifications de l'étape précédente inchangées : Python 813 réussis, 0 échec, 1 ignoré; les fichiers de tests et Rust sont intacts. NON testé en jeu/Linux réel.
+- Prochaine action : coordonner explicitement la fin du chantier SDL3; ensuite concevoir un test de perte/retour de focus et modifier en tranche coordonnée `pads.rs`, `pads/native.rs` et l'intégration GTK de `linux.rs`.
+
+## Etape precedente - zoom Linux et politique CPU
 - Commit local `b269722`: Wry ne prend pas en charge les raccourcis natifs zoom sur Linux; `zoom.js` les implémente avec Ctrl+plus/moins/0 et Ctrl+molette via `WebView::zoom`, échelle 50–200 %, mémorisée dans le profil WebView. Le message IPC est validé côté Rust. Aucun fichier manette SDL3 modifié.
 - L'optimisation `fast_cores` est propre à Windows (efficiency class + power throttling). Pas de pinning Linux ajouté: `sched_setaffinity` est par thread et l'affinité réelle peut être réduite par les cgroups; le planificateur garde sa politique.
 - Vérifié: Linux `pklab-app --lib` 57/57, clippy workspace et fmt OK; Windows 54/54 et `cargo check -p pklab-app` OK. Playwright `tests/playwright_rust_zoom.py` et pyflakes OK. Python suite: 813 réussis, 0 échec, 1 ignoré.
@@ -33,4 +40,4 @@ Source: `C:\pkmn`; depot: `C:\pkmn\github`. Repondre en francais. Aucun push ni 
 - Build Windows de la tranche manettes: `_3dstest\rust_exe_115z\PKLab.exe`, SHA-256 `6ce822a75445...`, envoye; physique Bluetooth/Game Bar NON verifie.
 - Travail a preserver: SDL3 dans `C:\pkmn\rust`; `rust_miroir\rust\crates\pklab-app\src\routes.rs`; correctif natif melonDS dans `app\app.py`, `app\shiny4.py`, `app\PKLab.spec`, `app\melonds_runtime.py`, `app\melonDS-1.1-state-rom.patch`, `app\melonds_bundle\melonds_guard.zip`. Ne pas toucher sans demande.
 - Tranche RED: aucune. Exes construits pour cette etape: aucun. Probleme site ouvert: captures contenant des noms/chemins personnels, a reexaminer avant publication.
-- Prochaine etape precise: coordonner la fin du chantier SDL3 puis examiner le focus manette Linux, sans modifier les fichiers `pads*` en parallele.
+- Prochaine etape precise: coordonner la fin du chantier SDL3 avant toute modification des fichiers `pads*`.
