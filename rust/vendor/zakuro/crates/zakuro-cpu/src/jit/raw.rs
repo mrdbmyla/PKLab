@@ -134,6 +134,38 @@ unsafe extern "C" fn interpret<B: JitBus>(ctx: *mut Context, op: u32, addr: u32)
     branched as u32
 }
 
+/// has every processor drop the instructions it cached from memory that just got written
+/// goes after the memory became executable and b4 anyone learns where it is
+#[cfg(all(target_arch = "aarch64", target_vendor = "apple"))]
+fn forget_instructions(code: &[u8]) -> std::io::Result<()> {
+    extern "C" {
+        fn sys_icache_invalidate(start: *mut c_void, len: usize);
+    }
+    // safe bc it's the system's own, and the range is live memory it only drops from caches
+    unsafe { sys_icache_invalidate(code.as_ptr() as *mut c_void, code.len()) };
+    Ok(())
+}
+
+/// x86 sees its own writes, any other host is refused instead of running stale code
+#[cfg(not(all(target_arch = "aarch64", target_vendor = "apple")))]
+fn forget_instructions(_: &[u8]) -> std::io::Result<()> {
+    if cfg!(any(target_arch = "x86_64", target_arch = "x86")) {
+        Ok(())
+    } else {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// has this thread fetch again what it's about to run
+/// the caches got cleaned by the thread that compiled, but only a processor itself can empty its own pipeline on ARM
+pub(super) fn fetch_again() {
+    #[cfg(target_arch = "aarch64")]
+    // safe bc a barrier touches neither memory nor registers
+    unsafe {
+        std::arch::asm!("isb", options(nostack, preserves_flags))
+    };
+}
+
 /// host code in memory that can run and can't be written anymore
 pub(super) struct Executable(memmap2::Mmap);
 
@@ -141,11 +173,18 @@ impl Executable {
     pub fn new(code: &[u8]) -> std::io::Result<Executable> {
         let mut map = memmap2::MmapMut::map_anon(code.len())?;
         map.copy_from_slice(code);
-        Ok(Executable(map.make_exec()?))
+        let map = map.make_exec()?;
+        forget_instructions(&map)?;
+        Ok(Executable(map))
     }
 
     pub fn len(&self) -> usize {
         self.0.len()
+    }
+
+    #[cfg(test)]
+    pub fn address(&self) -> usize {
+        self.0.as_ptr() as usize
     }
 
     /// runs the code at offset, gives why it came back and what ended the run if smth did

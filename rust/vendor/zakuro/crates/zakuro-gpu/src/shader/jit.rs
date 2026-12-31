@@ -367,6 +367,16 @@ fn compile_logged(program: &Program, entry: u32, tier: Tier) -> Option<Arc<Compi
     found
 }
 
+/// has this thread fetch again the code it's about to run, another one compiled it
+/// Cranelift cleans the caches, but only a processor itself can empty its own pipeline on ARM
+fn fetch_again() {
+    #[cfg(target_arch = "aarch64")]
+    // safe bc a barrier touches neither memory nor registers
+    unsafe {
+        std::arch::asm!("isb", options(nostack, preserves_flags))
+    };
+}
+
 /// shades the vertices LANES at a time, giving the batches the program gives back to fallback
 pub(super) fn run_vertices(
     compiled: &Compiled,
@@ -376,6 +386,7 @@ pub(super) fn run_vertices(
     outputs: &mut [[Vec4; OUTPUT_REGISTERS]],
     mut fallback: impl FnMut(&[[Vec4; INPUT_REGISTERS]], &mut [[Vec4; OUTPUT_REGISTERS]]),
 ) {
+    fetch_again();
     let mut context = Context::new(unit);
     let (mut runs, mut returned) = (0, 0);
     for (inputs, outputs) in inputs.chunks(LANES).zip(outputs.chunks_mut(LANES)) {
@@ -401,6 +412,7 @@ pub(super) fn run_geometry(
     triangles: &mut Vec<Vec<Triangle>>,
     mut fallback: impl FnMut(&[[Vec4; INPUT_REGISTERS]], &mut Vec<Vec<Triangle>>),
 ) {
+    fetch_again();
     let mut context = Context::new(unit);
     let (mut runs, mut returned) = (0, 0);
     for inputs in inputs.chunks(LANES) {
