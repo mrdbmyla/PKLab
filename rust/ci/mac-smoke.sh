@@ -1,0 +1,43 @@
+set -euo pipefail
+test "$(uname -m)" = arm64
+export PKLAB_PORT=8732 PKLAB_SILENT=1
+export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
+export PKLAB_RES_DIR="$GITHUB_WORKSPACE"
+export PKLAB_SOCIAL_CONFIG="$PKLAB_TEST_DATA_DIR/profile.json"
+url=http://localhost:8732/pklab.html
+if lsof -nP -iTCP:8732 -sTCP:LISTEN; then
+  echo "::error::Test port is occupied"
+  exit 1
+fi
+target/debug/PKLab >"$PKLAB_TEST_DATA_DIR/app.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+for attempt in {1..60}; do
+  if ! kill -0 "$pid" 2>/dev/null; then
+    echo "::error::PKLab exited before serving its page"
+    exit 1
+  fi
+  if curl -fs --max-time 2 "$url" -o "$PKLAB_TEST_DATA_DIR/page" && grep -iq '<!doctype html>' "$PKLAB_TEST_DATA_DIR/page"; then
+    break
+  fi
+  sleep 1
+done
+grep -iq '<!doctype html>' "$PKLAB_TEST_DATA_DIR/page" || { echo "::error::No PKLab HTML on port 8732"; exit 1; }
+lsof -nP -a -p "$pid" -iTCP:8732 -sTCP:LISTEN
+for attempt in {1..30}; do
+  if grep -Fq 'PKLab: WKWebView finished loading pklab.html' "$PKLAB_TEST_DATA_DIR/app.log"; then
+    break
+  fi
+  sleep 1
+done
+grep -Fq 'PKLab: WKWebView finished loading pklab.html' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::WKWebView did not finish loading pklab.html"; exit 1; }
+window="$(swift ci/mac-window.swift "$pid")" || window=""
+if [[ "$window" =~ ^[0-9]+$ ]] && screencapture -x -o -l "$window" "$PKLAB_TEST_DATA_DIR/window.png"; then
+  mv "$PKLAB_TEST_DATA_DIR/window.png" target/mac-window.png
+else
+  echo "::warning::Window capture unavailable on this runner"
+fi
+kill -0 "$pid"
+curl -fs --max-time 5 "$url" -o "$PKLAB_TEST_DATA_DIR/again"
+grep -iq '<!doctype html>' "$PKLAB_TEST_DATA_DIR/again"
+echo "::notice::PKLab arm64 served HTML on port 8732, WKWebView loaded it and the process remained alive"
