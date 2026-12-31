@@ -20,8 +20,8 @@ for tool in cargo sips iconutil codesign ditto plutil lipo otool shasum; do
 done
 
 VERSION=$(awk -F'"' '/^\[/ { section = $0 }
-  section == "[workspace.package]" && /^version[[:space:]]*=/ { print $2; exit }' "$ROOT/rust/Cargo.toml")
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "version illisible dans rust/Cargo.toml"
+  section == "[package]" && /^version[[:space:]]*=/ { print $2; exit }' "$ROOT/rust/crates/pklab-app/Cargo.toml")
+printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "version illisible dans pklab-app/Cargo.toml"
 
 ICON="$SRC/app/assets/pklab_256.png"
 for name in pklab.html favicon.png mgba_gen2_bridge.lua mgba_gen3_bridge.lua app/assets/pklab_256.png; do
