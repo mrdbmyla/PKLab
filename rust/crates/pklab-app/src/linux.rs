@@ -446,6 +446,11 @@ fn listen(own: &gtk::DrawingArea, stage: &Arc<Stage>, focus: &Rc<Focus>) {
     });
 }
 
+fn game_rect(stage: &Stage, width: i32, height: i32, zoom: f64) -> gdk::Rectangle {
+    let area = stage.layout().area(width, height, zoom);
+    gdk::Rectangle::new(area.x, area.y, area.width, area.height)
+}
+
 pub struct Canvas {
     own: gtk::DrawingArea,
     page: gtk::Widget,
@@ -473,10 +478,11 @@ impl Canvas {
             ControlFlow::Continue
         });
         let scene = Arc::clone(stage);
+        let web = page.webview();
+        web.connect_notify_local(Some("zoom-level"), |web, _| web.queue_resize());
         place.connect_get_child_position(move |place, _| {
             let (width, height) = (place.allocated_width(), place.allocated_height());
-            let area = scene.layout().area(width, height, 1.0);
-            Some(gdk::Rectangle::new(area.x, area.y, area.width, area.height))
+            Some(game_rect(&scene, width, height, web.property("zoom-level")))
         });
         place.add_overlay(&own);
         Self {
@@ -517,6 +523,21 @@ impl Canvas {
 mod tests {
     use super::{code, notice};
     use gtk::gdk::keys::constants as k;
+
+    #[test]
+    fn game_follows_webkit_zoom_in_logical_gtk_coordinates() {
+        let stage = super::Stage::default();
+        let rect = super::game_rect(&stage, 900, 600, 1.5);
+        assert_eq!(
+            (rect.x(), rect.y(), rect.width(), rect.height()),
+            (480, 72, 420, 528)
+        );
+        let rect = super::game_rect(&stage, 900, 600, 0.5);
+        assert_eq!(
+            (rect.x(), rect.y(), rect.width(), rect.height()),
+            (160, 24, 740, 576)
+        );
+    }
 
     #[test]
     fn azerty_digit_row_matches_the_settings_panel() {
