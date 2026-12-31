@@ -347,6 +347,11 @@ pub fn turned(pixels: &[u32], width: usize, rotation: u8, bytes: &mut Vec<u8>) -
     };
     bytes.clear();
     bytes.reserve(pixels.len() * 4);
+    if !matches!(rotation, 1..=3) {
+        let whole = pixels.iter().take(wide * tall);
+        bytes.extend(whole.flat_map(|pixel| (pixel.swap_bytes() >> 8).to_le_bytes()));
+        return (wide, tall);
+    }
     for y in 0..tall {
         for x in 0..wide {
             let (from, row) = source(x, y);
