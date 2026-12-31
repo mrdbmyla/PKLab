@@ -50,3 +50,17 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked -- --test-threads=1
+
+  macos-core:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-port'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
+      - run: cargo fmt --check
+      - run: cargo check --locked --workspace --exclude pklab-app --all-targets
+      - run: cargo test --locked --workspace --exclude pklab-app -- --test-threads=1

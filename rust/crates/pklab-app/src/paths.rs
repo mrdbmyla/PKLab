@@ -34,6 +34,11 @@ fn default_user_dirs(home: &Path) -> [PathBuf; 3] {
     ["Downloads", "Desktop", "Documents"].map(|name| home.join(name))
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn mac_data_root(home: &Path) -> PathBuf {
+    home.join("Library").join("Application Support")
+}
+
 #[cfg(not(windows))]
 fn user_dir(line: &str, home: &Path) -> Option<PathBuf> {
     let (_, value) = line.split_once('=')?;
@@ -115,12 +120,19 @@ fn exe_folder() -> PathBuf {
     exe.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
+#[cfg(windows)]
 fn data_root() -> PathBuf {
-    if cfg!(windows) {
-        variable("LOCALAPPDATA").unwrap_or_else(home)
-    } else {
-        variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share"))
-    }
+    variable("LOCALAPPDATA").unwrap_or_else(home)
+}
+
+#[cfg(target_os = "linux")]
+fn data_root() -> PathBuf {
+    variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share"))
+}
+
+#[cfg(target_os = "macos")]
+fn data_root() -> PathBuf {
+    variable("XDG_DATA_HOME").unwrap_or_else(|| mac_data_root(&home()))
 }
 
 impl Paths {
@@ -196,9 +208,9 @@ impl Paths {
             return vec![roms.clone()];
         }
         let home = home();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         return default_user_dirs(&home).into();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         {
             let config = variable("XDG_CONFIG_HOME")
                 .filter(|path| path.is_absolute())
@@ -215,5 +227,19 @@ impl Paths {
         let key = |path: &str| pklab_live::paths::normal_case(&crate::py::real(path));
         let (folder, target) = (key(&crate::py::text(roms)), key(path));
         Path::new(&target).starts_with(&folder)
+    }
+}
+
+#[cfg(test)]
+mod mac_data_path_tests {
+    use super::mac_data_root;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn macos_data_lives_in_user_application_support() {
+        assert_eq!(
+            mac_data_root(Path::new("home")),
+            PathBuf::from("home/Library/Application Support")
+        );
     }
 }
