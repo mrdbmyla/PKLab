@@ -2,12 +2,35 @@ import datetime
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from urllib.error import HTTPError
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT if (ROOT / ".github" / "scripts").is_dir() else ROOT / "github"
 sys.path.insert(0, str(REPO / ".github" / "scripts"))
 import vt_site
+
+
+class VirusTotalExistingReportTests(unittest.TestCase):
+    def test_uses_existing_report_after_upload_conflict(self):
+        sha = "a" * 64
+        stats = {"malicious": 1, "suspicious": 0, "undetected": 67, "harmless": 0}
+        conflict = HTTPError("https://www.virustotal.com/api/v3/files", 409, "Conflict", {}, None)
+        report = {"data": {"attributes": {"last_analysis_stats": stats}}}
+        with mock.patch.object(vt_site, "upload", side_effect=conflict):
+            with mock.patch.object(vt_site, "call", return_value=report) as request:
+                self.assertEqual(vt_site.scan_stats("PKLab.exe", "test-key", sha), stats)
+        request.assert_called_once_with("GET", f"{vt_site.API}/files/{sha}", "test-key")
+
+    def test_does_not_convert_other_upload_errors_to_existing_report(self):
+        error = HTTPError("https://www.virustotal.com/api/v3/files", 503, "Unavailable", {}, None)
+        with mock.patch.object(vt_site, "upload", side_effect=error):
+            with mock.patch.object(vt_site, "call") as request:
+                with self.assertRaises(HTTPError) as raised:
+                    vt_site.scan_stats("PKLab.exe", "test-key", "a" * 64)
+        self.assertEqual(raised.exception.code, 503)
+        request.assert_not_called()
 
 
 class UpdatePagesTests(unittest.TestCase):

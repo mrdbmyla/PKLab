@@ -45,6 +45,20 @@ def wait(analysis, key, limit=3600):
     raise SystemExit("VirusTotal : analyse trop longue")
 
 
+def scan_stats(path, key, sha):
+    try:
+        return wait(upload(path, key), key)
+    except urllib.error.HTTPError as error:
+        if error.code != 409:
+            raise
+        report = call("GET", f"{API}/files/{sha}", key)
+        stats = report.get("data", {}).get("attributes", {}).get("last_analysis_stats")
+        if not isinstance(stats, dict):
+            raise SystemExit("VirusTotal : rapport existant sans statistiques d’analyse")
+        print("VirusTotal : fichier déjà connu, rapport existant utilisé")
+        return stats
+
+
 def dates(day):
     return {
         "en": f"scan of {MONTHS['en'][day.month - 1]} {day.day}, {day.year}",
@@ -117,7 +131,7 @@ def main():
     with open(exe, "rb") as f:
         sha = hashlib.sha256(f.read()).hexdigest()
     print("sha256", sha)
-    stats = wait(upload(exe, key), key)
+    stats = scan_stats(exe, key, sha)
     print("résultat", stats)
     bad = int(stats.get("malicious", 0)) + int(stats.get("suspicious", 0))
     total = sum(int(stats.get(k, 0)) for k in ("malicious", "suspicious", "undetected", "harmless"))
