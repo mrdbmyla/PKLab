@@ -63,6 +63,12 @@ jobs:
         run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: bash ci/mac-cargo.sh check --locked --workspace --all-targets
+      - name: Verify the Mac interface and report filesystem types and options
+        run: |
+          node --version
+          python3 packaging/test_macos_ui.py
+          python3 packaging/test_macos_assembler.py
+          /sbin/mount | awk -F ' [(]' 'NF > 1 {print $NF}' | sed -E 's/\)$//;s/, mounted by .*//;s/, (user|uid|gid)=[^,]*//g' | grep -E '^[a-zA-Z0-9_, -]+$' | sort -u | while read -r options; do echo "::notice::mount: $options"; done
       - run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast --no-run
       - id: build
         run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
@@ -116,7 +122,8 @@ jobs:
       - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - name: Assemble the incomplete test bundle
         env:
-          OUT: ${{ runner.temp }}/PKLab-macos-arm64-INCOMPLET.zip
+          WORK: ${{ runner.temp }}/pkbuild
+          OUT: ${{ runner.temp }}/pkbuild/PKLab-macos-arm64-INCOMPLET.zip
         run: |
           unset PKLAB_SOCIAL_ENDPOINT_FILE
           log="$RUNNER_TEMP/package.log"
@@ -129,6 +136,7 @@ jobs:
           ditto -x -k "$OUT" "$RUNNER_TEMP/unpacked"
           app="$RUNNER_TEMP/unpacked/PKLab.app"
           codesign --verify --deep --strict "$app"
+          codesign --verify --strict "$app/Contents/Frameworks/libMoltenVK.dylib"
           res="$app/Contents/Resources"
           test -f "$res/PAQUET_INCOMPLET.txt"
           test -f "$res/pklab.html"
@@ -136,10 +144,25 @@ jobs:
           for folder in boxart data/fonds data/hd data/snaps data/sprites; do test ! -e "$res/$folder"; done
           test ! -d "$res/data/ui" || test -z "$(find "$res/data/ui" -mindepth 1 -maxdepth 1 ! -name balls -print)"
       - name: Launch the signed bundle on port 8732
-        run: bash ci/mac-smoke.sh "$RUNNER_TEMP/unpacked/PKLab.app/Contents/MacOS/PKLab"
+        run: |
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/unpacked/PKLab.app/Contents/MacOS/PKLab"
+          echo "::notice::Verified signed bundle $GITHUB_SHA: $(shasum -a 256 "$RUNNER_TEMP/pkbuild/PKLab-macos-arm64-INCOMPLET.zip" | cut -d' ' -f1)"
       - uses: actions/upload-artifact@v4
         with:
           name: PKLab-macos-arm64-INCOMPLET
-          path: ${{ runner.temp }}/PKLab-macos-arm64-INCOMPLET.zip
+          path: ${{ runner.temp }}/pkbuild/PKLab-macos-arm64-INCOMPLET.zip
           if-no-files-found: error
           retention-days: 1
+      - name: Check MoltenVK from the signed archive
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/renderer.log"
+          result=0
+          bash packaging/moltenvk.sh prouver "$RUNNER_TEMP/pkbuild/PKLab-macos-arm64-INCOMPLET.zip" 2>&1 | tee "$log" || result=$?
+          if verdict="$(grep '^RENDU : ' "$log" | tail -1)" && [ -n "$verdict" ]; then
+            echo "::notice::${verdict//%/%25}"
+          else
+            tail -15 "$log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+            exit 1
+          fi
+          exit "$result"
