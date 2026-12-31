@@ -86,16 +86,31 @@ pub fn config_path() -> PathBuf {
     if let Some(path) = std::env::var_os("PKLAB_SOCIAL_CONFIG") {
         return path.into();
     }
-    let name = if cfg!(windows) {
+    config_root(std::env::consts::OS, |name| std::env::var_os(name), &home())
+        .join("PKLabSocial")
+        .join("profile.json")
+}
+
+fn config_root(
+    system: &str,
+    variable: impl Fn(&str) -> Option<std::ffi::OsString>,
+    home: &Path,
+) -> PathBuf {
+    let name = if system == "windows" {
         "LOCALAPPDATA"
     } else {
         "XDG_CONFIG_HOME"
     };
-    std::env::var_os(name)
-        .filter(|root| !root.is_empty())
-        .map_or_else(|| home().join(".config"), PathBuf::from)
-        .join("PKLabSocial")
-        .join("profile.json")
+    variable(name).filter(|root| !root.is_empty()).map_or_else(
+        || {
+            if system == "macos" {
+                home.join("Library/Application Support")
+            } else {
+                home.join(".config")
+            }
+        },
+        PathBuf::from,
+    )
 }
 
 pub fn coop_game_digest(game: &str) -> String {
@@ -958,5 +973,52 @@ impl Exchange {
     pub fn stream(&self) -> Result<CoopStream> {
         let (relay, token) = (self.cfg.str("relay")?, self.cfg.str("token")?);
         CoopStream::new(relay, token, &self.session, self.client.tls.clone())
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::{config_root, configured_relay, DEFAULT_RELAY};
+    use std::ffi::OsString;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn the_social_identity_lives_in_each_system_data_folder() {
+        let home = Path::new("home");
+        let none = |_: &str| None;
+        let set = |name: &str| Some(OsString::from(name));
+        assert_eq!(
+            config_root("macos", none, home),
+            home.join("Library/Application Support")
+        );
+        assert_eq!(config_root("linux", none, home), home.join(".config"));
+        assert_eq!(config_root("windows", none, home), home.join(".config"));
+        assert_eq!(
+            config_root("macos", set, home),
+            PathBuf::from("XDG_CONFIG_HOME")
+        );
+        assert_eq!(
+            config_root("linux", set, home),
+            PathBuf::from("XDG_CONFIG_HOME")
+        );
+        assert_eq!(
+            config_root("windows", set, home),
+            PathBuf::from("LOCALAPPDATA")
+        );
+        let empty = |_: &str| Some(OsString::new());
+        assert_eq!(
+            config_root("macos", empty, home),
+            home.join("Library/Application Support")
+        );
+    }
+
+    #[test]
+    fn a_build_without_an_endpoint_file_still_reaches_the_relay() {
+        if std::env::var_os("PKLAB_SOCIAL_RELAY").is_some() {
+            return;
+        }
+        let empty = tempfile::tempdir().unwrap();
+        let found = configured_relay(empty.path()).unwrap();
+        assert!(found == DEFAULT_RELAY && found.starts_with("https://"));
     }
 }
