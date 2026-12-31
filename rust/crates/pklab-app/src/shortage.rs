@@ -72,17 +72,9 @@ fn mac_available(stats: &str) -> Option<u64> {
             .and_then(|(_, count)| count.trim().trim_end_matches('.').parse::<u64>().ok())
     };
     let free = pages("Pages free:")?;
-    let inactive = pages("Pages inactive:")?;
-    let optional = |name: &str| {
-        if stats.lines().any(|line| line.trim().starts_with(name)) {
-            pages(name)
-        } else {
-            Some(0)
-        }
-    };
-    let idle = inactive.checked_add(optional("Pages speculative:")?)?;
-    let cached = optional("File-backed pages:")?;
-    free.checked_add(idle.max(cached))?.checked_mul(page_size)
+    free.checked_add(pages("File-backed pages:")?)?
+        .checked_add(pages("Pages purgeable:")?)?
+        .checked_mul(page_size)
 }
 
 #[cfg(target_os = "linux")]
@@ -136,16 +128,18 @@ mod tests {
         let text = concat!(
             "Mach Virtual Memory Statistics: (page size of 4096 bytes)\n",
             "Pages free: 10.\n",
-            "Pages inactive: 5.\n",
-            "Pages speculative: 2.\n",
+            "File-backed pages: 5.\n",
+            "Pages purgeable: 2.\n",
+            "Pages inactive: 3.\n",
+            "Pages speculative: 4.\n",
         );
         assert_eq!(mac_available(text), Some(17 * 4096));
     }
 
     #[test]
     fn file_cache_and_inactive_pages_can_overlap() {
-        let stats = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nPages inactive: 80.\nPages speculative: 5.\n";
-        for (cache, expected) in [(120, 130), (20, 95)] {
+        let stats = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nPages inactive: 80.\nPages speculative: 5.\nPages purgeable: 6.\n";
+        for (cache, expected) in [(120, 136), (20, 36)] {
             let text = format!("{stats}File-backed pages: {cache}.\n");
             assert_eq!(mac_available(&text), Some(expected * 16384));
         }
@@ -153,6 +147,8 @@ mod tests {
             mac_available(&format!("{stats}File-backed pages: bad.")),
             None
         );
+        assert_eq!(mac_available(stats), None);
+        assert_eq!(mac_available("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nFile-backed pages: 8.\n"), None);
     }
 
     #[test]

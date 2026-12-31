@@ -63,23 +63,35 @@ jobs:
         run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: bash ci/mac-cargo.sh check --locked --workspace --all-targets
-      - run: bash ci/mac-cargo.sh test --locked --workspace --no-run
+      - run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast --no-run
       - id: build
         run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
-      - run: bash ci/mac-cargo.sh test --locked --workspace -- --test-threads=1
+      - name: Run the 3DS four-instance Soul Link hunt alone (3.7 GiB required)
+        run: |
+          python3 ci/mac-memory.py
+          bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-app --test coop -- --exact ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return --test-threads=1 | tee "$RUNNER_TEMP/hunt.log"
+          grep -F '1 passed; 0 failed' "$RUNNER_TEMP/hunt.log"
+        shell: bash
+      - name: Run every other workspace test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast -- --test-threads=1 --skip ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return
       - name: Verify native 3DS compilation and software graphics
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
-          bash ci/mac-cargo.sh test --locked -p pklab-emu --test ctr -- --nocapture compiled_ without_vulkan | tee "$RUNNER_TEMP/ctr.log"
+          bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-emu --test ctr -- --nocapture compiled_ without_vulkan | tee "$RUNNER_TEMP/ctr.log"
           stats="$(grep -F 'Stats { compiled' "$RUNNER_TEMP/ctr.log")"
           echo "::notice::$stats"
       - name: Run Zakuro CPU and GPU release tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           cp Cargo.lock vendor/zakuro/Cargo.lock
           trap 'rm -f vendor/zakuro/Cargo.lock' EXIT
-          bash ci/mac-cargo.sh test --manifest-path vendor/zakuro/Cargo.toml -p zakuro-cpu --features jit --release
-          bash ci/mac-cargo.sh test --manifest-path vendor/zakuro/Cargo.toml -p zakuro-gpu --features vulkan --release
+          result=0
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-cpu --features jit --release || result=$?
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-gpu --features vulkan --release || result=$?
+          exit "$result"
       - name: Launch PKLab and verify the test page
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash ci/mac-smoke.sh
