@@ -16,3 +16,7 @@ memmap2 = { workspace = true, optional = true }
 zakuro-common.workspace = true
 log.workspace = true
 serde.workspace = true
+
+[dev-dependencies]
+# the tests compile for Apple silicon from any host
+cranelift-codegen = { version = "0.135", features = ["arm64"] }

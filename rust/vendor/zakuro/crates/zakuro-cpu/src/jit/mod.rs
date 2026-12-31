@@ -124,10 +124,18 @@ pub struct Jit {
     pub stats: Stats,
 }
 
+/// how Cranelift gets set up
+const FLAGS: [(&str, &str); 5] = [
+    ("opt_level", "speed"),
+    ("is_pic", "false"),
+    ("enable_verifier", if cfg!(any(test, debug_assertions)) { "true" } else { "false" }),
+    ("enable_probestack", "true"),
+    ("probestack_strategy", "inline"),
+];
+
 fn host() -> Result<OwnedTargetIsa, String> {
     let mut flags = settings::builder();
-    let verify = if cfg!(any(test, debug_assertions)) { "true" } else { "false" };
-    for (name, value) in [("opt_level", "speed"), ("is_pic", "false"), ("enable_verifier", verify), ("enable_probestack", "true"), ("probestack_strategy", "inline")] {
+    for (name, value) in FLAGS {
         flags.set(name, value).map_err(|error| format!("{name}, {error}"))?;
     }
     let isa = cranelift_native::builder()?.finish(settings::Flags::new(flags)).map_err(|error| error.to_string())?;
@@ -435,6 +443,7 @@ impl Jit {
             };
             match code {
                 Ok((memory, offset)) => {
+                    raw::fetch_again();
                     self.ready[id - FIRST_REGION] = Some((memory, offset));
                     self.stats.compiled += 1;
                     self.failing = 0;

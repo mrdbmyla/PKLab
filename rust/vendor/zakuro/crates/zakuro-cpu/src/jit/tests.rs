@@ -465,3 +465,81 @@ fn a_broken_jit_says_so() {
     jit.poll();
     assert!(jit.broken().is_some());
 }
+
+/// a host func that gives a number back
+fn gives(number: u16) -> Vec<u8> {
+    if cfg!(target_arch = "aarch64") {
+        // movz w0, #number; ret
+        [0x5280_0000 | (number as u32) << 5, 0xD65F_03C0].iter().flat_map(|op: &u32| op.to_le_bytes()).collect()
+    } else {
+        // mov eax, number; ret
+        let mut code = vec![0xB8];
+        code.extend((number as u32).to_le_bytes());
+        code.push(0xC3);
+        code
+    }
+}
+
+/// code another thread made where older code just was is what runs, not what the processor remembers from there
+#[test]
+fn new_code_at_an_old_address_runs() {
+    const ROUNDS: u16 = 4000;
+    let (sender, made) = std::sync::mpsc::sync_channel(0);
+    let (gone, dropped) = std::sync::mpsc::channel();
+    let maker = std::thread::spawn(move || {
+        for number in 0..ROUNDS {
+            sender.send(Executable::new(&gives(number)).unwrap()).unwrap();
+            dropped.recv().unwrap();
+        }
+    });
+    let mut addresses = BTreeSet::new();
+    let (mut cpu, mut bus) = (Cpu::new(), Flat::new());
+    for number in 0..ROUNDS {
+        let code = made.recv().unwrap();
+        raw::fetch_again();
+        addresses.insert(code.address());
+        for _ in 0..3 {
+            // safe bc gives makes a whole func at 0 that touches nothing but what it returns
+            let (why, _) = unsafe { code.run(0, &mut cpu, bus.as_mut(), 0) };
+            assert_eq!(why, number as u32);
+        }
+        drop(code);
+        gone.send(()).unwrap();
+    }
+    maker.join().unwrap();
+    assert!(addresses.len() < ROUNDS as usize / 2, "{} addresses, hardly any used twice", addresses.len());
+}
+
+/// regions compile for Apple silicon too w/ nothing left to link, whatever host the tests run on
+#[test]
+fn random_code_compiles_for_apple_silicon() {
+    let mut flags = settings::builder();
+    for (name, value) in FLAGS {
+        flags.set(name, value).unwrap();
+    }
+    let mut builder = cranelift_codegen::isa::lookup_by_name("aarch64-apple-darwin").unwrap();
+    // what cranelift_native turns on there
+    for name in ["has_lse", "has_pauth", "has_fp16", "sign_return_address", "sign_return_address_with_bkey"] {
+        builder.enable(name).unwrap();
+    }
+    let isa = builder.finish(settings::Flags::new(flags)).unwrap();
+    let (helpers, jit, mut bus) = (Helpers::of::<Flat>(), jit(), Flat::new());
+    let (mut context, mut functions) = (cranelift_codegen::Context::new(), FunctionBuilderContext::new());
+    let mut random = Random(0x5DEE_CE66_D1CE_4E5B);
+    for case in 0..3000 {
+        let thumb = case % 3 == 2;
+        let ops: Vec<u32> = (0..1 + random.below(16))
+            .map(|_| match case % 3 {
+                0 => arm(&mut random),
+                1 => vfp(&mut random),
+                _ => random.next(),
+            })
+            .chain([if thumb { 0xDF00_DF00 } else { 0xEF00_0001 }])
+            .collect();
+        bus.put(CODE, &ops);
+        let mode = random.pick(&[0, 1 << 24, 1 << 24 | 3 << 16, 1 << 16 | 3 << 20]);
+        let region = jit.discover(CODE, thumb, mode, bus.as_mut(), 0).unwrap();
+        let code = translate::compile(&region, &helpers, &*isa, &mut context, &mut functions);
+        assert!(code.as_ref().is_ok_and(|code| !code.is_empty() && code.len() % 4 == 0), "{case}, {ops:08X?}, {:?}", code.err());
+    }
+}
