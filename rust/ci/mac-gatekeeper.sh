@@ -1,4 +1,5 @@
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error::mac-gatekeeper.sh stopped at line $LINENO"' ERR
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 broken='sealed resource|added after|modified after|no resources but|invalid signature|damaged'

@@ -1,4 +1,5 @@
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error::mac-smoke.sh stopped at line $LINENO"' ERR
 one_notice() {
   sed 's/%/%25/g' | awk 'NF {out = out $0 "%0A"} END {if (out) print "::notice::" out}'
 }
@@ -12,6 +13,7 @@ else
   export PKLAB_RETINA_PROBE=1
 fi
 export PKLAB_FRAME_PROBE=1
+mkdir -p target
 rustc --edition 2021 ci/palette.rs -o target/palette
 target/palette
 test -s target/Palette.nds || { echo "::error::Missing or empty handmade Palette.nds"; exit 1; }

@@ -239,6 +239,7 @@ jobs:
           enableCrossOsArchive: true
           fail-on-cache-miss: true
       - name: Extract like a player and verify the rcodesign signature
+        id: extract
         run: |
           echo "$SHA256  ../carried/fake.zip" | shasum -a 256 -c
           ditto -x -k ../carried/fake.zip "$RUNNER_TEMP/player"
@@ -254,4 +255,5 @@ jobs:
           codesign --verify --deep --strict "$RUNNER_TEMP/player/PKLab.app"
           echo "::notice::The package signed by rcodesign started, played Palette.nds and kept a sound signature"
       - name: Ask Gatekeeper about the package marked as downloaded
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
         run: bash ci/mac-gatekeeper.sh "$RUNNER_TEMP/player/PKLab.app"
