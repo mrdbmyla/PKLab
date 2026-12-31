@@ -129,6 +129,7 @@ localStorage.setItem('pklabBlack2CoopRom', 'rom.nds');
 @unittest.skipUnless(sync_playwright, "playwright absent")
 class MacConfirmations(unittest.TestCase):
     language = "fr"
+    hunting = True
 
     @classmethod
     def setUpClass(cls):
@@ -178,7 +179,7 @@ class MacConfirmations(unittest.TestCase):
                 return {"ok": True, "sessions": [SESSION], "gameOpen": True}
             return {"ok": True, "trade": self.trade, "sessions": [SESSION]}
         if name == "/api/shiny4-status":
-            return {"ok": True, "active": True, "available": True,
+            return {"ok": True, "active": self.hunting, "available": True,
                     "slots": [{"show": [], "shiny": self.shiny and i == 1} for i in range(4)]}
         if name == "/api/save-pick":
             return {"ok": True, "path": "b.sav"}
@@ -225,6 +226,29 @@ class MacConfirmations(unittest.TestCase):
         self.assertEqual(self.sent("/api/shiny4-keep"), [])
         self.reply(False)
 
+    def test_the_game_is_covered_while_the_player_is_asked(self):
+        self.shiny = False
+        for hunting in (False, True):
+            with self.subTest(hunting=hunting):
+                self.hunting = hunting
+                self.context.close()
+                self.setUp()
+                self.js("libraryScreen.hidden = true; hideWelcome()")
+                self.page.wait_for_function("hunting => shiny4Bar.hidden !== hunting", arg=hunting)
+                self.page.wait_for_timeout(1300)
+
+                def covers():
+                    return [body["overlay"] for body in self.sent("/api/embed-visibility") if "overlay" in body]
+
+                self.assertIs(covers()[-1], False)
+                self.calls.clear()
+                self.js("void seAsk('Question', '', 'Oui', false)")
+                self.asked()
+                self.page.wait_for_timeout(1300)
+                self.assertEqual(covers(), [True])
+                self.reply(False)
+                self.page.wait_for_timeout(1300)
+                self.assertEqual(covers(), [True, False])
     def test_a_shiny_lost_while_asking_is_not_kept(self):
         self.page.wait_for_selector("#shiny4Slots .s4-slot.shiny", state="attached")
         self.keep()
@@ -357,10 +381,8 @@ class MacConfirmations(unittest.TestCase):
             self.assertEqual(len(self.sent("/api/social", "block")), expected, keys)
 
     def pad(self, button):
-        self.js(f"pad.buttons[{button}].pressed = true")
-        self.page.wait_for_timeout(200)
-        self.js(f"pad.buttons[{button}].pressed = false")
-        self.page.wait_for_timeout(200)
+        frames = "await new Promise(done => { let left = 4; const next = () => left-- ? requestAnimationFrame(next) : done(); next(); });"
+        self.js(f"async () => {{ pad.buttons[{button}].pressed = true; {frames} pad.buttons[{button}].pressed = false; {frames} }}")
 
     def test_the_gamepad_answers_over_the_friends_drawer(self):
         self.context.add_init_script("""
