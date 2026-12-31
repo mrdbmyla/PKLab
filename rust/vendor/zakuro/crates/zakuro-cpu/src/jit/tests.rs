@@ -465,3 +465,123 @@ fn a_broken_jit_says_so() {
     jit.poll();
     assert!(jit.broken().is_some());
 }
+
+/// fills the code pages w/ functions of two instructions, the one at index adds index to r0
+fn functions(count: u32) -> Box<Flat> {
+    let mut bus = Flat::new();
+    for index in 0..count {
+        bus.put(CODE + index * 8, &[0xE280_0000 | index & 0xFF, 0xEF00_0000]);
+    }
+    bus
+}
+
+/// calls a function often enough to have it compiled
+fn call(jit: &mut Jit, cpu: &mut Cpu, bus: &mut Flat, index: u32) {
+    for _ in 0..HOT + 2 {
+        (cpu.regs[0], cpu.regs[PC]) = (0, CODE + index * 8);
+        assert_eq!(jit.run(cpu, bus, u64::MAX), Some(Exit::Supervisor(0)));
+        assert_eq!(cpu.regs[0], index & 0xFF);
+    }
+}
+
+/// no id is given out twice, and each is a region's, free or still at the compiler
+fn check_ids(jit: &Jit) {
+    let free: BTreeSet<usize> = jit.free.iter().copied().collect();
+    assert_eq!(free.len(), jit.free.len());
+    assert!(jit.live.keys().all(|id| !free.contains(id)));
+    assert_eq!(free.len() + jit.live.len(), jit.ready.len());
+    assert!(jit.by_page.values().flatten().all(|id| jit.live.contains_key(id)));
+}
+
+/// code that isn't used anymore makes room for new code, for real
+#[test]
+fn old_code_makes_room_for_new_code() {
+    let mut bus = functions(2000);
+    let mut jit = jit();
+    jit.most_bytes = 64 * 0x4000;
+    let mut cpu = Cpu::new();
+    let mut most = 0;
+    for index in 0..2000 {
+        // function 0 stays in use all along
+        call(&mut jit, &mut cpu, bus.as_mut(), 0);
+        call(&mut jit, &mut cpu, bus.as_mut(), index);
+        cpu.cycles += IN_USE / 8;
+        most = most.max(jit.code_bytes());
+    }
+    assert!(most <= jit.most_bytes, "{most}");
+    assert_eq!(jit.stats.compiled, 2000, "{:?}", jit.stats);
+    assert!(jit.stats.evicted > 1000 && jit.ready.len() < 500, "{:?}", jit.stats);
+    check_ids(&jit);
+}
+
+/// more code in use than there's room for isn't compiled over and over, the rest is interpreted till smth gets old
+#[test]
+fn code_in_use_stays() {
+    let mut bus = functions(400);
+    let mut jit = jit();
+    jit.most_bytes = 16 * 0x4000;
+    let mut cpu = Cpu::new();
+    for _ in 0..5 {
+        for index in 0..400 {
+            call(&mut jit, &mut cpu, bus.as_mut(), index);
+        }
+    }
+    let compiled = jit.stats.compiled;
+    assert!(compiled <= 64 && jit.stats.evicted == 0, "{:?}", jit.stats);
+    assert!(jit.code_bytes() <= jit.most_bytes);
+    cpu.cycles += IN_USE * 2;
+    call(&mut jit, &mut cpu, bus.as_mut(), 399);
+    assert_eq!(jit.stats.compiled, compiled + 1);
+    assert!(jit.stats.evicted > 0);
+    check_ids(&jit);
+}
+
+/// regions forgotten while they compile give their memory and ids back once they come, and only once
+#[test]
+fn regions_forgotten_at_the_compiler_are_given_back() {
+    let mut bus = functions(600);
+    let mut jit = Jit::new::<Flat>().unwrap();
+    let mut cpu = Cpu::new();
+    for round in 0..4 {
+        for index in 0..600 {
+            call(&mut jit, &mut cpu, bus.as_mut(), index);
+        }
+        if round % 2 == 0 {
+            jit.clear();
+        } else {
+            jit.drop_pages(&[CODE >> 12, (CODE >> 12) + 1], cpu.cycles);
+        }
+    }
+    jit.receive(true);
+    check_ids(&jit);
+    assert!(jit.live.is_empty() && jit.ready.iter().all(Option::is_none));
+    // the compiler's thread lets go of the last ones a little after it sent them
+    let at = Instant::now();
+    while jit.code_bytes() != 0 && at.elapsed() < Duration::from_secs(10) {
+        std::thread::yield_now();
+    }
+    assert_eq!(jit.code_bytes(), 0);
+}
+
+/// a region that got no code gives its id back when it's dropped
+#[test]
+fn failed_regions_give_their_ids_back() {
+    for clears in [true, false] {
+        let mut bus = functions(1);
+        let mut jit = jit();
+        let mut cpu = Cpu::new();
+        call(&mut jit, &mut cpu, bus.as_mut(), 0);
+        let id = *jit.live.keys().next().unwrap();
+        jit.ready[id - FIRST_REGION] = None;
+        jit.requests.as_ref().unwrap().send(Request { id, region: Region::default(), now: 0 }).unwrap();
+        jit.waiting += 1;
+        jit.receive(true);
+        assert_eq!(jit.stats.failed, 1);
+        if clears {
+            jit.clear();
+        } else {
+            jit.drop_pages(&[CODE >> 12], 0);
+        }
+        assert_eq!(jit.free, [id]);
+    }
+}
