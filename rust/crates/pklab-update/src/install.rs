@@ -66,6 +66,8 @@ pub struct Install {
 pub struct Claim<'a> {
     _inside: MutexGuard<'a, ()>,
     _outside: Option<std::fs::File>,
+    #[cfg(unix)]
+    base: &'a Path,
 }
 
 #[cfg(windows)]
@@ -88,14 +90,47 @@ fn outside(base: &Path) -> Result<Option<std::fs::File>, ()> {
     }
 }
 
-#[cfg(not(windows))]
-fn outside(base: &Path) -> Result<Option<std::fs::File>, ()> {
-    let Ok(file) = std::fs::File::create(base.join(LOCK_FILE)) else {
-        return Ok(None);
+#[cfg(unix)]
+fn current_lock(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let (Ok(held), Ok(named)) = (file.metadata(), path.symlink_metadata()) else {
+        return false;
     };
-    match file.try_lock() {
-        Err(std::fs::TryLockError::WouldBlock) => Err(()),
-        _ => Ok(Some(file)),
+    named.is_file() && held.dev() == named.dev() && held.ino() == named.ino()
+}
+
+#[cfg(unix)]
+fn outside(base: &Path) -> Result<Option<std::fs::File>, ()> {
+    let path = base.join(LOCK_FILE);
+    let file = match std::fs::File::create_new(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            if !path.symlink_metadata().is_ok_and(|info| info.is_file()) {
+                return Err(());
+            }
+            std::fs::File::options()
+                .read(true)
+                .write(true)
+                .open(&path)
+                .map_err(|_| ())?
+        }
+        Err(_) => return Err(()),
+    };
+    file.try_lock().map_err(|_| ())?;
+    current_lock(&file, &path).then_some(Some(file)).ok_or(())
+}
+
+#[cfg(unix)]
+impl Drop for Claim<'_> {
+    fn drop(&mut self) {
+        let path = self.base.join(LOCK_FILE);
+        if self
+            ._outside
+            .as_ref()
+            .is_some_and(|file| current_lock(file, &path))
+        {
+            let _ = std::fs::remove_file(path);
+        }
     }
 }
 
@@ -152,6 +187,8 @@ impl Install {
         Some(Claim {
             _inside: inside,
             _outside: outside,
+            #[cfg(unix)]
+            base: &self.base,
         })
     }
 
@@ -190,6 +227,27 @@ mod tests {
         assert!(first.claim().is_none() && second.claim().is_none());
         drop(claim);
         assert!(second.claim().is_some());
-        assert!(!cfg!(windows) || !folder.path().join(LOCK_FILE).exists());
+        assert!(!folder.path().join(LOCK_FILE).exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_lock_never_truncates_a_save_or_removes_a_replacement() {
+        let folder = tempfile::tempdir().unwrap();
+        let install = Install::appimage(folder.path(), Path::new("PKLab.AppImage"), "1");
+        let lock = folder.path().join(LOCK_FILE);
+        let save = folder.path().join("main");
+        std::fs::write(&save, b"saved").unwrap();
+        std::os::unix::fs::symlink(&save, &lock).unwrap();
+        let claim = install.claim();
+        assert_eq!(std::fs::read(&save).unwrap(), b"saved");
+        assert!(claim.is_none());
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::write(&lock, []).unwrap();
+        let claim = install.claim().unwrap();
+        std::fs::remove_file(&lock).unwrap();
+        std::fs::write(&lock, b"other").unwrap();
+        drop(claim);
+        assert_eq!(std::fs::read(&lock).unwrap(), b"other");
     }
 }
