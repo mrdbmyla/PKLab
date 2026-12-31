@@ -141,6 +141,7 @@ cat >"$APP/Contents/Info.plist" <<EOF
 EOF
 plutil -lint "$APP/Contents/Info.plist"
 
+bash "$ROOT/rust/packaging/moltenvk.sh" installer "$APP"
 codesign --force --sign - --timestamp=none "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
