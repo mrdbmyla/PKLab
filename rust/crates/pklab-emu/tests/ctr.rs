@@ -137,6 +137,7 @@ fn a_computer_without_vulkan_draws_in_software_and_says_so() {
     let warned = core.take_errors().iter().any(|e| e.contains("Vulkan"));
     println!("draws on the graphics card: {}", core.draws_on_gpu());
     assert_eq!(warned, !core.draws_on_gpu());
+    assert!(core.draws_on_gpu() || std::env::var_os("PKLAB_EXIGE_PILOTE").is_none());
     for _ in 0..200 {
         core.run_frame(0);
     }

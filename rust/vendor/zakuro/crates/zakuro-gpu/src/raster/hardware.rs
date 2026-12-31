@@ -5893,6 +5893,11 @@ fn d24_from_float(depth: f32) -> u32 {
 
 /// can the renderer draw on a GPU, Vulkan 1.3, push descriptors, depth clamping and a depth format, see depth_format
 fn renders_on(instance: &ash::Instance, device: vk::PhysicalDevice) -> bool {
+    lacks(instance, device).is_empty()
+}
+
+/// what the renderer needs and a GPU doesn't have
+fn lacks(instance: &ash::Instance, device: vk::PhysicalDevice) -> Vec<&'static str> {
     // safe bc these are queries on a GPU of the instance
     let (properties, features, extensions) = unsafe {
         (
@@ -5902,10 +5907,13 @@ fn renders_on(instance: &ash::Instance, device: vk::PhysicalDevice) -> bool {
         )
     };
     let push = extensions.iter().any(|e| e.extension_name_as_c_str() == Ok(ash::khr::push_descriptor::NAME));
-    properties.api_version >= vk::API_VERSION_1_3
-        && features.depth_clamp == vk::TRUE
-        && depth_format(instance, device).is_some()
-        && push
+    let needs = [
+        (properties.api_version >= vk::API_VERSION_1_3, "Vulkan 1.3"),
+        (features.depth_clamp == vk::TRUE, "depth clamping"),
+        (depth_format(instance, device).is_some(), "a depth format"),
+        (push, "push descriptors"),
+    ];
+    needs.into_iter().filter(|(has, _)| !has).map(|(_, need)| need).collect()
 }
 
 /// the format a GPU draws depth buffers into, DEPTH_FORMAT (the console's 24 bits) or where it can't, FLOAT_DEPTH_FORMAT
@@ -6044,12 +6052,16 @@ fn pick(instance: &ash::Instance) -> Result<(vk::PhysicalDevice, u32), String> {
     // safe bc these are queries on an instance we own
     let devices = unsafe { instance.enumerate_physical_devices() }.map_err(vk_error("list the GPUs"))?;
     let mut best: Option<(u32, vk::PhysicalDevice, u32)> = None;
+    let mut refused = Vec::new();
     for device in devices {
         // safe for the same reason
         let (properties, families) =
             unsafe { (instance.get_physical_device_properties(device), instance.get_physical_device_queue_family_properties(device)) };
         let Some(family) = families.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::GRAPHICS)) else { continue };
-        if !renders_on(instance, device) {
+        let missing = lacks(instance, device);
+        if !missing.is_empty() {
+            let name = properties.device_name_as_c_str().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            refused.push(format!("{name} lacks {}", missing.join(", ")));
             continue;
         }
         let rank = match properties.device_type {
@@ -6062,7 +6074,30 @@ fn pick(instance: &ash::Instance) -> Result<(vk::PhysicalDevice, u32), String> {
         }
     }
     best.map(|(_, device, family)| (device, family))
-        .ok_or_else(|| "no GPU with Vulkan 1.3, push descriptors and a D24S8 depth format".to_owned())
+        .ok_or_else(|| match refused.is_empty() {
+            true => "Vulkan lists no GPU".to_owned(),
+            false => format!("no GPU can draw, {}", refused.join("; ")),
+        })
+}
+
+/// the GPU a device is on, its kind and the driver behind it, like "Apple M1 | integrated | MoltenVK 1.4.2"
+#[cfg(test)]
+pub(super) fn described(device: &SharedDevice) -> String {
+    let mut driver = vk::PhysicalDeviceDriverProperties::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
+    // safe bc the GPU came from this instance and is a Vulkan 1.3 one
+    unsafe { device.instance.get_physical_device_properties2(device.physical, &mut properties) };
+    let properties = properties.properties;
+    let text = |name: Result<&std::ffi::CStr, _>| name.map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = text(properties.device_name_as_c_str());
+    let kind = match properties.device_type {
+        vk::PhysicalDeviceType::DISCRETE_GPU => "discrete",
+        vk::PhysicalDeviceType::INTEGRATED_GPU => "integrated",
+        vk::PhysicalDeviceType::VIRTUAL_GPU => "virtual",
+        vk::PhysicalDeviceType::CPU => "CPU",
+        _ => "other",
+    };
+    format!("{name} | {kind} | {} {}", text(driver.driver_name_as_c_str()), text(driver.driver_info_as_c_str()))
 }
 
 #[cfg(test)]

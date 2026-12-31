@@ -15,24 +15,26 @@ const MACOS_LIBRARIES: [&str; 4] = [
     "/usr/local/lib/libMoltenVK.dylib",
 ];
 
-/// the MoltenVK Zakuro.app ships w/, in its Frameworks folder, it asks nothing of the computer
-#[cfg(target_os = "macos")]
-fn bundled() -> Option<std::path::PathBuf> {
-    let program = std::env::current_exe().ok()?;
+/// the MoltenVK the app ships w/, in its Frameworks folder, it asks nothing of the computer
+#[cfg(any(target_os = "macos", test))]
+fn bundled(program: &std::path::Path) -> Option<std::path::PathBuf> {
     Some(program.parent()?.parent()?.join("Frameworks/libMoltenVK.dylib"))
 }
 
 /// the system's Vulkan library by the loader's name, or on macOS the one Zakuro.app ships w/ first,
 /// then from where Homebrew and the Vulkan SDK put it
-/// the error is the one for the loader's name, which says where it looked
+/// the error is the one for the library the app ships w/ when that one is there and doesn't load,
+/// or the one for the loader's name, which says where it looked
 pub(crate) fn entry() -> Result<ash::Entry, ash::LoadingError> {
     #[cfg(target_os = "macos")]
-    if let Some(path) = bundled().filter(|path| path.is_file()) {
+    let shipped = match std::env::current_exe().ok().and_then(|program| bundled(&program)).filter(|path| path.is_file()) {
         // safe bc it's a Vulkan library at a path of its own
-        if let Ok(entry) = unsafe { ash::Entry::load_from(path) } {
-            return Ok(entry);
-        }
-    }
+        Some(path) => match unsafe { ash::Entry::load_from(path) } {
+            Ok(entry) => return Ok(entry),
+            Err(error) => Some(error),
+        },
+        None => None,
+    };
     // safe bc loading the system's Vulkan library is the documented way to start
     let error = match unsafe { ash::Entry::load() } {
         Ok(entry) => return Ok(entry),
@@ -45,6 +47,8 @@ pub(crate) fn entry() -> Result<ash::Entry, ash::LoadingError> {
             return Ok(entry);
         }
     }
+    #[cfg(target_os = "macos")]
+    let error = shipped.unwrap_or(error);
     Err(error)
 }
 
@@ -73,4 +77,17 @@ pub(crate) fn portability_subset(instance: &ash::Instance, physical: vk::Physica
         .iter()
         .any(|e| e.extension_name_as_c_str() == Ok(ash::khr::portability_subset::NAME))
         .then_some(ash::khr::portability_subset::NAME)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    /// the packaging puts MoltenVK in this very place
+    #[test]
+    fn the_library_of_a_bundle_is_beside_its_program() {
+        let found = bundled(Path::new("/Applications/PKLab.app/Contents/MacOS/PKLab"));
+        assert_eq!(found.as_deref(), Some(Path::new("/Applications/PKLab.app/Contents/Frameworks/libMoltenVK.dylib")));
+    }
 }
