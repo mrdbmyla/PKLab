@@ -436,7 +436,66 @@ fn gnome_proxy_pairs(settings: &str, host: &str) -> Option<Pairs> {
     (!entries.is_empty()).then(|| system_pairs(&entries.join(";")))
 }
 
-#[cfg(not(windows))]
+#[cfg(test)]
+#[test]
+fn mac_proxy_requires_an_enabled_endpoint_and_respects_exceptions() {
+    let settings = "<dictionary> {\n HTTPEnable : 1\n HTTPProxy : box\n HTTPPort : 8080\n HTTPSEnable : 0\n ExceptionsList : <array> {\n  0 : *.local\n }\n}";
+    assert!(mac_proxy_pairs(settings, "mac.local").is_none());
+    let pairs = mac_proxy_pairs(settings, "example.org").unwrap();
+    assert_eq!(lookup(&pairs, "http"), Some("http://box:8080"));
+    assert!(mac_proxy_pairs("", "example.org").is_none());
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mac_proxy_pairs(settings: &str, host: &str) -> Option<Pairs> {
+    let fields = settings
+        .lines()
+        .filter_map(|line| line.trim().split_once(" : "));
+    let value = |name: &str| {
+        fields
+            .clone()
+            .find_map(|(key, value)| (key == name).then_some(value))
+    };
+    if value("ExcludeSimpleHostnames") == Some("1") && !host.contains('.')
+        || fields
+            .clone()
+            .any(|(key, pattern)| key.parse::<usize>().is_ok() && system_bypass(host, pattern))
+    {
+        return None;
+    }
+    let mut entries = Vec::new();
+    for kind in ["HTTP", "HTTPS", "SOCKS"] {
+        if value(&format!("{kind}Enable")) != Some("1") {
+            continue;
+        }
+        let address = value(&format!("{kind}Proxy"))?;
+        let port = value(&format!("{kind}Port"))?.parse::<u16>().ok()?;
+        if address.is_empty() || address.contains([';', '=']) || port == 0 {
+            return None;
+        }
+        let address = if address.contains(':') && !address.starts_with('[') {
+            format!("[{address}]")
+        } else {
+            address.to_owned()
+        };
+        entries.push(format!("{}={address}:{port}", kind.to_ascii_lowercase()));
+    }
+    (!entries.is_empty()).then(|| system_pairs(&entries.join(";")))
+}
+
+#[cfg(target_os = "macos")]
+fn system_proxy(host: &str) -> Option<Pairs> {
+    let output = std::process::Command::new("/usr/sbin/scutil")
+        .arg("--proxy")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    mac_proxy_pairs(&String::from_utf8_lossy(&output.stdout), host)
+}
+
+#[cfg(target_os = "linux")]
 fn system_proxy(host: &str) -> Option<Pairs> {
     let mut settings = String::new();
     for (schema, key) in [
