@@ -333,12 +333,19 @@ fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation
     Propagation::Stop
 }
 
-fn point(at: (f64, f64)) -> (i32, i32) {
-    (at.0.floor() as i32, at.1.floor() as i32)
+fn point(at: (f64, f64), scale: i32) -> (i32, i32) {
+    let pixel = |value: f64| (value * f64::from(scale)).floor() as i32;
+    (pixel(at.0), pixel(at.1))
 }
 
 fn size(own: &gtk::DrawingArea) -> (i32, i32) {
-    (own.allocated_width(), own.allocated_height())
+    point(
+        (
+            f64::from(own.allocated_width()),
+            f64::from(own.allocated_height()),
+        ),
+        own.scale_factor(),
+    )
 }
 
 fn is_active(own: &gtk::DrawingArea) -> bool {
@@ -428,13 +435,13 @@ fn listen(own: &gtk::DrawingArea, stage: &Arc<Stage>, focus: &Rc<Focus>) {
     own.connect_button_press_event(move |own, event| {
         if event.button() == 1 && event.event_type() == gdk::EventType::ButtonPress {
             own.grab_focus();
-            scene.press(point(event.position()), size(own));
+            scene.press(point(event.position(), own.scale_factor()), size(own));
         }
         Propagation::Stop
     });
     let scene = Arc::clone(stage);
     own.connect_motion_notify_event(move |own, event| {
-        scene.slide(point(event.position()), size(own));
+        scene.slide(point(event.position(), own.scale_factor()), size(own));
         Propagation::Stop
     });
     let scene = Arc::clone(stage);
@@ -465,6 +472,8 @@ impl Canvas {
         listen(&own, stage, &focus);
         let scene = Arc::clone(stage);
         own.connect_draw(move |own, to| {
+            let unit = 1.0 / f64::from(own.scale_factor());
+            to.scale(unit, unit);
             paint(to, &scene, size(own));
             Propagation::Stop
         });
@@ -523,6 +532,19 @@ impl Canvas {
 mod tests {
     use super::{code, notice};
     use gtk::gdk::keys::constants as k;
+
+    #[test]
+    fn hidpi_uses_device_pixels_for_integer_scaling_and_stylus() {
+        let screens = crate::dual::Screens {
+            integer: true,
+            ..Default::default()
+        };
+        let size = super::point((900.0, 760.0), 2);
+        let top = crate::stage::areas_3ds(size, &screens)[0].unwrap();
+        assert_eq!((top.width, top.height), (1200, 720));
+        assert_eq!(super::point((210.75, 380.0), 2), (421, 760));
+        assert_eq!(super::point((210.75, 380.0), 1), (210, 380));
+    }
 
     #[test]
     fn game_follows_webkit_zoom_in_logical_gtk_coordinates() {
