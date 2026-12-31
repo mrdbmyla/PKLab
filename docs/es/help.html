@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Ayuda de PKLab</title>
-<meta name="description" content="Ayuda de PKLab: primer inicio, combate en directo, mapa, trucos, randomizer, editor de partida, probabilidad shiny.">
+<meta name="description" content="Ayuda de PKLab: primer inicio, combate en directo, mapa, trucos, randomizer, editor de partida, Probabilidad de shiny.">
 <link rel="icon" href="../assets/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -38,9 +38,9 @@
 <a href="#pokemon-info" data-groupe="Mientras juegas">Ficha Pokémon</a>
 <a href="#cheats" data-groupe="Mientras juegas">Trucos</a>
 <h2>Herramientas</h2>
-<a href="#randomizer" data-groupe="Herramientas">Randomizer</a>
-<a href="#shiny" data-groupe="Herramientas">Probabilidad shiny</a>
-<a href="#save-editor" data-groupe="Herramientas">Editor de partida</a>
+<a href="#randomizer" data-groupe="Herramientas">Randomizer &amp; Hardcore</a>
+<a href="#shiny" data-groupe="Herramientas">Probabilidad de shiny</a>
+<a href="#save-editor" data-groupe="Herramientas">Editor de partidas</a>
 <h2>Con tus amigos</h2>
 <a href="#friends" data-groupe="Con tus amigos">Amigos</a>
 <a href="#coop" data-groupe="Con tus amigos">Cooperativo</a>
@@ -64,13 +64,13 @@
 <p>PKLab es un solo archivo para Windows: PKLab.exe. No hay nada que instalar.</p>
 <ol class="pas"><li>Abre la página de versiones en GitHub.</li><li>Descarga el archivo PKLab.exe de la última versión.</li><li>Guárdalo donde quieras y haz doble clic.</li></ol>
 <p><a class="btn jaune" href="https://github.com/mrdbmyla/PKLab/releases" target="_blank" rel="noopener">Ir a las versiones en GitHub</a></p>
-<p>En Linux (x86_64), descarga mejor PKLab-x86_64.AppImage, hazlo ejecutable y ábrelo. El cooperativo, el Soul Link y la caza shiny ×4 por ahora solo están disponibles en Windows.</p>
+<p>En Linux (x86_64), la última AppImage es la <a class="lien" href="https://github.com/mrdbmyla/PKLab/releases/tag/v1.0.6" target="_blank" rel="noopener">versión 1.0.6</a>. Es más antigua: no tiene cooperativo, Soul Link ni caza shiny ×4.</p>
 <p class="astuce">Las ROMs no se incluyen: usas tus propios archivos de juego.</p></article>
 
 <article id="first-launch" hidden><h1>Primer inicio</h1>
 <p>Al iniciarse, PKLab abre la biblioteca: los 25 juegos compatibles, ordenados por generación.</p>
-<img class="capture" src="../assets/library.jpg" alt="La biblioteca de PKLab con las portadas de los juegos">
-<ol class="pas"><li>Haz clic en un juego.</li><li>Si PKLab conoce tu ROM, el emulador se abre enseguida. Si no, indica el archivo con «Elegir un archivo...».</li><li>PKLab se conecta al juego y muestra tu equipo.</li></ol>
+<img class="capture" src="../assets/library-screen.jpg" alt="La biblioteca de PKLab con las portadas de los juegos">
+<ol class="pas"><li>Haz clic en un juego.</li><li>Si PKLab conoce tu ROM, el juego se abre directamente en PKLab. Si no, indica el archivo con «Elegir un archivo...».</li><li>PKLab se conecta al juego y muestra tu equipo.</li></ol>
 <p class="astuce">Si ya has jugado a este juego, PKLab te propone continuar donde lo dejaste o empezar normalmente.</p></article>
 
 <article id="roms" hidden><h1>Añadir mis ROMs</h1>
@@ -78,49 +78,56 @@
 <ul><li>Las ROMs encontradas aparecen en la lista de ROMs, debajo de las herramientas.</li><li>Si un juego no está en la lista, usa el enlace «Elegir un archivo...» arriba de la biblioteca.</li><li>La barra de búsqueda (Ctrl + K) y los filtros por consola y por generación te ayudan a encontrar un juego.</li></ul></article>
 
 <article id="battle" hidden><h1>Combate en directo</h1>
-<p>En cuanto empieza un combate, PKLab lee al rival en la memoria del emulador y lo muestra junto a tu equipo.</p>
-<img class="capture" src="../assets/in-game.jpg" alt="PKLab junto al juego durante un combate">
+<p>En cuanto empieza un combate, PKLab lee al rival en la memoria del juego y lo muestra junto a tu equipo.</p>
+<img class="capture" src="../assets/captures-rust/pasted-image-7.jpg" alt="PKLab alrededor del juego durante un combate">
 <h2>Lo que ves</h2>
 <ul><li>Tu equipo: nivel, tipos, PS.</li><li>El rival: tipos, nivel, PS actualizados en cada golpe.</li><li>Sus debilidades y resistencias.</li><li>Su ficha técnica: habilidad, naturaleza, estadísticas.</li></ul></article>
 
 <article id="map" hidden><h1>Mapa y encuentros</h1>
 <p>PKLab sabe dónde estás y muestra el mapa de la zona con tu posición.</p>
-<img class="capture" src="../assets/map.jpg" alt="Mapa de la Ruta 101 con sus encuentros">
+<img class="capture" src="../assets/captures-rust/pasted-image-8.jpg" alt="Mapa de la Ruta 11 con sus encuentros">
 <ul><li>Los Pokémon de la zona, agrupados según cómo se encuentran (por ejemplo a pie en la hierba).</li><li>Sus niveles y su probabilidad de aparición.</li><li>Un enlace a la ficha de cada Pokémon.</li></ul></article>
 
 <article id="history" hidden><h1>Historial de combates</h1>
 <p>PKLab guarda los combates de tu partida. Para cada uno: el resumen y el registro golpe a golpe.</p>
-<img class="capture" src="../assets/battle-history.jpg" alt="Historial de combates en PKLab"></article>
+<img class="capture" src="../assets/captures-rust/pasted-image-10.jpg" alt="Historial de combates en PKLab"></article>
 
 <article id="pokemon-info" hidden><h1>Ficha Pokémon</h1>
 <p>La ficha reúne todo lo que hay que saber sobre un Pokémon.</p>
-<img class="capture" src="../assets/info-sheet.jpg" alt="Ficha de un Pokémon en PKLab">
+<img class="capture" src="../assets/captures-rust/pasted-image-9.jpg" alt="Ficha de un Pokémon en PKLab">
 <ul><li>Estadísticas base.</li><li>Evoluciones.</li><li>Habilidades posibles.</li><li>Movimientos aprendidos por nivel, y por MT y MO.</li></ul></article>
 
 <article id="cheats" hidden><h1>Trucos</h1>
 <p>El panel de trucos te echa una mano durante la partida.</p>
-<img class="capture" src="../assets/cheats.jpg" alt="Panel de trucos">
+<img class="capture" src="../assets/captures-rust/pasted-image-7.jpg" alt="PKLab alrededor del juego durante un combate">
 <ul><li>Repartir Exp., para activar o desactivar.</li><li>Para usar ya: curar a todo el equipo, Repelente de 250 pasos.</li><li>Para recibir: Master Ball, Caramelo Raro, dinero.</li></ul></article>
 
-<article id="randomizer" hidden><h1>Randomizer</h1>
+<article id="randomizer" hidden><h1>Randomizer &amp; Hardcore</h1>
 <p>El randomizer crea una nueva ROM aleatoria a partir de tu juego. La ROM original nunca se modifica.</p>
-<img class="capture" src="../assets/randomizer.jpg" alt="Ventana del randomizer">
-<h2>Modo simple: 4 preajustes</h2>
-<ul><li><b>Descubrimiento</b>: cambian los iniciales, los Pokémon salvajes, los regalados, los huevos y los intercambios. El resto es normal.</li><li><b>Aventura</b> (recomendado): además, los entrenadores, los legendarios, los fósiles, los objetos del suelo, las MT y los tutores.</li><li><b>Caos</b>: todo cambia, también tipos, habilidades, estadísticas, movimientos y evoluciones.</li><li><b>Nuzlocke</b>: cada zona tiene sus propios Pokémon, con el mayor número posible de especies distintas y capturas más fáciles.</li></ul>
+<img class="capture" src="../assets/captures-rust/pasted-image-2.jpg" alt="Ventana del randomizer">
+<h2>Modo simple</h2>
+<ul><li><b>Juego normal</b>: no se mezcla nada, solo eliges la dificultad.</li><li><b>Descubrimiento</b>: cambian los iniciales, los Pokémon salvajes, los regalados, los huevos y los intercambios. El resto es normal.</li><li><b>Aventura</b> (recomendado): además, los entrenadores, los legendarios, los fósiles, los objetos del suelo, las MT y los tutores.</li><li><b>Caos</b>: todo cambia, también tipos, habilidades, estadísticas, movimientos y evoluciones.</li><li><b>Nuzlocke</b>: cada zona tiene sus propios Pokémon, con el mayor número posible de especies distintas y capturas más fáciles.</li></ul>
 <h2>Opciones extra</h2>
 <p>Por ejemplo: sin legendarios, entrenadores más fuertes, MO para todos, tiendas aleatorias, texto rápido. Algunas opciones solo funcionan en ciertas generaciones; se indica al lado.</p>
+<h2>Modo Hardcore</h2>
+<p>Todos los entrenadores tienen sets de estrategia (movimientos, objeto, naturaleza y habilidad), una IA reforzada y mejores IV. Los Líderes de Gimnasio y la Liga tienen equipos más grandes. También funciona con el juego normal.</p>
 <p class="astuce">Marca la opción para conservar tu partida actual si quieres seguir jugando en la nueva ROM.</p></article>
 
-<article id="shiny" hidden><h1>Probabilidad shiny</h1>
+<article id="shiny" hidden><h1>Probabilidad de shiny</h1>
 <p>Esta herramienta crea una copia de tu juego donde los Pokémon shiny son más frecuentes. Nada más cambia.</p>
-<img class="capture" src="../assets/shiny-odds.jpg" alt="Ventana de probabilidad shiny">
-<ol class="pas"><li>Elige tu juego (Gen 2 a 7).</li><li>Elige la probabilidad, de 1/8192 a 1/1, o escribe tu propio valor.</li><li>Deja marcada la opción para conservar tu partida.</li><li>Haz clic en el botón para crear la ROM.</li></ol></article>
+<img class="capture" src="../assets/captures-rust/pasted-image-3.jpg" alt="Ventana de Probabilidad de shiny">
+<ol class="pas"><li>Elige tu juego (Gen 2 a 7).</li><li>Elige la probabilidad, de 1/8192 a 1/1, o escribe tu propio valor.</li><li>Deja marcada la opción para conservar tu partida.</li><li>Haz clic en el botón para crear la ROM.</li></ol>
+<h2>Caza Shiny ×4</h2>
+<p>Durante una partida, la caza ×4 abre cuatro copias de tu juego una al lado de otra. ¿Ningún shiny? El reinicio ×4 (o F1) vuelve a empezar las cuatro con un azar distinto.</p></article>
 
-<article id="save-editor" hidden><h1>Editor de partida</h1>
+<article id="save-editor" hidden><h1>Editor de partidas</h1>
 <p>Modifica tu partida guardada (Gen 2 a 7). PKLab hace antes una copia .bak automáticamente.</p>
-<img class="capture" src="../assets/save-editor.jpg" alt="Editor de partida, pestaña Pokémon">
+<img class="capture" src="../assets/save-editor.jpg" alt="Editor de partidas, pestaña Pokémon">
 <ul><li><b>Pokémon</b>: equipo y PC, con nivel, naturaleza, movimientos, IV y EV.</li><li><b>Mochila</b>: tus objetos.</li><li><b>Pokédex</b>: vistos y capturados.</li><li>El dinero del entrenador.</li></ul>
-<img class="capture" src="../assets/save-editor-pokedex.jpg" alt="Editor de partida, pestaña Pokédex"></article>
+<img class="capture" src="../assets/save-editor-pokedex.jpg" alt="Editor de partidas, pestaña Pokédex">
+<h2>Reparador de partidas</h2>
+<p>Esta herramienta, junto al editor, busca lo que falla en una partida dañada. El diagnóstico no cambia nada: luego eliges las reparaciones, y antes se hace una copia con fecha.</p>
+<img class="capture" src="../assets/captures-rust/pasted-image-5.jpg" alt="El reparador de partidas"></article>
 <article id="friends" hidden><h1>Amigos</h1>
 <p>El panel Amigos es opcional. Se activa cuando eliges un apodo, sin correo ni contraseña.</p>
 <img class="capture" src="../assets/friends.jpg" alt="Panel Amigos: lista de amigos, inicio y progreso">
@@ -135,8 +142,8 @@
 <h2>Durante la partida</h2>
 <ul><li>Tus compañeros caminan en tu juego con su sprite de entrenador. También los ves en el minimapa.</li><li>Frente a un compañero, pulsa A o haz clic en él para chatear o proponer un intercambio: Pokémon, objetos o dinero. Las evoluciones por intercambio funcionan.</li><li>Puedes mirar los combates de tus compañeros en directo.</li><li>Las colisiones entre jugadores están activadas por defecto. Puedes desactivarlas en la tarjeta de tu partida.</li></ul>
 <h2>Juegos compatibles</h2>
-<p>Los 17 juegos de Game Boy, GBA y DS: Oro, Plata, Cristal, Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja, Diamante, Perla, Platino, HeartGold, SoulSilver, Negro, Blanco, Negro 2, Blanco 2. Todavía no los juegos de 3DS.</p>
-<p class="astuce">El cooperativo se puede jugar, pero sigue en construcción: los errores son frecuentes. Guarda a menudo e <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">informa de los errores en GitHub</a>. El cooperativo está disponible en Windows.</p></article>
+<p>Los 17 juegos de Game Boy, GBA y DS: Oro, Plata, Cristal, Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja, Diamante, Perla, Platino, HeartGold, SoulSilver, Negro, Blanco, Negro 2, Blanco 2. En 3DS (beta), cada uno juega su partida y ve caminar a sus amigos en la misma zona: sin intercambios ni combates en directo.</p>
+<p class="astuce">El cooperativo se puede jugar, pero sigue en construcción: los errores son frecuentes. Guarda a menudo e <a class="lien" href="https://github.com/mrdbmyla/PKLab/issues" target="_blank" rel="noopener">informa de los errores en GitHub</a>.</p></article>
 
 <article id="soul-link" hidden><h1>Soul Link</h1>
 <p>El Soul Link enlaza vuestras capturas por zona, de 2 a 4 jugadores, en una partida cooperativa.</p>
@@ -146,27 +153,26 @@
 
 
 <article id="gb" hidden><h1>Game Boy Color y GBA</h1>
-<p>Estos juegos funcionan en mGBA, ya incluido en PKLab.exe.</p>
+<p>Estos juegos funcionan directamente en PKLab, con un núcleo integrado basado en rgba.</p>
 <ul><li>Game Boy Color: Oro, Plata, Cristal.</li><li>Game Boy Advance: Rubí, Zafiro, Esmeralda, Rojo Fuego, Verde Hoja.</li></ul></article>
 
 <article id="ds" hidden><h1>Nintendo DS</h1>
-<p>Estos juegos funcionan en melonDS, ya incluido en PKLab.exe.</p>
+<p>Estos juegos funcionan directamente en PKLab, con un núcleo integrado basado en dust.</p>
 <ul><li>Gen 4: Diamante, Perla, Platino, HeartGold, SoulSilver.</li><li>Gen 5: Negro, Blanco, Negro 2, Blanco 2.</li></ul></article>
 
 <article id="3ds" hidden><h1>Nintendo 3DS</h1>
-<p>Los juegos de 3DS funcionan en Azahar. No está incluido en PKLab.exe: PKLab descarga la versión oficial la primera vez que inicias un juego de 3DS y comprueba el archivo antes de usarlo.</p>
-<ul><li>Gen 6: X, Y, Rubí Omega, Zafiro Alfa.</li><li>Gen 7: Sol, Luna, Ultrasol, Ultraluna.</li></ul>
-<p class="astuce">Windows puede preguntar si permites a Azahar acceder a la red. Puedes decir que no: PKLab solo necesita la conexión local.</p></article>
+<p>Los juegos de 3DS funcionan directamente en PKLab, con un núcleo integrado basado en zakuro. No hay que descargar nada más.</p>
+<ul><li>Gen 6: X, Y, Rubí Omega, Zafiro Alfa.</li><li>Gen 7: Sol, Luna, Ultrasol, Ultraluna.</li></ul></article>
 
 <article id="privacy" hidden><h1>Privacidad</h1>
 <p>Sin el panel de Amigos, PKLab no tiene cuenta ni telemetría: tus juegos, tus partidas y tu equipo se quedan en tu PC.</p>
 <h2>Lo que PKLab descarga</h2>
-<ul><li>Las actualizaciones, desde GitHub.</li><li>Mapas públicos, que luego se guardan en tu PC.</li><li>Imágenes de Pokémon de reserva.</li><li>El emulador Azahar, para 3DS.</li><li>La fuente de la interfaz, desde Google Fonts.</li></ul>
-<p>El servidor de PKLab solo escucha en tu PC (127.0.0.1): no se puede acceder a él desde la red. Si Discord está abierto, PKLab muestra «Jugando a PKLab» con un enlace a este sitio, sin decir nada de tu partida. El código completo es público en <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p>
+<ul><li>Las actualizaciones, desde GitHub.</li><li>Mapas públicos, que luego se guardan en tu PC.</li><li>Imágenes de Pokémon de reserva.</li></ul>
+<p>El servidor de PKLab solo escucha en tu PC (127.0.0.1): no se puede acceder a él desde la red. Si Discord está abierto, PKLab indica que lo estás usando, con un enlace a su sitio, sin decir nada de tu partida. El código completo es público en <a class="lien" href="https://github.com/mrdbmyla/PKLab" target="_blank" rel="noopener">GitHub</a>.</p>
 <h2>El panel de Amigos (opcional)</h2>
 <p>Amigos solo se activa si eliges un apodo. Entonces pasa por el servidor social.pklab.fr, alojado por IONOS en Alemania. Sin publicidad, sin venta de datos, sin medición de audiencia.</p>
 <h3>Lo que guarda el servidor</h3>
-<ul><li>Tu apodo, tu código de amigo, tu avatar y el color de tu apodo.</li><li>Tus amigos, tus grupos y tus mensajes, privados y de grupo.</li><li>La hora de tu última conexión y el juego actual, que tus amigos ven cuando estás en línea.</li><li>Tu equipo, solo si marcas «Compartir mi equipo en directo con amigos».</li><li>Tu progreso, solo si decides compartirlo o unirte a la clasificación.</li><li>En cooperativo: la sesión, los intercambios y el Soul Link. Los movimientos y la imagen de los combates observados solo pasan; solo se guarda tu última posición.</li></ul>
+<ul><li>Tu apodo, tu código de amigo, tu avatar y el color de tu apodo.</li><li>Tus amigos, tus grupos y tus mensajes, privados y de grupo.</li><li>La hora de tu última conexión y el juego actual, que tus amigos ven cuando estás en línea.</li><li>Tu equipo, solo si marcas «Compartir mi equipo en directo con amigos».</li><li>Tu progreso, solo si decides compartirlo o unirte a la clasificación.</li><li>En cooperativo: la sesión, los intercambios y el Soul Link. Los movimientos y la imagen de los combates observados solo pasan; solo se guarda tu última posición.</li><li>Los informes de errores, solo si los activas en los ajustes. Están desactivados por defecto y requieren un perfil social.</li></ul>
 <p>El servidor no conoce tu correo ni tu nombre. Tu clave de conexión se queda en tu PC: el servidor solo guarda una huella. No lleva registro de conexiones; tu dirección IP se retiene una hora, en memoria, para limitar la creación de cuentas.</p>
 <h3>Cuánto tiempo</h3>
 <ul><li>Mensajes y denuncias: se borran a los 180 días.</li><li>Juego actual y equipo: se borran un día después de tu última conexión.</li><li>Lo demás: hasta que elimines tu cuenta.</li></ul>
@@ -178,7 +184,7 @@
 
 <article id="updates" hidden><h1>Actualizaciones</h1>
 <p>PKLab se actualiza solo, directamente dentro de la aplicación: no hace falta volver a descargarlo.</p>
-<ol class="pas"><li>El botón «Actualizaciones» de la biblioteca avisa cuando sale una nueva versión (PKLab puede comprobarlo al iniciarse).</li><li>Haz clic: PKLab descarga la actualización y comprueba cada archivo (sha256) antes de usarlo.</li><li>PKLab se reinicia con la nueva versión.</li></ol>
+<ol class="pas"><li>Al iniciarse, PKLab comprueba si ha salido una nueva versión.</li><li>Si la hay, la descarga, comprueba cada archivo (sha256) y la instala solo.</li><li>PKLab se reinicia con la nueva versión. Si hay un juego abierto, espera a que salgas de él.</li></ol>
 <p class="astuce">PKLab está en versión alfa: si algo no funciona, infórmalo en GitHub.</p></article>
 
 <div class="suite"><a id="prec" href="#"><small>Anterior</small><span></span></a><a id="suiv" class="dr" href="#"><small>Siguiente</small><span></span></a></div>
