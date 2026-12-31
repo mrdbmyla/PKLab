@@ -340,6 +340,14 @@ fn a_mac_takes_only_its_own_asset_and_others_never_take_it() {
     assert_eq!(answer["canUpdate"], true);
     assert_eq!(answer["light"], true);
     assert!(release.mac.is_some());
+    assert_eq!(answer.get("blocked"), Some(&Value::Null));
+    let moved = mac.folder.path().join("AppTranslocation/1/d/PKLab.app");
+    let (answer, _) = check(sealed(&mac.base, &moved), &[MAC_NAME]);
+    assert_eq!(
+        answer["blocked"],
+        "Déplace PKLab dans Applications pour pouvoir le mettre à jour"
+    );
+    assert_eq!(answer["canUpdate"], false);
 
     let (answer, _) = check(mac.install.clone(), &[EXE_NAME, APPIMAGE_NAME]);
     assert_eq!(answer["canUpdate"], false);
@@ -347,11 +355,13 @@ fn a_mac_takes_only_its_own_asset_and_others_never_take_it() {
 
     let windows = commun::install(&mac.base);
     let (answer, release) = check(windows, &[MAC_NAME]);
+    assert!(answer.get("blocked").is_none());
     assert_eq!(answer["light"], false);
     assert!(release.exe.is_none() && release.appimage.is_none());
 
     let linux = Install::appimage(&mac.base, &mac.base.join("x.AppImage"), "1.0.7");
     let (answer, _) = check(linux, &[MAC_NAME]);
+    assert!(answer.get("blocked").is_none());
     assert_eq!(answer["light"], false);
 }
 

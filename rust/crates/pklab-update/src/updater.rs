@@ -147,7 +147,8 @@ impl Updater {
         let body = field(&release, "body");
         let found = self.assets(&release, &latest);
         let install = &self.install;
-        let mac = found.mac.is_some() && install.mac_blocked().is_none();
+        let blocked = install.bundle.as_ref().and_then(|_| install.mac_blocked());
+        let mac = install.bundle.is_some() && found.mac.is_some() && blocked.is_none();
         let light = install.updatable && (found.zip.is_some() || found.exe.is_some())
             || install.appimage && found.appimage.is_some()
             || mac;
@@ -155,9 +156,13 @@ impl Updater {
         let rejected = install.rejected_version();
         let rejected = !rejected.is_empty() && version(&latest) <= version(&rejected);
         let optional = body.contains("pklab:optional");
-        json!({"ok": true, "version": own, "configured": true, "latest": latest,
+        let mut answer = json!({"ok": true, "version": own, "configured": true, "latest": latest,
             "newer": version(&latest) > version(&own), "notes": notes(&body), "light": light,
-            "canUpdate": (install.updatable || install.appimage || mac) && !rejected && !optional})
+            "canUpdate": (install.updatable || install.appimage || mac) && !rejected && !optional});
+        if install.bundle.is_some() {
+            answer["blocked"] = json!(blocked);
+        }
+        answer
     }
 
     fn assets(&self, release: &Value, latest: &str) -> Release {
