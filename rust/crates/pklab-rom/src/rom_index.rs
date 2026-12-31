@@ -79,6 +79,10 @@ fn candidate(entry: &DirEntry) -> bool {
 }
 
 fn skipped(entry: &DirEntry) -> bool {
+    #[cfg(target_os = "macos")]
+    if std::env::home_dir().is_some_and(|home| crate::system::cloud_folder(&entry.path(), &home)) {
+        return true;
+    }
     let name = entry.file_name().to_string_lossy().into_owned();
     SKIP_DIRS.contains(&name.to_lowercase().as_str())
         || name.starts_with('$')
