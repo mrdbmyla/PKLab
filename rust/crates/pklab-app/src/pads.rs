@@ -67,6 +67,20 @@ struct Frame {
     pads: Vec<Pad>,
 }
 
+#[cfg(not(windows))]
+impl Frame {
+    fn for_window(mut self, focused: bool, previous: &mut bool) -> Self {
+        if !focused {
+            for pad in &mut self.pads {
+                pad.held.clear();
+            }
+        }
+        self.fresh |= focused && !*previous;
+        *previous = focused;
+        self
+    }
+}
+
 #[derive(Default)]
 pub struct PadDesk {
     bound: Mutex<Vec<(String, u32)>>,
@@ -157,8 +171,12 @@ impl Pads {
             let mut sent = 0;
             let mut before = Held::new();
             let mut active = None;
+            #[cfg(not(windows))]
+            let mut focused = false;
             while !stopped.load(Ordering::Relaxed) {
                 let frame = pads.read();
+                #[cfg(not(windows))]
+                let frame = frame.for_window(stage.window_focused(), &mut focused);
                 let mut now = Seen::default();
                 for pad in &frame.pads {
                     if !pad.held.is_empty() {
@@ -236,6 +254,27 @@ mod tests {
         );
         desk.listen();
         assert_eq!(desk.mask(&held, true), 0);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn the_binding_panel_ignores_presses_in_another_window() {
+        let frame = || Frame {
+            fresh: false,
+            pads: vec![Pad {
+                id: 1,
+                name: "Controller".into(),
+                held: Held::from(["South"]),
+            }],
+        };
+        let mut focused = true;
+        let away = frame().for_window(false, &mut focused);
+        assert!(away.pads[0].held.is_empty());
+        assert_eq!(away.pads[0].name, "Controller");
+        let back = frame().for_window(true, &mut focused);
+        assert!(back.fresh);
+        assert!(back.pads[0].held.contains("South"));
+        assert!(!frame().for_window(true, &mut focused).fresh);
     }
 
     #[test]
