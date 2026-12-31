@@ -504,6 +504,8 @@ if (I18N) {
         transition: all 0.2s;
         flex-shrink: 0;
     }
+    #muteToggle svg { vertical-align: middle; }
+    #muteToggle:not(.silent) .vol-off, #muteToggle.silent .vol-on { display: none; }
     #muteToggle:hover { border-color: var(--accent-dim); color: var(--accent); }
     #muteToggle.active { color: var(--accent); border-color: var(--accent-dim); background: rgba(var(--accent-rgb), 0.08); }
     #volumeSlider {
@@ -2911,7 +2913,7 @@ html #topbar #shiny4Btn:disabled { opacity: 0.75; }
         </div>
         <button id="shiny4Btn" class="bar-btn" type="button" hidden title="Sépare le jeu en 4 fenêtres jouées en même temps (clavier et manette)"><img class="s4-ico" src="/data/ui/items/shiny_charm.png" alt="" draggable="false"><span class="s4-txt">Chasse</span><b class="s4-x">×4</b></button>
         <div id="volumeWrap" title="Volume de l'émulateur">
-            <button id="muteToggle" type="button">&#128266;</button>
+            <button id="muteToggle" type="button" aria-label="Couper le son" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path class="vol-on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="vol-off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
             <input id="volumeSlider" type="range" min="0" max="100" value="100">
             <span id="volumeLabel">100%</span>
         </div>
@@ -7410,7 +7412,8 @@ function saveVolumePref(volume, muted) {
 function renderVolumeUI(volume, muted) {
     volumeSlider.value = volume;
     volumeLabel.textContent = muted ? "muet" : volume + "%";
-    muteToggle.textContent = muted || volume === 0 ? "\u{1F507}" : "\u{1F50A}";
+    muteToggle.classList.toggle("silent", muted || volume === 0);
+    muteToggle.setAttribute("aria-pressed", String(muted));
     muteToggle.classList.toggle("active", muted);
 }
 function sendVolume(body) {
