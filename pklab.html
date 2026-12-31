@@ -84,6 +84,10 @@ function appliquerTeinte(game) {
 try { teinteJeu = (JSON.parse(localStorage.getItem("pklab_last_launch")) || {}).game || null; } catch (e) {  }
 appliquerTeinte();
 
+const PKLAB_MAC = /^Mac/.test(navigator.platform || "");
+function pklabMacText(s) {
+    return s.replace(/\bAlt \+/g, "Option +").replace(/(?<!Fn \+ )\bF1\b/g, "Fn + F1");
+}
 function pklabBaseZoom() { return Math.min(1.6, Math.max(1, 1 + (window.innerWidth - 1600) / 3200)); }
 function pklabZoom() {
     const z = pklabBaseZoom();
@@ -195,6 +199,40 @@ if (I18N) {
         }));
         return [...out];
     };
+}
+if (PKLAB_MAC) {
+    const ATTRS = ["title", "data-tip", "aria-label"];
+    const kept = el => !!el.closest("script,style,textarea,#socialDialog")
+        || !!el.closest("[translate=no]") && !el.closest("#gamePanel");
+    const text = n => {
+        const p = n.parentElement;
+        if (!p || kept(p)) return;
+        const t = pklabMacText(n.nodeValue);
+        if (t !== n.nodeValue) n.nodeValue = t;
+    };
+    const attrs = el => {
+        if (kept(el)) return;
+        for (const a of ATTRS) {
+            const v = el.getAttribute(a);
+            if (v && pklabMacText(v) !== v) el.setAttribute(a, pklabMacText(v));
+        }
+    };
+    const tree = root => {
+        if (root.nodeType === 3) return text(root);
+        if (root.nodeType !== 1) return;
+        attrs(root);
+        root.querySelectorAll("[title],[data-tip],[aria-label]").forEach(attrs);
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) text(n);
+    };
+    new MutationObserver(ms => {
+        for (const m of ms) {
+            if (m.type === "childList") m.addedNodes.forEach(tree);
+            else if (m.type === "characterData") text(m.target);
+            else attrs(m.target);
+        }
+    }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+    document.addEventListener("DOMContentLoaded", () => tree(document.body));
 }
 </script>
 <style>
@@ -4812,7 +4850,7 @@ async function installAzahar() {
             if (st.installed || st.state === "done") {
                 if (st.state === "done" && !document.body.classList.contains("no-embed")) {
                     wrap.querySelector(".az-install-card").innerHTML = `<div class="az-install-title">Azahar est installé</div>`
-                        + `<div class="az-install-text">Au premier lancement, Windows peut demander d'autoriser azahar sur les réseaux : clique sur « Annuler », PKLab n'en a pas besoin.</div>`
+                        + (PKLAB_MAC ? "" : `<div class="az-install-text">Au premier lancement, Windows peut demander d'autoriser azahar sur les réseaux : clique sur « Annuler », PKLab n'en a pas besoin.</div>`)
                         + `<button type="button" class="bar-btn az-install-ok">OK</button>`;
                     await new Promise(r => wrap.querySelector(".az-install-ok").addEventListener("click", r, { once: true }));
                 }
@@ -5347,7 +5385,7 @@ function renderUpdate(d) {
     if (!d.configured) st.textContent = tr("La vérification en ligne n'est pas encore activée.");
     else if (!d.ok) st.textContent = tr(d.error || "erreur");
     else if (!show) { st.className = "maj-state ok"; st.innerHTML = `<span class="maj-ok-ic"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12 10 18 20 6"/></svg></span>${tr("PKLab est à jour")}`; }
-    else st.textContent = "";
+    else st.textContent = d.blocked ? tr(d.blocked) : "";
 }
 
 async function checkUpdate(manual) {
@@ -9051,7 +9089,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitSideRoms()).observe(docum
         if (localStorage.getItem("pklab.libView") === "list") setView("list");
     } catch (e) { }
     document.addEventListener("keydown", e => {
-        if (e.ctrlKey && e.key.toLowerCase() === "k" && !libraryScreen.hidden) { e.preventDefault(); setLibView("lib"); search.focus(); search.select(); }
+        if ((PKLAB_MAC ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "k" && !libraryScreen.hidden) { e.preventDefault(); setLibView("lib"); search.focus(); search.select(); }
     });
     const mo = new MutationObserver(ms => { if (ms.some(m => m.addedNodes.length)) apply(); });
     mo.observe(grid, { childList: true });
