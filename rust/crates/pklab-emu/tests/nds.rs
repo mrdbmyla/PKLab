@@ -141,6 +141,86 @@ fn bios_calls_of_both_processors() {
     }
 }
 
+fn shifted(kind: u32, value: u32, amount: u32, carry: bool) -> (u32, bool) {
+    let amount = amount & 0xFF;
+    let (wide, signed) = (u64::from(value), i64::from(value as i32));
+    let by = amount.min(63);
+    match (kind, amount) {
+        (_, 0) => (value, carry),
+        (0, _) => ((wide << by) as u32, wide << by >> 32 & 1 != 0),
+        (1, _) => ((wide >> by) as u32, wide >> (by - 1) & 1 != 0),
+        (2, _) => ((signed >> by) as u32, signed >> (by - 1) & 1 != 0),
+        _ => {
+            let result = value.rotate_right(amount);
+            (result, result >> 31 != 0)
+        }
+    }
+}
+
+#[test]
+fn only_the_low_byte_of_a_register_shifts() {
+    const VALUE: u32 = 0x8765_4321;
+    const FLAGS: u32 = 0xE000_0000;
+    let amounts = [
+        1,
+        0,
+        31,
+        32,
+        33,
+        0x100,
+        0x101,
+        0x120,
+        0x1FF,
+        0x8000_0004,
+        0xFFFF_FF08,
+    ];
+    let mut expected = vec![];
+    let mut carry = false;
+    for amount in amounts {
+        expected.extend((0..4).map(|kind| shifted(kind, VALUE, amount, false).0));
+        for kind in 0..4 {
+            let (result, out) = shifted(kind, VALUE, amount, carry);
+            carry = out;
+            let zero = u32::from(result == 0) << 30;
+            let flags = result & 0x8000_0000 | zero | u32::from(carry) << 29;
+            expected.extend([result, flags]);
+        }
+    }
+    let program = |out: u32| {
+        let mut program = Program::default();
+        program.set(1, VALUE);
+        program.set(4, out);
+        for amount in amounts {
+            program.set(2, amount);
+            for kind in 0..4 {
+                program.0.extend([0xE1A0_0211 | kind << 5, 0xE484_0004]);
+            }
+            for kind in 0..4 {
+                program.0.extend([
+                    0xE1B0_0211 | kind << 5,
+                    0xE10F_3000,
+                    0xE484_0004,
+                    0xE484_3004,
+                ]);
+            }
+        }
+        program
+    };
+    let mut core = start(rom(b"ADAF", &program(OUT), &program(OUT7), &[]));
+    core.run_frame(0);
+    core.run_frame(0);
+    for out in [OUT, OUT7] {
+        let words = read(&mut core, out, expected.len() * 4);
+        for (i, (word, expected)) in words.chunks(4).zip(&expected).enumerate() {
+            let word = u32::from_le_bytes(word.try_into().unwrap());
+            let is_flags = i % 12 >= 4 && i % 12 % 2 == 1;
+            let word = if is_flags { word & FLAGS } else { word };
+            let amount = amounts[i / 12];
+            assert_eq!(word, *expected, "{out:#x}, {amount:#x}, word {}", i % 12);
+        }
+    }
+}
+
 #[test]
 fn a_halted_processor_is_at_rest() {
     let mut working = start(idle());
