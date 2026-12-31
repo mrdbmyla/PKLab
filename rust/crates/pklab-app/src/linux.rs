@@ -161,8 +161,13 @@ pub mod dialogs {
     }
 }
 
-fn code(key: gdk::keys::Key) -> Option<u16> {
+fn code(key: gdk::keys::Key, hardware: u16) -> Option<u16> {
     use gdk::keys::constants as k;
+    const XKB_DIGIT_1: u16 = 10;
+    const XKB_DIGIT_0: u16 = 19;
+    if (XKB_DIGIT_1..=XKB_DIGIT_0).contains(&hardware) {
+        return Some(0x30 + (hardware - XKB_DIGIT_1 + 1) % 10);
+    }
     let rows = [
         (k::a, k::z, 0x41),
         (k::A, k::Z, 0x41),
@@ -295,7 +300,7 @@ type Pressed = RefCell<BTreeMap<u16, u16>>;
 
 fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation {
     let key = event.keyval();
-    let Some(code) = code(key) else {
+    let Some(code) = code(key, event.hardware_keycode()) else {
         if let Some(letter) = key.to_unicode() {
             stage.ear.letter(letter);
         }
@@ -391,7 +396,7 @@ fn listen(own: &gtk::DrawingArea, stage: &Arc<Stage>, focus: &Rc<Focus>) {
     let (scene, keys) = (Arc::clone(stage), Rc::clone(&pressed));
     own.connect_key_release_event(move |_, event| {
         let known = keys.borrow_mut().remove(&event.hardware_keycode());
-        if let Some(code) = known.or_else(|| code(event.keyval())) {
+        if let Some(code) = known.or_else(|| code(event.keyval(), event.hardware_keycode())) {
             scene.ear.key(code, false);
             if code != F1 && !scene.shortcut_key(code, false) {
                 scene.controls.key(code, false);
@@ -514,6 +519,28 @@ mod tests {
     use gtk::gdk::keys::constants as k;
 
     #[test]
+    fn azerty_digit_row_matches_the_settings_panel() {
+        let keys = [
+            k::ampersand,
+            k::eacute,
+            k::quotedbl,
+            k::apostrophe,
+            k::parenleft,
+            k::minus,
+            k::egrave,
+            k::underscore,
+            k::ccedilla,
+            k::agrave,
+        ];
+        for (index, key) in keys.into_iter().enumerate() {
+            assert_eq!(
+                code(key, 10 + index as u16),
+                Some(0x30 + (index as u16 + 1) % 10)
+            );
+        }
+    }
+
+    #[test]
     fn keys_have_the_numbers_the_settings_page_gives_them() {
         for (key, number) in [
             (k::x, 0x58),
@@ -528,9 +555,9 @@ mod tests {
             (k::ampersand, 0x37),
             (k::KP_5, 0x65),
         ] {
-            assert_eq!(code(key), Some(number));
+            assert_eq!(code(key, 0), Some(number));
         }
-        assert_eq!(code(k::eacute), None);
+        assert_eq!(code(k::eacute, 0), None);
     }
 
     #[test]

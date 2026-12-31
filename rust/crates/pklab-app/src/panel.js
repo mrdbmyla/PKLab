@@ -461,6 +461,8 @@
     return true;
   };
   window.openPklabGamePanel = open;
+  const keyCode = event => navigator.platform.startsWith('Linux') && /^Digit[0-9]$/.test(event.code)
+    ? event.code.charCodeAt(5) : event.keyCode;
   addEventListener('keydown', event => {
     if (!root) return;
     event.stopImmediatePropagation();
@@ -472,7 +474,7 @@
     } else if (armed?.device === 'key' && event.key !== 'Escape') {
       event.preventDefault();
       if (event.repeat) return;
-      const code = event.keyCode;
+      const code = keyCode(event);
       if (event.key.length === 1) {
         try { localStorage.setItem('pklab.keyNames', JSON.stringify({...labels(), [code]: event.key.toUpperCase()})); } catch {}
       }
@@ -489,9 +491,9 @@
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }
-    } else if (!armed) root.querySelectorAll(`[data-code="${event.keyCode}"]`).forEach(el=>el.classList.add('down'));
+    } else if (!armed) root.querySelectorAll(`[data-code="${keyCode(event)}"]`).forEach(el=>el.classList.add('down'));
   }, true);
-  addEventListener('keyup',event=>root?.querySelectorAll(`[data-code="${event.keyCode}"]`).forEach(el=>el.classList.remove('down')),true);
+  addEventListener('keyup',event=>root?.querySelectorAll(`[data-code="${keyCode(event)}"]`).forEach(el=>el.classList.remove('down')),true);
   addEventListener('click', event => {
     if (!(event.target instanceof Element) || !event.target.closest('#embeddedMenuBar .dsm-menu-label')) return;
     event.stopImmediatePropagation();

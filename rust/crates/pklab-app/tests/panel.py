@@ -47,7 +47,8 @@ with sync_playwright() as pw:
     expect(spot("tab-pad")).to_be_visible(timeout=1500)
     page.evaluate("live.pads=['DualSense Wireless Controller']")
     expect(page.locator(".gp-pads")).to_contain_text("DualSense")
-    expect(spot("pad3ds-A-0")).to_have_text("○")
+    expect(spot("pad3ds-A-0")).to_have_accessible_name("A, Manette : Rond")
+    expect(spot("pad3ds-A-0").locator("svg g circle")).to_be_visible()
     page.evaluate("live.held=['DPadUp']")
     expect(spot("pad3ds-Up-0")).to_have_class(re.compile("down"))
     page.evaluate("live.held=[];live.pads=[]")
@@ -81,6 +82,13 @@ with sync_playwright() as pw:
             spot("ctr-Up-0").click()
             page.keyboard.press("j")
             page.wait_for_function("posts.some(p=>p.part==='ctr' && p.code===74)")
+            page.evaluate("Object.defineProperty(navigator,'platform',{value:'Linux x86_64', configurable:true})")
+            for digit, key, legacy in [(1, "&", 55), (2, "é", 0), (6, "-", 189), (0, "à", 0)]:
+                spot("ctr-Up-0").click()
+                page.evaluate("""args => dispatchEvent(new KeyboardEvent('keydown', args))""",
+                              {"key": key, "code": f"Digit{digit}", "keyCode": legacy})
+                assert page.evaluate("posts.at(-1).code") == 48 + digit
+            page.evaluate("delete navigator.platform")
             spot("tab-key").focus()
             page.keyboard.press("ArrowRight")
             expect(spot("tab-shortcuts")).to_be_focused()
