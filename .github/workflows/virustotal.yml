@@ -28,7 +28,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
-        run: gh release download "$TAG" --pattern PKLab.exe --dir "$RUNNER_TEMP"
+        run: |
+          set -eu
+          : "${TAG:?Release tag is missing}"
+          for attempt in 1 2 3; do
+            if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern PKLab.exe --dir "$RUNNER_TEMP" --clobber; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Could not download PKLab.exe from release $TAG after 3 attempts"
+              exit 1
+            fi
+            echo "Release asset download failed (attempt $attempt/3); retrying shortly"
+            sleep "$((attempt * 15))"
+          done
+          test -s "$RUNNER_TEMP/PKLab.exe" || { echo "::error::Downloaded PKLab.exe is missing or empty"; exit 1; }
+          sha256sum "$RUNNER_TEMP/PKLab.exe"
       - name: Analyse VirusTotal et mise à jour du site
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}

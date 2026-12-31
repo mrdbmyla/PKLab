@@ -54,11 +54,25 @@ def dates(day):
 
 
 def update_pages(root, version, sha, total, day):
-    d = dates(day)
+    date_words = {
+        "en": f"{MONTHS['en'][day.month - 1]} {day.day}, {day.year}",
+        "fr": f"{day.day} {MONTHS['fr'][day.month - 1]} {day.year}",
+        "es": f"{day.day} de {MONTHS['es'][day.month - 1]} de {day.year}",
+    }
+    date_short = {
+        "en": f"{day.day} {['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][day.month - 1]} {day.year}",
+        "fr": f"{day.day} {['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'][day.month - 1]} {day.year}",
+        "es": f"{day.day} {['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.'][day.month - 1]} {day.year}",
+    }
     pats = {
         "en": r"scan of [A-Z][a-z]+ \d{1,2}, \d{4}",
         "fr": r"analyse du \d{1,2} [a-zéû]+ \d{4}",
         "es": r"análisis del \d{1,2} de [a-z]+ de \d{4}",
+    }
+    labels = {
+        "en": f"VirusTotal report for PKLab.exe v{version}: 0 of {total} antivirus engines flagged it on {date_words['en']}.",
+        "fr": f"Rapport VirusTotal de PKLab.exe v{version} : aucun des {total} antivirus ne l’a signalé le {date_words['fr']}.",
+        "es": f"Informe de VirusTotal de PKLab.exe v{version}: ningún antivirus de {total} lo señaló el {date_words['es']}.",
     }
     changed = []
     for rel in PAGES:
@@ -67,7 +81,7 @@ def update_pages(root, version, sha, total, day):
         with open(p, "rb") as f:
             s = f.read().decode("utf-8")
         old = s
-        m = re.search(r"0/(\d+) antivirus", s)
+        m = re.search(r"0/(\d+)(?=</strong>|\s+antivirus)", s)
         if not m:
             raise SystemExit(f"{rel} : texte 0/N antivirus introuvable")
         n = m.group(1)
@@ -76,7 +90,17 @@ def update_pages(root, version, sha, total, day):
         s = re.sub(r"\(v\d+\.\d+\.\d+\)", f"(v{version})", s)
         s = s.replace(f"0/{n}", f"0/{total}")
         s = re.sub(rf"\b{n} antivirus", f"{total} antivirus", s)
-        s = re.sub(pats[lang], d[lang], s)
+        s = re.sub(pats[lang], dates(day)[lang], s)
+        s = re.sub(
+            r'(<span class="vt-status"><strong>0/\d+</strong><small>)[^<]*(</small></span>)',
+            lambda x: x.group(1) + f"{date_short[lang]} · v{version}" + x.group(2),
+            s,
+        )
+        s = re.sub(
+            r'(<a class="btn vt"[^>]* aria-label=")[^"]*(")',
+            lambda x: x.group(1) + labels[lang] + x.group(2),
+            s,
+        )
         if s != old:
             with open(p, "wb") as f:
                 f.write(s.encode("utf-8"))
