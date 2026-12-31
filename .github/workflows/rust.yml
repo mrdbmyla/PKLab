@@ -71,9 +71,16 @@ jobs:
       - run: cargo fmt --check
       - run: bash ci/mac-cargo.sh check --locked --workspace --all-targets
       - name: Verify the Mac interface and report filesystem types and options
+        shell: bash
         run: |
           node --version
-          python3 packaging/test_macos_ui.py
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet playwright==1.66.1
+          "$RUNNER_TEMP/ui/bin/playwright" install webkit
+          PKLAB_TEST_BROWSER=webkit "$RUNNER_TEMP/ui/bin/python" packaging/test_macos_ui.py 2>&1 | tee "$RUNNER_TEMP/ui.log"
+          ran="$(grep '^Ran ' "$RUNNER_TEMP/ui.log")"
+          if grep -q 'skipped=' "$RUNNER_TEMP/ui.log"; then echo "::error::Interface tests were skipped"; exit 1; fi
+          echo "::notice::Interface in WebKit: $ran, none skipped"
           python3 packaging/test_macos_assembler.py
           /sbin/mount | awk -F ' [(]' 'NF > 1 {print $NF}' | sed -E 's/\)$//;s/, mounted by .*//;s/, (user|uid|gid)=[^,]*//g' | grep -E '^[a-zA-Z0-9_, -]+$' | sort -u | while read -r options; do echo "::notice::mount: $options"; done
       - run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast --no-run
@@ -164,6 +171,8 @@ jobs:
       - name: Check MoltenVK from the signed archive
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         shell: bash
+        env:
+          PKLAB_EXIGE_PILOTE: MoltenVK 1.4.2
         run: |
           log="$RUNNER_TEMP/renderer.log"
           result=0

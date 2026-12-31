@@ -18,6 +18,8 @@ pub trait Desktop: Send + Sync {
 
     fn attract(&self) {}
 
+    fn language_changed(&self) {}
+
     fn choose(&self, _text: &str) -> Option<bool> {
         Some(false)
     }
@@ -328,5 +330,24 @@ mod tests {
         for name in ["PKLab.exe", "desmume", "melonds.exe.txt", ""] {
             assert!(!is_emulator(name), "{name}");
         }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod mac_tests {
+    #[test]
+    fn a_deleted_file_waits_in_the_trash() {
+        let folder = tempfile::tempdir().unwrap();
+        let name = format!("pklab-essai-{}.sav", std::process::id());
+        let path = folder.path().join(&name);
+        std::fs::write(&path, b"essai").unwrap();
+        assert!(!super::system::trash(&[]));
+        assert!(!super::system::trash(std::slice::from_ref(&name)));
+        assert!(super::system::trash(&[path.to_string_lossy().into_owned()]));
+        assert!(!path.exists());
+        let home = std::env::var_os("HOME").unwrap();
+        let kept = std::path::Path::new(&home).join(".Trash").join(name);
+        assert_eq!(std::fs::read(&kept).unwrap(), b"essai");
+        std::fs::remove_file(kept).unwrap();
     }
 }

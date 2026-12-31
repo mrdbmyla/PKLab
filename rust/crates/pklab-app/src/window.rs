@@ -34,6 +34,8 @@ pub enum Wish {
     Reload,
     #[cfg(target_os = "macos")]
     AskToClose,
+    #[cfg(target_os = "macos")]
+    Speak,
     Close,
 }
 
@@ -85,6 +87,11 @@ impl Desktop for Arc<Shell> {
 
     fn warn(&self, text: &str) {
         self.wish(Wish::Say(text.into()));
+    }
+
+    #[cfg(target_os = "macos")]
+    fn language_changed(&self) {
+        self.wish(Wish::Speak);
     }
 
     fn choose(&self, text: &str) -> Option<bool> {
@@ -186,12 +193,28 @@ mod dialogs {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn leaving(window: &Window, app: &App, question: &str) -> Option<bool> {
+    let answer = std::fs::read_to_string(app.paths.file("quit-answer"));
+    match answer {
+        Ok(answer) if app.paths.test_roms.is_some() => {
+            let answer = answer.trim();
+            eprintln!("PKLab: asked before leaving the game, {answer}");
+            (answer != "cancel").then_some(answer == "yes")
+        }
+        _ => dialogs::choose(window, app, question),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+use dialogs::choose as leaving;
+
 fn may_leave(window: &Window, app: &App) -> bool {
     if !app.live.in_game() {
         return true;
     }
     let question = app.say("Sauvegarder en Save State 1 avant de quitter ?");
-    match dialogs::choose(window, app, &question) {
+    match leaving(window, app, &question) {
         None => false,
         Some(false) => true,
         Some(true) => match app.live.save_state(app) {
@@ -235,6 +258,8 @@ fn grant(window: &Window, app: &App, wish: Wish) -> bool {
         Wish::Arrange | Wish::Reload => {}
         #[cfg(target_os = "macos")]
         Wish::AskToClose => return may_leave(window, app),
+        #[cfg(target_os = "macos")]
+        Wish::Speak => {}
         Wish::Close => return true,
     }
     false
@@ -290,6 +315,11 @@ fn view(
     {
         let expected = format!("http://localhost:{}/pklab.html?", app.paths.port);
         let testing = app.paths.test_roms.is_some();
+        let script = std::env::var_os("PKLAB_TEST_SCRIPT").filter(|_| testing);
+        let builder = match script.and_then(|path| std::fs::read_to_string(path).ok()) {
+            Some(script) => builder.with_initialization_script_for_main_only(script, true),
+            None => builder,
+        };
         let builder = builder.with_on_page_load_handler(move |event, url| {
             if testing
                 && matches!(event, wry::PageLoadEvent::Finished)
@@ -347,7 +377,17 @@ pub fn run(
     #[cfg(target_os = "macos")]
     let parent_size = window.inner_size();
     #[cfg(target_os = "macos")]
-    let _menu = crate::mac::menu(events.create_proxy()).map_err(|error| error.to_string())?;
+    let mut menu = crate::mac::Bar::new(events.create_proxy(), |text| app.say(text))
+        .map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        let (player, proxy) = (Arc::clone(app), events.create_proxy());
+        let asks = move || player.live.in_game() && proxy.send_event(Wish::AskToClose).is_ok();
+        if !crate::mac::ask_before_quitting(asks) {
+            app.log
+                .write("La question avant de quitter par le Dock est indisponible");
+        }
+    }
     #[cfg(not(windows))]
     stage.set_window_focus(window.is_focused());
     #[cfg(target_os = "linux")]
@@ -421,7 +461,7 @@ pub fn run(
                 app.log.write(&lost);
             }
             if app.paths.test_roms.is_some() {
-                eprintln!("PKLab: stopped on LoopDestroyed");
+                eprintln!("PKLab: game stopped before exit");
             }
             ended();
             return;
@@ -462,15 +502,24 @@ pub fn run(
         #[cfg(target_os = "macos")]
         let asking = matches!(
             &event,
-            Event::UserEvent(Wish::AskToClose | Wish::Choose(..))
-                | Event::WindowEvent {
-                    event: WindowEvent::CloseRequested,
-                    ..
-                }
+            Event::UserEvent(
+                Wish::AskToClose
+                    | Wish::Choose(..)
+                    | Wish::Say(_)
+                    | Wish::Open(..)
+                    | Wish::Save(..)
+            ) | Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            }
         );
         #[cfg(target_os = "macos")]
         if asking {
             canvas.cover();
+        }
+        #[cfg(target_os = "macos")]
+        if matches!(event, Event::UserEvent(Wish::Speak)) {
+            menu.speak(|text| app.say(text));
         }
         let leave = match event {
             Event::UserEvent(Wish::Reload) => {
@@ -507,6 +556,10 @@ pub fn run(
             drop(shown.take());
             if let Some(lost) = app.live.stop(&app) {
                 dialogs::say(&window, &lost);
+            }
+            #[cfg(target_os = "macos")]
+            if app.paths.test_roms.is_some() {
+                eprintln!("PKLab: game stopped before exit");
             }
             ended();
             *flow = ControlFlow::Exit;

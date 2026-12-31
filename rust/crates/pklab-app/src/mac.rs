@@ -44,53 +44,102 @@ fn changed_picture(previous: &mut Vec<u32>, frame: &[u32]) -> bool {
     if !frame.windows(2).any(|p| p.first() != p.last()) {
         return false;
     }
-    if previous.is_empty() {
+    if previous.len() != frame.len() {
+        previous.clear();
         previous.extend_from_slice(frame);
         return false;
     }
-    previous.len() == frame.len() && previous.as_slice() != frame
+    previous.as_slice() != frame
+}
+
+#[cfg(any(test, target_os = "macos"))]
+const MENU: [&str; 11] = [
+    "Masquer PKLab",
+    "Quitter PKLab",
+    "Fichier",
+    "Fermer",
+    "Édition",
+    "Annuler la saisie",
+    "Rétablir",
+    "Couper",
+    "Copier",
+    "Coller",
+    "Tout sélectionner",
+];
+
+#[cfg(target_os = "macos")]
+pub struct Bar {
+    _menu: muda::Menu,
+    labels: [Box<dyn Fn(&str)>; 11],
+    spoken: [String; 11],
 }
 
 #[cfg(target_os = "macos")]
-pub fn menu(
-    proxy: tao::event_loop::EventLoopProxy<crate::window::Wish>,
-) -> muda::Result<muda::Menu> {
-    use muda::accelerator::{Accelerator, Code, CMD_OR_CTRL};
-    use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem as Item, Submenu};
-    let action = |id: &str, title: &str, key| {
-        MenuItem::with_id(id, title, true, Some(Accelerator::new(CMD_OR_CTRL, key)))
-    };
-    let app = Submenu::with_items(
-        "PKLab",
-        true,
-        &[
-            &Item::hide(None),
-            &Item::separator(),
-            &action("quit", "Quitter PKLab", Code::KeyQ),
-        ],
-    )?;
-    let file = Submenu::with_items("Fichier", true, &[&action("close", "Fermer", Code::KeyW)])?;
-    let edit = Submenu::with_items(
-        "Édition",
-        true,
-        &[
-            &Item::undo(None),
-            &Item::redo(None),
-            &Item::separator(),
-            &Item::cut(None),
-            &Item::copy(None),
-            &Item::paste(None),
-            &Item::select_all(None),
-        ],
-    )?;
-    let menu = Menu::with_items(&[&app, &file, &edit])?;
-    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
-        if asks_to_leave(event.id.as_ref()) {
-            let _ = proxy.send_event(crate::window::Wish::AskToClose);
+impl Bar {
+    pub fn new(
+        proxy: tao::event_loop::EventLoopProxy<crate::window::Wish>,
+        say: impl Fn(&str) -> String,
+    ) -> muda::Result<Self> {
+        use muda::accelerator::{Accelerator, Code, CMD_OR_CTRL};
+        use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem as Item, Submenu};
+        let action = |id: &str, key| {
+            MenuItem::with_id(id, id, true, Some(Accelerator::new(CMD_OR_CTRL, key)))
+        };
+        let (hide, quit) = (Item::hide(None), action("quit", Code::KeyQ));
+        let app = Submenu::with_items("PKLab", true, &[&hide, &Item::separator(), &quit])?;
+        let close = action("close", Code::KeyW);
+        let file = Submenu::with_items("Fichier", true, &[&close])?;
+        let (undo, redo) = (Item::undo(None), Item::redo(None));
+        let (cut, copy) = (Item::cut(None), Item::copy(None));
+        let (paste, all) = (Item::paste(None), Item::select_all(None));
+        let line = Item::separator();
+        let edit = Submenu::with_items(
+            "Édition",
+            true,
+            &[&undo, &redo, &line, &cut, &copy, &paste, &all],
+        )?;
+        let menu = Menu::with_items(&[&app, &file, &edit])?;
+        MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
+            if asks_to_leave(event.id.as_ref()) {
+                let _ = proxy.send_event(crate::window::Wish::AskToClose);
+            }
+        })));
+        menu.init_for_nsapp();
+        let mut bar = Self {
+            _menu: menu,
+            labels: [
+                Box::new(move |text| hide.set_text(text)),
+                Box::new(move |text| quit.set_text(text)),
+                Box::new(move |text| file.set_text(text)),
+                Box::new(move |text| close.set_text(text)),
+                Box::new(move |text| edit.set_text(text)),
+                Box::new(move |text| undo.set_text(text)),
+                Box::new(move |text| redo.set_text(text)),
+                Box::new(move |text| cut.set_text(text)),
+                Box::new(move |text| copy.set_text(text)),
+                Box::new(move |text| paste.set_text(text)),
+                Box::new(move |text| all.set_text(text)),
+            ],
+            spoken: Default::default(),
+        };
+        bar.speak(say);
+        Ok(bar)
+    }
+
+    pub fn speak(&mut self, say: impl Fn(&str) -> String) {
+        let words = MENU.map(say);
+        if self.spoken != words {
+            for (label, word) in self.labels.iter().zip(&words) {
+                label(word);
+            }
+            self.spoken = words;
         }
-    })));
-    menu.init_for_nsapp();
-    Ok(menu)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn ask_before_quitting(asks: impl Fn() -> bool + Send + Sync + 'static) -> bool {
+    cocoa::ask_before_quitting(Box::new(asks))
 }
 
 fn code(key: KeyCode) -> Option<u16> {
@@ -208,31 +257,60 @@ pub use canvas::Canvas;
 #[cfg(target_os = "macos")]
 pub fn benchmark() {
     use std::hint::black_box;
-    let mut buffer = vec![0; 3024 * 1964];
+    use std::time::Instant;
+    const WIDE: usize = 3024;
+    const TALL: usize = 1964;
+    let area = Area {
+        x: 0,
+        y: 0,
+        width: WIDE as i32,
+        height: TALL as i32,
+    };
+    let screen = crate::stage::Piece {
+        rows: 480,
+        shown: crate::stage::fit((400, 480), area.width, area.height),
+        ..Default::default()
+    };
     let image = vec![127; 400 * 240 * 4];
-    let mut samples = Vec::new();
-    for _ in 0..31 {
-        let start = std::time::Instant::now();
-        blit(
-            &mut buffer,
-            3024,
-            Area {
-                x: 0,
-                y: 0,
-                width: 3024,
-                height: 1964,
-            },
-            black_box(&image),
-            400,
-        );
-        black_box(&buffer);
-        samples.push(start.elapsed().as_micros());
+    let pixels = vec![127; 400 * 480];
+    let mut kept = vec![0; WIDE * TALL];
+    let mut bytes = vec![];
+    let mut times = [const { vec![] }; 5];
+    for _ in 0..61 {
+        let mut mark = Instant::now();
+        let mut lap = |stage: usize| {
+            times[stage].push(mark.elapsed().as_micros());
+            mark = Instant::now();
+        };
+        blit(&mut kept, WIDE, area, black_box(&image), 400);
+        lap(0);
+        let mut fresh = vec![0; WIDE * TALL];
+        blit(&mut fresh, WIDE, area, black_box(&image), 400);
+        lap(1);
+        black_box(&mut fresh).fill(0);
+        lap(2);
+        let (cut, width) = crate::stage::cut(black_box(&pixels), 400, &screen, false);
+        let (wide, _) = crate::stage::turned(&cut, width, 0, &mut bytes);
+        lap(3);
+        blit(&mut fresh, WIDE, screen.shown, &bytes, wide);
+        lap(4);
+        black_box((&kept, &fresh));
     }
-    samples.sort_unstable();
-    eprintln!(
-        "PKLab: Retina 3024x1964 blit median={}us p95={}us n=31",
-        samples[15], samples[29]
-    );
+    let names = [
+        "same buffer",
+        "new buffer",
+        "clear",
+        "3DS prepare",
+        "3DS blit",
+    ];
+    for (name, mut times) in names.into_iter().zip(times) {
+        let first = times[0];
+        times.sort_unstable();
+        eprintln!(
+            "PKLab: Retina {WIDE}x{TALL} {name} first={first}us median={}us p95={}us max={}us n=61",
+            times[30], times[57], times[60]
+        );
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -268,6 +346,7 @@ mod canvas {
         activity: Option<cocoa::Activity>,
         geometry: Option<(usize, Instant, PhysicalSize<u32>)>,
         minimized: bool,
+        testing: bool,
     }
 
     impl Canvas {
@@ -307,6 +386,7 @@ mod canvas {
                 activity: None,
                 geometry: None,
                 minimized: false,
+                testing: probe,
             })
         }
 
@@ -320,6 +400,13 @@ mod canvas {
         fn arrange(&mut self, parent: &Window, view: &wry::WebView) {
             let layout = self.stage.layout();
             let playing = self.stage.link().is_some();
+            if self.probe.is_some() {
+                eprintln!(
+                    "PKLab: probe playing={playing} shown={} parent={:?}",
+                    layout.shown(),
+                    self.parent_size
+                );
+            }
             if playing {
                 self.activity.get_or_insert_with(cocoa::Activity::start);
             } else {
@@ -335,6 +422,7 @@ mod canvas {
                         parent.set_focus();
                         let _ = view.focus();
                     }
+                    self.report(parent);
                 }
                 return;
             }
@@ -356,6 +444,7 @@ mod canvas {
                 cocoa::attach(parent, &self.window);
                 self.window.set_visible(true);
                 self.visible = true;
+                self.report(parent);
             }
             if self
                 .panel
@@ -411,6 +500,13 @@ mod canvas {
                     blit(&mut buffer, size.width as usize, area, &bytes, wide);
                 }
             }
+            if let Some(last) = &self.probe {
+                eprintln!(
+                    "PKLab: probe frame={numbers:?} size={size:?} previous={} nonuniform={}",
+                    last.len(),
+                    buffer.windows(2).any(|p| p[0] != p[1])
+                );
+            }
             let changed = self
                 .probe
                 .as_mut()
@@ -438,6 +534,17 @@ mod canvas {
             self.arrange(parent, view);
         }
 
+        fn report(&self, parent: &Window) {
+            if self.testing && self.geometry.is_none() {
+                eprintln!(
+                    "PKLab: game visible={} children={} keyboard={}",
+                    self.window.is_visible(),
+                    cocoa::children(parent),
+                    self.window.is_focused()
+                );
+            }
+        }
+
         fn measure(&mut self, parent: &Window, view: &wry::WebView) {
             let Some((phase, due, original)) = self.geometry else {
                 return;
@@ -452,6 +559,8 @@ mod canvas {
                 "visible",
                 "minimized",
                 "restored",
+                "asking",
+                "answered",
             ][phase];
             let origin = parent.inner_position().unwrap();
             let size = self.parent_size;
@@ -469,9 +578,10 @@ mod canvas {
                 && (pos.y - origin.y - area.y).abs() <= 1
                 && (game.width as i32 - area.width).abs() <= 1
                 && (game.height as i32 - area.height).abs() <= 1;
+            let keyboard = self.window.is_focused();
             let ok = self.activity.is_some()
                 && match phase {
-                    2 => !visible,
+                    2 | 6 => !visible,
                     4 => minimized && !visible,
                     _ => {
                         visible
@@ -481,9 +591,11 @@ mod canvas {
                             && (phase == 0 || size != original)
                     }
                 };
-            eprintln!("PKLab: geometry {label} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} ok={ok}",self.activity.is_some());
-            self.geometry =
-                (phase < 5).then(|| (phase + 1, Instant::now() + Duration::from_secs(1), original));
+            eprintln!("PKLab: geometry {label} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} keyboard={keyboard} ok={ok}",self.activity.is_some());
+            self.geometry = (phase < 7).then(|| {
+                let pause = Duration::from_secs(if phase < 5 { 1 } else { 3 });
+                (phase + 1, Instant::now() + pause, original)
+            });
             match phase {
                 0 => {
                     parent.set_maximized(false);
@@ -497,6 +609,14 @@ mod canvas {
                 1 | 2 => self.arrange(parent, view),
                 3 => parent.set_minimized(true),
                 4 => parent.set_minimized(false),
+                5 => {
+                    cocoa::press_x_and_click(&self.window);
+                    let _ = view.evaluate_script("testAsk()");
+                }
+                6 => {
+                    let _ = view.evaluate_script("testRefuse()");
+                }
+                7 => cocoa::press_x_and_click(&self.window),
                 _ => {}
             }
         }
@@ -516,6 +636,9 @@ mod canvas {
                         return;
                     }
                     if let Some(key) = binding(event.physical_key, event.key_without_modifiers()) {
+                        if self.testing {
+                            eprintln!("PKLab: key {key} down={down}");
+                        }
                         self.stage.ear.key(key, down);
                         if key == 112 {
                             if down && !event.repeat {
@@ -550,6 +673,9 @@ mod canvas {
                     state,
                     ..
                 } => {
+                    if self.testing {
+                        eprintln!("PKLab: click {state:?} at {:?} in {size:?}", self.cursor);
+                    }
                     if *state == ElementState::Pressed {
                         self.stage.press(self.cursor, size);
                     } else {
@@ -647,6 +773,42 @@ mod tests {
     }
 
     #[test]
+    fn the_menu_bar_speaks_the_language_of_the_page() {
+        let folder = tempfile::tempdir().unwrap();
+        let log = crate::log::Log::new(folder.path().join("detection.log"));
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
+        let speech = crate::lang::Speech::new(data);
+        for (code, words) in [
+            ("fr", MENU),
+            (
+                "en",
+                [
+                    "Hide PKLab",
+                    "Quit PKLab",
+                    "File",
+                    "Close",
+                    "Edit",
+                    "Undo",
+                    "Redo",
+                    "Cut",
+                    "Copy",
+                    "Paste",
+                    "Select all",
+                ],
+            ),
+        ] {
+            speech.set(code);
+            assert_eq!(MENU.map(|word| speech.say(word, &log)), words, "{code}");
+        }
+        speech.set("es");
+        let spanish = MENU.map(|word| speech.say(word, &log));
+        assert!(spanish
+            .iter()
+            .zip(MENU)
+            .all(|(word, french)| word != french));
+    }
+
+    #[test]
     fn committed_text_replaces_the_uncomposed_key() {
         assert_eq!(typed(Some("ê"), Some("e")), "ê");
         assert_eq!(typed(Some("x"), Some("x")), "x");
@@ -663,6 +825,15 @@ mod tests {
         assert!(!focus.update(false, false));
         assert!(!focus.update(true, false));
         assert!(!focus.update(false, false));
+    }
+
+    #[test]
+    fn a_resize_restarts_the_frame_comparison() {
+        let mut last = vec![];
+        assert!(!changed_picture(&mut last, &[1, 2]));
+        assert!(!changed_picture(&mut last, &[1, 2, 3]));
+        assert!(!changed_picture(&mut last, &[1, 2, 3]));
+        assert!(changed_picture(&mut last, &[1, 2, 4]));
     }
 
     #[test]

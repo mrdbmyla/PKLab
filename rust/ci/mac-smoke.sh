@@ -12,6 +12,10 @@ export PKLAB_FRAME_PROBE=1
 rustc --edition 2021 ci/palette.rs -o target/palette
 target/palette
 test -s target/Palette.nds || { echo "::error::Missing or empty handmade Palette.nds"; exit 1; }
+mkdir -p "$PKLAB_TEST_DATA_DIR/roms"
+cp target/Palette.nds "$PKLAB_TEST_DATA_DIR/roms/Palette.nds"
+export PKLAB_TEST_SCRIPT="$PKLAB_TEST_DATA_DIR/play.js"
+sed "s|PKLAB_TEST_ROM|$PKLAB_TEST_DATA_DIR/roms/Palette.nds|" ci/mac-play.js >"$PKLAB_TEST_SCRIPT"
 export PKLAB_SOCIAL_CONFIG="$PKLAB_TEST_DATA_DIR/profile.json"
 url=http://localhost:8732/pklab.html
 if lsof -nP -iTCP:8732 -sTCP:LISTEN; then
@@ -45,24 +49,29 @@ if [ "$#" -gt 0 ]; then
   grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/'
 fi
 check_game() {
-  rom="$PKLAB_TEST_DATA_DIR/roms/Palette.nds"
-  cp target/Palette.nds "$rom"
-  body="$(python3 -c 'import json,sys; print(json.dumps({"engine":"melonds","rom":sys.argv[1]}))' "$rom")"
-  curl -fsS --max-time 60 -H 'Content-Type: application/json' --data "$body" http://localhost:8732/api/launch | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") else 1)' || { echo "::error::Handmade DS cartridge failed to launch"; exit 1; }
   for attempt in {1..30}; do
     grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log" && break
     sleep 1
   done
-  grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No changing image in the child window"; exit 1; }
+  if ! grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log"; then
+    grep '^PKLab: probe ' "$PKLAB_TEST_DATA_DIR/app.log" | tail -8 | sed 's/^/::notice::/' || true
+    echo "::error::No changing image in the child window"
+    exit 1
+  fi
   echo "::notice::The Cocoa game surface presented two different nonuniform frames from Palette.nds"
-  for attempt in {1..30}; do
-    grep -q '^PKLab: geometry restored ' "$PKLAB_TEST_DATA_DIR/app.log" && break
+  for attempt in {1..45}; do
+    grep -q '^PKLab: geometry answered ' "$PKLAB_TEST_DATA_DIR/app.log" && break
     sleep 1
   done
   grep '^PKLab: geometry ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/' || true
   status=0
-  for phase in initial resized hidden visible minimized restored; do
+  for phase in initial resized hidden visible minimized restored asking answered; do
     grep -q "^PKLab: geometry $phase .* ok=true$" "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::Window check failed: $phase"; status=1; }
+  done
+  sleep 1
+  grep -E '^PKLab: (key|click) ' "$PKLAB_TEST_DATA_DIR/app.log" | sort | uniq -c | sed 's/^/::notice::/' || true
+  for sign in 'key 88 down=true' 'key 88 down=false' 'click Pressed' 'click Released'; do
+    test "$(grep -c "^PKLab: $sign" "$PKLAB_TEST_DATA_DIR/app.log")" -ge 2 || { echo "::error::The game did not receive twice: $sign"; status=1; }
   done
 }
 check_game
@@ -94,21 +103,36 @@ PY
   post launch "$(python3 -c 'import json,sys; print(json.dumps({"engine":"mgba","rom":sys.argv[1]}))' "$rom")"
   sleep 1
   lsof -nP -a -p "$pid" -iTCP:8732 -sTCP:LISTEN
-  osascript - "$pid" <<'APPLESCRIPT'
+  quit_app() {
+    osascript - "$pid" <<'APPLESCRIPT'
 use framework "AppKit"
 on run argv
   set targetApp to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:((item 1 of argv) as integer)
   if not (targetApp's terminate() as boolean) then error "Quit refused"
 end run
 APPLESCRIPT
+  }
+  echo cancel >"$PKLAB_TEST_DATA_DIR/quit-answer"
+  quit_app
+  for attempt in {1..10}; do
+    grep -Fq 'PKLab: asked before leaving the game, cancel' "$PKLAB_TEST_DATA_DIR/app.log" && break
+    sleep 1
+  done
+  grep -Fq 'PKLab: asked before leaving the game, cancel' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::Quitting during a game did not ask"; exit 1; }
+  sleep 2
+  kill -0 "$pid" 2>/dev/null || { echo "::error::Cancelling did not keep PKLab open"; exit 1; }
+  curl -fs --max-time 5 "$url" -o /dev/null
+  echo "::notice::Quit during a game asked first; Cancel kept PKLab running"
+  echo no >"$PKLAB_TEST_DATA_DIR/quit-answer"
+  quit_app
   for attempt in {1..20}; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
   done
   if kill -0 "$pid" 2>/dev/null; then echo "::error::Quit timed out"; exit 1; fi
   trap - EXIT
-  grep -q 'PKLab: stopped on LoopDestroyed' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No shutdown acknowledgement"; exit 1; }
+  grep -q 'PKLab: game stopped before exit' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No shutdown acknowledgement"; exit 1; }
   python3 -c 'import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes()[:1] == b"B" else 1)' "${rom%.gbc}.sav"
-  echo "::notice::Quit by PID reached LoopDestroyed; Battery.sav starts with 0x42 after exit"
+  echo "::notice::Quit by PID stopped the game before exit; Battery.sav starts with 0x42 after exit"
 fi
 exit "$status"

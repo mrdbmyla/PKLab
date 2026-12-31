@@ -124,6 +124,19 @@ mod tests {
     }
 
     #[test]
+    fn macos_26_runner_52953955138() {
+        let text = concat!(
+            "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n",
+            "Pages free:                                    50001.\n",
+            "Pages inactive:                               150853.\n",
+            "Pages speculative:                              9450.\n",
+            "Pages purgeable:                                3096.\n",
+            "File-backed pages:                            205571.\n",
+        );
+        assert_eq!(mac_available(text), Some(4_238_016_512));
+    }
+
+    #[test]
     fn macos_memory_stats_include_reclaimable_pages() {
         let text = concat!(
             "Mach Virtual Memory Statistics: (page size of 4096 bytes)\n",
