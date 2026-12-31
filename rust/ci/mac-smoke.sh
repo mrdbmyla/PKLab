@@ -4,6 +4,9 @@ export PKLAB_PORT=8732 PKLAB_SILENT=1
 export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
 if [ "$#" -eq 0 ]; then
   export PKLAB_RES_DIR="$GITHUB_WORKSPACE"
+  export PKLAB_FRAME_PROBE=1
+  rustc --edition 2021 ci/palette.rs -o target/palette
+  target/palette
 else
   unset PKLAB_RES_DIR
 fi
@@ -35,6 +38,19 @@ for attempt in {1..30}; do
   sleep 1
 done
 grep -Fq 'PKLab: WKWebView finished loading pklab.html' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::WKWebView did not finish loading pklab.html"; exit 1; }
+echo "::notice::WKWebView finished loading pklab.html from PKLab on 8732"
+if [ "$#" -eq 0 ]; then
+  rom="$PKLAB_TEST_DATA_DIR/roms/Palette.nds"
+  cp target/Palette.nds "$rom"
+  body="$(python3 -c 'import json,sys; print(json.dumps({"engine":"melonds","rom":sys.argv[1]}))' "$rom")"
+  curl -fsS --max-time 60 -H 'Content-Type: application/json' --data "$body" http://localhost:8732/api/launch | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") else 1)' || { echo "::error::Handmade DS cartridge failed to launch"; exit 1; }
+  for attempt in {1..30}; do
+    grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log" && break
+    sleep 1
+  done
+  grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No changing image in the child window"; exit 1; }
+  echo "::notice::The Cocoa game surface presented two different nonuniform frames from Palette.nds"
+fi
 window="$(swift ci/mac-window.swift "$pid")" || window=""
 if [[ "$window" =~ ^[0-9]+$ ]] && screencapture -x -o -l "$window" "$PKLAB_TEST_DATA_DIR/window.png"; then
   mv "$PKLAB_TEST_DATA_DIR/window.png" target/mac-window.png

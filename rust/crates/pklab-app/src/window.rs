@@ -390,7 +390,12 @@ pub fn run(
     #[cfg(target_os = "linux")]
     let canvas = crate::linux::Canvas::new(place, &view, stage);
     #[cfg(target_os = "macos")]
-    let mut canvas = crate::mac::Canvas::new(&window, &events, stage)?;
+    let mut canvas = crate::mac::Canvas::new(
+        &window,
+        &events,
+        stage,
+        app.paths.test_roms.is_some() && std::env::var_os("PKLAB_FRAME_PROBE").is_some(),
+    )?;
     let app = Arc::clone(app);
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {

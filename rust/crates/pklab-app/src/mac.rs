@@ -5,6 +5,17 @@ fn asks_to_leave(id: &str) -> bool {
     matches!(id, "close" | "quit")
 }
 
+fn changed_picture(previous: &mut Vec<u32>, frame: &[u32]) -> bool {
+    if !frame.windows(2).any(|p| p.first() != p.last()) {
+        return false;
+    }
+    if previous.is_empty() {
+        previous.extend_from_slice(frame);
+        return false;
+    }
+    previous.len() == frame.len() && previous.as_slice() != frame
+}
+
 #[cfg(target_os = "macos")]
 pub fn menu(
     proxy: tao::event_loop::EventLoopProxy<crate::window::Wish>,
@@ -179,6 +190,7 @@ mod canvas {
         visible: bool,
         next: Instant,
         drawn: Vec<u64>,
+        probe: Option<Vec<u32>>,
     }
 
     impl Canvas {
@@ -186,6 +198,7 @@ mod canvas {
             parent: &Window,
             events: &EventLoop<Wish>,
             stage: &Arc<Stage>,
+            probe: bool,
         ) -> Result<Self, String> {
             let window = Rc::new(
                 WindowBuilder::new()
@@ -208,6 +221,7 @@ mod canvas {
                 visible: false,
                 next: Instant::now(),
                 drawn: Vec::new(),
+                probe: probe.then(Vec::new),
             })
         }
 
@@ -297,7 +311,15 @@ mod canvas {
                     blit(&mut buffer, size.width as usize, area, &bytes, wide);
                 }
             }
+            let changed = self
+                .probe
+                .as_mut()
+                .is_some_and(|last| super::changed_picture(last, &buffer));
             buffer.present()?;
+            if changed {
+                self.probe = None;
+                eprintln!("PKLab: presented two distinct nonuniform game frames");
+            }
             self.drawn = numbers;
             Ok(())
         }
@@ -406,6 +428,15 @@ mod canvas {
 mod tests {
     use super::*;
     use tao::keyboard::KeyCode::*;
+
+    #[test]
+    fn frame_probe_requires_two_distinct_painted_frames() {
+        let mut last = vec![];
+        assert!(!changed_picture(&mut last, &[0, 0]));
+        assert!(!changed_picture(&mut last, &[1, 2]));
+        assert!(!changed_picture(&mut last, &[1, 2]));
+        assert!(changed_picture(&mut last, &[3, 4]));
+    }
 
     #[test]
     fn both_close_commands_ask_before_leaving_the_game() {
