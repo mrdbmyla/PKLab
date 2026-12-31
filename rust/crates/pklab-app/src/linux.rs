@@ -319,6 +319,17 @@ pub fn place(window: &Window, app: &App) -> Result<gtk::Overlay, String> {
 
 type Pressed = RefCell<BTreeMap<u16, u16>>;
 
+fn quick_state(code: u16, repeated: bool, modifiers: ModifierType) -> Option<Wanted> {
+    if code != F1 || repeated || modifiers.contains(ModifierType::MOD1_MASK) {
+        return None;
+    }
+    Some(if modifiers.contains(ModifierType::SHIFT_MASK) {
+        Wanted::SaveState
+    } else {
+        Wanted::LoadState
+    })
+}
+
 fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation {
     let key = event.keyval();
     let Some(code) = code(key, event.hardware_keycode()) else {
@@ -331,17 +342,16 @@ fn typed(stage: &Stage, pressed: &Pressed, event: &gdk::EventKey) -> Propagation
         .borrow_mut()
         .insert(event.hardware_keycode(), code)
         .is_some();
-    stage.ear.key(code, true);
-    if code == F1 && !repeated {
-        stage.wish(if event.state().contains(ModifierType::SHIFT_MASK) {
-            Wanted::SaveState
-        } else {
-            Wanted::LoadState
-        });
+    if let Some(wanted) = quick_state(code, repeated, event.state()) {
+        stage.wish(wanted);
     }
     if event.state().contains(ModifierType::MOD1_MASK) {
+        if code != F1 {
+            stage.controls.key(code, true);
+        }
         return Propagation::Proceed;
     }
+    stage.ear.key(code, true);
     if stage.shortcut_key(code, true) {
         return Propagation::Stop;
     }
@@ -426,7 +436,8 @@ fn listen(own: &gtk::DrawingArea, stage: &Arc<Stage>, focus: &Rc<Focus>) {
         let known = keys.borrow_mut().remove(&event.hardware_keycode());
         if let Some(code) = known.or_else(|| code(event.keyval(), event.hardware_keycode())) {
             scene.ear.key(code, false);
-            if code != F1 && !scene.shortcut_key(code, false) {
+            if code != F1 {
+                scene.shortcut_key(code, false);
                 scene.controls.key(code, false);
             }
         }
@@ -553,6 +564,21 @@ impl Canvas {
 mod tests {
     use super::{code, notice};
     use gtk::gdk::keys::constants as k;
+
+    #[test]
+    fn alt_f1_never_loads_or_overwrites_a_quick_state() {
+        use super::{quick_state, ModifierType, Wanted, F1};
+        let alt = ModifierType::MOD1_MASK;
+        let shift = ModifierType::SHIFT_MASK;
+        assert_eq!(quick_state(F1, false, alt), None);
+        assert_eq!(quick_state(F1, false, shift | alt), None);
+        assert_eq!(quick_state(F1, true, shift), None);
+        assert_eq!(quick_state(F1, false, shift), Some(Wanted::SaveState));
+        assert_eq!(
+            quick_state(F1, false, ModifierType::empty()),
+            Some(Wanted::LoadState)
+        );
+    }
 
     #[test]
     fn hidpi_uses_device_pixels_for_integer_scaling_and_stylus() {
