@@ -13,31 +13,52 @@ import vt_site
 class UpdatePagesTests(unittest.TestCase):
     def test_updates_compact_virustotal_buttons_in_all_locales(self):
         pages = {
-            "docs/index.html": ("31 Dec 2026", "20 December 2026"),
-            "docs/fr/index.html": ("31 déc. 2026", "20 décembre 2026"),
-            "docs/es/index.html": ("31 dic. 2026", "20 de diciembre de 2026"),
+            "docs/index.html": (
+                "VirusTotal report for PKLab.exe v1.0.5: 0 of 66 antivirus engines flagged it on 20 December 2026.",
+                "20 Dec 2026 · v1.0.5",
+                "31 Dec 2026",
+                "20 December 2026",
+            ),
+            "docs/fr/index.html": (
+                "Rapport VirusTotal de PKLab.exe v1.0.5 : aucun des 66 antivirus ne l’a signalé le 20 décembre 2026.",
+                "20 déc. 2026 · v1.0.5",
+                "31 déc. 2026",
+                "20 décembre 2026",
+            ),
+            "docs/es/index.html": (
+                "Informe de VirusTotal de PKLab.exe v1.0.5: ningún antivirus de 66 lo señaló el 20 de diciembre de 2026.",
+                "20 dic. 2026 · v1.0.5",
+                "31 dic. 2026",
+                "20 de diciembre de 2026",
+            ),
         }
         sha = "a" * 64
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for rel in pages:
+            for rel, (label, small, _, _) in pages.items():
                 path = root / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes((REPO / rel).read_bytes())
+                path.write_text(
+                    f'<a class="btn vt" href="https://www.virustotal.com/gui/file/{"b" * 64}" '
+                    f'aria-label="{label}"><span class="vt-status"><strong>0/66</strong>'
+                    f"<small>{small}</small></span></a>",
+                    encoding="utf-8",
+                )
 
             changed = vt_site.update_pages(
                 str(root), "1.1.0", sha, 72, datetime.date(2026, 12, 31)
             )
 
             self.assertEqual(set(changed), set(pages))
-            for rel, (expected_date, old_date) in pages.items():
+            for rel, (old_label, old_small, expected_date, old_date) in pages.items():
                 content = (root / rel).read_text(encoding="utf-8")
                 self.assertIn(f"/{sha}", content)
                 self.assertIn("<strong>0/72</strong>", content)
                 self.assertIn("v1.1.0", content)
                 self.assertIn(f"{expected_date} · v1.1.0", content)
-                self.assertIn("31", content)
                 self.assertNotIn("0/66", content)
+                self.assertNotIn(old_label, content)
+                self.assertNotIn(old_small, content)
                 self.assertNotIn(old_date, content)
                 self.assertNotIn("v1.0.5", content)
 
