@@ -155,16 +155,24 @@ mod dialogs {
             .show();
     }
 
-    pub fn choose(window: &Window, _: &App, text: &str) -> Option<bool> {
+    pub fn choose(window: &Window, app: &App, text: &str) -> Option<bool> {
+        let yes = app.say("Oui");
+        let no = app.say("Non");
         let answer = rfd::MessageDialog::new()
             .set_parent(window)
             .set_title("PKLab")
             .set_description(text)
-            .set_buttons(rfd::MessageButtons::YesNoCancel)
+            .set_buttons(rfd::MessageButtons::YesNoCancelCustom(
+                yes.clone(),
+                no.clone(),
+                app.say("Annuler"),
+            ))
             .show();
         match answer {
             rfd::MessageDialogResult::Yes => Some(true),
             rfd::MessageDialogResult::No => Some(false),
+            rfd::MessageDialogResult::Custom(text) if text == yes => Some(true),
+            rfd::MessageDialogResult::Custom(text) if text == no => Some(false),
             _ => None,
         }
     }
@@ -290,7 +298,7 @@ fn view(
                 eprintln!("PKLab: WKWebView finished loading pklab.html");
             }
         });
-        builder.build(place)
+        builder.with_accept_first_mouse(true).build(place)
     }
     #[cfg(target_os = "linux")]
     {
@@ -331,7 +339,13 @@ pub fn run(
     ended: impl Fn() + 'static,
 ) -> Result<(), String> {
     let events = EventLoopBuilder::<Wish>::with_user_event().build();
+    #[cfg(target_os = "macos")]
+    if app.paths.test_roms.is_some() && std::env::var_os("PKLAB_RETINA_PROBE").is_some() {
+        crate::mac::benchmark();
+    }
     let window = frame(&events, app)?;
+    #[cfg(target_os = "macos")]
+    let parent_size = window.inner_size();
     #[cfg(target_os = "macos")]
     let _menu = crate::mac::menu(events.create_proxy()).map_err(|error| error.to_string())?;
     #[cfg(not(windows))]
@@ -395,11 +409,23 @@ pub fn run(
         &events,
         stage,
         app.paths.test_roms.is_some() && std::env::var_os("PKLAB_FRAME_PROBE").is_some(),
+        parent_size,
     )?;
     let app = Arc::clone(app);
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
+        #[cfg(target_os = "macos")]
+        if matches!(event, Event::LoopDestroyed) && shown.is_some() {
+            if let Some(lost) = app.live.stop(&app) {
+                app.log.write(&lost);
+            }
+            if app.paths.test_roms.is_some() {
+                eprintln!("PKLab: stopped on LoopDestroyed");
+            }
+            ended();
+            return;
+        }
         #[cfg(target_os = "macos")]
         if let Some((view, _)) = &shown {
             if let Err(error) = canvas.event(&event, &window, view, flow) {
@@ -433,6 +459,19 @@ pub fn run(
         if let Event::UserEvent(Wish::Arrange) = &event {
             canvas.arrange();
         }
+        #[cfg(target_os = "macos")]
+        let asking = matches!(
+            &event,
+            Event::UserEvent(Wish::AskToClose | Wish::Choose(..))
+                | Event::WindowEvent {
+                    event: WindowEvent::CloseRequested,
+                    ..
+                }
+        );
+        #[cfg(target_os = "macos")]
+        if asking {
+            canvas.cover();
+        }
         let leave = match event {
             Event::UserEvent(Wish::Reload) => {
                 if let Some((view, _)) = &shown {
@@ -457,6 +496,12 @@ pub fn run(
             } => may_leave(&window, &app),
             _ => false,
         };
+        #[cfg(target_os = "macos")]
+        if asking && !leave {
+            if let Some((view, _)) = &shown {
+                canvas.resume(&window, view);
+            }
+        }
         if leave {
             window.set_visible(false);
             drop(shown.take());

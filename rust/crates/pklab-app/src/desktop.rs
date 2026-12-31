@@ -168,15 +168,18 @@ pub(crate) mod system {
     }
 
     pub fn trash(paths: &[String]) -> bool {
+        use objc2_foundation::{NSFileManager, NSString, NSURL};
+        let files = NSFileManager::defaultManager();
         !paths.is_empty()
             && paths
                 .iter()
                 .all(|path| std::path::Path::new(path).is_absolute())
-            && Command::new("/usr/bin/trash")
-                .arg("-s")
-                .args(paths)
-                .status()
-                .is_ok_and(|s| s.success())
+            && paths.iter().all(|path| {
+                let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+                files
+                    .trashItemAtURL_resultingItemURL_error(&url, None)
+                    .is_ok()
+            })
     }
 
     pub fn emulators_running() -> bool {

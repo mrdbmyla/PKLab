@@ -1,6 +1,41 @@
 use crate::stage::Area;
 use tao::keyboard::KeyCode;
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod cocoa;
+
+fn binding(physical: KeyCode, logical: tao::keyboard::Key<'_>) -> Option<u16> {
+    if let tao::keyboard::Key::Character(letter) = logical {
+        if let [ch] = letter.as_bytes() {
+            if ch.is_ascii_alphabetic() {
+                return Some(u16::from(ch.to_ascii_uppercase()));
+            }
+        }
+    }
+    code(physical)
+}
+
+fn typed<'a>(committed: Option<&'a str>, key: Option<&'a str>) -> &'a str {
+    committed.or(key).unwrap_or_default()
+}
+
+#[derive(Default)]
+struct PanelFocus {
+    blocked: bool,
+    restore: bool,
+}
+
+impl PanelFocus {
+    fn update(&mut self, blocked: bool, focused: bool) -> bool {
+        if blocked && !self.blocked {
+            self.restore = focused;
+        }
+        self.blocked = blocked;
+        !blocked && std::mem::take(&mut self.restore)
+    }
+}
+
 fn asks_to_leave(id: &str) -> bool {
     matches!(id, "close" | "quit")
 }
@@ -144,19 +179,25 @@ fn blit(out: &mut [u32], stride: usize, area: Area, bytes: &[u8], width: usize) 
     let right = area.x.saturating_add(area.width).clamp(0, stride as i32) as usize;
     let top = area.y.max(0) as usize;
     let bottom = area.y.saturating_add(area.height).max(0) as usize;
-    for (y, row) in out
-        .chunks_exact_mut(stride)
-        .enumerate()
-        .take(bottom)
-        .skip(top)
-    {
+    if height == 0 || left >= right {
+        return;
+    }
+    let columns: Vec<_> = (left..right)
+        .map(|x| (x as i64 - i64::from(area.x)) as usize * width / area.width as usize * 4)
+        .collect();
+    let mut previous = None;
+    for y in top..bottom.min(out.len() / stride) {
         let sy = (y as i64 - i64::from(area.y)) as usize * height / area.height as usize;
-        for (x, pixel) in row.iter_mut().enumerate().take(right).skip(left) {
-            let sx = (x as i64 - i64::from(area.x)) as usize * width / area.width as usize;
-            let start = (sy * width + sx) * 4;
-            if let Some([b, g, r, _]) = bytes.get(start..start + 4) {
-                *pixel = u32::from_le_bytes([*b, *g, *r, 0]);
-            }
+        let start = y * stride + left;
+        let end = y * stride + right;
+        if previous == Some(sy) {
+            out.copy_within(start - stride..end - stride, start);
+            continue;
+        }
+        previous = Some(sy);
+        let row = &bytes[sy * width * 4..];
+        for (pixel, &x) in out[start..end].iter_mut().zip(&columns) {
+            *pixel = u32::from_le_bytes([row[x], row[x + 1], row[x + 2], 0]);
         }
     }
 }
@@ -165,8 +206,38 @@ fn blit(out: &mut [u32], stride: usize, area: Area, bytes: &[u8], width: usize) 
 pub use canvas::Canvas;
 
 #[cfg(target_os = "macos")]
+pub fn benchmark() {
+    use std::hint::black_box;
+    let mut buffer = vec![0; 3024 * 1964];
+    let image = vec![127; 400 * 240 * 4];
+    let mut samples = Vec::new();
+    for _ in 0..31 {
+        let start = std::time::Instant::now();
+        blit(
+            &mut buffer,
+            3024,
+            Area {
+                x: 0,
+                y: 0,
+                width: 3024,
+                height: 1964,
+            },
+            black_box(&image),
+            400,
+        );
+        black_box(&buffer);
+        samples.push(start.elapsed().as_micros());
+    }
+    samples.sort_unstable();
+    eprintln!(
+        "PKLab: Retina 3024x1964 blit median={}us p95={}us n=31",
+        samples[15], samples[29]
+    );
+}
+
+#[cfg(target_os = "macos")]
 mod canvas {
-    use super::{blit, code};
+    use super::{binding, blit, cocoa, typed, PanelFocus};
     use crate::stage::{cut, grid, pieces, turned, Stage, Wanted};
     use crate::window::Wish;
     use softbuffer::{Context, Surface};
@@ -174,7 +245,7 @@ mod canvas {
     use std::rc::Rc;
     use std::sync::Arc;
     use std::time::{Duration, Instant};
-    use tao::dpi::{LogicalPosition, LogicalSize};
+    use tao::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
     use tao::event::{ElementState, Event, MouseButton, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoop};
     use tao::keyboard::ModifiersState;
@@ -191,6 +262,12 @@ mod canvas {
         next: Instant,
         drawn: Vec<u64>,
         probe: Option<Vec<u32>>,
+        parent_size: PhysicalSize<u32>,
+        panel: PanelFocus,
+        committed: String,
+        activity: Option<cocoa::Activity>,
+        geometry: Option<(usize, Instant, PhysicalSize<u32>)>,
+        minimized: bool,
     }
 
     impl Canvas {
@@ -199,6 +276,7 @@ mod canvas {
             events: &EventLoop<Wish>,
             stage: &Arc<Stage>,
             probe: bool,
+            parent_size: PhysicalSize<u32>,
         ) -> Result<Self, String> {
             let window = Rc::new(
                 WindowBuilder::new()
@@ -210,6 +288,7 @@ mod canvas {
                     .build(events)
                     .map_err(|e| e.to_string())?,
             );
+            window.set_visible(false);
             let context = Context::new(window.clone()).map_err(|e| e.to_string())?;
             let surface = Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
             Ok(Self {
@@ -222,10 +301,17 @@ mod canvas {
                 next: Instant::now(),
                 drawn: Vec::new(),
                 probe: probe.then(Vec::new),
+                parent_size,
+                panel: PanelFocus::default(),
+                committed: String::new(),
+                activity: None,
+                geometry: None,
+                minimized: false,
             })
         }
 
         fn release(&mut self) {
+            self.committed.clear();
             self.modifiers = ModifiersState::empty();
             self.stage.set_shortcut_focus(false);
             self.stage.leave();
@@ -233,7 +319,13 @@ mod canvas {
 
         fn arrange(&mut self, parent: &Window, view: &wry::WebView) {
             let layout = self.stage.layout();
-            if !layout.shown() || self.stage.link().is_none() {
+            let playing = self.stage.link().is_some();
+            if playing {
+                self.activity.get_or_insert_with(cocoa::Activity::start);
+            } else {
+                self.activity = None;
+            }
+            if !layout.shown() || !playing || matches!(self.geometry, Some((2, ..))) {
                 if self.visible {
                     let focused = self.window.is_focused();
                     self.release();
@@ -249,20 +341,28 @@ mod canvas {
             let Ok(origin) = parent.inner_position() else {
                 return;
             };
-            let size = parent.inner_size();
+            let size = self.parent_size;
             let scale = parent.scale_factor();
             let area = layout.area(size.width as i32, size.height as i32, scale);
-            self.window.set_outer_position(LogicalPosition::new(
-                f64::from(origin.x + area.x) / scale,
-                f64::from(origin.y + area.y) / scale,
-            ));
             self.window.set_inner_size(LogicalSize::new(
                 f64::from(area.width) / scale,
                 f64::from(area.height) / scale,
             ));
+            self.window.set_outer_position(LogicalPosition::new(
+                f64::from(origin.x + area.x) / scale,
+                f64::from(origin.y + area.y) / scale,
+            ));
             if !self.visible {
+                cocoa::attach(parent, &self.window);
                 self.window.set_visible(true);
                 self.visible = true;
+            }
+            if self
+                .panel
+                .update(layout.blocked(), self.window.is_focused())
+                && parent.is_focused()
+            {
+                self.window.set_focus();
             }
             if layout.blocked() && self.window.is_focused() {
                 parent.set_focus();
@@ -318,10 +418,87 @@ mod canvas {
             buffer.present()?;
             if changed {
                 self.probe = None;
+                self.geometry =
+                    Some((0, Instant::now() + Duration::from_secs(1), self.parent_size));
                 eprintln!("PKLab: presented two distinct nonuniform game frames");
             }
             self.drawn = numbers;
             Ok(())
+        }
+
+        pub fn cover(&mut self) {
+            if self.visible {
+                self.release();
+                self.window.set_visible(false);
+                self.visible = false;
+            }
+        }
+
+        pub fn resume(&mut self, parent: &Window, view: &wry::WebView) {
+            self.arrange(parent, view);
+        }
+
+        fn measure(&mut self, parent: &Window, view: &wry::WebView) {
+            let Some((phase, due, original)) = self.geometry else {
+                return;
+            };
+            if Instant::now() < due {
+                return;
+            }
+            let label = [
+                "initial",
+                "resized",
+                "hidden",
+                "visible",
+                "minimized",
+                "restored",
+            ][phase];
+            let origin = parent.inner_position().unwrap();
+            let size = self.parent_size;
+            let area = self.stage.layout().area(
+                size.width as i32,
+                size.height as i32,
+                parent.scale_factor(),
+            );
+            let pos = self.window.outer_position().unwrap();
+            let game = self.window.inner_size();
+            let children = cocoa::children(parent);
+            let visible = self.window.is_visible();
+            let minimized = parent.is_minimized();
+            let aligned = (pos.x - origin.x - area.x).abs() <= 1
+                && (pos.y - origin.y - area.y).abs() <= 1
+                && (game.width as i32 - area.width).abs() <= 1
+                && (game.height as i32 - area.height).abs() <= 1;
+            let ok = self.activity.is_some()
+                && match phase {
+                    2 => !visible,
+                    4 => minimized && !visible,
+                    _ => {
+                        visible
+                            && !minimized
+                            && children == 1
+                            && aligned
+                            && (phase == 0 || size != original)
+                    }
+                };
+            eprintln!("PKLab: geometry {label} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} ok={ok}",self.activity.is_some());
+            self.geometry =
+                (phase < 5).then(|| (phase + 1, Instant::now() + Duration::from_secs(1), original));
+            match phase {
+                0 => {
+                    parent.set_maximized(false);
+                    let width = if size.to_logical::<f64>(parent.scale_factor()).width > 950.0 {
+                        900.0
+                    } else {
+                        800.0
+                    };
+                    parent.set_inner_size(LogicalSize::new(width, 600.0));
+                }
+                1 | 2 => self.arrange(parent, view),
+                3 => parent.set_minimized(true),
+                4 => parent.set_minimized(false),
+                _ => {}
+            }
         }
 
         fn input(&mut self, event: &WindowEvent<'_>) {
@@ -331,12 +508,14 @@ mod canvas {
                 WindowEvent::Focused(false) => self.release(),
                 WindowEvent::Focused(true) => self.stage.set_shortcut_focus(true),
                 WindowEvent::ModifiersChanged(state) => self.modifiers = *state,
+                WindowEvent::ReceivedImeText(text) => self.committed.push_str(text),
                 WindowEvent::KeyboardInput { event, .. } => {
                     let down = event.state == ElementState::Pressed;
+                    let committed = std::mem::take(&mut self.committed);
                     if down && self.modifiers.super_key() {
                         return;
                     }
-                    if let Some(key) = code(event.physical_key) {
+                    if let Some(key) = binding(event.physical_key, event.key_without_modifiers()) {
                         self.stage.ear.key(key, down);
                         if key == 112 {
                             if down && !event.repeat {
@@ -351,11 +530,12 @@ mod canvas {
                         }
                     }
                     if down {
-                        for ch in event
-                            .text
-                            .unwrap_or_default()
-                            .chars()
-                            .filter(|ch| !ch.is_control())
+                        for ch in typed(
+                            (!committed.is_empty()).then_some(committed.as_str()),
+                            event.text,
+                        )
+                        .chars()
+                        .filter(|ch| !ch.is_control())
                         {
                             self.stage.ear.letter(ch);
                         }
@@ -392,15 +572,32 @@ mod canvas {
                 Event::WindowEvent {
                     window_id, event, ..
                 } if *window_id == self.window.id() => self.input(event),
+                Event::WindowEvent {
+                    event: WindowEvent::Resized(size),
+                    ..
+                } => {
+                    self.parent_size = *size;
+                    self.arrange(parent, view);
+                }
+                Event::WindowEvent {
+                    event: WindowEvent::ScaleFactorChanged { new_inner_size, .. },
+                    ..
+                } => {
+                    self.parent_size = **new_inner_size;
+                    self.arrange(parent, view);
+                }
                 Event::UserEvent(Wish::Arrange)
                 | Event::WindowEvent {
-                    event:
-                        WindowEvent::Moved(_)
-                        | WindowEvent::Resized(_)
-                        | WindowEvent::ScaleFactorChanged { .. },
+                    event: WindowEvent::Moved(_),
                     ..
                 } => self.arrange(parent, view),
                 _ => {}
+            }
+            if matches!(event, Event::MainEventsCleared) {
+                self.measure(parent, view);
+                for ch in self.committed.drain(..).filter(|ch| !ch.is_control()) {
+                    self.stage.ear.letter(ch);
+                }
             }
             if matches!(
                 event,
@@ -412,13 +609,23 @@ mod canvas {
                 self.stage
                     .set_window_focus(parent.is_focused() || self.window.is_focused());
             }
-            if self.visible && !parent.is_minimized() {
+            if let Some((_, due, _)) = self.geometry {
+                *flow = ControlFlow::WaitUntil(due);
+            }
+            let minimized = parent.is_minimized();
+            if self.visible && !minimized {
+                if self.minimized {
+                    cocoa::attach(parent, &self.window);
+                    self.window.set_visible(true);
+                    self.arrange(parent, view);
+                }
                 if matches!(event, Event::MainEventsCleared) && Instant::now() >= self.next {
                     self.next = Instant::now() + Duration::from_millis(16);
                     self.paint()?;
                 }
                 *flow = ControlFlow::WaitUntil(self.next);
             }
+            self.minimized = minimized;
             Ok(())
         }
     }
@@ -428,6 +635,35 @@ mod canvas {
 mod tests {
     use super::*;
     use tao::keyboard::KeyCode::*;
+
+    #[test]
+    fn game_letters_follow_the_keyboard_layout() {
+        use tao::keyboard::Key;
+        assert_eq!(binding(KeyQ, Key::Character("a")), Some(65));
+        assert_eq!(binding(KeyQ, Key::Character("q")), Some(81));
+        assert_eq!(binding(Semicolon, Key::Character("m")), Some(77));
+        assert_eq!(binding(Digit2, Key::Character("é")), Some(50));
+        assert_eq!(binding(ArrowUp, Key::ArrowUp), Some(38));
+    }
+
+    #[test]
+    fn committed_text_replaces_the_uncomposed_key() {
+        assert_eq!(typed(Some("ê"), Some("e")), "ê");
+        assert_eq!(typed(Some("x"), Some("x")), "x");
+        assert_eq!(typed(None, Some("x")), "x");
+        assert_eq!(typed(Some("ëï"), None), "ëï");
+    }
+
+    #[test]
+    fn panel_focus_returns_only_if_the_game_had_it() {
+        let mut focus = PanelFocus::default();
+        assert!(!focus.update(true, true));
+        assert!(!focus.update(true, false));
+        assert!(focus.update(false, false));
+        assert!(!focus.update(false, false));
+        assert!(!focus.update(true, false));
+        assert!(!focus.update(false, false));
+    }
 
     #[test]
     fn frame_probe_requires_two_distinct_painted_frames() {
@@ -462,6 +698,27 @@ mod tests {
             assert_eq!(code(key), Some(expected));
         }
         assert_eq!(code(AudioVolumeMute), None);
+    }
+
+    #[test]
+    fn retina_scaling_repeats_clipped_rows_without_copying_the_margins() {
+        let mut pixels = [9; 24];
+        blit(
+            &mut pixels,
+            6,
+            Area {
+                x: 1,
+                y: -1,
+                width: 4,
+                height: 5,
+            },
+            &[1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255, 4, 0, 0, 255],
+            2,
+        );
+        assert_eq!(
+            pixels,
+            [9, 1, 1, 2, 2, 9, 9, 1, 1, 2, 2, 9, 9, 3, 3, 4, 4, 9, 9, 3, 3, 4, 4, 9]
+        );
     }
 
     #[test]
