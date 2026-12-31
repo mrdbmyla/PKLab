@@ -63,12 +63,15 @@ jobs:
         run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: bash ci/mac-cargo.sh check --locked --workspace --all-targets
+      - run: bash ci/mac-cargo.sh test --locked --workspace --no-run
+      - id: build
+        run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
       - run: bash ci/mac-cargo.sh test --locked --workspace -- --test-threads=1
-      - run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
       - name: Launch PKLab and verify the test page
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: bash ci/mac-smoke.sh
       - uses: actions/upload-artifact@v4
-        if: success() && hashFiles('rust/target/mac-window.png') != ''
+        if: ${{ !cancelled() && hashFiles('rust/target/mac-window.png') != '' }}
         with:
           name: macos-test-window
           path: rust/target/mac-window.png
