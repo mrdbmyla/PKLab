@@ -4,13 +4,14 @@ export PKLAB_PORT=8732 PKLAB_SILENT=1
 export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
 if [ "$#" -eq 0 ]; then
   export PKLAB_RES_DIR="$GITHUB_WORKSPACE"
-  export PKLAB_FRAME_PROBE=1
-  rustc --edition 2021 ci/palette.rs -o target/palette
-  target/palette
 else
   unset PKLAB_RES_DIR
   export PKLAB_RETINA_PROBE=1
 fi
+export PKLAB_FRAME_PROBE=1
+rustc --edition 2021 ci/palette.rs -o target/palette
+target/palette
+test -s target/Palette.nds || { echo "::error::Missing or empty handmade Palette.nds"; exit 1; }
 export PKLAB_SOCIAL_CONFIG="$PKLAB_TEST_DATA_DIR/profile.json"
 url=http://localhost:8732/pklab.html
 if lsof -nP -iTCP:8732 -sTCP:LISTEN; then
@@ -40,7 +41,10 @@ for attempt in {1..30}; do
 done
 grep -Fq 'PKLab: WKWebView finished loading pklab.html' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::WKWebView did not finish loading pklab.html"; exit 1; }
 echo "::notice::WKWebView finished loading pklab.html from PKLab on 8732"
-if [ "$#" -eq 0 ]; then
+if [ "$#" -gt 0 ]; then
+  grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/'
+fi
+check_game() {
   rom="$PKLAB_TEST_DATA_DIR/roms/Palette.nds"
   cp target/Palette.nds "$rom"
   body="$(python3 -c 'import json,sys; print(json.dumps({"engine":"melonds","rom":sys.argv[1]}))' "$rom")"
@@ -60,9 +64,8 @@ if [ "$#" -eq 0 ]; then
   for phase in initial resized hidden visible minimized restored; do
     grep -q "^PKLab: geometry $phase .* ok=true$" "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::Window check failed: $phase"; status=1; }
   done
-else
-  grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/'
-fi
+}
+check_game
 window="$(swift ci/mac-window.swift "$pid")" || window=""
 if [[ "$window" =~ ^[0-9]+$ ]] && screencapture -x -o -l "$window" "$PKLAB_TEST_DATA_DIR/window.png"; then
   mv "$PKLAB_TEST_DATA_DIR/window.png" target/mac-window.png
@@ -107,5 +110,5 @@ APPLESCRIPT
   grep -q 'PKLab: stopped on LoopDestroyed' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No shutdown acknowledgement"; exit 1; }
   python3 -c 'import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes()[:1] == b"B" else 1)' "${rom%.gbc}.sav"
   echo "::notice::Quit by PID reached LoopDestroyed; Battery.sav starts with 0x42 after exit"
-  exit "$status"
 fi
+exit "$status"
