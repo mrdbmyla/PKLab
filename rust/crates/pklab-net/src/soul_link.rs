@@ -298,12 +298,16 @@ impl SoulLink {
         body
     }
 
+    fn lost(run: &Run, me: &str) -> Vec<Dict> {
+        dicts(&run.state, "pairs")
+            .filter(|pair| pair.get("status").equals_str("lost") && plays(pair, me))
+            .cloned()
+            .collect()
+    }
+
     fn announce(&self, run: &mut Run) {
         let me = self.broker.me();
-        let lost: Vec<Dict> = dicts(&run.state, "pairs")
-            .filter(|pair| pair.get("status").equals_str("lost") && plays(pair, &me))
-            .cloned()
-            .collect();
+        let lost = Self::lost(run, &me);
         if let Some(seen) = run.lost_seen.take() {
             for pair in &lost {
                 let area = text(pair, "area");
@@ -516,6 +520,10 @@ impl SoulLink {
             _ => {}
         }
         let local = self.local(run, None, None)?;
+        if run.lost_seen.is_none() && self.active(run) {
+            let lost = Self::lost(run, &self.broker.me());
+            run.lost_seen = Some(lost.iter().map(|pair| text(pair, "area").into()).collect());
+        }
         let mut pairs = Vec::new();
         for pair in dicts(&run.state, "pairs") {
             let mut players = Dict::new();

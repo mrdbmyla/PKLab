@@ -191,6 +191,9 @@ class SoulLink:
             elif action == "fix":
                 self._fix(data)
             local = self._local()
+            if self.lost_seen is None and self._active():
+                self.lost_seen = {pair["area"] for pair in self.state["pairs"]
+                                  if pair["status"] == "lost" and self.client.me in pair.get("roster", pair["players"])}
             pairs = []
             for pair in self.state["pairs"]:
                 players = {peer: {**member, "name": self.tracker._name(member["species"])}
