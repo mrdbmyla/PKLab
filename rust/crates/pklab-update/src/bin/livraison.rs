@@ -1,3 +1,5 @@
+use pklab_update::install::MIN_EXE_SIZE;
+use pklab_update::mac::{inspect, MAC_NAME};
 use pklab_update::payload::{pack, LOADER, RESOURCES};
 use pklab_update::release::{check_online, make_update, online_release, resource_files, Checker};
 use pklab_update::updater::Source;
@@ -8,7 +10,8 @@ const USAGE: &str = "Usage :
   pklab-livraison exe <exe nu> <WebView2Loader.dll> <dossier pkmn> <version> <sortie>
   pklab-livraison ressources <dossier pkmn> <dossier de sortie>
   pklab-livraison maj <dossier pkmn> <version de l'exe> <version> <sortie>
-  pklab-livraison verifier <dossier> <version> [notes.txt] [--online]";
+  pklab-livraison verifier <dossier> <version> [notes.txt] [--online]
+  pklab-livraison mac <paquet.zip> <version>";
 
 fn read(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| format!("{path} : {error}"))
@@ -44,6 +47,16 @@ fn run(args: &[&str]) -> Result<bool, String> {
                     .map_err(|error| format!("{} : {error}", to.display()))?;
             }
             println!("{out} : {} fichiers", names.len());
+            Ok(true)
+        }
+        ["mac", package, version] => {
+            inspect(Path::new(package), version)
+                .map_err(|reason| format!("{package} : {reason}"))?;
+            let size = Path::new(package).metadata().map_or(0, |data| data.len());
+            if Path::new(package).ends_with(MAC_NAME) && size < MIN_EXE_SIZE {
+                return Err(format!("{package} : trop petit ({size} octets)"));
+            }
+            println!("{package} : accepté par la mise à jour");
             Ok(true)
         }
         ["maj", root, app, version, out] => {

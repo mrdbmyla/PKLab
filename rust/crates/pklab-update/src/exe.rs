@@ -20,7 +20,7 @@ pub struct Progress {
 }
 
 impl Progress {
-    fn set(&self, done: u64, total: u64) {
+    pub(crate) fn set(&self, done: u64, total: u64) {
         self.done.store(done, Ordering::Relaxed);
         self.total.store(total, Ordering::Relaxed);
     }
@@ -30,13 +30,13 @@ impl Progress {
     }
 }
 
-enum Stop {
+pub(crate) enum Stop {
     Denied,
     Heavy,
     Lost,
 }
 
-fn page(error: &str) -> Value {
+pub(crate) fn page(error: &str) -> Value {
     json!({"ok": false, "needPage": true, "error": error})
 }
 
@@ -70,14 +70,19 @@ fn executable(_path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-struct Received {
-    digest: String,
-    first: Vec<u8>,
-    size: u64,
+pub(crate) struct Received {
+    pub(crate) digest: String,
+    pub(crate) first: Vec<u8>,
+    pub(crate) size: u64,
 }
 
 impl Install {
-    fn receive(&self, url: &str, new: &Path, progress: &Progress) -> Result<Received, Stop> {
+    pub(crate) fn receive(
+        &self,
+        url: &str,
+        new: &Path,
+        progress: &Progress,
+    ) -> Result<Received, Stop> {
         let mut reply = fetch::get(url, BINARY, STEP).map_err(|_| Stop::Lost)?;
         let mut file = self.disk.create(new).map_err(file_error)?;
         progress.set(0, reply.announced);
@@ -170,6 +175,9 @@ impl Install {
     }
 
     pub fn cleanup_old_exe(&self, sleep: &mut dyn FnMut(Duration)) {
+        if self.bundle.is_some() {
+            return self.cleanup_bundle();
+        }
         if !(self.frozen || self.appimage) || self.guard_active() {
             return;
         }

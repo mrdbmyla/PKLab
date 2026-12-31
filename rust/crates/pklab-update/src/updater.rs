@@ -2,6 +2,7 @@ use crate::exe::{Progress, APPIMAGE_NAME, EXE_NAME};
 use crate::fetch::{self, Failure};
 use crate::install::{version, Install};
 use crate::light::ZIP_NAME;
+use crate::mac::MAC_NAME;
 use serde_json::{json, Map, Value};
 use std::io::Read;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -55,6 +56,7 @@ pub struct Release {
     pub zip: Option<Asset>,
     pub exe: Option<Asset>,
     pub appimage: Option<Asset>,
+    pub mac: Option<Asset>,
 }
 
 #[derive(Default)]
@@ -145,15 +147,17 @@ impl Updater {
         let body = field(&release, "body");
         let found = self.assets(&release, &latest);
         let install = &self.install;
+        let mac = found.mac.is_some() && install.mac_blocked().is_none();
         let light = install.updatable && (found.zip.is_some() || found.exe.is_some())
-            || install.appimage && found.appimage.is_some();
+            || install.appimage && found.appimage.is_some()
+            || mac;
         self.state().release = found;
         let rejected = install.rejected_version();
         let rejected = !rejected.is_empty() && version(&latest) <= version(&rejected);
         let optional = body.contains("pklab:optional");
         json!({"ok": true, "version": own, "configured": true, "latest": latest,
             "newer": version(&latest) > version(&own), "notes": notes(&body), "light": light,
-            "canUpdate": (install.updatable || install.appimage) && !rejected && !optional})
+            "canUpdate": (install.updatable || install.appimage || mac) && !rejected && !optional})
     }
 
     fn assets(&self, release: &Value, latest: &str) -> Release {
@@ -182,6 +186,7 @@ impl Updater {
                 Some(ZIP_NAME) => found.zip = Some(info),
                 Some(EXE_NAME) => found.exe = Some(info),
                 Some(APPIMAGE_NAME) => found.appimage = Some(info),
+                Some(MAC_NAME) => found.mac = Some(info),
                 _ => {}
             }
         }
@@ -212,8 +217,11 @@ impl Updater {
             return waiting;
         }
         let release = self.release();
+        let mac = self.install.bundle.is_some();
         let exe = if self.install.appimage {
             release.appimage
+        } else if mac {
+            release.mac
         } else {
             release.exe
         };
@@ -237,9 +245,13 @@ impl Updater {
         let Some(exe) = exe.filter(|_| result.get("needExe").is_some()) else {
             return result;
         };
-        result = self
-            .install
-            .apply_exe_update(&exe.url, &exe.digest, &self.progress);
+        result = if mac {
+            self.install
+                .apply_mac_update(&exe.url, &exe.digest, &exe.version, &self.progress)
+        } else {
+            self.install
+                .apply_exe_update(&exe.url, &exe.digest, &self.progress)
+        };
         if result.get("needPage").is_some() {
             result["needExe"] = true.into();
         }
@@ -258,12 +270,13 @@ impl Updater {
         while self.host.busy() {
             self.host.sleep(Duration::from_secs(2));
         }
-        if self
-            .install
-            .guard_command(&self.installed())
-            .spawn()
-            .is_ok()
-        {
+        let version = self.installed();
+        let guard = if self.install.bundle.is_some() {
+            self.install.mac_guard_command(&version)
+        } else {
+            self.install.guard_command(&version)
+        };
+        if guard.spawn().is_ok() {
             self.host.leave();
         }
     }
