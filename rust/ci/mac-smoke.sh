@@ -9,6 +9,7 @@ if [ "$#" -eq 0 ]; then
   target/palette
 else
   unset PKLAB_RES_DIR
+  export PKLAB_RETINA_PROBE=1
 fi
 export PKLAB_SOCIAL_CONFIG="$PKLAB_TEST_DATA_DIR/profile.json"
 url=http://localhost:8732/pklab.html
@@ -50,6 +51,17 @@ if [ "$#" -eq 0 ]; then
   done
   grep -Fq 'PKLab: presented two distinct nonuniform game frames' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No changing image in the child window"; exit 1; }
   echo "::notice::The Cocoa game surface presented two different nonuniform frames from Palette.nds"
+  for attempt in {1..30}; do
+    grep -q '^PKLab: geometry restored ' "$PKLAB_TEST_DATA_DIR/app.log" && break
+    sleep 1
+  done
+  grep '^PKLab: geometry ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/' || true
+  status=0
+  for phase in initial resized hidden visible minimized restored; do
+    grep -q "^PKLab: geometry $phase .* ok=true$" "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::Window check failed: $phase"; status=1; }
+  done
+else
+  grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/'
 fi
 window="$(swift ci/mac-window.swift "$pid")" || window=""
 if [[ "$window" =~ ^[0-9]+$ ]] && screencapture -x -o -l "$window" "$PKLAB_TEST_DATA_DIR/window.png"; then
@@ -61,3 +73,39 @@ kill -0 "$pid"
 curl -fs --max-time 5 "$url" -o "$PKLAB_TEST_DATA_DIR/again"
 grep -iq '<!doctype html>' "$PKLAB_TEST_DATA_DIR/again"
 echo "::notice::PKLab arm64 served HTML on port 8732, WKWebView loaded it and the process remained alive"
+if [ "$#" -eq 0 ]; then
+  post() {
+    curl -fsS --max-time 60 -H 'Content-Type: application/json' --data "$2" "http://localhost:8732/api/$1" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") else 1)'
+  }
+  post stop '{}'
+  rom="$PKLAB_TEST_DATA_DIR/roms/Battery.gbc"
+  python3 - "$rom" <<'PY'
+import pathlib, sys
+rom = bytearray(32768)
+rom[256:260] = bytes.fromhex("00 c3 50 01")
+rom[336:348] = bytes.fromhex("3e 0a ea 00 00 3e 42 ea 00 a0 18 fe")
+rom[327], rom[329] = 3, 2
+rom[333] = (-sum(rom[308:333]) - 25) & 255
+pathlib.Path(sys.argv[1]).write_bytes(rom)
+PY
+  post launch "$(python3 -c 'import json,sys; print(json.dumps({"engine":"mgba","rom":sys.argv[1]}))' "$rom")"
+  sleep 1
+  lsof -nP -a -p "$pid" -iTCP:8732 -sTCP:LISTEN
+  osascript - "$pid" <<'APPLESCRIPT'
+use framework "AppKit"
+on run argv
+  set targetApp to current application's NSRunningApplication's runningApplicationWithProcessIdentifier:((item 1 of argv) as integer)
+  if not (targetApp's terminate() as boolean) then error "Quit refused"
+end run
+APPLESCRIPT
+  for attempt in {1..20}; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 1
+  done
+  if kill -0 "$pid" 2>/dev/null; then echo "::error::Quit timed out"; exit 1; fi
+  trap - EXIT
+  grep -q 'PKLab: stopped on LoopDestroyed' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::No shutdown acknowledgement"; exit 1; }
+  python3 -c 'import pathlib,sys; sys.exit(0 if pathlib.Path(sys.argv[1]).read_bytes()[:1] == b"B" else 1)' "${rom%.gbc}.sav"
+  echo "::notice::Quit by PID reached LoopDestroyed; Battery.sav starts with 0x42 after exit"
+  exit "$status"
+fi

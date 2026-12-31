@@ -32,7 +32,14 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked -- --test-threads=1
+      - name: Run Windows tests and report failing cases
+        run: |
+          cargo test --locked -- --test-threads=1 2>&1 | Tee-Object "$env:RUNNER_TEMP/tests.log"
+          $result = $LASTEXITCODE
+          if ($result) {
+            Select-String -Path "$env:RUNNER_TEMP/tests.log" -Pattern '^test .* FAILED$','^error: test failed' | ForEach-Object { Write-Output "::error::$($_.Line)" }
+          }
+          exit $result
 
   linux:
     runs-on: ubuntu-22.04
