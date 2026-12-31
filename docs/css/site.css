@@ -258,7 +258,7 @@ details p { max-width: 58em; margin: 0; padding: 0 42px 18px 10px; color: var(--
 .pied nav { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .pied a { color: #dbe5ff; }
 
-.aide { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 72px); }
+.aide { display: grid; grid-template-columns: calc(270px + max(18px, (100vw - 1240px) / 2)) minmax(0, 1fr); min-height: calc(100vh - 72px); }
 .aide aside { position: sticky; top: 72px; height: calc(100vh - 72px); overflow: auto; border-right: 1px solid #c7d0e0; padding: 22px 18px 30px max(18px, calc((100vw - 1240px) / 2)); background: #edf1f8; }
 .cherche { width: 100%; border: 1px solid #8d9bb8; border-radius: 3px; padding: 10px 12px; background: var(--white); color: var(--ink); font: inherit; font-size: .9em; }
 .cherche::placeholder { color: #59647a; opacity: 1; }
