@@ -121,6 +121,18 @@ fn a_good_package_replaces_the_bundle_and_keeps_the_original() {
 }
 
 #[test]
+fn a_bundle_with_its_vulkan_library_is_installed_whole() {
+    let mac = mac();
+    let folder = "PKLab.app/Contents/Frameworks/";
+    let library = "PKLab.app/Contents/Frameworks/libMoltenVK.dylib";
+    let extra: &[(&str, &[u8], u32)] = &[(folder, b"", FOLDER), (library, MACHO, PROGRAM)];
+    let result = apply(&mac.install, package_with("1.0.8", extra));
+    assert_eq!(result, json!({"ok": true, "exe": true}));
+    let library = mac.bundle.join("Contents/Frameworks/libMoltenVK.dylib");
+    assert_eq!(std::fs::read(library).unwrap(), MACHO);
+}
+
+#[test]
 fn a_renamed_bundle_keeps_its_name() {
     let mac = mac();
     let other = mac.apps.join("PKLab 2.app");
