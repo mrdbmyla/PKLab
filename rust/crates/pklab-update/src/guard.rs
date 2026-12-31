@@ -90,10 +90,19 @@ pub fn wait_pid(pid: u32) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+fn running(pid: u32) -> bool {
+    use rustix::process::{test_kill_process, Pid};
+    let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
+        return false;
+    };
+    test_kill_process(pid) != Err(rustix::io::Errno::SRCH)
+}
+
+#[cfg(unix)]
 pub fn wait_pid(pid: u32) {
     let end = std::time::Instant::now() + PARENT_WAIT;
-    while std::time::Instant::now() < end && Path::new(&format!("/proc/{pid}")).exists() {
+    while std::time::Instant::now() < end && running(pid) {
         std::thread::sleep(Duration::from_millis(200));
     }
 }
@@ -328,6 +337,20 @@ impl Install {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn waits_for_a_live_child_without_procfs() {
+        let mut child = Command::new("/bin/sleep").arg("1").spawn().unwrap();
+        let pid = child.id();
+        assert!(running(pid));
+        let reaper = std::thread::spawn(move || child.wait().unwrap());
+        wait_pid(pid);
+        assert!(reaper.is_finished() || !running(pid));
+        assert!(reaper.join().unwrap().success());
+        assert!(!running(0));
+        assert!(!running(u32::MAX));
+    }
 
     #[test]
     fn arguments_choose_the_mode() {
