@@ -21,5 +21,6 @@ Ajouts et corrections :
 13. `System::clock` et `set_clock`, `Memory::peek` et `poke`, `host::fast_cores` (cœurs rapides de Windows).
 14. Une ROM plus courte que ses données (`RomFS` coupé) est refusée au chargement (`zakuro-fs/src/lib.rs`).
 15. Carte graphique perdue en route (pilote redémarré) : plus aucun appel vers elle (`check` dans `raster/hardware.rs`), dessin en logiciel, puis le cœur `ctr.rs` en rouvre une. Sans cela, le pilote NVIDIA fermait le programme.
+16. JIT sur Apple Silicon : `sys_icache_invalidate` après `mprotect`, puis `isb` dans le fil qui va exécuter (`zakuro-cpu/src/jit/raw.rs`, `zakuro-gpu/src/shader/jit.rs`). Tout autre processeur que x86 et Apple Silicon garde l'interpréteur ARM. Sans Hardened Runtime, rien d'autre à faire ; avec, le programme est tué au premier code compilé s'il n'a pas le droit `com.apple.security.cs.allow-unsigned-executable-memory` (`allow-jit` ne suffit pas, la mémoire n'est pas prise avec `MAP_JIT`).
 
 `#![allow(warnings)]` est en tête de chaque caisse. Un état sauvegardé dépend de la version `0.2.33` : ne pas la changer sans raison.
