@@ -26,7 +26,10 @@ class DpmTheme(unittest.TestCase):
     def test_theme_files_are_shipped(self):
         files = re.findall(r"url\([\"']?/(data/[^\"')]+)", self.css())
         self.assertIn("data/fonts/HankenGrotesk-Variable.ttf", files)
+        outside_git = () if (ROOT / "data/snaps").is_dir() else ("data/snaps/",)
         for name in files:
+            if name.startswith(outside_git):
+                continue
             self.assertTrue((ROOT / name).is_file(), name)
         self.assertIn("SIL Open Font License", (ROOT / "data/fonts/HankenGrotesk-OFL.txt").read_text(encoding="utf-8"))
 
