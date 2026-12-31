@@ -1,4 +1,7 @@
 set -euo pipefail
+one_notice() {
+  sed 's/%/%25/g' | awk 'NF {out = out $0 "%0A"} END {if (out) print "::notice::" out}'
+}
 test "$(uname -m)" = arm64
 export PKLAB_PORT=8732 PKLAB_SILENT=1
 export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
@@ -46,7 +49,7 @@ done
 grep -Fq 'PKLab: WKWebView finished loading pklab.html' "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::WKWebView did not finish loading pklab.html"; exit 1; }
 echo "::notice::WKWebView finished loading pklab.html from PKLab on 8732"
 if [ "$#" -gt 0 ]; then
-  grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/'
+  grep '^PKLab: Retina ' "$PKLAB_TEST_DATA_DIR/app.log" | one_notice
 fi
 check_game() {
   for attempt in {1..30}; do
@@ -63,13 +66,13 @@ check_game() {
     grep -q '^PKLab: geometry answered ' "$PKLAB_TEST_DATA_DIR/app.log" && break
     sleep 1
   done
-  grep '^PKLab: geometry ' "$PKLAB_TEST_DATA_DIR/app.log" | sed 's/^/::notice::/' || true
+  grep '^PKLab: geometry ' "$PKLAB_TEST_DATA_DIR/app.log" | one_notice || true
   status=0
   for phase in initial resized hidden visible minimized restored asking answered; do
     grep -q "^PKLab: geometry $phase .* ok=true$" "$PKLAB_TEST_DATA_DIR/app.log" || { echo "::error::Window check failed: $phase"; status=1; }
   done
   sleep 1
-  grep -E '^PKLab: (key|click) ' "$PKLAB_TEST_DATA_DIR/app.log" | sort | uniq -c | sed 's/^/::notice::/' || true
+  grep -E '^PKLab: (key|click) ' "$PKLAB_TEST_DATA_DIR/app.log" | sort | uniq -c | one_notice || true
   for sign in 'key 88 down=true' 'key 88 down=false' 'click Pressed' 'click Released'; do
     test "$(grep -c "^PKLab: $sign" "$PKLAB_TEST_DATA_DIR/app.log")" -ge 2 || { echo "::error::The game did not receive twice: $sign"; status=1; }
   done

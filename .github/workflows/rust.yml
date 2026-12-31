@@ -184,3 +184,74 @@ jobs:
             exit 1
           fi
           exit "$result"
+
+  macos-assemble:
+    needs: macos-app
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.assemble.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PKLab-macos-arm64-INCOMPLET
+          path: received
+      - name: Assemble and sign with fake images as on the release PC
+        id: assemble
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=apple-codesign-0.29.0-x86_64-pc-windows-msvc
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          curl -fsSL --retry 3 -o "$temp/tool.zip" "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$tool.zip"
+          mkdir "$temp/tool"
+          (cd "$temp/tool" && 7z x -y ../tool.zip >/dev/null)
+          python ci/mac-fake-images.py "$temp/sources"
+          python packaging/macos_assembler.py ../received/PKLab-macos-arm64-INCOMPLET.zip --sources "$temp/sources" --sortie "$temp/out/PKLab-macos-arm64.zip" --rcodesign "$temp/tool/$tool/rcodesign.exe"
+          mkdir ../carried
+          cp "$temp/out/PKLab-macos-arm64.zip" ../carried/fake.zip
+          echo "sha256=$(sha256sum ../carried/fake.zip | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+
+  macos-final:
+    needs: macos-assemble
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-aarch64-apple-darwin
+      SHA256: ${{ needs.macos-assemble.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/cache/restore@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ needs.macos-assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Extract like a player and verify the rcodesign signature
+        run: |
+          echo "$SHA256  ../carried/fake.zip" | shasum -a 256 -c
+          ditto -x -k ../carried/fake.zip "$RUNNER_TEMP/player"
+          app="$RUNNER_TEMP/player/PKLab.app"
+          codesign --verify --deep --strict "$app"
+          codesign --verify --strict "$app/Contents/Frameworks/libMoltenVK.dylib"
+          test ! -e "$app/Contents/Resources/PAQUET_INCOMPLET.txt"
+          test "$(find "$app/Contents/Resources/data/sprites" -name '*.png' | wc -l)" -ge 1614
+          echo "::notice::Signed by rcodesign on Windows: $(codesign -dv "$app" 2>&1 | grep -E '^(CodeDirectory|Signature|Sealed)' | tr '\n' ' ')"
+      - name: Launch the package signed by rcodesign and play the handmade cartridge
+        run: |
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/player/PKLab.app/Contents/MacOS/PKLab"
+          codesign --verify --deep --strict "$RUNNER_TEMP/player/PKLab.app"
+          echo "::notice::The package signed by rcodesign started, played Palette.nds and kept a sound signature"
+      - name: Ask Gatekeeper about the package marked as downloaded
+        run: bash ci/mac-gatekeeper.sh "$RUNNER_TEMP/player/PKLab.app"
