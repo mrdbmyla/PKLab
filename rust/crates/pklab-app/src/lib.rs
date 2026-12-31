@@ -10,7 +10,7 @@
 )]
 
 pub mod app;
-#[cfg(any(test, not(windows)))]
+#[cfg(any(test, target_os = "linux"))]
 mod bin;
 pub mod coop;
 pub mod crew;
@@ -24,10 +24,12 @@ pub mod hunt;
 pub mod lang;
 pub mod lens;
 pub mod library;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux;
 pub mod live;
 pub mod log;
+#[cfg(any(test, target_os = "macos"))]
+mod mac;
 pub mod pads;
 pub mod parley;
 pub mod paths;

@@ -10,8 +10,12 @@ use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
 use tao::window::{Window, WindowBuilder};
 use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::desktop::system::notify;
+#[cfg(target_os = "linux")]
 use crate::linux::dialogs;
+#[cfg(target_os = "linux")]
+use crate::linux::notify;
 
 const QUIET: &str = include_str!("window.js");
 const PANEL: &str = include_str!("panel.js");
@@ -117,11 +121,11 @@ impl Desktop for Arc<Shell> {
     #[cfg(not(windows))]
     fn notify(&self, title: &str, body: &str) -> bool {
         self.attract();
-        crate::linux::notify(title, body)
+        notify(title, body)
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod dialogs {
     use super::{Ask, Window};
     use crate::app::App;
@@ -234,8 +238,8 @@ fn page(app: &App) -> String {
 }
 
 fn view(
-    #[cfg(windows)] place: &Window,
-    #[cfg(not(windows))] place: &gtk::Overlay,
+    #[cfg(any(windows, target_os = "macos"))] place: &Window,
+    #[cfg(target_os = "linux")] place: &gtk::Overlay,
     context: &mut WebContext,
     app: &Arc<App>,
     proxy: EventLoopProxy<Wish>,
@@ -270,7 +274,21 @@ fn view(
             .with_default_context_menus(false)
             .build(place)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let expected = format!("http://localhost:{}/pklab.html?", app.paths.port);
+        let testing = app.paths.test_roms.is_some();
+        let builder = builder.with_on_page_load_handler(move |event, url| {
+            if testing
+                && matches!(event, wry::PageLoadEvent::Finished)
+                && url.starts_with(&expected)
+            {
+                eprintln!("PKLab: WKWebView finished loading pklab.html");
+            }
+        });
+        builder.build(place)
+    }
+    #[cfg(target_os = "linux")]
     {
         use wry::WebViewBuilderExtUnix;
         builder
@@ -312,7 +330,7 @@ pub fn run(
     let window = frame(&events, app)?;
     #[cfg(not(windows))]
     stage.set_window_focus(window.is_focused());
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let window_stage = Arc::clone(stage);
     #[cfg(windows)]
     let handle = tao::platform::windows::WindowExtWindows::hwnd(&window);
@@ -320,9 +338,9 @@ pub fn run(
     let handle = 0;
     let folder = app.paths.file("webview_data");
     let mut context = WebContext::new(Some(folder));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let place = &window;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let place = &crate::linux::place(&window, app)?;
     let view =
         view(place, &mut context, app, events.create_proxy()).map_err(|error| error.to_string())?;
@@ -363,13 +381,21 @@ pub fn run(
     let mut canvas = crate::win::Canvas::new(handle, stage)
         .map_err(|error| app.log.ignored(&error))
         .ok();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     let canvas = crate::linux::Canvas::new(place, &view, stage);
+    #[cfg(target_os = "macos")]
+    let mut canvas = crate::mac::Canvas::new(&window, &events, stage)?;
     let app = Arc::clone(app);
     let mut shown = Some((view, context));
     events.run(move |event, _, flow| {
         *flow = ControlFlow::Wait;
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        if let Some((view, _)) = &shown {
+            if let Err(error) = canvas.event(&event, &window, view, flow) {
+                app.log.ignored(&error);
+            }
+        }
+        #[cfg(target_os = "linux")]
         if let Event::WindowEvent {
             event: WindowEvent::Focused(focused),
             ..
@@ -392,7 +418,7 @@ pub fn run(
                 _ => {}
             }
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         if let Event::UserEvent(Wish::Arrange) = &event {
             canvas.arrange();
         }

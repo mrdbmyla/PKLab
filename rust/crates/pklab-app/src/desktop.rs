@@ -60,7 +60,7 @@ pub fn say(text: &str) {
     system::message(text);
 }
 
-#[cfg(any(test, not(windows)))]
+#[cfg(any(test, target_os = "linux"))]
 const FILE_URI_PATH: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
     .add(b' ')
     .add(b'"')
@@ -70,7 +70,7 @@ const FILE_URI_PATH: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS
     .add(b'?')
     .add(b'\\');
 
-#[cfg(any(test, not(windows)))]
+#[cfg(any(test, target_os = "linux"))]
 fn file_uri(path: &str) -> String {
     format!(
         "file://{}",
@@ -110,7 +110,90 @@ mod system {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(any(test, target_os = "macos"))]
+fn mac_emulator(path: &str) -> bool {
+    let name = path.trim().rsplit('/').next().unwrap_or_default();
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "mgba" | "mgba-qt" | "melonds" | "azahar" | "azahar-qt" | "retroarch" | "desmume"
+    )
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) mod system {
+    use std::io;
+    use std::process::Command;
+
+    pub fn message(text: &str) {
+        rfd::MessageDialog::new()
+            .set_title("PKLab")
+            .set_description(text)
+            .show();
+    }
+
+    pub fn notify(title: &str, body: &str) -> bool {
+        Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display notification (item 2 of argv) with title (item 1 of argv)",
+                "-e",
+                "end run",
+                "--",
+                title,
+                body,
+            ])
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    pub fn open(target: &str) -> io::Result<()> {
+        if Command::new("/usr/bin/open")
+            .args(["--", target])
+            .status()?
+            .success()
+        {
+            Ok(())
+        } else {
+            Err(io::Error::other("open"))
+        }
+    }
+
+    pub fn reveal(path: &str) -> io::Result<bool> {
+        Ok(Command::new("/usr/bin/open")
+            .args(["-R", "--", &crate::py::absolute(path)])
+            .status()?
+            .success())
+    }
+
+    pub fn trash(paths: &[String]) -> bool {
+        !paths.is_empty()
+            && paths
+                .iter()
+                .all(|path| std::path::Path::new(path).is_absolute())
+            && Command::new("/usr/bin/trash")
+                .arg("-s")
+                .args(paths)
+                .status()
+                .is_ok_and(|s| s.success())
+    }
+
+    pub fn emulators_running() -> bool {
+        let Ok(ps) = Command::new("/bin/ps")
+            .args(["-ax", "-o", "comm="])
+            .output()
+        else {
+            return true;
+        };
+        !ps.status.success()
+            || String::from_utf8_lossy(&ps.stdout)
+                .lines()
+                .any(super::mac_emulator)
+    }
+}
+
+#[cfg(target_os = "linux")]
 mod system {
     pub use crate::linux::message;
     use std::io;
@@ -218,6 +301,16 @@ mod system {
 #[cfg(test)]
 mod tests {
     use super::is_emulator;
+
+    #[test]
+    fn mac_processes_match_executable_names_only() {
+        assert!(super::mac_emulator(
+            "/Applications/mGBA.app/Contents/MacOS/mGBA"
+        ));
+        assert!(super::mac_emulator("  melonDS"));
+        assert!(!super::mac_emulator("/tmp/mGBA.app/Contents/MacOS/helper"));
+        assert!(!super::mac_emulator("PKLab"));
+    }
 
     #[test]
     fn every_emulator_is_known() {

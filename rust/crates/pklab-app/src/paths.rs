@@ -39,6 +39,12 @@ fn mac_data_root(home: &Path) -> PathBuf {
     home.join("Library").join("Application Support")
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn bundle_resources(exe: &Path) -> Option<PathBuf> {
+    exe.ends_with("Contents/MacOS")
+        .then(|| exe.parent().map(|dir| dir.join("Resources")))?
+}
+
 #[cfg(not(windows))]
 fn user_dir(line: &str, home: &Path) -> Option<PathBuf> {
     let (_, value) = line.split_once('=')?;
@@ -162,6 +168,10 @@ impl Paths {
         };
         let exe = exe_folder();
         let res = variable("PKLAB_RES_DIR").unwrap_or_else(|| {
+            #[cfg(target_os = "macos")]
+            if let Some(res) = bundle_resources(&exe) {
+                return res;
+            }
             let packed = exe.join("pklab_res");
             if packed.is_dir() {
                 packed
@@ -232,8 +242,17 @@ impl Paths {
 
 #[cfg(test)]
 mod mac_data_path_tests {
-    use super::mac_data_root;
+    use super::{bundle_resources, mac_data_root};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn only_a_bundle_uses_contents_resources() {
+        assert_eq!(
+            bundle_resources(Path::new("PKLab.app/Contents/MacOS")),
+            Some(PathBuf::from("PKLab.app/Contents/Resources"))
+        );
+        assert_eq!(bundle_resources(Path::new("target/debug")), None);
+    }
 
     #[test]
     fn macos_data_lives_in_user_application_support() {
