@@ -3,6 +3,7 @@ import hashlib
 import os
 import plistlib
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,9 @@ REQUIRED = [
     *(f"{RESOURCES}/{name}" for name in (
         "PKLab.icns", "pklab.html", "favicon.png",
         "mgba_gen2_bridge.lua", "mgba_gen3_bridge.lua",
+        "licences/MoltenVK-LICENSE.txt", "licences/MoltenVK-TIERS.txt",
     )),
+    f"{ROOT}/Contents/Frameworks/libMoltenVK.dylib",
 ]
 LIMIT = 1024 * 1024 * 1024
 REPOSITORY = Path(__file__).resolve().parents[2]
@@ -104,6 +107,37 @@ def private_files(sources, minimums):
     return found
 
 
+def code_hash(data):
+    try:
+        if data[:8] != b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01":
+            raise Refused("bibliothèque macOS arm64 attendue")
+        at, start = 32, None
+        for _ in range(struct.unpack_from("<I", data, 16)[0]):
+            command, size = struct.unpack_from("<II", data, at)
+            if command == 0x1D:
+                start = struct.unpack_from("<I", data, at + 8)[0]
+            at += size
+        if start is None or struct.unpack_from(">I", data, start)[0] != 0xFADE0CC0:
+            raise Refused("bibliothèque non signée")
+        for index in range(struct.unpack_from(">I", data, start + 8)[0]):
+            code = start + struct.unpack_from(">I", data, start + 16 + 8 * index)[0]
+            magic, length = struct.unpack_from(">II", data, code)
+            if magic != 0xFADE0C02 or data[code + 36:code + 38] != b"\x20\x02":
+                continue
+            hashes, _, _, count, limit = struct.unpack_from(">5I", data, code + 16)
+            page = 1 << data[code + 39]
+            if limit != start or count != (limit + page - 1) // page:
+                raise Refused("signature de bibliothèque incomplète")
+            for slot in range(count):
+                sealed = data[code + hashes + 32 * slot:code + hashes + 32 * slot + 32]
+                if sealed != hashlib.sha256(data[slot * page:min((slot + 1) * page, limit)]).digest():
+                    raise Refused("bibliothèque modifiée après sa signature")
+            return hashlib.sha256(data[code:code + length]).digest()[:20]
+    except (struct.error, IndexError):
+        raise Refused("bibliothèque illisible") from None
+    raise Refused("bibliothèque sans signature SHA-256")
+
+
 def check_seal(bundle):
     contents = bundle / "Contents"
     resources = contents / "_CodeSignature" / "CodeResources"
@@ -120,6 +154,10 @@ def check_seal(bundle):
         raise Refused(f"ressources non scellées : {sorted(present ^ set(listed))[:5]}")
     for name, seal in listed.items():
         wanted = seal.get("hash2") if isinstance(seal, dict) else None
+        if isinstance(seal, dict) and "cdhash" in seal:
+            if seal["cdhash"] != code_hash((contents / name).read_bytes()):
+                raise Refused(f"signature scellée fausse : {name}")
+            continue
         if wanted != hashlib.sha256((contents / name).read_bytes()).digest():
             raise Refused(f"empreinte scellée fausse : {name}")
     code = program.read_bytes()
