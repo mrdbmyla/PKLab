@@ -40,6 +40,6 @@ Use broad indigo fields and a restrained royal accent. Maintain readable contras
 - Navigation, download paths, locale switching, feature tabs, FAQ disclosures, demo, and help search remain functional.
 - The screenshot carousel supports pointer, Enter, and Space; it pauses while focused.
 - The demo CTA keeps a centered label. One loop: a highlight crosses the pill, letters hop as it passes, then a halo expands. `prefers-reduced-motion` stops it. No doodles, tilt, or sparkles.
-- The VirusTotal button is solid green and shows `VirusTotal 0/N` with the software version underneath; date and hash stay out of it.
+- The VirusTotal button is solid green and shows `VirusTotal 0/N` with the scan date and software version underneath; the hash stays out of it.
 - At tablet and phone widths, the home actions and feature content stack, the demo CTA remains prominent, and game families become a single column.
 
