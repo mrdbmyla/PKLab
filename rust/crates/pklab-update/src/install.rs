@@ -103,20 +103,20 @@ fn current_lock(file: &std::fs::File, path: &Path) -> bool {
 fn outside(base: &Path) -> Result<Option<std::fs::File>, ()> {
     let path = base.join(LOCK_FILE);
     let file = match std::fs::File::create_new(&path) {
-        Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             if !path.symlink_metadata().is_ok_and(|info| info.is_file()) {
                 return Err(());
             }
-            std::fs::File::options()
-                .read(true)
-                .write(true)
-                .open(&path)
-                .map_err(|_| ())?
+            std::fs::File::options().read(true).write(true).open(&path)
         }
-        Err(_) => return Err(()),
+        other => other,
     };
-    file.try_lock().map_err(|_| ())?;
+    let Ok(file) = file else {
+        return Ok(None);
+    };
+    if matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock)) {
+        return Err(());
+    }
     current_lock(&file, &path).then_some(Some(file)).ok_or(())
 }
 
@@ -228,6 +228,14 @@ mod tests {
         drop(claim);
         assert!(second.claim().is_some());
         assert!(!folder.path().join(LOCK_FILE).exists());
+    }
+
+    #[test]
+    fn a_folder_without_locks_does_not_block_the_update() {
+        let folder = tempfile::tempdir().unwrap();
+        let missing = folder.path().join("missing");
+        let install = Install::appimage(&missing, Path::new("PKLab.AppImage"), "1");
+        assert!(install.claim().is_some());
     }
 
     #[cfg(unix)]
