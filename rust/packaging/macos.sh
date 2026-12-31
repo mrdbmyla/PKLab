@@ -45,11 +45,17 @@ data/fiche 14
 data/fonts 4
 data/tuto 2
 EOF
+[ -z "${CI:-}" ] || missing="$missing
+  images privees : jamais empaquetees en CI"
+LABEL=""
 if [ -n "$missing" ]; then
   printf 'RESSOURCES ABSENTES (non suivies par Git) :%s\n' "$missing" >&2
   [ "${PKLAB_PAQUET_INCOMPLET:-}" = 1 ] ||
     fail "paquet refuse ; PKLAB_PAQUET_INCOMPLET=1 pour un essai non publiable"
   NAME=PKLab-macos-arm64-INCOMPLET.zip
+  LABEL='
+  <key>CFBundleDisplayName</key>
+  <string>PKLab (essai incomplet)</string>'
 fi
 OUT="${OUT:-$WORK/$NAME}"
 [ -z "$missing" ] || [ "$(basename "$OUT")" != PKLab-macos-arm64.zip ] ||
@@ -68,6 +74,11 @@ mkdir -p "$APP/Contents/MacOS" "$RES"
 "$TARGET/release/pklab-livraison" ressources "$SRC" "$RES"
 [ -z "${PKLAB_SOCIAL_ENDPOINT_FILE:-}" ] ||
   cp "$PKLAB_SOCIAL_ENDPOINT_FILE" "$RES/social_endpoint.txt"
+if [ -n "$missing" ]; then
+  rm -rf -- "$RES/boxart" "$RES/data/fonds" "$RES/data/hd" "$RES/data/snaps" "$RES/data/sprites"
+  [ ! -d "$RES/data/ui" ] || find "$RES/data/ui" -mindepth 1 -maxdepth 1 ! -name balls -exec rm -rf -- {} +
+  printf 'Paquet d essai sans les images privees.%s\n' "$missing" >"$RES/PAQUET_INCOMPLET.txt"
+fi
 [ -z "$(cd "$RES" && LC_ALL=C find . -name '*[! -~]*')" ] ||
   fail "nom de ressource non ASCII : la mise a jour le refuserait"
 
@@ -95,7 +106,7 @@ cat >"$APP/Contents/Info.plist" <<EOF
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key>
-  <string>fr</string>
+  <string>fr</string>$LABEL
   <key>CFBundleExecutable</key>
   <string>PKLab</string>
   <key>CFBundleIconFile</key>
