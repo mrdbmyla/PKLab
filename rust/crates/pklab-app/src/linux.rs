@@ -114,6 +114,28 @@ pub mod dialogs {
         }
     }
 
+    fn pattern(ext: &str) -> String {
+        if ext == "*" {
+            return "*".into();
+        }
+        let mut glob = String::from("*.");
+        for ch in ext.chars() {
+            if ch.is_ascii_alphabetic() {
+                glob.extend(['[', ch.to_ascii_lowercase(), ch.to_ascii_uppercase(), ']']);
+            } else {
+                glob.push(ch);
+            }
+        }
+        glob
+    }
+
+    #[test]
+    fn filters_accept_mixed_case_roms_and_extensionless_saves() {
+        assert_eq!(pattern("nds"), "*.[nN][dD][sS]");
+        assert_eq!(pattern("3DS"), "*.3[dD][sS]");
+        assert_eq!(pattern("*"), "*");
+    }
+
     fn pick(
         window: &Window,
         ask: &Ask,
@@ -139,8 +161,7 @@ pub mod dialogs {
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(label));
             for ext in exts {
-                filter.add_pattern(&format!("*.{ext}"));
-                filter.add_pattern(&format!("*.{}", ext.to_uppercase()));
+                filter.add_pattern(&pattern(ext));
             }
             dialog.add_filter(filter);
         }
