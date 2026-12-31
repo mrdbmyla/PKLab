@@ -2,14 +2,18 @@ set -euo pipefail
 test "$(uname -m)" = arm64
 export PKLAB_PORT=8732 PKLAB_SILENT=1
 export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
-export PKLAB_RES_DIR="$GITHUB_WORKSPACE"
+if [ "$#" -eq 0 ]; then
+  export PKLAB_RES_DIR="$GITHUB_WORKSPACE"
+else
+  unset PKLAB_RES_DIR
+fi
 export PKLAB_SOCIAL_CONFIG="$PKLAB_TEST_DATA_DIR/profile.json"
 url=http://localhost:8732/pklab.html
 if lsof -nP -iTCP:8732 -sTCP:LISTEN; then
   echo "::error::Test port is occupied"
   exit 1
 fi
-target/debug/PKLab >"$PKLAB_TEST_DATA_DIR/app.log" 2>&1 &
+"${1:-target/debug/PKLab}" >"$PKLAB_TEST_DATA_DIR/app.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for attempt in {1..60}; do
