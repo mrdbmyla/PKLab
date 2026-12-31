@@ -1,6 +1,6 @@
 use crate::app::App;
 use crate::library::title_id;
-use crate::live::AZAHAR;
+use crate::live::azahar_installed;
 use crate::py;
 use pklab_save::bw2_coop_state::recover_state;
 use pklab_save::melonds_states;
@@ -24,19 +24,39 @@ pub fn azahar_save(app: &App, id: u64) -> PathBuf {
     path
 }
 
+#[cfg(test)]
+#[test]
+fn mac_external_install_never_waits_for_an_appimage() {
+    let missing = mac_azahar_status(false);
+    assert_eq!(missing["state"], "error");
+    assert!(missing["error"].as_str().unwrap().contains("Azahar.app"));
+    assert_eq!(mac_azahar_status(true)["installed"], true);
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mac_azahar_status(installed: bool) -> Value {
+    let error = (!installed).then_some("Place Azahar.app dans Applications puis réessaie.");
+    json!({"state": if installed { "done" } else { "error" }, "installed": installed, "error": error, "done": 0, "total": 0})
+}
+
 pub fn azahar_status(app: &App) -> Value {
-    let total = if cfg!(windows) {
-        69_427_557
-    } else {
-        103_684_600
-    };
-    json!({
-        "state": "idle",
-        "done": 0,
-        "total": total,
-        "error": null,
-        "installed": app.paths.azahar().join(AZAHAR).is_file(),
-    })
+    #[cfg(target_os = "macos")]
+    return mac_azahar_status(azahar_installed(app));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let total = if cfg!(windows) {
+            69_427_557
+        } else {
+            103_684_600
+        };
+        json!({
+            "state": "idle",
+            "done": 0,
+            "total": total,
+            "error": null,
+            "installed": azahar_installed(app),
+        })
+    }
 }
 
 pub fn battery(app: &App, engine: &str, rom: &str) -> Option<PathBuf> {
