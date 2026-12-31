@@ -25,6 +25,15 @@ def main():
         assert page.evaluate("window.__zoomMessages.slice(-2)") == ["pklab:zoom:1.1", "pklab:zoom:1.2"]
         page.keyboard.press("Control+0")
         assert page.evaluate("window.__zoomMessages.at(-1)") == "pklab:zoom:1"
+
+        def layout_key(key, code):
+            return page.evaluate("""args => dispatchEvent(new KeyboardEvent('keydown',
+                {...args, ctrlKey: true, cancelable: true}))""", {"key": key, "code": code})
+
+        assert not layout_key("-", "Digit6")
+        assert page.evaluate("window.__zoomMessages.at(-1)") == "pklab:zoom:0.9"
+        assert not layout_key("+", "BracketRight")
+        assert page.evaluate("window.__zoomMessages.at(-1)") == "pklab:zoom:1"
         for _ in range(15):
             page.keyboard.press("Control+Equal")
         assert page.evaluate("window.__zoomMessages.at(-1)") == "pklab:zoom:2"

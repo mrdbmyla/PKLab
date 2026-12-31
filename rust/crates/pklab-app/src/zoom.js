@@ -18,10 +18,10 @@
   };
   addEventListener('keydown', event => {
     if (!event.ctrlKey) return;
-    if (event.code === 'Equal' || event.code === 'NumpadAdd') {
+    if (event.key === '+' || event.code === 'Equal' || event.code === 'NumpadAdd') {
       event.preventDefault();
       set(scale + 0.1);
-    } else if (event.code === 'Minus' || event.code === 'NumpadSubtract') {
+    } else if (event.key === '-' || event.code === 'Minus' || event.code === 'NumpadSubtract') {
       event.preventDefault();
       set(scale - 0.1);
     } else if (event.code === 'Digit0' || event.code === 'Numpad0') {
