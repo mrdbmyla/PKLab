@@ -32,6 +32,8 @@ pub enum Wish {
     #[cfg(not(windows))]
     Attract,
     Reload,
+    #[cfg(target_os = "macos")]
+    AskToClose,
     Close,
 }
 
@@ -223,6 +225,8 @@ fn grant(window: &Window, app: &App, wish: Wish) -> bool {
         }
         Wish::Zoom(_) => {}
         Wish::Arrange | Wish::Reload => {}
+        #[cfg(target_os = "macos")]
+        Wish::AskToClose => return may_leave(window, app),
         Wish::Close => return true,
     }
     false
@@ -328,6 +332,8 @@ pub fn run(
 ) -> Result<(), String> {
     let events = EventLoopBuilder::<Wish>::with_user_event().build();
     let window = frame(&events, app)?;
+    #[cfg(target_os = "macos")]
+    let _menu = crate::mac::menu(events.create_proxy()).map_err(|error| error.to_string())?;
     #[cfg(not(windows))]
     stage.set_window_focus(window.is_focused());
     #[cfg(target_os = "linux")]

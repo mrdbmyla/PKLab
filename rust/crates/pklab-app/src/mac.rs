@@ -1,6 +1,52 @@
 use crate::stage::Area;
 use tao::keyboard::KeyCode;
 
+fn asks_to_leave(id: &str) -> bool {
+    matches!(id, "close" | "quit")
+}
+
+#[cfg(target_os = "macos")]
+pub fn menu(
+    proxy: tao::event_loop::EventLoopProxy<crate::window::Wish>,
+) -> muda::Result<muda::Menu> {
+    use muda::accelerator::{Accelerator, Code, CMD_OR_CTRL};
+    use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem as Item, Submenu};
+    let action = |id: &str, title: &str, key| {
+        MenuItem::with_id(id, title, true, Some(Accelerator::new(CMD_OR_CTRL, key)))
+    };
+    let app = Submenu::with_items(
+        "PKLab",
+        true,
+        &[
+            &Item::hide(None),
+            &Item::separator(),
+            &action("quit", "Quitter PKLab", Code::KeyQ),
+        ],
+    )?;
+    let file = Submenu::with_items("Fichier", true, &[&action("close", "Fermer", Code::KeyW)])?;
+    let edit = Submenu::with_items(
+        "Édition",
+        true,
+        &[
+            &Item::undo(None),
+            &Item::redo(None),
+            &Item::separator(),
+            &Item::cut(None),
+            &Item::copy(None),
+            &Item::paste(None),
+            &Item::select_all(None),
+        ],
+    )?;
+    let menu = Menu::with_items(&[&app, &file, &edit])?;
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event| {
+        if asks_to_leave(event.id.as_ref()) {
+            let _ = proxy.send_event(crate::window::Wish::AskToClose);
+        }
+    })));
+    menu.init_for_nsapp();
+    Ok(menu)
+}
+
 fn code(key: KeyCode) -> Option<u16> {
     use KeyCode::*;
     let rows: &[(u16, &[KeyCode])] = &[
@@ -360,6 +406,13 @@ mod canvas {
 mod tests {
     use super::*;
     use tao::keyboard::KeyCode::*;
+
+    #[test]
+    fn both_close_commands_ask_before_leaving_the_game() {
+        assert!(asks_to_leave("close"));
+        assert!(asks_to_leave("quit"));
+        assert!(!asks_to_leave("copy"));
+    }
 
     #[test]
     fn virtual_keys_match_the_settings_page() {
