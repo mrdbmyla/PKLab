@@ -6,84 +6,92 @@
 
 English / [Français](.github/README-fr.md) / [Español](.github/README-es.md)
 
-PKLab is a companion app for Pokémon games (Gen 2 to 7: Game Boy Color, GBA, DS and 3DS) played on an emulator. It reads your party and the opponent live from the emulator's memory and shows weaknesses, stats and moves. It also includes a randomizer, a save editor and a shiny odds tool (Gen 2 to 7), and a game speed slider.
+PKLab is a companion app for Pokémon games (Gen 2 to 7: Game Boy Color, GBA, DS and 3DS). It runs your game itself, with built-in emulation, and shows your party, the opponent, weaknesses, stats and moves live. It also includes co-op, a randomizer with a Hardcore mode, a save editor, a save repairer, a shiny odds tool and a game speed control. PKLab is written in Rust.
 
-Download: [Releases](https://github.com/mrdbmyla/PKLab/releases) → `PKLab.exe` (no installation needed). ROMs are not included.
+Download: [PKLab for Windows](https://github.com/mrdbmyla/PKLab/releases/latest) → `PKLab.exe` (no installation, no separate emulator). ROMs are not included. On Linux, the latest AppImage is [version 1.0.6](https://github.com/mrdbmyla/PKLab/releases/tag/v1.0.6), which is older and still uses external emulators.
 
 ## Screenshots
 
-<img src=".github/screenshots/in-game.png" alt="Live battle: your team, the opponent, weaknesses and cheats next to the game" width="100%"><br>Live battle: your team, the opponent, weaknesses and cheats next to the game
+<img src="docs/assets/captures-rust/pasted-image-7.jpg" alt="Live battle: your team, the opponent, weaknesses and cheats around the game" width="100%"><br>Live battle: your team, the opponent, weaknesses and cheats around the game
 
 | | | |
 |---|---|---|
-| <img src=".github/screenshots/battle-history.png" alt="Battle history" width="100%"><br>Battle history | <img src=".github/screenshots/library.png" alt="Game library" width="100%"><br>Game library | <img src=".github/screenshots/map.png" alt="Area map and encounters" width="100%"><br>Area map and encounters |
-| <img src=".github/screenshots/info-sheet.png" alt="Pokémon info sheet" width="100%"><br>Pokémon info sheet | <img src=".github/screenshots/cheats.png" alt="Cheats" width="100%"><br>Cheats | <img src=".github/screenshots/randomizer.png" alt="Randomizer" width="100%"><br>Randomizer |
-| <img src=".github/screenshots/save-editor.png" alt="Save editor" width="100%"><br>Save editor | <img src=".github/screenshots/save-editor-pokedex.png" alt="Save editor: Pokédex" width="100%"><br>Save editor: Pokédex | <img src=".github/screenshots/shiny-odds.png" alt="Shiny odds" width="100%"><br>Shiny odds |
+| <img src="docs/assets/captures-rust/pasted-image-10.jpg" alt="Battle history" width="100%"><br>Battle history | <img src="docs/assets/captures-rust/pasted-image-8.jpg" alt="Area map and encounters" width="100%"><br>Area map and encounters | <img src="docs/assets/captures-rust/pasted-image-9.jpg" alt="Pokémon info sheet" width="100%"><br>Pokémon info sheet |
+| <img src="docs/assets/captures-rust/pasted-image-2.jpg" alt="Randomizer &amp; Hardcore" width="100%"><br>Randomizer & Hardcore | <img src="docs/assets/captures-rust/pasted-image-3.jpg" alt="Shiny odds" width="100%"><br>Shiny odds | <img src="docs/assets/captures-rust/pasted-image-5.jpg" alt="Save repairer" width="100%"><br>Save repairer |
+| <img src="docs/assets/captures-rust/pasted-image-11.jpg" alt="Controls and screens" width="100%"><br>Controls and screens |  |  |
 
 ## License
 
-This repository contains the exact source code used to build `PKLab.exe`. Anyone can check what the program does (no malware, no telemetry, and the only data sent is listed below).
+This repository contains the source code of PKLab. Anyone can check what the program does (no malware, no telemetry, and the only data sent is listed below).
 PKLab is free software: © 2026 Mourad, released under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)). You may use, study, modify and share it; any version you distribute, modified or not, must also be under GPL-3.0 with its source code. Game and Pokémon images and names belong to Nintendo / The Pokémon Company and are not covered by this license.
 
 What the program does, in short:
 - local server on `127.0.0.1:8731` only (not reachable from the network);
-- reads the memory of mGBA / melonDS (`pymem`) to show your party;
-- 3DS: talks to the Azahar emulator through its local RPC interface (UDP port 45987 on this PC, `app/azahar_reader.py`); for Sun / Moon / Ultra Sun / Ultra Moon cheats it also writes into the Azahar process memory (Windows `WriteProcessMemory`). Azahar itself listens on all network interfaces, so Windows may ask for network access the first time: you can refuse, PKLab only needs the local connection;
+- runs the games inside PKLab with built-in cores, and reads the game's memory there to show your party. No external emulator is started or downloaded;
+- if Discord is open, shows there that you are using PKLab, with a link to its site and nothing about your game;
 - Internet downloads (nothing about you is sent):
-  - this repository's GitHub API, for updates (`app/updater.py`); downloaded files are checked by their sha256;
-  - `raw.githubusercontent.com/pret/…`: public map data (`app/gen3_maps.py`, `app/gen4_maps.py`), cached locally;
+  - this repository's GitHub API, for updates (`rust/crates/pklab-update`); downloaded files are checked by their sha256;
+  - `raw.githubusercontent.com/pret/…`: public map data (`rust/crates/pklab-live`), cached locally;
   - `raw.githubusercontent.com/PokeAPI/sprites`: fallback Pokémon images;
-  - `github.com/azahar-emu/azahar/releases`: the official Azahar 2126.2 for Windows, downloaded only the first time you start a 3DS game, and checked by its sha256 (`app/azahar_setup.py`);
-  - Google Fonts: the interface font;
 - Friends, messages and co-op (optional, off until you choose a nickname in the Friends panel):
-  - PKLab then creates a random identity on this PC and registers it with the PKLab relay (`https://social.pklab.fr`, `app/social_client.py`, server code in `app/social_relay.py`). No e-mail, no password, no external account;
+  - PKLab then creates a random identity on this PC and registers it with the PKLab relay (`https://social.pklab.fr`, `rust/crates/pklab-net`, server code in `rust/crates/pklab-relay`). No e-mail, no password, no external account;
   - sent to the relay: your nickname, the game you are playing, the messages you write, friend requests, blocks and reports; your party only if you turn on team sharing; your progress (captures, shinies, trainers, badges, Nuzlocke counts) only if you turn on progress sharing for friends or the community;
   - during co-op or Soul Link: positions, dialogues, battle updates and the Pokémon you trade go to your partners, directly between PCs when possible (your IP address is then visible to them; PKLab asks `stun.cloudflare.com` for your public address), otherwise through the relay. Save files stay on your PC;
   - the relay deletes chat messages and reports after 180 days and forgets your game and party after 24 hours of inactivity;
   - "Delete my Friends account" in the Friends panel erases your profile, friends, messages, progress and co-op sessions from the relay, and the identity file on your PC;
+- error reports (optional, off by default): sent to the PKLab relay only if you turn them on, and they need a Friends profile;
 - no telemetry, no advertising, no data sold.
 
 ## Contents
 
 | Path | Role |
 |---|---|
-| `app/app.py` | read loop, local HTTP server, window (pywebview) |
-| `app/nds_reader.py`, `app/games.py` | reading DS games (Gen 4/5) in melonDS |
-| `mgba_gen2_bridge.lua` | script run inside mGBA for GBC games (Gen 2: Gold, Silver, Crystal) |
-| `mgba_gen3_bridge.lua` | script run inside mGBA for GBA games (Gen 3) |
-| `app/azahar_reader.py`, `app/azahar_setup.py` | reading 3DS games (Gen 6/7) in Azahar, and downloading Azahar |
-| `app/ctr_rom.py`, `app/ctr_maps.py` | reading 3DS ROM files (areas, encounters, region maps) |
-| `app/engine.py` | Pokémon decoding and weakness calculation |
-| `app/randomizer*.py`, `app/save_editor.py`, `app/save_gen2.py`, `app/save_gen6.py`, `app/save_gen7.py`, `app/memecrypto.py`, `app/shiny_patch.py` | tools |
-| `app/updater.py` | updates |
-| `app/rom_finder.py` | finds ROMs on the PC (reads only the file header) |
+| `rust/crates/pklab-app` | window, local HTTP server, library, tools |
+| `rust/crates/pklab-play` | runs a game: session, speed, quick saves, Shiny Hunt ×4 |
+| `rust/crates/pklab-emu` | common layer over the emulation cores |
+| `rust/crates/pklab-live` | reads the running game: party, battles, maps, encounters |
+| `rust/crates/pklab-coop` | co-op: partners on the map, dialogues, trades |
+| `rust/crates/pklab-net` | Friends, messages and direct links between PCs |
+| `rust/crates/pklab-relay` | relay server |
+| `rust/crates/pklab-rom` | randomizer, Hardcore mode, shiny odds, ROM search |
+| `rust/crates/pklab-save` | save editor and save repairer |
+| `rust/crates/pklab-update` | updates and packaging of the exe |
+| `rust/crates/pklab-data`, `rust/crates/pklab-wire` | shared data and formats |
+| `rust/vendor/` | emulation cores, modified for PKLab (see each `MODIFICATIONS.md`) |
 | `pklab.html`, `data/` | interface and data |
-| `app/PKLab.spec` | PyInstaller recipe |
+| `app/`, `mgba_gen2_bridge.lua`, `mgba_gen3_bridge.lua` | previous Python version, kept as a reference and for its tests |
+| `docs/` | website |
 
-## Building the exe yourself (for verification)
+## Building the exe yourself
 
-Requirements: Windows, Python 3.11, PyInstaller 6.
-
-```bash
-pip install -r app/requirements.txt pyinstaller
-```
-
-The following are **not** in this repository and must be added by hand before building:
-- `app/mgba_bundle/mGBA.exe`: official [mGBA 0.11](https://mgba.io/downloads.html) for Windows (MPL-2.0 license, [source code](https://github.com/mgba-emu/mgba));
-- `app/melonds_bundle/melonDS.exe`: official [melonDS 1.1](https://melonds.kuribo64.net/downloads.php) for Windows (GPL-3.0 license, [source code](https://github.com/melonDS-emu/melonDS));
-- Azahar (3DS) is **not** inside `PKLab.exe`: it is downloaded by PKLab itself (see above), [official release](https://github.com/azahar-emu/azahar/releases) (GPL-2.0 license, [source code](https://github.com/azahar-emu/azahar));
-- `boxart/` and `data/sprites/`: game and Pokémon images (property of Nintendo / The Pokémon Company, not redistributed here and not covered by the GPL).
-
-Then:
+Requirements: Windows, Rust 1.100.1 (`x86_64-pc-windows-gnu`), and a MinGW-w64 toolchain with CMake in the `PATH`.
 
 ```bash
-cd app
-pyinstaller PKLab.spec --noconfirm
+cd rust
+cargo build --release --locked -p pklab-app -p pklab-update
 ```
 
-The exe is created in `app/dist/PKLab.exe`.
+This gives `rust/target/release/PKLab.exe`, which does not contain the interface and data yet. To run it as is, set `PKLAB_RES_DIR` to the root of the repository.
 
-The emulators shipped inside `PKLab.exe` are the official, unmodified releases of the projects above; their source code is available at the links given.
+To make a single file, `pklab-livraison` adds the resources to it. `WebView2Loader.dll` (x64) comes out of the build, in the `webview2-com-sys` folder:
+
+```bash
+target/release/pklab-livraison exe target/release/PKLab.exe <WebView2Loader.dll> .. 1.1.0 PKLab-packed.exe
+```
+
+The game and Pokémon images (`boxart/`, `data/sprites/` and others) are **not** in this repository: they belong to Nintendo / The Pokémon Company and are not covered by the GPL. Without them, a build has missing pictures and is not identical to the published `PKLab.exe`.
+
+To run the tests: `cargo test --locked -- --test-threads=1` in `rust/`.
+
+## Emulation cores
+
+| Consoles | Core | License |
+|---|---|---|
+| Game Boy Color, GBA | [rgba](https://github.com/portlandhodl/rgba), based on [mGBA](https://mgba.io) | MPL-2.0 |
+| Nintendo DS | [dust](https://github.com/kelpsyberry/dust) | GPL-3.0 |
+| Nintendo 3DS | [zakuro](https://github.com/fearkov/zakuro) | MIT |
+
+Their modified source code is in `rust/vendor/`.
 
 ## Credits
 
