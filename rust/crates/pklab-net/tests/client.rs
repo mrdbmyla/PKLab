@@ -589,6 +589,44 @@ fn menu_team_sends_team_links_to_relay() {
     assert!(matches!(refused, Err(Error::Refused(_))));
 }
 
+struct Pair(Mutex<&'static str>);
+
+impl Broker for Pair {
+    fn me(&self) -> String {
+        "A".into()
+    }
+
+    fn soul(&self, _: &str, _: &str, _: Value, _: Option<Dict>) -> Result<Dict> {
+        let pair = Dict::new()
+            .with("area", "starter")
+            .with("status", *lock(&self.0))
+            .with("players", Dict::new().with("A", Dict::new()));
+        Ok(Dict::new()
+            .with("ready", vec!["A", "B"])
+            .with("started", true)
+            .with("pairs", vec![pair]))
+    }
+}
+
+#[test]
+fn a_loss_is_told_when_the_player_already_saw_the_pair_alive() {
+    let nothing = &Value::Null;
+    for (seen, told) in [("linked", 1), ("lost", 0)] {
+        let pair = Arc::new(Pair(Mutex::new(seen)));
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../data");
+        let lang = Lang::load(&data, "fr").unwrap();
+        let team = Arc::new(Team(vec![], Mutex::default()));
+        let link = SoulLink::new(pair.clone(), team, "S", lang);
+        link.menu("state", nothing, nothing).unwrap();
+        *lock(&pair.0) = "lost";
+        let state = Dict::new()
+            .with("soulReady", vec!["A", "B"])
+            .with("soulStarted", true);
+        link.pulse(&state).unwrap();
+        assert_eq!(link.take_notices().len(), told, "{seen}");
+    }
+}
+
 struct Squad(Vec<Own>, Chart);
 
 struct Law(&'static str);
