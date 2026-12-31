@@ -1636,9 +1636,12 @@ if (PKLAB_MAC) {
     #aboutBtn { padding: 5px 14px; font-size: 13px; }
     .pk-page { position: fixed; inset: 0; z-index: 2400; display: flex; background: var(--bg); }
     .pk-page[hidden] { display: none; }
-    #seAskModal { position: fixed; inset: 0; z-index: 2600; background: rgba(0, 0, 0, .62); display: flex;
-        align-items: center; justify-content: center; padding: 24px; }
+    #seAskModal { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, .62); display: flex;
+        align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; width: 100%; height: 100%;
+        max-width: none; max-height: none; margin: 0; border: 0; color: var(--text); }
     #seAskModal[hidden] { display: none; }
+    #seAskModal::backdrop { background: transparent; }
+    #seAskModal :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     #seAskModal .tm-card { --c: var(--accent); width: min(720px, 100%); }
     #seAskModal.danger .tm-card { --c: var(--bad, #e8455a); }
     .sa-body { padding: 16px 22px 8px; overflow: auto; min-height: 0; color: var(--text); font-size: 13.5px; line-height: 1.5; }
@@ -3960,8 +3963,23 @@ shiny4Slots.addEventListener("click", async e => {
     const b = e.target.closest(".s4-slot");
     if (!b || shiny4Busy) return;
     const i = Number(b.dataset.i);
-    if (!confirm(tr("Garder la partie de la fenêtre") + " " + (i + 1) + " " + tr("et fermer les 3 autres ?"))) return;
+    const wasShiny = b.classList.contains("shiny");
     shiny4Busy = true;
+    shiny4Refresh.invalidate();
+    let keep = await pklabConfirm(tr("Garder la partie de la fenêtre") + " " + (i + 1) + " " + tr("et fermer les 3 autres ?"),
+        "Garder cette partie");
+    if (keep) {
+        let now = null;
+        try { now = await (await fetch("/api/shiny4-status")).json(); } catch (error) {}
+        const slot = now?.active ? now.slots?.[i] : null;
+        keep = !!slot && !slot.dead && (!wasShiny || !!slot.shiny);
+        if (!keep) alert(tr("La situation a changé : rien n'a été fait."));
+    }
+    if (!keep) {
+        shiny4Busy = false;
+        shiny4Refresh();
+        return;
+    }
     const d = await shiny4Post("/api/shiny4-keep", { i });
     shiny4Busy = false;
     if (!d.ok) alert(tr(d.error || "Impossible de garder cette partie"));
@@ -6683,12 +6701,19 @@ document.getElementById("saveToggle").addEventListener("click", () => {
     if (saveDock.classList.toggle("expanded")) seRefreshList();
 });
 seRefresh.addEventListener("click", seRefreshList);
-saveFile.addEventListener("change", () => {
-    if (seData && seIsDirty() && !confirm(tr("Annuler les modifications en cours ?"))) {
-        saveFile.value = sePath;
-        return;
+function seDiscardChanges() {
+    return pklabConfirm(tr("Annuler les modifications en cours ?"), "Abandonner les changements");
+}
+saveFile.addEventListener("change", async () => {
+    const wanted = saveFile.value;
+    if (seData && seIsDirty()) {
+        const from = sePath;
+        saveFile.value = from;
+        if (!await seDiscardChanges() || sePath !== from
+                || ![...saveFile.options].some(option => option.value === wanted)) return;
+        saveFile.value = wanted;
     }
-    seOpen(saveFile.value);
+    seOpen(wanted);
 });
 document.getElementById("seReveal").addEventListener("click", async () => {
     if (!saveFile.value) return;
@@ -6714,7 +6739,8 @@ document.getElementById("savePick").addEventListener("click", async () => {
         const d = await (await fetch("/api/save-pick", { method: "POST" })).json();
         if (!d.ok && d.error) throw new Error(tr(d.error));
         if (!d.ok) return;
-        if (d.path !== sePath && seData && seIsDirty() && !confirm(tr("Annuler les modifications en cours ?"))) return;
+        const from = sePath;
+        if (d.path !== sePath && seData && seIsDirty() && (!await seDiscardChanges() || sePath !== from)) return;
         await seLoadList(d.path);
         if (d.path !== sePath || !seData) await seOpen(saveFile.value);
     } catch (error) {
@@ -6731,36 +6757,92 @@ document.getElementById("seCancel").addEventListener("click", () => {
     seHint.textContent = tr("Modifications annulées.");
 });
 
-function seAsk(title, html, okLabel, danger) {
+function seAsk(title, html, okLabel, danger, cancelLabel) {
     let modal = document.getElementById("seAskModal");
     if (!modal) {
-        modal = document.createElement("div");
+        modal = document.createElement("dialog");
         modal.id = "seAskModal";
         modal.hidden = true;
-        modal.innerHTML = `<div class="tm-card" role="dialog" aria-modal="true"><div class="tm-head"><b class="tm-title"></b>
-            <button type="button" class="tm-close" aria-label="×">×</button></div><div class="sa-body"></div>
+        modal.setAttribute("role", "alertdialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-labelledby", "saTitle");
+        modal.setAttribute("aria-describedby", "saBody");
+        modal.innerHTML = `<div class="tm-card"><div class="tm-head"><b class="tm-title" id="saTitle"></b>
+            <button type="button" class="tm-close" aria-label="✕">✕</button></div><div class="sa-body" id="saBody"></div>
             <div class="sa-actions"><button type="button" class="rando-small-btn sa-no"></button><button type="button" class="sa-ok" id="saOk"></button></div></div>`;
         document.body.appendChild(modal);
     }
+    if (modal.open) return Promise.resolve(false);
+    const opener = document.activeElement;
+    const ok = modal.querySelector(".sa-ok"), no = modal.querySelector(".sa-no"), cross = modal.querySelector(".tm-close");
     modal.classList.toggle("danger", !!danger);
     modal.querySelector(".tm-title").textContent = title;
     modal.querySelector(".sa-body").innerHTML = html;
-    modal.querySelector(".sa-ok").textContent = okLabel;
-    modal.querySelector(".sa-no").textContent = tr("Revenir");
+    ok.textContent = okLabel;
+    no.textContent = cancelLabel || tr("Revenir");
     modal.hidden = false;
+    modal.showModal();
     modal.querySelector(".sa-body").scrollTop = 0;
+    (modal.querySelector(".sa-body input:checked") || no).focus();
+    window.dispatchEvent(new Event("resize"));
     return new Promise(resolve => {
+        let settled = false;
         const done = v => {
+            if (settled) return;
+            settled = true;
+            document.removeEventListener("keydown", keys, true);
+            ok.onclick = no.onclick = cross.onclick = modal.oncancel = modal.onclose = null;
             modal.hidden = true;
-            modal.querySelector(".sa-ok").onclick = modal.querySelector(".sa-no").onclick = modal.querySelector(".tm-close").onclick = null;
-            document.removeEventListener("keydown", esc, true);
+            if (modal.open) modal.close();
+            if (opener && opener.isConnected) opener.focus();
+            window.dispatchEvent(new Event("resize"));
             resolve(v);
         };
-        const esc = e => { if (e.key === "Escape") { e.stopPropagation(); done(false); } };
-        document.addEventListener("keydown", esc, true);
-        modal.querySelector(".sa-ok").onclick = () => done(true);
-        modal.querySelector(".sa-no").onclick = modal.querySelector(".tm-close").onclick = () => done(false);
+        const keys = e => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+                e.preventDefault();
+                done(false);
+            } else if (e.key === "Tab") {
+                e.preventDefault();
+                const items = [...modal.querySelectorAll("button, input")], at = items.indexOf(document.activeElement);
+                items[(at + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
+            } else if (e.key === "Enter" && e.target.type === "radio") {
+                e.preventDefault();
+                done(true);
+            }
+        };
+        document.addEventListener("keydown", keys, true);
+        ok.onclick = () => done(true);
+        no.onclick = cross.onclick = () => done(false);
+        modal.oncancel = e => { e.preventDefault(); done(false); };
+        modal.onclose = () => { if (!modal.open) done(false); };
     });
+}
+
+function pklabConfirm(message, okLabel) {
+    const text = document.createElement("p");
+    text.textContent = message;
+    return seAsk(tr(okLabel), text.outerHTML, tr(okLabel), true);
+}
+
+async function pklabChoose(question, choices, okLabel) {
+    const box = document.createElement("div");
+    box.setAttribute("role", "radiogroup");
+    box.setAttribute("aria-label", question);
+    box.appendChild(document.createElement("p")).textContent = question;
+    choices.forEach(([value, label], i) => {
+        const row = box.appendChild(document.createElement("label"));
+        row.className = "sr-fix";
+        const radio = row.appendChild(document.createElement("input"));
+        radio.type = "radio";
+        radio.name = "saChoice";
+        radio.value = value;
+        radio.toggleAttribute("checked", i === 0);
+        row.appendChild(document.createElement("span")).textContent = label;
+    });
+    if (!await seAsk(tr(okLabel), box.outerHTML, tr(okLabel), true)) return null;
+    return document.querySelector("#seAskModal input[name=saChoice]:checked")?.value ?? null;
 }
 
 function seChangeList() {
@@ -7055,26 +7137,8 @@ function repairLock(busy) {
     repairGo.disabled = repairCopies.disabled = repairLength.disabled = busy || !repairFile.value;
 }
 
-async function repairConfirm(title, html, okLabel) {
-    const opener = document.activeElement;
-    const answer = seAsk(title, html, okLabel, true);
-    const modal = document.getElementById("seAskModal"), card = modal.querySelector(".tm-card");
-    const trap = e => {
-        if (e.key !== "Tab") return;
-        const items = [...modal.querySelectorAll("button")], at = items.indexOf(document.activeElement);
-        e.preventDefault();
-        e.stopPropagation();
-        items[(at + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
-    };
-    modal.addEventListener("keydown", trap);
-    card.setAttribute("aria-label", title);
-    modal.querySelector(".sa-no").textContent = tr("Annuler");
-    modal.querySelector(".sa-no").focus();
-    const yes = await answer;
-    modal.removeEventListener("keydown", trap);
-    card.removeAttribute("aria-label");
-    if (opener && opener.isConnected) opener.focus();
-    return yes;
+function repairConfirm(title, html, okLabel) {
+    return seAsk(title, html, okLabel, true, tr("Annuler"));
 }
 
 function repairSize(bytes) {
