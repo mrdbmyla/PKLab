@@ -814,6 +814,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(base);
     }
 
+    #[cfg(windows)]
     fn hold(path: &Path) -> std::fs::File {
         use std::os::windows::fs::OpenOptionsExt;
         std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(path).unwrap()
@@ -922,9 +923,12 @@ mod tests {
         let main = here.join("savedata").join("0000000000055E00").join("main");
         assert_eq!(moved("C:/games/ctr/user/savedata/0000000000055E00/main"), Some(main.clone()));
         assert_eq!(moved(r"D:\other\user\savedata\0000000000055E00\main"), Some(main));
-        for wrong in ["C:/Windows/system.ini", "C:/games/ctr/user/other", "C:/games/ctr/user/savedata/../../x", r"D:\user\savedata\..\..\..\x", "C:/games/ctr/user", "user/savedata/C:/x", ""] {
+        for wrong in ["C:/Windows/system.ini", "C:/games/ctr/user/other", "C:/games/ctr/user/savedata/../../x", r"D:\user\savedata\..\..\..\x", "C:/games/ctr/user", ""] {
             assert_eq!(moved(wrong), None, "{wrong}");
         }
+        // elsewhere C: is a folder like any other, below this run's
+        let drive = moved("user/savedata/C:/x");
+        assert_eq!(drive, (!cfg!(windows)).then(|| here.join("savedata/C:/x")));
     }
 
     #[test]
