@@ -12,13 +12,17 @@ use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const MAC_NAME: &str = "PKLab-macos-arm64.zip";
+pub const MAC_NAME: &str = "PKLab-macos.zip";
 pub const BUNDLE_ID: &str = "io.github.mrdbmyla.pklab";
 const ROOT: &str = "PKLab.app";
 const PROGRAM: &str = "PKLab.app/Contents/MacOS/PKLab";
 const INFO: &str = "PKLab.app/Contents/Info.plist";
 const PAGE: &str = "PKLab.app/Contents/Resources/pklab.html";
-const MACHO_ARM64: [u8; 8] = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01];
+const LIBRARY: &str = "PKLab.app/Contents/Frameworks/libMoltenVK.dylib";
+const FAT: u32 = 0xcafe_babe;
+const MACHO: u32 = 0xfeed_facf;
+const ARM64: u32 = 0x0100_000c;
+const X86_64: u32 = 0x0100_0007;
 const DOWNLOAD: &str = "_maj_mac.zip";
 const MAX_ENTRIES: usize = 20_000;
 const KIND: u32 = 0o170000;
@@ -69,6 +73,29 @@ fn tag<'a>(plist: &'a str, key: &str) -> Option<&'a str> {
     Some(rest.split_once("</string>")?.0)
 }
 
+fn cpus(data: &[u8]) -> Option<Vec<u32>> {
+    let word = |at: usize| Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?));
+    if word(0)? != FAT {
+        return None;
+    }
+    (0..word(4)?.min(8) as usize)
+        .map(|index| {
+            let entry = 8 + 20 * index;
+            let (cpu, start, size) = (word(entry)?, word(entry + 8)?, word(entry + 12)?);
+            let slice = data.get(start as usize..)?.get(..size as usize)?;
+            let head = [MACHO.to_le_bytes(), cpu.to_le_bytes()].concat();
+            slice.starts_with(&head).then_some(cpu)
+        })
+        .collect()
+}
+
+fn universal(data: &[u8]) -> bool {
+    cpus(data).is_some_and(|mut found| {
+        found.sort_unstable();
+        found == [X86_64, ARM64]
+    })
+}
+
 fn listing(zip: &mut Zip, wanted: &str) -> Result<Vec<String>, &'static str> {
     let names: Vec<String> = zip.names().map(str::to_string).collect();
     if names.len() > MAX_ENTRIES {
@@ -101,8 +128,11 @@ fn listing(zip: &mut Zip, wanted: &str) -> Result<Vec<String>, &'static str> {
         return Err("version différente");
     }
     let program = zip.read(PROGRAM).map_err(|_| "programme absent")?;
-    if !program.starts_with(&MACHO_ARM64) || zip.mode(PROGRAM).unwrap_or(0) & 0o111 == 0 {
-        return Err("programme macOS arm64 attendu");
+    if !universal(&program) || zip.mode(PROGRAM).unwrap_or(0) & 0o111 == 0 {
+        return Err("programme macOS universel attendu (arm64 et x86_64)");
+    }
+    if zip.has(LIBRARY) && !zip.read(LIBRARY).is_ok_and(|library| universal(&library)) {
+        return Err("bibliothèque macOS universelle attendue (arm64 et x86_64)");
     }
     if !zip.has(PAGE) {
         return Err("ressources absentes");

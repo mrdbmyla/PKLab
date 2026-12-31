@@ -31,14 +31,15 @@ install_library() {
   tar -xf "$archive" -C "$STAGE/archive" \
     MoltenVK/LICENSE MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib
   mkdir -p "$app/Contents/Frameworks" "$licences"
-  lipo "$STAGE/archive/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" -thin arm64 -output "$library"
-  [ "$(lipo -archs "$library")" = arm64 ] || fail "libMoltenVK.dylib non arm64"
+  cp "$STAGE/archive/MoltenVK/MoltenVK/dynamic/dylib/macOS/libMoltenVK.dylib" "$library"
+  [ "$(lipo -archs "$library" | wc -w | tr -d ' ')" = 2 ] && lipo "$library" -verify_arch arm64 x86_64 ||
+    fail "libMoltenVK.dylib : arm64 et x86_64 attendus"
   chmod 755 "$library"
   cp "$STAGE/archive/MoltenVK/LICENSE" "$licences/MoltenVK-LICENSE.txt"
   cp "$RUST/packaging/moltenvk_tiers.txt" "$licences/MoltenVK-TIERS.txt"
   codesign --force --sign - --timestamp=none "$library"
   codesign --verify --strict "$library"
-  printf 'MoltenVK %s arm64 : %s octets\n' "$VERSION" "$(wc -c <"$library" | tr -d ' ')"
+  printf 'MoltenVK %s universelle : %s octets\n' "$VERSION" "$(wc -c <"$library" | tr -d ' ')"
 }
 
 test_program() {

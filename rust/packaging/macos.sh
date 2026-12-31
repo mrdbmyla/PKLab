@@ -5,7 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SRC="${SRC:-$ROOT}"
 TARGET="${CARGO_TARGET_DIR:-$ROOT/rust/target}"
 WORK="${WORK:-$HOME/pkbuild}"
-NAME=PKLab-macos-arm64.zip
+NAME=PKLab-macos.zip
+ARCHS="arm64 x86_64"
 BUNDLE_ID=io.github.mrdbmyla.pklab
 export MACOSX_DEPLOYMENT_TARGET=13.3
 
@@ -14,7 +15,7 @@ fail() {
   exit 1
 }
 
-[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || fail "macOS arm64 seulement"
+[ "$(uname -s)" = Darwin ] || fail "macOS seulement"
 for tool in cargo sips iconutil codesign ditto plutil lipo otool shasum; do
   command -v "$tool" >/dev/null || fail "$tool manque"
 done
@@ -52,16 +53,18 @@ if [ -n "$missing" ]; then
   printf 'RESSOURCES ABSENTES (non suivies par Git) :%s\n' "$missing" >&2
   [ "${PKLAB_PAQUET_INCOMPLET:-}" = 1 ] ||
     fail "paquet refuse ; PKLAB_PAQUET_INCOMPLET=1 pour un essai non publiable"
-  NAME=PKLab-macos-arm64-INCOMPLET.zip
+  NAME=PKLab-macos-INCOMPLET.zip
   LABEL='
   <key>CFBundleDisplayName</key>
   <string>PKLab (essai incomplet)</string>'
 fi
 OUT="${OUT:-$WORK/$NAME}"
-[ -z "$missing" ] || [ "$(basename "$OUT")" != PKLab-macos-arm64.zip ] ||
+[ -z "$missing" ] || [ "$(basename "$OUT")" != PKLab-macos.zip ] ||
   fail "un paquet incomplet ne peut pas porter le nom de l'asset de mise a jour"
 
-(cd "$ROOT/rust" && cargo build --release --locked -j "${JOBS:-4}" -p pklab-app)
+for triple in aarch64-apple-darwin x86_64-apple-darwin; do
+  (cd "$ROOT/rust" && cargo build --release --locked -j "${JOBS:-4}" -p pklab-app --target "$triple")
+done
 (cd "$ROOT/rust" && cargo build --release --locked -j "${JOBS:-4}" -p pklab-update --bin pklab-livraison)
 
 mkdir -p "$WORK" "$(dirname "$OUT")"
@@ -83,11 +86,16 @@ fi
   fail "nom de ressource non ASCII : la mise a jour le refuserait"
 
 BIN="$APP/Contents/MacOS/PKLab"
-cp "$TARGET/release/PKLab" "$BIN"
+lipo -create "$TARGET/aarch64-apple-darwin/release/PKLab" "$TARGET/x86_64-apple-darwin/release/PKLab" -output "$BIN"
 chmod 755 "$BIN"
-[ "$(lipo -archs "$BIN")" = arm64 ] || fail "programme non arm64"
-foreign=$(otool -L "$BIN" | tail -n +2 | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/)' || true)
-[ -z "$foreign" ] || fail "bibliotheques hors systeme : $foreign"
+[ "$(lipo -archs "$BIN" | wc -w | tr -d ' ')" = 2 ] || fail "deux architectures attendues"
+for arch in $ARCHS; do
+  lipo "$BIN" -verify_arch "$arch" || fail "programme sans $arch"
+  foreign=$(otool -arch "$arch" -L "$BIN" | tail -n +2 | awk '{ print $1 }' | grep -Ev '^(/usr/lib/|/System/)' || true)
+  [ -z "$foreign" ] || fail "bibliotheques hors systeme ($arch) : $foreign"
+  oldest=$(otool -arch "$arch" -l "$BIN" | awk '$1 == "minos" { print $2; exit }')
+  [ "$oldest" = "$MACOSX_DEPLOYMENT_TARGET" ] || fail "macOS minimal $oldest au lieu de $MACOSX_DEPLOYMENT_TARGET ($arch)"
+done
 
 ICONS="$STAGE/PKLab.iconset"
 mkdir "$ICONS"
@@ -150,6 +158,9 @@ ditto -c -k --keepParent --norsrc --noextattr --noqtn "$APP" "$STAGED"
 mkdir "$STAGE/relu"
 ditto -x -k "$STAGED" "$STAGE/relu"
 codesign --verify --deep --strict "$STAGE/relu/PKLab.app"
+for arch in $ARCHS; do
+  codesign --verify --deep --strict --architecture "$arch" "$STAGE/relu/PKLab.app"
+done
 "$TARGET/release/pklab-livraison" mac "$STAGED" "$VERSION"
 
 mv -f -- "$STAGED" "$OUT"

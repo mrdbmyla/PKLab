@@ -9,7 +9,7 @@ from pathlib import Path
 import macos_assembler as assembler
 
 MINIMUMS = {folder: 1 for folder in assembler.MINIMUMS}
-PROGRAM = b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01program"
+ARM64, X86_64 = 0x0100000C, 0x01000007
 PLIST = {
     "CFBundleExecutable": "PKLab",
     "CFBundleIdentifier": "io.github.mrdbmyla.pklab",
@@ -28,14 +28,37 @@ def entry(out, name, data, mode):
     out.writestr(info, data)
 
 
-def signed_library(body=b"vulkan" * 2000):
-    head = struct.pack("<8I", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 16, 0, 0)
+def signed(cpu, body, sealed=()):
+    head = struct.pack("<8I", 0xFEEDFACF, cpu, 0, 6, 1, 16, 0, 0)
     start = len(head) + 16 + len(body)
     data = head + struct.pack("<4I", 0x1D, 16, start, 0) + body
     pages = [data[at:at + 4096] for at in range(0, start, 4096)]
-    code = struct.pack(">9I4BI", 0xFADE0C02, 44 + 32 * len(pages), 0x20400, 2, 44, 0, 0, len(pages), start, 32, 2, 0, 12, 0)
-    code += b"".join(hashlib.sha256(page).digest() for page in pages)
+    slots = b"".join(reversed(sealed)) + b"".join(hashlib.sha256(page).digest() for page in pages)
+    first = 44 + 32 * len(sealed)
+    code = struct.pack(">9I4BI", 0xFADE0C02, 44 + len(slots), 0x20400, 2, first, 0, len(sealed), len(pages), start, 32, 2, 0, 12, 0)
+    code += slots
     return data + struct.pack(">5I", 0xFADE0CC0, 20 + len(code), 1, 0, 20) + code
+
+
+def fat(*pieces, cpus=None, shift=0):
+    head, body, at = struct.pack(">2I", 0xCAFEBABE, len(pieces)), b"", 0x4000 + shift
+    for index, piece in enumerate(pieces):
+        cpu = cpus[index] if cpus else struct.unpack_from("<I", piece, 4)[0]
+        head += struct.pack(">5I", cpu, 0, at, len(piece), 14)
+        body += piece + bytes(-len(piece) % 0x4000)
+        at += len(piece) + -len(piece) % 0x4000
+    return head + bytes(0x4000 + shift - len(head)) + body
+
+
+def universal(body, sealed=()):
+    return fat(signed(X86_64, body, sealed), signed(ARM64, body, sealed))
+
+
+def signed_library(body=b"vulkan" * 2000):
+    return universal(body)
+
+
+PROGRAM = universal(b"program")
 
 
 def runner_archive(path, extra=(), without=()):
@@ -64,25 +87,24 @@ def runner_archive(path, extra=(), without=()):
             entry(out, name, data, mode)
 
 
-def seal(bundle):
+def seal(bundle, program=lambda sealed: universal(b"program", sealed)):
     contents = bundle / "Contents"
     listed = {}
     for path in sorted(contents.rglob("*")):
         name = path.relative_to(contents).as_posix()
         if path.is_file() and name not in ("Info.plist", "MacOS/PKLab") and not name.startswith("_CodeSignature/"):
             if name.startswith("Frameworks/"):
-                listed[name] = {"cdhash": assembler.code_hash(path.read_bytes()), "requirement": "cdhash"}
+                hashes = assembler.code_hashes(path.read_bytes())
+                wanted = " or ".join(f'cdhash H"{found.hex()}"' for found in hashes)
+                listed[name] = {"cdhash": hashes[0], "requirement": wanted}
                 continue
             listed[name] = {"hash2": hashlib.sha256(path.read_bytes()).digest()}
     resources = contents / "_CodeSignature" / "CodeResources"
     resources.parent.mkdir(exist_ok=True)
     resources.write_bytes(plistlib.dumps({"files2": listed}))
-    program = contents / "MacOS" / "PKLab"
-    program.write_bytes(
-        PROGRAM
-        + hashlib.sha256((contents / "Info.plist").read_bytes()).digest()
-        + hashlib.sha256(resources.read_bytes()).digest()
-    )
+    info, listing = (hashlib.sha256(path.read_bytes()).digest() for path in (contents / "Info.plist", resources))
+    sealed = (info, bytes(32), listing)
+    (contents / "MacOS" / "PKLab").write_bytes(program(sealed))
 
 
 class Assembly(unittest.TestCase):
@@ -97,7 +119,7 @@ class Assembly(unittest.TestCase):
         self.put("data/sprites/image.bak.png", b"old")
         self.put("data/secret/token.txt", b"never")
         self.archive = self.root / "runner.zip"
-        self.output = self.root / "out" / "PKLab-macos-arm64.zip"
+        self.output = self.root / "out" / "PKLab-macos.zip"
         runner_archive(self.archive)
 
     def tearDown(self):
@@ -183,9 +205,10 @@ class Assembly(unittest.TestCase):
 
     def test_a_library_changed_after_the_seal_is_refused(self):
         good = signed_library()
-        changed = bytearray(good)
-        changed[5000] ^= 1
-        for data in (bytes(changed), signed_library(b"other" * 3000), good[:40], PROGRAM, b"x86"):
+        first, second = bytearray(good), bytearray(good)
+        first[0x4000 + 5000] ^= 1
+        second[-0x4000 + 1000] ^= 1
+        for data in (bytes(first), bytes(second), signed_library(b"other" * 3000), good[:40], b"x86"):
             def swapped(bundle, data=data):
                 seal(bundle)
                 (bundle / "Contents/Frameworks/libMoltenVK.dylib").write_bytes(data)
@@ -193,8 +216,43 @@ class Assembly(unittest.TestCase):
             with self.subTest(len(data)):
                 self.refused(sign=swapped)
 
+    def test_a_program_or_library_of_a_single_architecture_is_refused(self):
+        arm, intel = (signed(cpu, b"vulkan" * 2000) for cpu in (ARM64, X86_64))
+        pieces = {
+            "arm64 alone": arm,
+            "fat arm64 alone": fat(arm),
+            "twice arm64": fat(arm, arm),
+            "wrong name": fat(arm, arm, cpus=(X86_64, ARM64)),
+            "misaligned": fat(intel, arm, shift=0x800),
+            "three": fat(intel, arm, arm),
+            "cut": fat(intel, arm)[:-0x4000],
+        }
+        for name, data in pieces.items():
+            with self.subTest(name), self.assertRaises(assembler.Refused):
+                assembler.code_hashes(data)
+
+        def halves(sealed):
+            return fat(signed(X86_64, b"program"), signed(ARM64, b"program", sealed))
+
+        self.refused(sign=lambda bundle: seal(bundle, halves))
+        self.refused(sign=lambda bundle: seal(bundle, lambda sealed: signed(ARM64, b"program", sealed)))
+
+    def test_a_library_sealed_for_a_single_architecture_is_refused(self):
+        def half(bundle):
+            seal(bundle)
+            resources = bundle / "Contents/_CodeSignature/CodeResources"
+            plist = plistlib.loads(resources.read_bytes())
+            sealed = plist["files2"]["Frameworks/libMoltenVK.dylib"]
+            sealed["requirement"] = sealed["requirement"].split(" or ")[0]
+            resources.write_bytes(plistlib.dumps(plist))
+            info = (bundle / "Contents/Info.plist").read_bytes()
+            listed = (hashlib.sha256(info).digest(), bytes(32), hashlib.sha256(resources.read_bytes()).digest())
+            (bundle / "Contents/MacOS/PKLab").write_bytes(universal(b"program", listed))
+
+        self.refused(sign=half)
+
     def test_the_output_never_lands_in_the_repository(self):
-        self.refused(output=Path(assembler.__file__).parent / "PKLab-macos-arm64.zip")
+        self.refused(output=Path(assembler.__file__).parent / "PKLab-macos.zip")
 
 
 if __name__ == "__main__":

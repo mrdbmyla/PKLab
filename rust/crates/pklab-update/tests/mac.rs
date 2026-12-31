@@ -18,7 +18,28 @@ const FILE: u32 = 0o100644;
 const PROGRAM: u32 = 0o100755;
 const FOLDER: u32 = 0o040755;
 const LINK: u32 = 0o120777;
-const MACHO: &[u8] = &[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01, b'n'];
+const ARM64: u32 = 0x0100_000c;
+const X86_64: u32 = 0x0100_0007;
+
+fn thin(cpu: u32) -> Vec<u8> {
+    [0xfeed_facf_u32.to_le_bytes(), cpu.to_le_bytes(), *b"code"].concat()
+}
+
+fn fat(slices: &[(u32, Vec<u8>)]) -> Vec<u8> {
+    let mut words = vec![0xcafe_babe, slices.len() as u32];
+    let mut at = 8 + 20 * slices.len();
+    for (cpu, slice) in slices {
+        words.extend([*cpu, 0, at as u32, slice.len() as u32, 0]);
+        at += slice.len();
+    }
+    let mut data: Vec<u8> = words.into_iter().flat_map(u32::to_be_bytes).collect();
+    data.extend(slices.iter().flat_map(|(_, slice)| slice));
+    data
+}
+
+fn macho() -> Vec<u8> {
+    fat(&[(X86_64, thin(X86_64)), (ARM64, thin(ARM64))])
+}
 
 fn plist(version: &str) -> Vec<u8> {
     format!(
@@ -38,10 +59,11 @@ fn archive(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
 
 fn package_with(version: &str, extra: &[(&str, &[u8], u32)]) -> Vec<u8> {
     let info = plist(version);
+    let macho = macho();
     let mut entries: Vec<(&str, &[u8], u32)> = vec![
         ("PKLab.app/", b"", FOLDER),
         ("PKLab.app/Contents/Info.plist", &info, FILE),
-        ("PKLab.app/Contents/MacOS/PKLab", MACHO, PROGRAM),
+        ("PKLab.app/Contents/MacOS/PKLab", &macho, PROGRAM),
         ("PKLab.app/Contents/Resources/pklab.html", b"new", FILE),
     ];
     entries.extend_from_slice(extra);
@@ -114,7 +136,7 @@ fn a_good_package_replaces_the_bundle_and_keeps_the_original() {
     let mac = mac();
     let result = apply(&mac.install, package("1.0.8"));
     assert_eq!(result, json!({"ok": true, "exe": true}));
-    assert_eq!(program(&mac.bundle), MACHO);
+    assert_eq!(program(&mac.bundle), macho());
     assert_eq!(program(&mac.apps.join("PKLab.app.old")), b"old program");
     assert_eq!(names(&mac.apps), ["PKLab.app", "PKLab.app.old"]);
     assert!(!mac.base.join("_maj_mac.zip").exists());
@@ -125,11 +147,12 @@ fn a_bundle_with_its_vulkan_library_is_installed_whole() {
     let mac = mac();
     let folder = "PKLab.app/Contents/Frameworks/";
     let library = "PKLab.app/Contents/Frameworks/libMoltenVK.dylib";
-    let extra: &[(&str, &[u8], u32)] = &[(folder, b"", FOLDER), (library, MACHO, PROGRAM)];
+    let macho = macho();
+    let extra: &[(&str, &[u8], u32)] = &[(folder, b"", FOLDER), (library, &macho, PROGRAM)];
     let result = apply(&mac.install, package_with("1.0.8", extra));
     assert_eq!(result, json!({"ok": true, "exe": true}));
     let library = mac.bundle.join("Contents/Frameworks/libMoltenVK.dylib");
-    assert_eq!(std::fs::read(library).unwrap(), MACHO);
+    assert_eq!(std::fs::read(library).unwrap(), macho);
 }
 
 #[test]
@@ -139,7 +162,7 @@ fn a_renamed_bundle_keeps_its_name() {
     std::fs::rename(&mac.bundle, &other).unwrap();
     let result = apply(&sealed(&mac.base, &other), package("1.0.8"));
     assert_eq!(result["ok"], true, "{result}");
-    assert_eq!(program(&other), MACHO);
+    assert_eq!(program(&other), macho());
     assert_eq!(names(&mac.apps), ["PKLab 2.app", "PKLab 2.app.old"]);
 }
 
@@ -201,7 +224,7 @@ fn hostile_or_foreign_packages_leave_everything_untouched() {
             "not executable",
             archive(&[
                 ("PKLab.app/Contents/Info.plist", &info, FILE),
-                ("PKLab.app/Contents/MacOS/PKLab", MACHO, FILE),
+                ("PKLab.app/Contents/MacOS/PKLab", &macho(), FILE),
                 ("PKLab.app/Contents/Resources/pklab.html", b"new", FILE),
             ]),
         ),
@@ -216,6 +239,45 @@ fn hostile_or_foreign_packages_leave_everything_untouched() {
         assert_eq!(names(mac.folder.path()), ["Applications", "data"], "{name}");
         assert!(!mac.base.join("_maj_mac.zip").exists(), "{name}");
     }
+}
+
+#[test]
+fn a_package_without_both_architectures_is_refused() {
+    let (arm, intel) = ((ARM64, thin(ARM64)), (X86_64, thin(X86_64)));
+    let whole = macho();
+    let bad = [
+        thin(ARM64),
+        thin(X86_64),
+        fat(std::slice::from_ref(&arm)),
+        fat(&[arm.clone(), arm.clone()]),
+        fat(&[(X86_64, thin(ARM64)), arm.clone()]),
+        fat(&[intel.clone(), arm.clone(), arm.clone()]),
+        whole[..whole.len() - 1].to_vec(),
+        whole[..10].to_vec(),
+    ];
+    let info = plist("1.0.8");
+    for (index, data) in bad.iter().enumerate() {
+        let program = archive(&[
+            ("PKLab.app/Contents/Info.plist", &info, FILE),
+            ("PKLab.app/Contents/MacOS/PKLab", data, PROGRAM),
+            ("PKLab.app/Contents/Resources/pklab.html", b"new", FILE),
+        ]);
+        let library = "PKLab.app/Contents/Frameworks/libMoltenVK.dylib";
+        let library = package_with("1.0.8", &[(library, data, PROGRAM)]);
+        for package in [program, library] {
+            let mac = mac();
+            let before = apps_tree(&mac);
+            assert_eq!(apply(&mac.install, package)["ok"], false, "{index}");
+            assert_eq!(apps_tree(&mac), before, "{index}");
+        }
+    }
+    let swapped = fat(&[arm, intel]);
+    let package = archive(&[
+        ("PKLab.app/Contents/Info.plist", &info, FILE),
+        ("PKLab.app/Contents/MacOS/PKLab", &swapped, PROGRAM),
+        ("PKLab.app/Contents/Resources/pklab.html", b"new", FILE),
+    ]);
+    assert_eq!(apply(&mac().install, package)["ok"], true);
 }
 
 #[test]
@@ -460,7 +522,7 @@ fn a_new_version_that_starts_is_kept_then_cleaned() {
     let mac = mac();
     let mut script = Script::new(None, Some(mac.base.join(OK_FILE)));
     guarded(&mut script, &mac);
-    assert_eq!(program(&mac.bundle), MACHO);
+    assert_eq!(program(&mac.bundle), macho());
     assert_eq!(script.launched.len(), 1);
     assert!(!mac.base.join(GUARD_FILE).exists());
     mac.install.cleanup_old_exe(&mut |_| {});

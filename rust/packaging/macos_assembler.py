@@ -11,7 +11,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = "PKLab.app"
-NAME = "PKLab-macos-arm64.zip"
+NAME = "PKLab-macos.zip"
+PAGES = {0x0100000C: 0x4000, 0x01000007: 0x1000}
 RCODESIGN_SHA256 = "4763d9e8a66a01a5cff91ad77071ec8a7032f2ebd103ba78fccddab397bb5dea"
 MINIMUMS = {
     "boxart": 25,
@@ -107,10 +108,27 @@ def private_files(sources, minimums):
     return found
 
 
-def code_hash(data):
+def slices(data):
+    found = {}
     try:
-        if data[:8] != b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01":
-            raise Refused("bibliothèque macOS arm64 attendue")
+        magic, count = struct.unpack_from(">II", data)
+        if magic != 0xCAFEBABE or count != len(PAGES):
+            raise Refused("programme universel attendu (arm64 et x86_64)")
+        for index in range(count):
+            cpu, _, start, size = struct.unpack_from(">4I", data, 8 + 20 * index)
+            piece = data[start:start + size]
+            if cpu not in PAGES or cpu in found or start % PAGES[cpu] or len(piece) != size:
+                raise Refused("tranche inattendue, double, mal alignée ou coupée")
+            if struct.unpack_from("<II", piece) != (0xFEEDFACF, cpu):
+                raise Refused("tranche d'une autre architecture que celle annoncée")
+            found[cpu] = piece
+    except struct.error:
+        raise Refused("programme universel illisible") from None
+    return list(found.values())
+
+
+def code_directory(data):
+    try:
         at, start = 32, None
         for _ in range(struct.unpack_from("<I", data, 16)[0]):
             command, size = struct.unpack_from("<II", data, at)
@@ -118,24 +136,30 @@ def code_hash(data):
                 start = struct.unpack_from("<I", data, at + 8)[0]
             at += size
         if start is None or struct.unpack_from(">I", data, start)[0] != 0xFADE0CC0:
-            raise Refused("bibliothèque non signée")
+            raise Refused("tranche non signée")
         for index in range(struct.unpack_from(">I", data, start + 8)[0]):
             code = start + struct.unpack_from(">I", data, start + 16 + 8 * index)[0]
             magic, length = struct.unpack_from(">II", data, code)
             if magic != 0xFADE0C02 or data[code + 36:code + 38] != b"\x20\x02":
                 continue
-            hashes, _, _, count, limit = struct.unpack_from(">5I", data, code + 16)
+            hashes, _, special, count, limit = struct.unpack_from(">5I", data, code + 16)
             page = 1 << data[code + 39]
             if limit != start or count != (limit + page - 1) // page:
-                raise Refused("signature de bibliothèque incomplète")
+                raise Refused("signature de tranche incomplète")
+            first = code + hashes
             for slot in range(count):
-                sealed = data[code + hashes + 32 * slot:code + hashes + 32 * slot + 32]
+                sealed = data[first + 32 * slot:first + 32 * slot + 32]
                 if sealed != hashlib.sha256(data[slot * page:min((slot + 1) * page, limit)]).digest():
-                    raise Refused("bibliothèque modifiée après sa signature")
-            return hashlib.sha256(data[code:code + length]).digest()[:20]
+                    raise Refused("tranche modifiée après sa signature")
+            others = {slot: data[first - 32 * slot:first - 32 * slot + 32] for slot in range(1, special + 1)}
+            return hashlib.sha256(data[code:code + length]).digest()[:20], others
     except (struct.error, IndexError):
-        raise Refused("bibliothèque illisible") from None
-    raise Refused("bibliothèque sans signature SHA-256")
+        raise Refused("tranche illisible") from None
+    raise Refused("tranche sans signature SHA-256")
+
+
+def code_hashes(data):
+    return [code_directory(piece)[0] for piece in slices(data)]
 
 
 def check_seal(bundle):
@@ -155,15 +179,18 @@ def check_seal(bundle):
     for name, seal in listed.items():
         wanted = seal.get("hash2") if isinstance(seal, dict) else None
         if isinstance(seal, dict) and "cdhash" in seal:
-            if seal["cdhash"] != code_hash((contents / name).read_bytes()):
-                raise Refused(f"signature scellée fausse : {name}")
+            hashes = code_hashes((contents / name).read_bytes())
+            wanted = str(seal.get("requirement", "")).lower()
+            if seal["cdhash"] not in hashes or any(found.hex() not in wanted for found in hashes):
+                raise Refused(f"signature scellée fausse ou d'une seule architecture : {name}")
             continue
         if wanted != hashlib.sha256((contents / name).read_bytes()).digest():
             raise Refused(f"empreinte scellée fausse : {name}")
-    code = program.read_bytes()
-    for path in (contents / "Info.plist", resources):
-        if hashlib.sha256(path.read_bytes()).digest() not in code:
-            raise Refused(f"le programme ne scelle pas {path.name}")
+    for piece in slices(program.read_bytes()):
+        _, sealed = code_directory(piece)
+        for slot, path in ((1, contents / "Info.plist"), (3, resources)):
+            if sealed.get(slot) != hashlib.sha256(path.read_bytes()).digest():
+                raise Refused(f"une architecture du programme ne scelle pas {path.name}")
 
 
 def write_zip(tree, modes, target):

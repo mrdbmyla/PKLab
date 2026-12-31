@@ -3,7 +3,9 @@ trap 'echo "::error::mac-smoke.sh stopped at line $LINENO"' ERR
 one_notice() {
   sed 's/%/%25/g' | awk 'NF {out = out $0 "%0A"} END {if (out) print "::notice::" out}'
 }
-test "$(uname -m)" = arm64
+machine="$(uname -m)"
+case "$machine" in arm64 | x86_64) ;; *) echo "::error::Unknown Mac: $machine"; exit 1 ;; esac
+as="${PKLAB_ARCH:-$machine}"
 export PKLAB_PORT=8732 PKLAB_SILENT=1
 export PKLAB_TEST_DATA_DIR="$(mktemp -d)"
 if [ "$#" -eq 0 ]; then
@@ -27,7 +29,7 @@ if lsof -nP -iTCP:8732 -sTCP:LISTEN; then
   echo "::error::Test port is occupied"
   exit 1
 fi
-"${1:-target/debug/PKLab}" >"$PKLAB_TEST_DATA_DIR/app.log" 2>&1 &
+/usr/bin/arch "-$as" "${1:-target/debug/PKLab}" >"$PKLAB_TEST_DATA_DIR/app.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 for attempt in {1..60}; do
@@ -89,7 +91,7 @@ fi
 kill -0 "$pid"
 curl -fs --max-time 5 "$url" -o "$PKLAB_TEST_DATA_DIR/again"
 grep -iq '<!doctype html>' "$PKLAB_TEST_DATA_DIR/again"
-echo "::notice::PKLab arm64 served HTML on port 8732, WKWebView loaded it and the process remained alive"
+echo "::notice::PKLab $as on a $machine Mac served HTML on port 8732, WKWebView loaded it and the process remained alive"
 if [ "$#" -eq 0 ]; then
   post() {
     curl -fsS --max-time 60 -H 'Content-Type: application/json' --data "$2" "http://localhost:8732/api/$1" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin).get("ok") else 1)'
