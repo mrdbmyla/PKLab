@@ -186,6 +186,14 @@ impl Bench {
         std::fs::read(self.path()).unwrap()[0]
     }
 
+    fn starts_with(&self, byte: u8) -> bool {
+        match std::fs::read(self.path()) {
+            Ok(data) => data[0] == byte,
+            Err(error) if is_locked(&error) => false,
+            Err(error) => panic!("{error}"),
+        }
+    }
+
     fn old(&self) -> Option<Vec<u8>> {
         std::fs::read(self.folder.path().join("jeu.sav.avant_shiny4_garde")).ok()
     }
@@ -224,6 +232,20 @@ fn until(mut done: impl FnMut() -> bool) {
     }
 }
 
+fn is_locked(error: &std::io::Error) -> bool {
+    const LOCK_VIOLATION: i32 = 33;
+    cfg!(windows) && error.raw_os_error() == Some(LOCK_VIOLATION)
+}
+
+fn told(game: &Game, count: usize) -> Vec<Event> {
+    let mut events = game.events();
+    until(|| {
+        events.extend(game.events());
+        events.len() >= count
+    });
+    events
+}
+
 fn save_byte(link: &Link) -> u8 {
     link.state().unwrap()[0]
 }
@@ -237,8 +259,8 @@ fn a_game_saves_by_itself_then_on_close() {
     let bench = Bench::new();
     let game = bench.start();
     bench.press(KEY_SAVE);
-    until(|| bench.first() == 8);
-    assert_eq!(game.events(), [Event::Saved]);
+    until(|| bench.starts_with(8));
+    assert_eq!(told(&game, 1), [Event::Saved]);
     bench.press(KEY_SAVE);
     game.close().unwrap();
     assert_eq!((bench.first(), bench.files()), (9, 1));
@@ -262,9 +284,9 @@ fn a_running_cartridge_clock_is_not_a_save() {
     assert_eq!((size(), game.events()), (SIZE as u64, vec![]));
     let pressed = Instant::now();
     bench.press(KEY_SAVE);
-    until(|| bench.first() == 8);
+    until(|| bench.starts_with(8));
     assert!(pressed.elapsed() < Duration::from_secs(3));
-    assert_eq!(game.events(), [Event::Saved]);
+    assert_eq!(told(&game, 1), [Event::Saved]);
     let before = std::fs::read(bench.path()).unwrap();
     std::thread::sleep(Duration::from_millis(700));
     game.close().unwrap();
@@ -279,7 +301,7 @@ fn a_save_made_just_before_a_pause_reaches_the_disk() {
     let game = bench.start();
     bench.press(KEY_SAVE);
     game.set_paused(true);
-    until(|| bench.first() == 8);
+    until(|| bench.starts_with(8));
     let frames = game.stats().frames;
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(game.stats().frames, frames);
@@ -294,8 +316,8 @@ fn a_panic_keeps_the_save_and_the_program() {
     bench.press(KEY_SAVE);
     bench.press(KEY_PANIC);
     until(|| game.is_stopped());
+    let events = told(&game, 2);
     assert_eq!(bench.first(), 8);
-    let events = game.events();
     assert_eq!(events[0], Event::Saved);
     assert!(matches!(&events[1], Event::Stopped(why) if why.contains("panne voulue")));
     assert!(game.state().is_err());
@@ -313,8 +335,8 @@ fn a_stopped_console_keeps_the_save_and_restarts_from_a_state() {
     bench.press(KEY_SAVE);
     bench.press(KEY_STOP);
     until(|| game.is_stopped());
+    told(&game, 2);
     assert_eq!(bench.first(), 8);
-    game.events();
     game.load_state(state).unwrap();
     assert!(!game.is_stopped());
     let copies = game.events();
@@ -332,8 +354,8 @@ fn an_external_change_is_kept_and_told() {
     let game = bench.start();
     std::fs::write(bench.path(), vec![99; SIZE]).unwrap();
     bench.press(KEY_SAVE);
-    until(|| bench.first() == 8);
-    let events = game.events();
+    until(|| bench.starts_with(8));
+    let events = told(&game, 1);
     let [Event::Conflict(copies)] = events.as_slice() else {
         panic!("{events:?}");
     };
@@ -510,7 +532,7 @@ fn a_hunt_never_writes_the_save_until_a_game_is_kept() {
     drop(hunt);
     assert_eq!(bench.alive.load(Ordering::SeqCst), 1);
     bench.controls.aim(vec![kept.keys()]);
-    until(|| bench.first() == 8);
+    until(|| bench.starts_with(8));
     bench.press(KEY_SAVE);
     kept.close().unwrap();
     assert_eq!((bench.first(), bench.files()), (9, 2));
@@ -542,7 +564,7 @@ fn every_console_keeps_the_save_and_the_state_of_before_the_hunt() {
         bench.controls.aim(vec![kept.keys()]);
         for byte in [8, 9] {
             bench.press(KEY_SAVE);
-            until(|| bench.first() == byte);
+            until(|| bench.starts_with(byte));
             kept.save_state_file(&state).unwrap();
             assert_eq!(bench.old(), Some(vec![7; SIZE]));
             assert_eq!(std::fs::read(&copy).unwrap(), b"ancien");
