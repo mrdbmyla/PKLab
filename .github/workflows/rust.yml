@@ -56,7 +56,15 @@ jobs:
         run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked -- --test-threads=1
+      - name: Run Linux tests and report failing cases
+        shell: bash
+        run: |
+          result=0
+          cargo test --locked --no-fail-fast -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/tests.log" || result=$?
+          if [ "$result" -ne 0 ]; then
+            grep -E -A2 '^test .* FAILED$|panicked at|^error: ' "$RUNNER_TEMP/tests.log" | head -40 | sed 's/%/%25/g' | awk 'NF {out = out $0 "%0A"} END {print "::error::" out}'
+          fi
+          exit "$result"
 
   macos-core:
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-port'
@@ -219,6 +227,28 @@ jobs:
           path: carried/fake.zip
           key: macos-fake-${{ steps.assemble.outputs.sha256 }}
           enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        id: carried
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - if: steps.carried.outputs.cache-hit != 'true'
+        run: Start-Sleep 60
+      - if: steps.carried.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          lookup-only: true
+          fail-on-cache-miss: true
 
   macos-final:
     needs: macos-assemble
