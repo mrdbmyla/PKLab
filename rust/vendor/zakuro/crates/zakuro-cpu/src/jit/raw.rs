@@ -182,9 +182,13 @@ impl Executable {
         self.0.len()
     }
 
-    #[cfg(test)]
     pub fn address(&self) -> usize {
         self.0.as_ptr() as usize
+    }
+
+    /// the code a func there is made of, it runs the same from anywhere else
+    pub fn code(&self, offset: usize, len: usize) -> &[u8] {
+        &self.0[offset..offset + len]
     }
 
     /// runs the code at offset, gives why it came back and what ended the run if smth did

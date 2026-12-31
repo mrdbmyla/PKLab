@@ -13,7 +13,7 @@ mod translate;
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use cranelift_codegen::isa::{OwnedTargetIsa, TargetIsa};
@@ -59,6 +59,13 @@ const CHANGES_WITHIN: u64 = 268_111_856;
 const MOST_FAILED: u32 = 64;
 /// regions put in memory together
 const MOST_TOGETHER: usize = 32;
+/// most host memory for code, past that the regions that ran longest ago go
+const MOST_CODE: usize = 128 << 20;
+/// what a host page holds, blocks of code take whole ones
+const HOST_PAGE: usize = if cfg!(all(target_arch = "aarch64", target_vendor = "apple")) { 0x4000 } else { 0x1000 };
+/// memory blocks may take for nothing b4 their code gets moved together, and most code moved at once
+const MOST_WASTED: usize = 1 << 20;
+const MOST_MOVED: usize = 1 << 20;
 
 /// what the JIT did so far
 #[derive(Debug, Clone, Default)]
@@ -81,12 +88,14 @@ pub struct Stats {
 struct Request {
     id: usize,
     region: Region,
+    /// its Live's, gone once its page changed
+    wanted: Weak<()>,
 }
 
 struct Compiled {
     id: usize,
     /// the memory it's in and where, or why it isn't
-    code: Result<(Arc<Executable>, usize), String>,
+    code: Result<Code, String>,
     took: Duration,
 }
 
@@ -96,6 +105,27 @@ struct Live {
     thumb: bool,
     mode: Option<u32>,
     pages: Vec<u32>,
+    /// no code came for it
+    failed: bool,
+    /// what tells the compiler it's still there
+    _wanted: Arc<()>,
+}
+
+/// where a region's code is
+struct Code {
+    memory: Arc<Executable>,
+    offset: usize,
+    len: usize,
+    /// what Stats::runs was when it last ran
+    used: u64,
+}
+
+/// memory regions' code shares, gone once none has code there
+struct Shared {
+    ids: Vec<usize>,
+    /// how much of it their code fills, and how much the host gave
+    held: usize,
+    taken: usize,
 }
 
 pub struct Jit {
@@ -103,7 +133,14 @@ pub struct Jit {
     index: [Vec<u32>; 2],
     slots: Vec<Box<[usize]>>,
     /// the regions ready to run by id past FIRST_REGION, what live has, for getting there fast
-    ready: Vec<Option<(Arc<Executable>, usize)>>,
+    ready: Vec<Option<Code>>,
+    /// the memory their code is in, by its host addr
+    shared: HashMap<usize, Shared>,
+    /// what all of it adds up to, like in Shared
+    held: usize,
+    taken: usize,
+    /// MOST_CODE, less in the tests
+    most_code: usize,
     live: HashMap<usize, Live>,
     /// ids no region has anymore
     free: Vec<usize>,
@@ -151,7 +188,12 @@ fn compiler(isa: &dyn TargetIsa, helpers: Helpers, requests: Receiver<Request>, 
     while let Ok(first) = requests.recv() {
         let mut together: Vec<u8> = Vec::new();
         let mut done = Vec::new();
-        for Request { id, region } in std::iter::once(first).chain(requests.try_iter().take(MOST_TOGETHER - 1)) {
+        for Request { id, region, wanted } in std::iter::once(first).chain(requests.try_iter().take(MOST_TOGETHER - 1)) {
+            // modules go while hundreds of their regions wait, whoever gets this knows it's not wanted
+            if wanted.strong_count() == 0 {
+                done.push((id, Err("its page changed".into()), Duration::ZERO));
+                continue;
+            }
             let at = Instant::now();
             // a region Cranelift can't take mustn't take the game down, the interpreter has it
             let code = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| translate::compile(&region, &helpers, isa, &mut context, &mut functions)))
@@ -164,13 +206,13 @@ fn compiler(isa: &dyn TargetIsa, helpers: Helpers, requests: Receiver<Request>, 
                 together.resize(together.len().next_multiple_of(32), 0xCC);
                 let offset = together.len();
                 together.extend_from_slice(&code);
-                offset
+                (offset, code.len())
             });
             done.push((id, code, at.elapsed()));
         }
         let memory = if together.is_empty() { Err("no code".into()) } else { Executable::new(&together).map(Arc::new).map_err(|error| error.to_string()) };
         for (id, code, took) in done {
-            let code = code.and_then(|offset| memory.clone().map(|memory| (memory, offset)));
+            let code = code.and_then(|(offset, len)| memory.clone().map(|memory| Code { memory, offset, len, used: 0 }));
             if results.send(Compiled { id, code, took }).is_err() {
                 return;
             }
@@ -195,6 +237,10 @@ impl Jit {
             index: [vec![0; 1 << 20], vec![0; 1 << 20]],
             slots: Vec::new(),
             ready: Vec::new(),
+            shared: HashMap::new(),
+            held: 0,
+            taken: 0,
+            most_code: MOST_CODE,
             live: HashMap::new(),
             free: Vec::new(),
             by_page: HashMap::new(),
@@ -216,14 +262,13 @@ impl Jit {
             index.fill(0);
         }
         self.slots.clear();
-        for (index, code) in self.ready.iter_mut().enumerate() {
+        self.stats.dropped += self.live.len() as u64;
+        for (id, live) in std::mem::take(&mut self.live) {
             // one still being compiled is given back when it comes
-            if code.take().is_some() {
-                self.free.push(index + FIRST_REGION);
+            if self.release(id) || live.failed {
+                self.free.push(id);
             }
         }
-        self.stats.dropped += self.live.len() as u64;
-        self.live.clear();
         self.by_page.clear();
         self.changes.clear();
         self.variants.clear();
@@ -299,9 +344,10 @@ impl Jit {
         let started = cpu.cycles;
         let mut variant = false;
         loop {
-            let (code, offset) = self.ready.get(id.wrapping_sub(FIRST_REGION))?.as_ref()?;
+            let code = self.ready.get_mut(id.wrapping_sub(FIRST_REGION))?.as_mut()?;
+            code.used = self.stats.runs;
             // safe bc the offset is what the compiler gave for that code, and new only takes this kind of bus
-            let (why, exit) = unsafe { code.run(*offset, cpu, bus, limit) };
+            let (why, exit) = unsafe { code.memory.run(code.offset, cpu, bus, limit) };
             if why != raw::MODE {
                 self.stats.runs += 1;
                 self.stats.cycles += cpu.cycles - started;
@@ -336,8 +382,10 @@ impl Jit {
                     self.by_page.entry(page).or_default().push(id);
                 }
                 self.stats.ops += region.blocks.values().map(|ops| ops.len() as u64).sum::<u64>();
-                self.live.insert(id, Live { entry: pc, thumb, mode: region.mode.filter(|_| variant), pages: pages.into_iter().collect() });
-                let sent = self.requests.as_ref().is_some_and(|requests| requests.send(Request { id, region }).is_ok());
+                let live = Arc::new(());
+                let wanted = Arc::downgrade(&live);
+                self.live.insert(id, Live { entry: pc, thumb, mode: region.mode.filter(|_| variant), pages: pages.into_iter().collect(), failed: false, _wanted: live });
+                let sent = self.requests.as_ref().is_some_and(|requests| requests.send(Request { id, region, wanted }).is_ok());
                 self.waiting += sent as usize;
                 self.gone |= !sent;
                 id
@@ -360,7 +408,14 @@ impl Jit {
         }
     }
 
-    /// the code reachable from pc by branches known now, up to a size
+    /// does a region start there
+    fn starts(&self, addr: u32, thumb: bool) -> bool {
+        let page = self.index[thumb as usize][(addr >> 12) as usize] as usize;
+        page != 0 && self.slots[page - 1][((addr & 0xFFF) >> if thumb { 1 } else { 2 }) as usize] >= FIRST_REGION
+    }
+
+    /// the code reachable from pc by branches known now, up to a size and to where other regions start
+    /// w/o that each way into a func took most of it along again, tens of times over
     fn discover<B: JitBus>(&self, pc: u32, thumb: bool, mode: u32, bus: &mut B, now: u64) -> Option<Region> {
         let size = if thumb { 2 } else { 4 };
         let fits = |addr: u32, bus: &mut B| bus.is_executable(addr) && self.changes.get(&(addr >> 12)).is_none_or(|&(changes, since)| changes < MOST_CHANGES || now.wrapping_sub(since) > CHANGES_WITHIN);
@@ -371,7 +426,7 @@ impl Jit {
         let mut to_do = std::collections::VecDeque::from([pc]);
         while let Some(start) = to_do.pop_front() {
             let mut addr = start;
-            while ops.len() < MOST_OPS && !ops.contains_key(&addr) && fits(addr, bus) {
+            while ops.len() < MOST_OPS && !ops.contains_key(&addr) && (addr == pc || !self.starts(addr, thumb)) && fits(addr, bus) {
                 let op = if thumb { bus.fetch16(addr) as u32 } else { bus.fetch32(addr) };
                 let flow = translate::flow(op, addr, thumb);
                 ops.insert(addr, (op, flow));
@@ -424,37 +479,121 @@ impl Jit {
     }
 
     fn receive(&mut self, all: bool) {
+        let compiled = self.stats.compiled;
         while self.waiting != 0 {
             let compiled = if all { self.results.recv().map_err(|_| TryRecvError::Disconnected) } else { self.results.try_recv() };
             let Compiled { id, code, took } = match compiled {
                 Ok(compiled) => compiled,
                 Err(error) => {
                     self.gone |= error == TryRecvError::Disconnected;
-                    return;
+                    break;
                 }
             };
             self.waiting -= 1;
             self.stats.compiling += took;
             self.stats.longest = self.stats.longest.max(took);
             // gone when its page changed meanwhile
-            let Some(live) = self.live.get(&id) else {
+            let Some(live) = self.live.get_mut(&id) else {
                 self.free.push(id);
                 continue;
             };
             match code {
-                Ok((memory, offset)) => {
+                Ok(code) => {
                     raw::fetch_again();
-                    self.ready[id - FIRST_REGION] = Some((memory, offset));
+                    self.hold(id, Code { used: self.stats.runs, ..code });
                     self.stats.compiled += 1;
                     self.failing = 0;
                 }
                 // it stays interpreted till its page changes
                 Err(why) => {
                     log::warn!("no code for 0x{:08X}, {why}", live.entry);
+                    live.failed = true;
                     self.stats.failed += 1;
                     self.failing += 1;
                 }
             }
+        }
+        // none of the code runs now, whoever got here has the JIT to itself
+        if self.stats.compiled != compiled {
+            self.make_room();
+            self.move_together();
+        }
+    }
+
+    /// has a region run the code given
+    fn hold(&mut self, id: usize, code: Code) {
+        let shared = self.shared.entry(code.memory.address()).or_insert_with(|| {
+            let taken = code.memory.len().next_multiple_of(HOST_PAGE);
+            self.taken += taken;
+            Shared { ids: Vec::new(), held: 0, taken }
+        });
+        shared.ids.push(id);
+        shared.held += code.len;
+        self.held += code.len;
+        self.ready[id - FIRST_REGION] = Some(code);
+    }
+
+    /// takes a region's code away, and the memory it was in w/ the last one there, false when it had none
+    fn release(&mut self, id: usize) -> bool {
+        let Some(code) = self.ready[id - FIRST_REGION].take() else { return false };
+        let at = code.memory.address();
+        let shared = self.shared.get_mut(&at).expect("code is in memory that's counted");
+        shared.ids.retain(|&other| other != id);
+        shared.held -= code.len;
+        self.held -= code.len;
+        if shared.ids.is_empty() {
+            self.taken -= shared.taken;
+            self.shared.remove(&at);
+        }
+        true
+    }
+
+    /// drops the regions that ran longest ago once there's too much code, an eighth of it so that's seldom
+    fn make_room(&mut self) {
+        if self.held <= self.most_code {
+            return;
+        }
+        let mut by_use: Vec<(u64, usize)> = self.ready.iter().enumerate().filter_map(|(index, code)| Some((code.as_ref()?.used, index + FIRST_REGION))).collect();
+        by_use.sort_unstable();
+        for (_, id) in by_use {
+            if self.held <= self.most_code / 8 * 7 {
+                break;
+            }
+            self.forget(id);
+        }
+    }
+
+    /// moves the code of the emptiest blocks to one of its own once they take a third more than there's code
+    /// a block stays whole for as long as one region has code there, and one alone rarely fills its last page
+    fn move_together(&mut self) {
+        if self.taken - self.held <= self.held / 3 + MOST_WASTED {
+            return;
+        }
+        let mut emptiest: Vec<(usize, usize)> = self.shared.iter().filter(|(_, shared)| shared.held < shared.taken / 4 * 3).map(|(&at, shared)| (shared.held * 256 / shared.taken, at)).collect();
+        emptiest.sort_unstable();
+        let (mut code, mut moved, mut given_back) = (Vec::new(), Vec::new(), 0);
+        for (_, at) in emptiest {
+            let shared = &self.shared[&at];
+            if !code.is_empty() && code.len() + shared.held > MOST_MOVED {
+                break;
+            }
+            given_back += shared.taken;
+            for &id in &shared.ids {
+                let from = self.ready[id - FIRST_REGION].as_ref().expect("it has code there");
+                code.resize(code.len().next_multiple_of(32), 0xCC);
+                moved.push((id, code.len(), from.len, from.used));
+                code.extend_from_slice(from.memory.code(from.offset, from.len));
+            }
+        }
+        if code.len().next_multiple_of(HOST_PAGE) >= given_back {
+            return;
+        }
+        // the code is where it was if there's no memory for it
+        let Ok(memory) = Executable::new(&code).map(Arc::new) else { return };
+        raw::fetch_again();
+        for (id, offset, len, used) in moved {
+            self.release(id);
+            self.hold(id, Code { memory: memory.clone(), offset, len, used });
         }
     }
 
@@ -473,8 +612,7 @@ impl Jit {
 
     /// host memory the code takes now
     pub fn code_bytes(&self) -> usize {
-        let blocks: HashMap<_, _> = self.ready.iter().flatten().map(|(code, _)| (Arc::as_ptr(code), code.len())).collect();
-        blocks.values().sum()
+        self.taken
     }
 
     fn drop_pages(&mut self, pages: &[u32], now: u64) {
@@ -485,23 +623,28 @@ impl Jit {
             }
             *changes += 1;
             for id in self.by_page.remove(page).unwrap_or_default() {
-                let Some(live) = self.live.remove(&id) else { continue };
-                // one still being compiled is given back when it comes
-                if self.ready[id - FIRST_REGION].take().is_some() {
-                    self.free.push(id);
-                }
-                self.stats.dropped += 1;
-                match live.mode {
-                    Some(mode) => {
-                        self.variants.remove(&(live.entry, live.thumb, mode));
-                    }
-                    None => *self.slot(live.entry, live.thumb) = 0,
-                }
-                for other in live.pages.iter().filter(|other| *other != page) {
-                    if let Some(ids) = self.by_page.get_mut(other) {
-                        ids.retain(|&other| other != id);
-                    }
-                }
+                self.forget(id);
+            }
+        }
+    }
+
+    /// drops a region, its code is compiled again once it got hot again
+    fn forget(&mut self, id: usize) {
+        let Some(live) = self.live.remove(&id) else { return };
+        // one still being compiled is given back when it comes
+        if self.release(id) || live.failed {
+            self.free.push(id);
+        }
+        self.stats.dropped += 1;
+        match live.mode {
+            Some(mode) => {
+                self.variants.remove(&(live.entry, live.thumb, mode));
+            }
+            None => *self.slot(live.entry, live.thumb) = 0,
+        }
+        for page in &live.pages {
+            if let Some(ids) = self.by_page.get_mut(page) {
+                ids.retain(|&other| other != id);
             }
         }
     }

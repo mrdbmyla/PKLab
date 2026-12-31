@@ -543,3 +543,124 @@ fn random_code_compiles_for_apple_silicon() {
         assert!(code.as_ref().is_ok_and(|code| !code.is_empty() && code.len() % 4 == 0), "{case}, {ops:08X?}, {:?}", code.err());
     }
 }
+
+/// compiles what starts at these addrs together, w/o running any of it
+fn compile_together(jit: &mut Jit, bus: &mut Box<Flat>, starts: &[u32]) {
+    for &start in starts {
+        let mut cpu = Cpu::new();
+        cpu.regs[PC] = start;
+        for _ in 0..=HOT {
+            assert!(jit.run_region(&mut cpu, bus.as_mut(), 0).is_none());
+        }
+    }
+    jit.receive(true);
+}
+
+/// what a func started at an addr leaves in r0, compiled
+fn result(jit: &mut Jit, bus: &mut Box<Flat>, start: u32) -> u32 {
+    let mut cpu = Cpu::new();
+    cpu.regs[PC] = start;
+    assert_eq!(jit.run(&mut cpu, bus.as_mut(), 10_000), Some(Exit::Supervisor(0)));
+    cpu.regs[0]
+}
+
+/// a title that keeps loading modules over one another next to code that stays
+/// only takes memory for the code there still is, not for all there ever was
+#[test]
+fn code_of_modules_that_went_gives_its_memory_back() {
+    const STAYS: u32 = CODE + 0x4000;
+    const TURNS: u32 = 40;
+    let (mut bus, mut jit) = (Flat::new(), Jit::new::<Flat>().unwrap());
+    let mut most = 0;
+    for turn in 0..TURNS {
+        bus.put(STAYS + turn * 0x10, &[0xE3A0_0000 | turn & 0xFF, 0xEF00_0000]);
+    }
+    for turn in 0..TURNS {
+        let mut starts = Vec::new();
+        for func in 0..24 {
+            let start = CODE + func * 0x200;
+            // ldr of r0 to r11, about as long as the funcs games have
+            let loads: Vec<u32> = (0..100).map(|index| 0xE590_0004 | (index % 12) << 16 | (index % 12) << 12).chain([0xEF00_0000]).collect();
+            bus.put(start, &loads);
+            starts.push(start);
+        }
+        starts.insert(12, STAYS + turn * 0x10);
+        jit.changes.clear();
+        compile_together(&mut jit, &mut bus, &starts);
+        most = most.max(jit.code_bytes());
+    }
+    assert_eq!(jit.stats.failed, 0);
+    assert!(most < 3 << 20, "{most} bytes of memory for code that fits into one");
+    let runs = jit.stats.runs;
+    for turn in 0..TURNS {
+        assert_eq!(result(&mut jit, &mut bus, STAYS + turn * 0x10), turn & 0xFF);
+    }
+    assert_eq!(jit.stats.runs, runs + TURNS as u64, "code moved elsewhere still runs");
+}
+
+/// past the most it may take, the code that ran longest ago goes and what still runs stays
+#[test]
+fn there_is_only_so_much_code() {
+    let (mut bus, mut jit) = (Flat::new(), jit());
+    jit.most_code = 64 << 10;
+    let start = |index: u32| CODE + index * 0x10;
+    for index in 0..1000 {
+        bus.put(start(index), &[0xE3A0_0000 | index & 0xFF, 0xE280_0C01, 0xEF00_0000]);
+    }
+    let mut runs = 0;
+    for index in 0..1000 {
+        for _ in 0..HOT + 2 {
+            assert_eq!(result(&mut jit, &mut bus, start(index)), 0x100 + (index & 0xFF));
+            if index > 0 {
+                let b4 = jit.stats.runs;
+                assert_eq!(result(&mut jit, &mut bus, start(0)), 0x100);
+                runs += (jit.stats.runs == b4) as u32;
+            }
+        }
+        assert!(jit.held <= jit.most_code, "{} after {index}", jit.held);
+    }
+    assert!(jit.stats.dropped > 100 && jit.live.len() < 500, "{:?}", jit.stats);
+    assert!(runs <= HOT as u32 + 1, "code that runs all the time went {runs}");
+    assert!(jit.ready.len() < 600 && jit.by_page.values().map(Vec::len).sum::<usize>() == jit.live.len());
+    jit.clear();
+    assert_eq!((jit.held, jit.taken, jit.shared.len()), (0, 0, 0));
+}
+
+/// what a region reaches that another one starts at is left to that one, and does what it did
+#[test]
+fn regions_go_on_into_one_another() {
+    // r0 counts down from 100 and r1 gets 3 a turn, entered at each instruction of the loop in turn
+    let ops = [0xE281_1001, 0xE281_1002, 0xE250_0001, 0x1AFF_FFFB, 0xEF00_0000];
+    let mut bus = Flat::new();
+    bus.put(CODE, &ops);
+    let mut jit = jit();
+    for _ in 0..HOT + 2 {
+        for entry in 0..4 {
+            let mut cpu = Cpu::new();
+            (cpu.regs[0], cpu.cpsr.z, cpu.regs[PC]) = (100, false, CODE + entry * 4);
+            let mut other = cpu.clone();
+            assert_eq!(jit.run(&mut cpu, bus.as_mut(), 1_000_000), Some(Exit::Supervisor(0)));
+            while other.step(bus.as_mut()).is_none() {}
+            assert!(cpu.snapshot() == other.snapshot() && cpu.cycles == other.cycles, "entry {entry}");
+        }
+    }
+    // the first has it all, the others what's left till they're back at the first
+    assert_eq!((jit.stats.compiled, jit.stats.ops), (4, 5 + 4 + 3 + 2));
+}
+
+/// code that isn't wanted anymore by the time its turn comes isn't compiled
+#[test]
+fn code_that_went_while_it_waited_is_not_compiled() {
+    let mut bus = Flat::new();
+    bus.put(CODE, &[0xE3A0_0001, 0xEF00_0000]);
+    let region = jit().discover(CODE, false, 0, bus.as_mut(), 0).unwrap();
+    let ((requests, received), (sender, results)) = (channel(), channel());
+    let there = Arc::new(());
+    for (id, wanted) in [(1, Arc::downgrade(&there)), (2, Weak::new())] {
+        requests.send(Request { id, region: region.clone(), wanted }).unwrap();
+    }
+    drop(requests);
+    compiler(&*host().unwrap(), Helpers::of::<Flat>(), received, sender);
+    let came: Vec<_> = results.iter().map(|compiled| (compiled.id, compiled.code.is_ok())).collect();
+    assert_eq!(came, [(1, true), (2, false)]);
+}
