@@ -1,6 +1,7 @@
 use pklab_emu::ctr::{native::open_avatar, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator};
 use pklab_live::ctr::{pc, Game, Memory, Reader, Span};
+use pklab_live::request::PC_BUSY;
 use pklab_save::{ctr::Ctr, pk::pk6_decrypt, save::Where};
 use std::{env, fs, io::BufWriter, path::Path};
 
@@ -311,7 +312,7 @@ fn main() {
     steps(&mut core, "X90");
     assert!(!ready(&mut core));
     let busy = pc::open(&mut core, title, Nintendo3Ds::is_mapped);
-    assert_eq!(busy, Err(pc::BUSY));
+    assert_eq!(busy, Err(PC_BUSY));
     capture(&mut core, dir, "06-menu");
     match key {
         "POKEMON US" | "POKEMON UM" => steps(&mut core, "Y120"),

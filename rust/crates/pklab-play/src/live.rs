@@ -472,11 +472,18 @@ impl Room {
     }
 
     fn pc_ctr(&self) -> Option<bool> {
-        None
+        self.target().call(Cabin::pc_ctr).ok()?
     }
 
     fn open_pc_ctr(&self) -> Result<(), String> {
-        Err(PC_MISSING.into())
+        let link = self.target();
+        let end = Instant::now() + PC_LIMIT;
+        loop {
+            match link.call(Cabin::open_pc_ctr)? {
+                Err(why) if why == PC_BUSY && Instant::now() < end => std::thread::sleep(PC_EVERY),
+                done => return done,
+            }
+        }
     }
 
     fn act_ds<E: std::fmt::Display>(

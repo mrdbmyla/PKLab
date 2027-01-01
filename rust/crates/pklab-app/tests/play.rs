@@ -3,10 +3,11 @@ use pklab_app::http::{Call, Method};
 use pklab_app::paths::Paths;
 use pklab_app::play::Player;
 use pklab_app::stage::Stage;
-use pklab_app::{gate, py, routes, App};
-use pklab_emu::{Emulator, Error, Frame};
+use pklab_app::{gate, py, routes, states, App};
+use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_net::client::{SocialClient, Transport};
 use pklab_play::{Cartridge, Core, Keymap, Link, Model};
+use pklab_save::{ctr::Ctr, pk::pk6_decrypt, save::Where};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -933,6 +934,49 @@ impl<'a> RealDs<'a> {
     fn wait(&self, frames: u64) {
         let end = self.link.image().number + frames;
         until("images du jeu", || self.link.image().number >= end);
+        assert!(self.bench.page()["battleType"].is_null(), "{}", self.name);
+    }
+
+    fn steps(&self, script: &str) {
+        for step in script.split_whitespace() {
+            let (name, rest) = step.split_at(1);
+            let key = match name {
+                "A" => key::A,
+                "B" => key::B,
+                "X" => key::X,
+                "Y" => key::Y,
+                "L" => key::LEFT,
+                "R" => key::RIGHT,
+                _ => key::DOWN,
+            };
+            self.press(key, rest.parse().unwrap_or(36));
+        }
+    }
+
+    fn leave(&self) {
+        let found = (0..40).any(|_| {
+            let ready = self.shown() == Some(true);
+            if !ready {
+                self.press(key::B, 60);
+            }
+            ready
+        });
+        assert!(found, "{} toujours pas sur le terrain", self.name);
+    }
+
+    fn start_ctr(bench: &'a Bench, rom: &str, name: &'a str) -> Self {
+        let begun = bench.post("launch", json!({"engine": "azahar", "rom": rom}));
+        assert_eq!(begun["ok"], true, "{begun}");
+        let link = bench.stage.link().unwrap();
+        let game = Self { bench, link, name };
+        game.wait(600);
+        game.press(key::START, 600);
+        game.press(key::A, 600);
+        game.press(key::A, 600);
+        game.leave();
+        game.wait(120);
+        game.leave();
+        game
     }
 
     fn press(&self, key: u32, rest: u64) {
@@ -1118,6 +1162,195 @@ fn real_ds_games_keep_every_pokemon_through_the_page() {
         assert_eq!(bench.team(), team, "{name}");
         stop();
         println!("{name} cycle complet");
+    }
+}
+
+fn plain(raw: &[u8]) -> Vec<u8> {
+    let mut mon = pk6_decrypt(&raw[..232]);
+    if mon[8..10] == [0; 2] {
+        return vec![];
+    }
+    for at in [0xA2, 0xCA] {
+        mon[at] = 0;
+    }
+    mon[6..8].fill(0);
+    mon
+}
+
+fn stored(save: &[u8], gen: u8) -> [Vec<Vec<u8>>; 2] {
+    let (save, notes) = Ctr::open(save, gen, None).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    let party = 0..save.party_count().unwrap();
+    let mut party: Vec<_> = party.map(|i| plain(&save.read(Where::Party(i)))).collect();
+    party.sort();
+    let boxes = (0..save.boxes).flat_map(|b| (0..30).map(move |slot| (b, slot)));
+    let boxes = boxes.map(|(b, slot)| plain(&save.read(Where::Box(b, slot))));
+    [party, boxes.collect()]
+}
+
+fn with_two_left(save: &[u8], gen: u8) -> Vec<u8> {
+    let (mut save, _) = Ctr::open(save, gen, None).unwrap();
+    let empty = save.empty_slot().unwrap();
+    save.set_party_count(2).unwrap();
+    for i in 2..6 {
+        let mut raw = empty.clone();
+        raw.resize(save.read(Where::Party(i)).len(), 0);
+        save.write(Where::Party(i), &raw).unwrap();
+    }
+    for b in 0..save.boxes {
+        save.write(Where::Box(b, 0), &empty).unwrap();
+    }
+    save.finish().unwrap()
+}
+
+#[test]
+#[ignore = "requires PKLAB_PC_CTR, a folder with roms and saves of 3DS games"]
+fn real_3ds_games_keep_every_pokemon_through_the_page() {
+    let source = PathBuf::from(std::env::var_os("PKLAB_PC_CTR").unwrap());
+    let names = std::env::var("PKLAB_PC_GAMES").unwrap();
+    let busy = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
+    for name in names.split_whitespace() {
+        let bench = Bench::new();
+        let file = bench.file(&format!("{name}.3ds"));
+        fs::hard_link(source.join(format!("roms/{name}.3ds")), &file).unwrap();
+        let rom = py::text(&file);
+        let (from, gen) = match name {
+            "X" | "Y" => ("Y", 6),
+            "RO" | "AS" => ("RO", 6),
+            "S" | "M" => ("S", 7),
+            _ => ("US", 7),
+        };
+        let raw = fs::read(source.join(format!("saves/{from}.main"))).unwrap();
+        let first = with_two_left(&raw, gen);
+        let wanted = stored(&first, gen);
+        let save = states::battery(&bench.app, "azahar", &rom).unwrap();
+        fs::create_dir_all(save.parent().unwrap()).unwrap();
+        fs::write(&save, &first).unwrap();
+        let note = save.parent().unwrap().with_extension("metadata");
+        fs::copy(source.join(format!("saves/{from}.format")), note).unwrap();
+        let pids = || {
+            let page = bench.page();
+            let mons = page["playerMons"].as_array().into_iter().flatten();
+            let mut pids: Vec<_> = mons.map(|mon| mon["pid"].as_u64()).collect();
+            pids.sort();
+            pids
+        };
+        let journal = || {
+            let told = bench.post("journal", json!({"rom": rom, "nuzlocke": true}));
+            let told = &told["journal"];
+            let kept = [
+                "captures",
+                "encounters",
+                "trainers",
+                "routes",
+                "events",
+                "deaths",
+            ];
+            assert_eq!(told["captures"], 0, "{told}");
+            kept.map(|key| told[key].clone())
+        };
+        let stop = || {
+            bench.post("stop", json!({}));
+        };
+
+        let game = RealDs::start_ctr(&bench, &rom, name);
+        until("équipe lue", || pids().len() == 2);
+        let (team, before) = (pids(), journal());
+        game.photo(&source, "terrain");
+        game.open();
+        assert_eq!(game.shown(), Some(false), "{name}");
+        assert_eq!(game.give()["error"], busy, "{name}");
+        let put = |photo: bool| {
+            if gen == 6 {
+                game.steps("A120 A120 A150 A60 A90 A90");
+            } else {
+                game.steps("R R R R R R A60 A60 L L L L L L A60");
+            }
+            if photo {
+                game.photo(&source, "depose");
+            }
+            game.leave();
+            until("dépôt lu", || pids().len() == 1);
+        };
+        put(true);
+        game.link.keys().hold(key::STICK_DOWN);
+        game.wait(20);
+        assert_eq!(game.give(), json!({"ok": false, "error": busy}), "{name}");
+        game.link.keys().release();
+        assert_eq!(game.give(), json!({"ok": true, "error": null}), "{name}");
+        game.wait(300);
+        if gen == 6 {
+            game.steps("A120 A120 D20 A150 A60 A90");
+        } else {
+            game.steps("A60 A60 R R R R R R R A60");
+        }
+        game.photo(&source, "retire");
+        game.leave();
+        until("retrait lu", || pids() == team);
+
+        game.open();
+        let state = source.join(format!("{name}.etat"));
+        game.link.save_state_file(&state).unwrap();
+        put(false);
+        game.link.load_state_file(&state).unwrap();
+        game.wait(60);
+        game.photo(&source, "etat");
+        assert_eq!(game.shown(), Some(false), "{name}");
+        until("équipe de l'état", || pids() == team);
+        game.leave();
+        game.open();
+        game.leave();
+
+        game.wait(60);
+        game.steps("X90");
+        assert_eq!(game.shown(), Some(false), "{name}");
+        assert_eq!(game.give()["error"], busy, "{name}");
+        let touch = |x, y| {
+            game.link.set_touch(Some((x, y)));
+            game.wait(8);
+            game.link.set_touch(None);
+            game.wait(120);
+        };
+        match name {
+            "US" | "UM" => game.steps("Y120"),
+            "S" | "M" => touch(240, 115),
+            _ => touch(80, 185),
+        }
+        game.steps("A300 A300");
+        game.leave();
+        assert_eq!(journal(), before, "{name}");
+        stop();
+        let after = fs::read(&save).unwrap();
+        assert!(after != first, "{name} sans sauvegarde");
+        assert!(stored(&after, gen) == wanted, "{name}");
+
+        let game = RealDs::start_ctr(&bench, &rom, name);
+        until("équipe relue", || pids() == team);
+        game.open();
+        game.photo(&source, "reprise");
+        game.leave();
+        assert_eq!(journal(), before, "{name}");
+        let rate = |ask: bool| {
+            let (from, began) = (game.link.image().number, Instant::now());
+            while began.elapsed() < Duration::from_secs(10) {
+                if ask {
+                    assert!(game.shown().is_some());
+                }
+                std::thread::sleep(Duration::from_millis(if ask { 1 } else { 50 }));
+            }
+            (game.link.image().number - from) as f64 / began.elapsed().as_secs_f64()
+        };
+        bench.post("fast-forward", json!({"speed": 100}));
+        let speeds = [false, true, false, true].map(rate);
+        bench.post("fast-forward", json!({"speed": 1}));
+        let asked = Instant::now();
+        (0..100).for_each(|_| assert!(game.shown().is_some()));
+        println!(
+            "{name} images/s sans, avec : {speeds:.1?} ; 100 lectures {:?}",
+            asked.elapsed()
+        );
+        stop();
+        println!("{name} cycle complet, {} cases", wanted[1].len());
     }
 }
 

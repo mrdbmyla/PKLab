@@ -2,12 +2,10 @@ use super::memory::{block, exactly, word, Memory, Span};
 use super::order::{check_free, EVENT_BACK, EVENT_SIZE};
 use super::reader::{listed, LIST_BACK, LIST_SIZE};
 use super::Game;
+use crate::request::{PC_BUSY, PC_MISSING};
 use pklab_emu::Emulator;
 
-pub const MISSING: &str = "PC indisponible pour cette version du jeu.";
-pub const BUSY: &str =
-    "PC indisponible : restez immobile, hors menu, dialogue, combat ou Place Festival.";
-const UNSAFE: &str = "Impossible de sécuriser l'ouverture du PC.";
+const LOST: &str = "La partie n'a pas pu être remise comme avant : relance le jeu.";
 const FAILED: &str = "Le jeu n'a pas ouvert le PC ; la partie a été remise comme avant.";
 const QUEUED: u32 = 8;
 const STILL: usize = 4;
@@ -415,6 +413,17 @@ pub fn supports(title: u64) -> bool {
     Build::of(title).is_some()
 }
 
+pub fn state<C: Emulator + ?Sized>(
+    core: &mut C,
+    title: u64,
+    mapped: impl Fn(&C, u32, usize) -> bool,
+) -> Option<bool> {
+    let (build, game) = Build::of(title)?;
+    let mut console = Console(core, mapped);
+    let is_known = build.is_known(&mut console);
+    is_known.then(|| build.rest(&mut console, game).is_some())
+}
+
 pub fn can_open(memory: &mut dyn Memory, title: u64) -> bool {
     Build::of(title)
         .is_some_and(|(build, game)| build.rest(memory, game).is_some() && build.is_known(memory))
@@ -425,23 +434,23 @@ pub fn open<C: Emulator + ?Sized>(
     title: u64,
     mapped: impl Fn(&C, u32, usize) -> bool,
 ) -> Result<(), &'static str> {
-    let (build, game) = Build::of(title).ok_or(MISSING)?;
+    let (build, game) = Build::of(title).ok_or(PC_MISSING)?;
     let mut console = Console(core, mapped);
     if !build.is_known(&mut console) {
-        return Err(MISSING);
+        return Err(PC_MISSING);
     }
-    let first = build.rest(&mut console, game).ok_or(BUSY)?;
+    let first = build.rest(&mut console, game).ok_or(PC_BUSY)?;
     for _ in 0..STILL {
         console.0.run_frame(0);
         if build.rest(&mut console, game).as_ref() != Some(&first) {
-            return Err(BUSY);
+            return Err(PC_BUSY);
         }
     }
-    let before = console.0.save_state().map_err(|_| UNSAFE)?;
+    let before = console.0.save_state().map_err(|_| PC_BUSY)?;
     if launch(&mut console, build, game) {
         return Ok(());
     }
-    console.0.load_state(&before).map_err(|_| UNSAFE)?;
+    console.0.load_state(&before).map_err(|_| LOST)?;
     Err(FAILED)
 }
 

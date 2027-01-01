@@ -10,7 +10,7 @@ use pklab_emu::ctr::{bring_back, take_extra};
 use pklab_emu::save_file::{SaveFile, Saved};
 use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_live::request::{Answer, PC_MISSING};
-use pklab_live::{gen2, gen3, nds};
+use pklab_live::{ctr, gen2, gen3, nds};
 use pklab_save::file::{create_dated, with_suffix, Pending};
 use std::any::Any;
 use std::collections::{BTreeSet, VecDeque};
@@ -654,6 +654,22 @@ impl Cabin {
             .core
             .protect(|core| nds::pc::open(core, &rom, |core| core.is_resting()))?;
         opened.map_err(str::to_owned)
+    }
+
+    pub(crate) fn pc_ctr(&mut self) -> Option<bool> {
+        let title = self.core.core.title()?;
+        let state = |core: &mut dyn Core| {
+            ctr::pc::state(core, title, |core, at, size| core.is_mapped(at, size))
+        };
+        self.core.protect(state).ok()?
+    }
+
+    pub(crate) fn open_pc_ctr(&mut self) -> Result<(), String> {
+        let title = self.core.core.title().ok_or(PC_MISSING)?;
+        let open = |core: &mut dyn Core| {
+            ctr::pc::open(core, title, |core, at, size| core.is_mapped(at, size))
+        };
+        self.core.protect(open)?.map_err(str::to_owned)
     }
 
     pub(crate) fn swap_at_rest(&mut self, edits: &[Edit]) -> Result<bool, String> {

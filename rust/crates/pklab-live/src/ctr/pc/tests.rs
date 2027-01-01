@@ -17,6 +17,7 @@ enum Reply {
     Ignores,
     Interrupts,
     Walks,
+    Saves,
 }
 
 #[derive(Clone)]
@@ -130,6 +131,9 @@ impl Emulator for Fake {
     }
 
     fn save_state(&mut self) -> Result<Vec<u8>, Error> {
+        if self.mode == Reply::Saves {
+            return Err(Error::BadState("the game is saving"));
+        }
         let words = self.words.iter();
         Ok(words
             .flat_map(|(at, word)| [at.to_le_bytes(), word.to_le_bytes()].concat())
@@ -262,7 +266,7 @@ fn an_unknown_game_has_no_pc() {
     assert!(!supports(0x0004_0000_0000_0001));
     let mut fake = free(0x0004_0000_001B_5000, Reply::Starts);
     assert!(!can_open(&mut fake, 1));
-    assert_eq!(launch_in(&mut fake, 1), Err(MISSING));
+    assert_eq!(launch_in(&mut fake, 1), Err(PC_MISSING));
 }
 
 #[test]
@@ -318,7 +322,7 @@ fn festival_plaza_and_the_open_sky_are_refused() {
             let mut fake = free(game.title, Reply::Starts);
             fake.half(game.zone, zone);
             assert!(!can_open(&mut fake, game.title));
-            assert_eq!(launch_in(&mut fake, game.title), Err(BUSY));
+            assert_eq!(launch_in(&mut fake, game.title), Err(PC_BUSY));
         }
     }
 }
@@ -357,8 +361,41 @@ fn a_moving_player_is_refused_without_any_write() {
     for title in titles() {
         let mut fake = free(title, Reply::Walks);
         let (build, _) = Build::of(title).unwrap();
-        assert_eq!(launch_in(&mut fake, title), Err(BUSY));
+        assert_eq!(launch_in(&mut fake, title), Err(PC_BUSY));
         assert_eq!(fake.words[&build.hook], build.signs[0].1[0]);
         assert_eq!(fake.words[&build.room], 0);
+    }
+}
+
+#[test]
+fn a_game_that_is_saving_is_left_alone() {
+    for title in titles() {
+        let mut fake = free(title, Reply::Saves);
+        let before = fake.words.clone();
+        assert_eq!(launch_in(&mut fake, title), Err(PC_BUSY));
+        assert!(fake.words == before);
+    }
+}
+
+#[test]
+fn a_patched_game_has_no_button_and_a_busy_one_waits() {
+    let see = |fake: &mut Fake, title| state(fake, title, Fake::has);
+    for title in titles() {
+        let (build, game) = Build::of(title).unwrap();
+        let mut fake = free(title, Reply::Starts);
+        assert_eq!(see(&mut fake, title), Some(true));
+        fake.set(game.event, TOP);
+        assert_eq!(see(&mut fake, title), Some(false));
+        for (at, words) in build.signs {
+            let mut fake = free(title, Reply::Starts);
+            fake.set(at + 12, !words[3]);
+            assert_eq!(see(&mut fake, title), None);
+        }
+        for at in [build.room, build.room + build.image.len() as u32 - 4] {
+            let mut fake = free(title, Reply::Starts);
+            fake.set(at, 1);
+            assert_eq!(see(&mut fake, title), None);
+        }
+        assert_eq!(see(&mut fake, 1), None);
     }
 }
