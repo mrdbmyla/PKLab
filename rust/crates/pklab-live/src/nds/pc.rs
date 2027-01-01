@@ -1,0 +1,440 @@
+use super::{
+    ram::{is_pointer, View},
+    Battle, Game, Reader, BASE, SIZE,
+};
+use pklab_emu::Emulator;
+use pklab_rom::nds::narc;
+
+const PLACE: u32 = 4576;
+const PC_ID: u16 = 2018;
+const TRIGGER: [u8; 14] = [
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+    1,
+    0,
+    PC_ID as u8,
+    (PC_ID >> 8) as u8,
+    0,
+    0,
+];
+const STORAGE: &[u8] = &[
+    188, 0, 6, 0, 1, 0, 0, 0, 0, 0, 189, 0, 171, 0, 2, 161, 0, 188, 0, 6, 0, 1, 0, 1, 0, 0, 0, 189,
+    0, 97, 0, 2, 0,
+];
+
+fn pointer(v: View, addr: u32) -> Option<u32> {
+    v.u32(addr).ok().filter(|&p| is_pointer(p))
+}
+
+fn field_allocation(v: View, address: u32, size: u32) -> bool {
+    v.words(address - 32) == Ok([0x5544, size])
+        && v.u32(address - 4) == Ok(11)
+        && v.bytes(address, size as usize).is_ok()
+}
+
+fn free(v: View, field: u32, party: u32) -> bool {
+    let (Some(process), Some(events), Some(avatar)) = (
+        pointer(v, field),
+        pointer(v, field + 20),
+        pointer(v, field + 60),
+    ) else {
+        return false;
+    };
+    let Some(object) = pointer(v, avatar + 48) else {
+        return false;
+    };
+    let location = party + PLACE;
+    let Ok([zone, _, x, y, _]) = v.words(location) else {
+        return false;
+    };
+    matches!(zone, 3..=592)
+        && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
+        && v.u32(field + 12) == Ok(party - 0xb4)
+        && v.u32(field + 16) == Ok(0)
+        && v.u32(field + 28) == Ok(location)
+        && v.words(field + 104) == Ok([1, 0, 0])
+        && v.words(field + 124) == Ok([0, 0, 0, 0])
+        && v.u32(field + 184) == Ok(0)
+        && pointer(v, process).is_some()
+        && v.words(process + 4) == Ok([0, 0, 0])
+        && field_allocation(v, field, 0xdc)
+        && field_allocation(v, process, 0x20)
+        && field_allocation(v, avatar, 0x50)
+        && field_allocation(v, events, 0xad8)
+        && v.words(avatar + 20) == Ok([0, 0, 0])
+        && v.u32(avatar + 4) == Ok(0)
+        && v.u32(avatar).is_ok_and(|flags| flags & !0x12 == 0)
+        && v.u32(object + 8) == Ok(255)
+        && v.u32(object + 88) == Ok(x)
+        && v.u32(object + 100) == Ok(x)
+        && v.u32(object + 96) == Ok(y)
+        && v.u32(object + 108) == Ok(y)
+}
+
+fn unique(code: &[u8], pattern: &[u8]) -> Option<u32> {
+    let mut hits = code
+        .windows(pattern.len())
+        .enumerate()
+        .step_by(4)
+        .filter(|(_, w)| *w == pattern);
+    let (i, _) = hits.next()?;
+    hits.next().is_none().then_some(BASE + i as u32)
+}
+
+fn offline_and_visible(v: View) -> Option<()> {
+    let code = v.bytes(BASE, 0x80000).ok()?;
+    let fade = unique(
+        code,
+        b"\x03\x48\x80\x89\x00\x28\x01\xd1\x01\x20\x70\x47\x00\x20\x70\x47",
+    )?;
+    let comm = unique(code, b"\x08\xb5\x07\x48\x80\x68\x00\x28\x07\xd0")?;
+    let hi = v.u16(comm + 26).ok()?;
+    let lo = v.u16(comm + 28).ok()?;
+    if hi & 0xf800 != 0xf000 || lo & 0xf800 != 0xf800 {
+        return None;
+    }
+    let distance = ((i32::from(hi & 2047) << 21) >> 9) + i32::from(lo & 2047) * 2;
+    let server = (comm + 30).checked_add_signed(distance)?;
+    if v.bytes(server, 16).ok()?
+        != b"\x03\x48\x80\x68\x00\x28\x01\xd0\x01\x20\x70\x47\x00\x20\x70\x47"
+    {
+        return None;
+    }
+    (v.u16(pointer(v, fade + 16)? + 12).ok()? == 0
+        && v.u32(pointer(v, comm + 32)? + 8).ok()? == 0
+        && v.u32(pointer(v, server + 16)? + 8).ok()? == 0)
+        .then_some(())
+}
+
+struct Plan<'a> {
+    common: &'a [u8],
+    offset: usize,
+}
+
+fn plan(rom: &[u8]) -> Option<Plan<'_>> {
+    if Game::of_title(rom)?.key != "POKEMON PL" || rom.get(12..15)? != b"CPU" {
+        return None;
+    }
+    let (a, b) = *narc::spans(rom, "fielddata/script/scr_seq.narc")
+        .ok()?
+        .get(211)?;
+    common_script(rom.get(a..b)?)
+}
+
+fn common_script(common: &[u8]) -> Option<Plan<'_>> {
+    let start = &[0x60, 0, 0x49, 0, 12, 6, 26, 0];
+    let storage = [171, 0, 2, 161, 0];
+    let end = usize::from(PC_ID - 2000) * 4 + 4;
+    let offset = end + crate::bytes::u32_at(common, end - 4)? as usize;
+    if common.len() > 0x10000
+        || !common
+            .get(offset..offset + 2 + STORAGE.len())?
+            .starts_with(start)
+        || common.windows(start.len()).filter(|w| *w == start).count() != 1
+        || common
+            .windows(storage.len())
+            .filter(|w| *w == storage)
+            .count()
+            != 1
+    {
+        return None;
+    }
+    Some(Plan { common, offset })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Field {
+    field: u32,
+    init: u32,
+}
+
+fn locate(ram: &[u8], rom: &[u8]) -> Option<Field> {
+    let game = Game::detect(ram)?;
+    let v = View::new(ram);
+    if v.bytes(0x023f_fe00, 16).ok()? != rom.get(..16)? {
+        return None;
+    }
+    let reader = Reader::locate(ram, game, 8)?;
+    let root = pointer(v, reader.anchor())?;
+    let Battle::Pointed { flag, .. } = game.battle else {
+        return None;
+    };
+    if v.u32(root + flag).ok()? != 0 {
+        return None;
+    }
+    let party = root + game.party;
+    if !reader.is_player(v, party, false) {
+        return None;
+    }
+    offline_and_visible(v)?;
+    let mut found = v
+        .addresses_of(party + PLACE)
+        .map(|p| p - 28)
+        .filter(|&f| free(v, f, party));
+    let field = found.next()?;
+    if found.next().is_some() {
+        return None;
+    }
+    Some(Field {
+        field,
+        init: pointer(v, field + 20)? + 0x820,
+    })
+}
+
+pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
+    plan(rom).is_some() && locate(ram, rom).is_some()
+}
+
+fn paused_script(v: View, field: u32, p: &Plan) -> Option<u32> {
+    let task = pointer(v, field + 16)?;
+    let manager = pointer(v, task + 12)?;
+    let ctx = pointer(v, manager + 56)?;
+    let scripts = pointer(v, ctx + 124)?;
+    let pos = scripts + p.offset as u32 + 2;
+    if v.u32(task).ok()? != 0
+        || v.u32(task + 24).ok()? != field
+        || v.u32(manager).ok()? != 0x3643f
+        || v.u16(manager + 10).ok()? != PC_ID
+        || v.u32(ctx).ok()? != 0x100
+        || v.u32(ctx + 96).ok()? != 0x348
+        || v.u32(ctx + 116).ok()? != task
+        || v.u32(ctx + 128).ok()? != field
+        || v.u32(ctx + 8).ok()? != pos
+        || v.bytes(scripts, p.common.len()).ok()? != p.common
+    {
+        return None;
+    }
+    Some(pos)
+}
+
+pub fn open<C: Emulator + ?Sized>(
+    core: &mut C,
+    rom: &[u8],
+    resting: impl Fn(&C) -> bool,
+) -> Result<(), &'static str> {
+    let plan = plan(rom).ok_or("PC indisponible pour cette ROM.")?;
+    let busy = "PC indisponible : restez immobile à pied, hors menu, dialogue ou combat.";
+    let mut ram = vec![0; SIZE];
+    for _ in 0..4 {
+        if resting(core) {
+            break;
+        }
+        core.run_frame(0);
+    }
+    if !resting(core) {
+        return Err(busy);
+    }
+    core.read(BASE, &mut ram);
+    let field = locate(&ram, rom).ok_or(busy)?;
+    let before = core
+        .save_state()
+        .map_err(|_| "Impossible de sécuriser l’ouverture du PC.")?;
+    core.read(BASE, &mut ram);
+    if locate(&ram, rom) != Some(field) || !resting(core) {
+        return Err(busy);
+    }
+    let mut original = [0; 14];
+    core.read(field.init, &mut original);
+    core.write(field.init, &TRIGGER);
+    for _ in 0..8 {
+        core.run_frame(0);
+        core.read(BASE, &mut ram);
+        let v = View::new(&ram);
+        if v.bytes(field.init, 14) != Ok(&TRIGGER[..])
+            || pointer(v, field.field + 20) != Some(field.init - 0x820)
+        {
+            break;
+        }
+        let context = pointer(v, field.field + 16)
+            .and_then(|task| pointer(v, task + 12))
+            .and_then(|manager| pointer(v, manager + 56));
+        if context.is_some() && resting(core) {
+            let Some(pos) = paused_script(v, field.field, &plan) else {
+                break;
+            };
+            core.write(field.init, &original);
+            core.write(pos, STORAGE);
+            let mut check = vec![0; STORAGE.len()];
+            core.read(pos, &mut check);
+            let mut restored = [0; 14];
+            core.read(field.init, &mut restored);
+            if check == STORAGE && restored == original {
+                return Ok(());
+            }
+            break;
+        }
+    }
+    core.load_state(&before)
+        .map_err(|_| "Échec de restauration de l’état DS.")?;
+    Err(busy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nds::BASE;
+
+    fn put(ram: &mut [u8], addr: u32, value: u32) {
+        let i = (addr - BASE) as usize;
+        ram[i..i + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    #[test]
+    fn only_a_stationary_walker_in_a_free_field_can_open_storage() {
+        let party = BASE + 0x200000;
+        let field = BASE + 0x230000;
+        let process = field + 0x200;
+        let events = field + 0x2000;
+        let avatar = field + 0x4000;
+        let object = avatar + 0x200;
+        let location = party + 4576;
+        let mut ram = vec![0; SIZE];
+        for (addr, size) in [(field, 0xdc), (process, 0x20), (avatar, 0x50)] {
+            put(&mut ram, addr - 32, 0x5544);
+            put(&mut ram, addr - 28, size);
+            put(&mut ram, addr - 4, 11);
+        }
+        for (addr, v) in [
+            (field, process),
+            (process, field + 0x400),
+            (field + 12, party - 0xb4),
+            (field + 20, events),
+            (field + 28, location),
+            (field + 60, avatar),
+            (field + 104, 1),
+            (events - 32, 0x5544),
+            (events - 28, 0xad8),
+            (events - 4, 11),
+            (location, 343),
+            (avatar + 48, object),
+            (object + 8, 255),
+            (object + 88, 20),
+            (object + 100, 20),
+            (object + 96, 21),
+            (object + 108, 21),
+            (location + 8, 20),
+            (location + 12, 21),
+        ] {
+            put(&mut ram, addr, v);
+        }
+        let ready = |b: &[u8]| free(View::new(b), field, party);
+        assert!(ready(&ram));
+        for (addr, v) in [
+            (process + 4, field),
+            (process + 8, 1),
+            (process + 12, 1),
+            (field + 16, field),
+            (field + 104, 0),
+            (field + 112, 1),
+            (field + 124, field),
+            (location, 504),
+            (location, 251),
+            (avatar + 20, 1),
+            (avatar + 24, 2),
+            (avatar + 28, 1),
+            (avatar + 28, 2),
+            (object + 88, 19),
+            (events - 28, 0),
+            (field + 20, 0xffff_fffc),
+        ] {
+            let old = View::new(&ram).u32(addr).unwrap();
+            put(&mut ram, addr, v);
+            assert!(!ready(&ram), "{addr:x}");
+            put(&mut ram, addr, old);
+        }
+        assert!(!ready(&ram[..32]));
+    }
+
+    #[test]
+    fn refuses_ambiguous_or_damaged_script_banks() {
+        let mut bank = [0u8; 256];
+        bank[72..76].copy_from_slice(&52u32.to_le_bytes());
+        bank[128..136].copy_from_slice(&[96, 0, 73, 0, 12, 6, 26, 0]);
+        bank[168..173].copy_from_slice(&[171, 0, 2, 161, 0]);
+        assert_eq!(common_script(&bank).unwrap().offset, 128);
+        assert!(common_script(&bank[..169]).is_none());
+        bank.copy_within(128..136, 176);
+        assert!(common_script(&bank).is_none());
+        bank[176] = 0;
+        bank[72..76].fill(255);
+        assert!(common_script(&bank).is_none());
+        assert!(!can_open(&[], &[]));
+    }
+
+    #[test]
+    fn accepts_only_the_pc_context_paused_immediately_after_lock_all() {
+        let mut ram = vec![0; 4096];
+        let field = BASE + 128;
+        let task = BASE + 512;
+        let manager = BASE + 768;
+        let ctx = BASE + 1024;
+        let scripts = BASE + 2048;
+        let plan = Plan {
+            common: &[96, 0, 73, 0],
+            offset: 0,
+        };
+        for (addr, value) in [
+            (field + 16, task),
+            (task + 12, manager),
+            (task + 24, field),
+            (manager, 0x3643f),
+            (manager + 8, u32::from(PC_ID) << 16),
+            (manager + 56, ctx),
+            (ctx, 0x100),
+            (ctx + 8, scripts + 2),
+            (ctx + 96, 0x348),
+            (ctx + 116, task),
+            (ctx + 124, scripts),
+            (ctx + 128, field),
+        ] {
+            put(&mut ram, addr, value);
+        }
+        ram[2048..2052].copy_from_slice(plan.common);
+        let check = |bytes: &[u8]| paused_script(View::new(bytes), field, &plan);
+        assert_eq!(check(&ram), Some(scripts + 2));
+        for addr in [
+            task,
+            task + 24,
+            manager,
+            manager + 10,
+            ctx + 8,
+            ctx + 96,
+            ctx + 116,
+            ctx + 128,
+            scripts + 2,
+        ] {
+            let i = (addr - BASE) as usize;
+            ram[i] ^= 1;
+            assert!(check(&ram).is_none());
+            ram[i] ^= 1;
+        }
+    }
+
+    #[test]
+    fn blocks_fades_and_both_wireless_managers() {
+        let mut ram = vec![0; 0x80000];
+        ram[0..16]
+            .copy_from_slice(b"\x03\x48\x80\x89\x00\x28\x01\xd1\x01\x20\x70\x47\x00\x20\x70\x47");
+        ram[64..74].copy_from_slice(b"\x08\xb5\x07\x48\x80\x68\x00\x28\x07\xd0");
+        ram[90..94].copy_from_slice(&[0, 240, 17, 248]);
+        ram[128..144]
+            .copy_from_slice(b"\x03\x48\x80\x68\x00\x28\x01\xd0\x01\x20\x70\x47\x00\x20\x70\x47");
+        for (i, p) in [(16, 256), (96, 512), (144, 768)] {
+            put(&mut ram, BASE + i, BASE + p);
+        }
+        assert!(offline_and_visible(View::new(&ram)).is_some());
+        for i in [268, 520, 776] {
+            ram[i] = 1;
+            assert!(offline_and_visible(View::new(&ram)).is_none());
+            ram[i] = 0;
+        }
+        ram.copy_within(0..16, 1024);
+        assert!(offline_and_visible(View::new(&ram)).is_none());
+    }
+}
