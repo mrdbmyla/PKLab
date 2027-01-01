@@ -31,7 +31,7 @@ struct Build {
     signs: &'static [(u32, [u32; 4])],
 }
 
-const BUILDS: [Build; 4] = [
+const BUILDS: [Build; 5] = [
     Build {
         keys: ["POKEMON US", "POKEMON US"],
         root: 0x006A_3984,
@@ -234,6 +234,74 @@ const BUILDS: [Build; 4] = [
             (
                 0x0014_EB04,
                 [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x005E_9E90],
+            ),
+        ],
+    },
+    Build {
+        keys: ["POKEMON OR", "POKEMON OR"],
+        root: 0x0062_F7C4,
+        manager: 0x18,
+        hook: 0x0010_8AC8,
+        room: 0x0057_9700,
+        image: include_bytes!("pc/or.bin"),
+        event: 0x005D_EC34,
+        player: Player::Gen6 {
+            owner: 0x100,
+            point: 0x08C6_A7C0,
+        },
+        closed: &[535],
+        signs: &[
+            (
+                0x0010_8AC8,
+                [0xE1A0_0004, 0xE320_F000, 0xEB00_161F, 0xE350_0000],
+            ),
+            (
+                0x0012_BB54,
+                [0xE3A0_0008, 0xE1A0_0000, 0xE92D_4010, 0xE59F_403C],
+            ),
+            (
+                0x0012_3480,
+                [0xE92D_4070, 0xE1A0_5000, 0xE591_0000, 0xE1A0_4001],
+            ),
+            (
+                0x003D_06CC,
+                [0xE92D_4010, 0xE1A0_4001, 0xEBF4_E356, 0xE59F_203C],
+            ),
+            (
+                0x0010_8CB0,
+                [0xE590_2000, 0xE581_2004, 0xE580_1000, 0xE12F_FF1E],
+            ),
+            (
+                0x003C_FD88,
+                [0xE92D_41F0, 0xE1A0_4000, 0xE1A0_5002, 0xE1A0_6001],
+            ),
+            (
+                0x005D_EC44,
+                [0x003D_03F4, 0x003D_03C4, 0x0000_0000, 0x005C_3FA8],
+            ),
+            (
+                0x003D_03F4,
+                [0xE92D_4070, 0xE1A0_4000, 0xE590_004C, 0xE1A0_5001],
+            ),
+            (
+                0x003C_FDE4,
+                [0xE92D_41F0, 0xE1A0_6001, 0xE3A0_8000, 0xE3A0_7001],
+            ),
+            (
+                0x003D_0044,
+                [0xE5D4_0024, 0xE3A0_102C, 0xE350_0000, 0x0A00_003D],
+            ),
+            (
+                0x003C_FA04,
+                [0xE594_1020, 0xE1A0_0006, 0xEBFE_61D3, 0xE320_F000],
+            ),
+            (
+                0x0036_8160,
+                [0xE92D_4070, 0xE1A0_4000, 0xE1A0_5001, 0xE28F_0038],
+            ),
+            (
+                0x0014_E348,
+                [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x0062_F7C4],
             ),
         ],
     },

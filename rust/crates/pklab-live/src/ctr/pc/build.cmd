@@ -6,6 +6,7 @@ call :one us gen7.S 0x5b9a00 || exit /b 1
 call :one um gen7.S 0x5b9a00 || exit /b 1
 call :one s gen7.S 0x595800 || exit /b 1
 call :one x gen6.S 0x53bf00 || exit /b 1
+call :one or gen6.S 0x579700 || exit /b 1
 popd
 exit /b 0
 :one
