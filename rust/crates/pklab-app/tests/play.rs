@@ -895,6 +895,100 @@ fn the_page_opens_the_pc_of_the_game() {
     bench.post("stop", json!({}));
 }
 
+fn photo(bench: &Bench, folder: &Path, name: &str) {
+    let image = bench.stage.link().unwrap().image();
+    let pixels = image.pixels.iter();
+    let raw: Vec<u8> = pixels.flat_map(|pixel| pixel.to_le_bytes()).collect();
+    fs::write(folder.join(format!("{name}.raw")), raw).unwrap();
+}
+
+#[test]
+#[ignore = "requires PKLAB_PC_DS, a folder of DS games with their saves"]
+fn a_real_platinum_opens_its_pc_through_the_page() {
+    const A: u32 = 1;
+    const B: u32 = 2;
+    const DOWN: u32 = 128;
+    const X: u32 = 1024;
+    let source = PathBuf::from(std::env::var_os("PKLAB_PC_DS").unwrap());
+    let busy = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
+    for name in ["pt", "dp", "ss", "bw", "b2"] {
+        let bench = Bench::new();
+        let rom = bench.file(&format!("{name}.nds"));
+        for kind in ["nds", "sav"] {
+            let copy = rom.with_extension(kind);
+            fs::copy(source.join(format!("{name}.{kind}")), copy).unwrap();
+        }
+        let begun = bench.post(
+            "launch",
+            json!({"engine": "melonds", "rom": py::text(&rom)}),
+        );
+        assert_eq!(begun["ok"], true, "{begun}");
+        let link = bench.stage.link().unwrap();
+        let wait = |frames: u64| {
+            let end = link.image().number + frames;
+            until("images du jeu", || link.image().number >= end);
+        };
+        let press = |key: u32, rest: u64| {
+            link.keys().hold(key);
+            wait(5);
+            link.keys().release();
+            wait(rest);
+        };
+        let give = || bench.post("give-cheat", json!({"cheat": "pc"}));
+        let shown = || {
+            let cheats = bench.get("cheats")["cheats"].clone();
+            let mut cheats = cheats.as_array().unwrap().iter();
+            let pc = cheats.find(|cheat| cheat["key"] == "pc");
+            pc.map(|pc| pc.get("off").is_none())
+        };
+        assert_eq!(shown(), None, "{name}");
+        wait(1000);
+        let rests: &[u64] = match name {
+            "pt" => &[25, 155, 235, 700],
+            _ => &[150; 14],
+        };
+        rests.iter().for_each(|rest| press(A, *rest));
+        photo(&bench, &source, &format!("{name}_terrain"));
+        println!("{name} équipe {:?} bouton {:?}", bench.team(), shown());
+        if name != "pt" {
+            assert_eq!(shown(), None, "{name}");
+            assert_eq!(give()["error"], "Le PC de ce jeu n'a pas été trouvé");
+            bench.post("stop", json!({}));
+            continue;
+        }
+        until("bouton prêt", || shown() == Some(true));
+        let start = Instant::now();
+        (0..200).for_each(|_| assert!(shown().is_some()));
+        println!("200 lectures de la liste : {:?}", start.elapsed());
+        let start = Instant::now();
+        assert_eq!(give(), json!({"ok": true, "error": null}));
+        println!("ouverture en {:?}", start.elapsed());
+        wait(200);
+        photo(&bench, &source, "pt_pc");
+        assert_eq!(give()["error"], busy);
+        for _ in 0..6 {
+            press(B, 60);
+        }
+        until("bouton revenu", || shown() == Some(true));
+        photo(&bench, &source, "pt_retour");
+        link.keys().hold(DOWN);
+        wait(48);
+        link.keys().release();
+        wait(60);
+        photo(&bench, &source, "pt_marche");
+        println!("seconde ouverture {}", give());
+        wait(200);
+        photo(&bench, &source, "pt_pc2");
+        (0..6).for_each(|_| press(B, 60));
+        until("bouton revenu", || shown() == Some(true));
+        press(X, 60);
+        assert_eq!(give()["error"], busy);
+        until("bouton éteint", || shown() == Some(false));
+        photo(&bench, &source, "pt_menu");
+        bench.post("stop", json!({}));
+    }
+}
+
 #[test]
 fn a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player() {
     let bench = Bench::new();

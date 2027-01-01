@@ -1,5 +1,5 @@
 use crate::cartridge::Model;
-use crate::game::{Edit, Link, Reading};
+use crate::game::{Cabin, Edit, Link, Reading};
 use crate::{locked, unix_now};
 use pklab_live::ctr;
 use pklab_live::engine::{Chart, TypeOverrides};
@@ -32,6 +32,7 @@ const ATTEMPTS: usize = 5;
 const REST_LIMIT: Duration = Duration::from_millis(400);
 const PC_LIMIT: Duration = Duration::from_millis(1200);
 const PC_EVERY: Duration = Duration::from_millis(10);
+const PC_LOOK: f64 = 1.0;
 const NO_GAME: &str = "Aucun jeu détecté";
 const NO_PLAYER: &str = "Partie du joueur non localisée (es-tu bien en jeu ?)";
 const IN_BATTLE: &str = "Pas pendant un combat";
@@ -217,6 +218,12 @@ impl ExpGames {
     }
 }
 
+struct PcSeen {
+    link: Link,
+    at: f64,
+    ready: bool,
+}
+
 struct Room {
     target: Mutex<Link>,
     pack: Mutex<Vec<Link>>,
@@ -228,6 +235,7 @@ struct Room {
     output: Mutex<Option<Arc<Vec<u8>>>>,
     preview: Mutex<Option<Preview>>,
     fighting: AtomicBool,
+    pc: Mutex<Option<PcSeen>>,
 }
 
 fn game_key(reading: &Reading) -> Option<&'static str> {
@@ -322,6 +330,7 @@ impl Room {
             true
         });
         draft.apply(link)?;
+        self.look_for_pc(link, &draft.ram, now);
         Ok(if located == Some(false) {
             LOCATE_EVERY
         } else {
@@ -425,12 +434,41 @@ impl Room {
         }
     }
 
+    fn look_for_pc(&self, link: &Link, ram: &[u8], now: f64) {
+        let mut seen = locked(&self.pc);
+        let known = seen.as_ref().filter(|seen| seen.link.is(link));
+        if known.is_some_and(|seen| (0.0..PC_LOOK).contains(&(now - seen.at))) {
+            return;
+        }
+        let ready = link.rom().is_some_and(|rom| nds::pc::can_open(ram, rom));
+        if ready || known.is_some() {
+            *seen = Some(PcSeen {
+                link: link.clone(),
+                at: now,
+                ready,
+            });
+        }
+    }
+
     fn pc_ds(&self) -> Option<bool> {
-        None
+        let link = self.target();
+        let seen = locked(&self.pc);
+        let seen = seen.as_ref().filter(|seen| seen.link.is(&link))?;
+        Some(seen.ready)
     }
 
     fn open_pc_ds(&self) -> Result<(), String> {
-        Err(PC_MISSING.into())
+        let link = self.target();
+        self.pc_ds().ok_or(PC_MISSING)?;
+        let rom = link.rom().ok_or(PC_MISSING)?;
+        let end = Instant::now() + PC_LIMIT;
+        while !nds::pc::can_open(&link.copy()?, rom) {
+            if Instant::now() >= end {
+                return Err(PC_BUSY.into());
+            }
+            std::thread::sleep(PC_EVERY);
+        }
+        link.call(Cabin::open_pc)?
     }
 
     fn pc_ctr(&self) -> Option<bool> {
@@ -581,6 +619,7 @@ impl Live {
             exp_retry: Mutex::new(0.0),
             output: Mutex::default(),
             fighting: AtomicBool::default(),
+            pc: Mutex::default(),
         });
         let (stop, stopped) = channel();
         let shared = Arc::clone(&room);

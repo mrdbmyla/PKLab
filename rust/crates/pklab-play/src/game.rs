@@ -9,7 +9,7 @@ use pklab_coop::partner::Screen;
 use pklab_emu::ctr::{bring_back, take_extra};
 use pklab_emu::save_file::{SaveFile, Saved};
 use pklab_emu::{key, Emulator, Error, Frame};
-use pklab_live::request::Answer;
+use pklab_live::request::{Answer, PC_MISSING};
 use pklab_live::{gen2, gen3, nds};
 use pklab_save::file::{create_dated, with_suffix, Pending};
 use std::any::Any;
@@ -107,6 +107,7 @@ pub(crate) enum Reading {
 
 pub(crate) struct Shared {
     model: Model,
+    rom: Option<Arc<Vec<u8>>>,
     title: AtomicU64,
     keys: Arc<Keys>,
     touch: Mutex<Option<(u16, u16)>>,
@@ -647,6 +648,14 @@ impl Cabin {
         self.core.broken.is_some() || self.core.core.is_resting()
     }
 
+    pub(crate) fn open_pc(&mut self) -> Result<(), String> {
+        let rom = self.shared.rom.clone().ok_or(PC_MISSING)?;
+        let opened = self
+            .core
+            .protect(|core| nds::pc::open(core, &rom, |core| core.is_resting()))?;
+        opened.map_err(str::to_owned)
+    }
+
     pub(crate) fn swap_at_rest(&mut self, edits: &[Edit]) -> Result<bool, String> {
         Ok(self.is_resting() && self.swap(edits)?)
     }
@@ -870,6 +879,10 @@ impl Link {
         answer.recv_timeout(ANSWER_WITHIN).map_err(|_| GONE)?
     }
 
+    pub(crate) fn rom(&self) -> Option<&Arc<Vec<u8>>> {
+        self.shared.rom.as_ref()
+    }
+
     pub(crate) fn reading(&self) -> Option<(f64, Reading)> {
         locked(&self.shared.reading).clone()
     }
@@ -1091,6 +1104,7 @@ impl Game {
     ) -> Result<Self, String> {
         let shared = Arc::new(Shared {
             model: cartridge.model,
+            rom: cartridge.rom.clone(),
             title: AtomicU64::new(0),
             keys: Arc::default(),
             touch: Mutex::default(),

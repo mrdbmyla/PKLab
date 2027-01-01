@@ -298,6 +298,7 @@ pub struct Cartridge {
     pub path: Option<PathBuf>,
     build: Build,
     guests: Option<Build>,
+    pub(crate) rom: Option<Arc<Vec<u8>>>,
 }
 
 fn boxed<T: Core + 'static>(core: Result<T, Error>) -> Result<Box<dyn Core>, String> {
@@ -325,9 +326,11 @@ impl Cartridge {
                 path: Some(path.to_owned()),
                 build: build(false),
                 guests: Some(build(true)),
+                rom: None,
             });
         }
         let rom = Arc::new(std::fs::read(path).map_err(|error| error.to_string())?);
+        let kept = (model == Model::NintendoDs).then(|| Arc::clone(&rom));
         let build: Build = match model {
             Model::GameBoy => Arc::new(move || boxed(GameBoy::new(rom.to_vec()))),
             Model::GameBoyAdvance => Arc::new(move || boxed(GameBoyAdvance::new(rom.to_vec()))),
@@ -338,6 +341,7 @@ impl Cartridge {
             path: Some(path.to_owned()),
             build,
             guests: None,
+            rom: kept,
         })
     }
 
@@ -350,6 +354,7 @@ impl Cartridge {
             path: None,
             build: Arc::new(build),
             guests: None,
+            rom: None,
         }
     }
 
