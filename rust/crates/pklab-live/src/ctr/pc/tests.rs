@@ -221,7 +221,7 @@ fn launch_in(fake: &mut Fake, title: u64) -> Result<(), &'static str> {
 
 #[test]
 fn every_game_has_its_own_code_in_the_empty_end_of_the_text() {
-    assert_eq!(titles().count(), 1);
+    assert_eq!(titles().count(), 2);
     for title in titles() {
         let (build, game) = Build::of(title).unwrap();
         let end = build.room + build.image.len() as u32;
@@ -296,7 +296,7 @@ fn anything_unexpected_closes_the_pc() {
 
 #[test]
 fn festival_plaza_and_the_open_sky_are_refused() {
-    for (key, zones) in [("POKEMON US", 318..=320)] {
+    for (key, zones) in [("POKEMON US", 318..=320), ("POKEMON UM", 318..=320)] {
         let game = Game::of(key).unwrap();
         for zone in zones.chain([u16::MAX]) {
             let mut fake = free(game.title, Reply::Starts);

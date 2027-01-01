@@ -30,51 +30,98 @@ struct Build {
     signs: &'static [(u32, [u32; 4])],
 }
 
-const BUILDS: [Build; 1] = [Build {
-    keys: ["POKEMON US", "POKEMON US"],
-    root: 0x006A_3984,
-    manager: 0x20,
-    hook: 0x0040_2D28,
-    room: 0x005B_9A00,
-    image: include_bytes!("pc/us.bin"),
-    event: 0x0064_9C88,
-    player: Player::Gen7 { point: 0x434 },
-    closed: &[318, 319, 320],
-    signs: &[
-        (
-            0x0040_2D28,
-            [0xE92D_4070, 0xE1A0_4000, 0xE590_0000, 0xE350_0000],
-        ),
-        (
-            0x0037_E4EC,
-            [0xE92D_40F8, 0xE1A0_4001, 0xE1A0_7002, 0xE590_6020],
-        ),
-        (
-            0x002D_E6C8,
-            [0xE92D_41F0, 0xE590_5020, 0xE1A0_0005, 0xEB04_91D5],
-        ),
-        (
-            0x0064_9C98,
-            [0x0039_1454, 0x0039_1410, 0x0040_7024, 0x0000_0000],
-        ),
-        (
-            0x0064_5F3C,
-            [0x002D_E9B8, 0x002D_E86C, 0x0043_4680, 0x0043_4688],
-        ),
-        (
-            0x0039_1454,
-            [0xE92D_41F0, 0xE1A0_4000, 0xE24D_D018, 0xE590_004C],
-        ),
-        (
-            0x002D_E9B8,
-            [0xE92D_5FF0, 0xE1A0_4000, 0xE1A0_5001, 0xE3A0_0005],
-        ),
-        (
-            0x0010_48B4,
-            [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x006A_3984],
-        ),
-    ],
-}];
+const BUILDS: [Build; 2] = [
+    Build {
+        keys: ["POKEMON US", "POKEMON US"],
+        root: 0x006A_3984,
+        manager: 0x20,
+        hook: 0x0040_2D28,
+        room: 0x005B_9A00,
+        image: include_bytes!("pc/us.bin"),
+        event: 0x0064_9C88,
+        player: Player::Gen7 { point: 0x434 },
+        closed: &[318, 319, 320],
+        signs: &[
+            (
+                0x0040_2D28,
+                [0xE92D_4070, 0xE1A0_4000, 0xE590_0000, 0xE350_0000],
+            ),
+            (
+                0x0037_E4EC,
+                [0xE92D_40F8, 0xE1A0_4001, 0xE1A0_7002, 0xE590_6020],
+            ),
+            (
+                0x002D_E6C8,
+                [0xE92D_41F0, 0xE590_5020, 0xE1A0_0005, 0xEB04_91D5],
+            ),
+            (
+                0x0064_9C98,
+                [0x0039_1454, 0x0039_1410, 0x0040_7024, 0x0000_0000],
+            ),
+            (
+                0x0064_5F3C,
+                [0x002D_E9B8, 0x002D_E86C, 0x0043_4680, 0x0043_4688],
+            ),
+            (
+                0x0039_1454,
+                [0xE92D_41F0, 0xE1A0_4000, 0xE24D_D018, 0xE590_004C],
+            ),
+            (
+                0x002D_E9B8,
+                [0xE92D_5FF0, 0xE1A0_4000, 0xE1A0_5001, 0xE3A0_0005],
+            ),
+            (
+                0x0010_48B4,
+                [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x006A_3984],
+            ),
+        ],
+    },
+    Build {
+        keys: ["POKEMON UM", "POKEMON UM"],
+        root: 0x006A_3984,
+        manager: 0x20,
+        hook: 0x0040_2D2C,
+        room: 0x005B_9A00,
+        image: include_bytes!("pc/um.bin"),
+        event: 0x0064_9C88,
+        player: Player::Gen7 { point: 0x434 },
+        closed: &[318, 319, 320],
+        signs: &[
+            (
+                0x0040_2D2C,
+                [0xE92D_4070, 0xE1A0_4000, 0xE590_0000, 0xE350_0000],
+            ),
+            (
+                0x0037_E4EC,
+                [0xE92D_40F8, 0xE1A0_4001, 0xE1A0_7002, 0xE590_6020],
+            ),
+            (
+                0x002D_E6C8,
+                [0xE92D_41F0, 0xE590_5020, 0xE1A0_0005, 0xEB04_91D6],
+            ),
+            (
+                0x0064_9C98,
+                [0x0039_1454, 0x0039_1410, 0x0040_7028, 0x0000_0000],
+            ),
+            (
+                0x0064_5F3C,
+                [0x002D_E9B8, 0x002D_E86C, 0x0043_4684, 0x0043_468C],
+            ),
+            (
+                0x0039_1454,
+                [0xE92D_41F0, 0xE1A0_4000, 0xE24D_D018, 0xE590_004C],
+            ),
+            (
+                0x002D_E9B8,
+                [0xE92D_5FF0, 0xE1A0_4000, 0xE1A0_5001, 0xE3A0_0005],
+            ),
+            (
+                0x0010_48B4,
+                [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x006A_3984],
+            ),
+        ],
+    },
+];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Rest {
