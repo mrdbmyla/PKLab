@@ -166,6 +166,18 @@ fn a_pokemon_taken_from_the_pc_after_a_battle_is_not_a_capture() {
         play.party.push(foe);
         play.sees(None);
         assert_eq!(count(&play), 1);
+        let (linked, party) = (play.met(), play.party.clone());
+        assert_eq!(linked[0]["status"], "alive");
+        for _ in 0..3 {
+            play.party.pop();
+            play.sees(None);
+            assert_eq!(play.met(), linked);
+            play.party = party.clone();
+            play.sees(None);
+            assert_eq!(play.met(), linked);
+        }
+        assert_eq!(count(&play), 1);
+        assert_eq!(play.tracker.get(ROM).unwrap().unwrap()["kos"], 0);
     }
 }
 
