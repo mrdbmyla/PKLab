@@ -591,7 +591,11 @@ mod canvas {
                             && (phase == 0 || size != original)
                     }
                 };
-            eprintln!("PKLab: geometry {label} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} keyboard={keyboard} ok={ok}",self.activity.is_some());
+            let late = Instant::now() >= due + Duration::from_secs(20);
+            if !ok && matches!(phase, 4 | 5) && !late {
+                return;
+            }
+            eprintln!("PKLab: geometry {label} shown={} waited={:?} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} keyboard={keyboard} ok={ok}",parent.is_visible(),due.elapsed(),self.activity.is_some());
             self.geometry = (phase < 7).then(|| {
                 let pause = Duration::from_secs(if phase < 3 { 1 } else { 4 });
                 (phase + 1, Instant::now() + pause, original)
@@ -735,11 +739,13 @@ mod canvas {
                     .set_window_focus(parent.is_focused() || self.window.is_focused());
             }
             if let Some((_, due, _)) = self.geometry {
-                *flow = ControlFlow::WaitUntil(due);
+                let soon = Instant::now() + Duration::from_millis(50);
+                *flow = ControlFlow::WaitUntil(due.max(soon));
             }
             let minimized = parent.is_minimized();
             if self.visible && !minimized {
-                if self.minimized {
+                let lost = parent.is_visible() && !self.window.is_visible();
+                if self.minimized || lost {
                     cocoa::attach(parent, &self.window);
                     self.window.set_visible(true);
                     self.arrange(parent, view);

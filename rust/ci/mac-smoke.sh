@@ -66,7 +66,7 @@ check_game() {
     exit 1
   fi
   echo "::notice::The Cocoa game surface presented two different nonuniform frames from Palette.nds"
-  for attempt in {1..45}; do
+  for attempt in {1..90}; do
     grep -q '^PKLab: geometry answered ' "$PKLAB_TEST_DATA_DIR/app.log" && break
     sleep 1
   done
