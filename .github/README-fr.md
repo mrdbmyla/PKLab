@@ -8,7 +8,7 @@
 
 PKLab est un compagnon pour les jeux Pokémon (Gen 2 à 7 : Game Boy Color, GBA, DS et 3DS). Il lance lui-même ton jeu, avec son émulation intégrée, et affiche en direct ton équipe, l'adversaire, les faiblesses, les stats et les attaques. Il inclut aussi la coop, un randomizer avec un mode Hardcore, un éditeur et un réparateur de sauvegarde, un outil de chance de shiny et un réglage de la vitesse du jeu. PKLab est écrit en Rust.
 
-Téléchargement : [PKLab pour Windows](https://github.com/mrdbmyla/PKLab/releases/latest) → `PKLab.exe` (aucune installation, aucun émulateur séparé). Les ROM ne sont pas fournies. Sur Linux (x86_64), télécharge `PKLab-x86_64.AppImage` dans la [version 1.1.0](https://github.com/mrdbmyla/PKLab/releases/tag/v1.1.0) : elle a les mêmes fonctions.
+Téléchargement : [PKLab pour Windows](https://github.com/mrdbmyla/PKLab/releases/latest) → `PKLab.exe` (aucune installation, aucun émulateur séparé). Les ROM ne sont pas fournies. Sur Linux (x86_64), télécharge `PKLab-x86_64.AppImage` dans la [version 1.1.0](https://github.com/mrdbmyla/PKLab/releases/tag/v1.1.0) : elle a les mêmes fonctions. Sur Mac (bêta, macOS 13.3 ou plus récent, puce Apple et Intel), télécharge `PKLab-macos.zip` dans la même version. Apple n'a pas vérifié l'application : la première fois, ouvre-la depuis Réglages Système > Confidentialité et sécurité > « Ouvrir quand même ».
 
 ## Captures d'écran
 
