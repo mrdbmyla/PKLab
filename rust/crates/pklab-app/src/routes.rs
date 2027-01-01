@@ -403,7 +403,9 @@ fn post(app: &App, call: &Call) -> Outcome<Reply> {
         "/api/social" => social::answer(app, &data)?,
         "/api/lang" => {
             let lang = data.get("lang").map_or_else(String::new, py::shown);
-            json!({"ok": true, "lang": app.speech.set(&lang)})
+            let lang = app.speech.set(&lang);
+            app.desktop.language_changed();
+            json!({"ok": true, "lang": lang})
         }
         "/api/give-cheat" | "/api/party-order" => {
             json!({"ok": false, "error": "Aucun jeu détecté"})

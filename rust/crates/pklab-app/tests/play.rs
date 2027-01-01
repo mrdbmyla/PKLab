@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
+#[path = "fixtures/palette.rs"]
+mod palette;
+use palette::palette_rom;
 
 const ONCE: [u8; 12] = [
     0x3E, 0x0A, 0xEA, 0x00, 0x00, 0x3E, 0x42, 0xEA, 0x00, 0xA0, 0x18, 0xFE,
@@ -186,6 +189,41 @@ impl Bench {
     fn warned(&self) -> Vec<String> {
         self.fake.0.warned.lock().unwrap().clone()
     }
+}
+
+#[test]
+fn handmade_ds_rom_draws_and_reads_a_key_and_the_stylus() {
+    let bench = Bench::new();
+    let path = bench.file("Palette.nds");
+    fs::write(&path, palette_rom()).unwrap();
+    let result = bench.post("launch", json!({"engine":"melonds","rom":py::text(&path)}));
+    assert_eq!(result["ok"], true, "{result}");
+    let stage = &bench.stage;
+    let link = stage.link().unwrap();
+    let frame = || link.image();
+    until("nonuniform image", || {
+        let image = frame();
+        image.width == 256 && image.height == 384 && image.pixels.windows(2).any(|p| p[0] != p[1])
+    });
+    let first = frame();
+    until("different image", || {
+        let next = frame();
+        first.number != next.number && first.pixels != next.pixels
+    });
+    let inputs = || {
+        let bytes = link.read(0x0220_0000, 8).unwrap();
+        (bytes[0] & 1, bytes[6] & 64)
+    };
+    until("released", || inputs() == (1, 64));
+    stage.controls.set_keymap(Keymap::default());
+    stage.controls.key(A_KEY, true);
+    until("A", || inputs() == (0, 64));
+    stage.press((128, 288), (256, 384));
+    until("A plus stylus", || inputs() == (0, 0));
+    stage.lift();
+    stage.controls.key(A_KEY, false);
+    until("released again", || inputs() == (1, 64));
+    bench.post("stop", json!({}));
 }
 
 #[test]

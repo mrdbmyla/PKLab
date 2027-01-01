@@ -16,8 +16,9 @@
     } catch {}
     send();
   };
+  const mac = /^Mac/.test(navigator.platform);
   addEventListener('keydown', event => {
-    if (!event.ctrlKey) return;
+    if (!(mac ? event.metaKey : event.ctrlKey)) return;
     if (event.key === '+' || event.code === 'Equal' || event.code === 'NumpadAdd') {
       event.preventDefault();
       set(scale + 0.1);
@@ -30,7 +31,7 @@
     }
   });
   addEventListener('wheel', event => {
-    if (!event.ctrlKey) return;
+    if (!event.ctrlKey && !(mac && event.metaKey)) return;
     event.preventDefault();
     set(scale + (event.deltaY < 0 ? 0.1 : -0.1));
   }, {passive: false});

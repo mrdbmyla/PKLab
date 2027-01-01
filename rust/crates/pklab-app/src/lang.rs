@@ -5,7 +5,15 @@ use std::sync::{Mutex, PoisonError};
 
 const KNOWN: [&str; 3] = ["fr", "en", "es"];
 
-const OWN: [(&str, &str, &str); 28] = [
+const OWN: [(&str, &str, &str); 36] = [
+    ("Masquer PKLab", "Hide PKLab", "Ocultar PKLab"),
+    ("Quitter PKLab", "Quit PKLab", "Salir de PKLab"),
+    ("Fichier", "File", "Archivo"),
+    ("Édition", "Edit", "Edición"),
+    ("Annuler la saisie", "Undo", "Deshacer"),
+    ("Rétablir", "Redo", "Rehacer"),
+    ("Couper", "Cut", "Cortar"),
+    ("Coller", "Paste", "Pegar"),
     ("Ouvrir", "Open", "Abrir"),
     (
         "Touches et écrans",

@@ -32,7 +32,14 @@ jobs:
         run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked -- --test-threads=1
+      - name: Run Windows tests and report failing cases
+        run: |
+          cargo test --locked -- --test-threads=1 2>&1 | Tee-Object "$env:RUNNER_TEMP/tests.log"
+          $result = $LASTEXITCODE
+          if ($result) {
+            Select-String -Path "$env:RUNNER_TEMP/tests.log" -Pattern '^test .* FAILED$','^error: test failed' | ForEach-Object { Write-Output "::error::$($_.Line)" }
+          }
+          exit $result
 
   linux:
     runs-on: ubuntu-22.04
@@ -49,4 +56,348 @@ jobs:
         run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      - run: cargo test --locked -- --test-threads=1
+      - name: Run Linux tests and report failing cases
+        shell: bash
+        run: |
+          result=0
+          cargo test --locked --no-fail-fast -- --test-threads=1 2>&1 | tee "$RUNNER_TEMP/tests.log" || result=$?
+          if [ "$result" -ne 0 ]; then
+            grep -E -A2 '^test .* FAILED$|panicked at|^error: ' "$RUNNER_TEMP/tests.log" | head -40 | sed 's/%/%25/g' | awk 'NF {out = out $0 "%0A"} END {print "::error::" out}'
+          fi
+          exit "$result"
+
+  macos-core:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-port'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal -c clippy -c rustfmt
+      - run: cargo fmt --check
+      - run: bash ci/mac-cargo.sh check --locked --workspace --all-targets
+      - name: Verify the Mac interface and report filesystem types and options
+        shell: bash
+        run: |
+          node --version
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install --quiet playwright==1.66.1
+          "$RUNNER_TEMP/ui/bin/playwright" install webkit
+          PKLAB_TEST_BROWSER=webkit "$RUNNER_TEMP/ui/bin/python" packaging/test_macos_ui.py 2>&1 | tee "$RUNNER_TEMP/ui.log"
+          ran="$(grep '^Ran ' "$RUNNER_TEMP/ui.log")"
+          if grep -q 'skipped=' "$RUNNER_TEMP/ui.log"; then echo "::error::Interface tests were skipped"; exit 1; fi
+          echo "::notice::Interface in WebKit: $ran, none skipped"
+          python3 packaging/test_macos_assembler.py
+          /sbin/mount | awk -F ' [(]' 'NF > 1 {print $NF}' | sed -E 's/\)$//;s/, mounted by .*//;s/, (user|uid|gid)=[^,]*//g' | grep -E '^[a-zA-Z0-9_, -]+$' | sort -u | while read -r options; do echo "::notice::mount: $options"; done
+      - run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast --no-run
+      - id: build
+        run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
+      - name: Run the 3DS four-instance Soul Link hunt alone (3.7 GiB required)
+        run: |
+          sudo mdutil -a -i off >/dev/null || true
+          sudo memory_pressure -S -l critical -s 20 >/dev/null &
+          sleep 30
+          sudo pkill memory_pressure || true
+          for attempt in 1 2 3 4 5; do
+            python3 ci/mac-memory.py 3850
+            result=0
+            bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-app --test coop -- --exact ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return --test-threads=1 >"$RUNNER_TEMP/hunt.log" 2>&1 || result=$?
+            if [ "$result" -ne 0 ] && [ "$attempt" -lt 5 ] && grep -Fq 'Pas assez de mémoire' "$RUNNER_TEMP/hunt.log"; then
+              echo "::notice::This runner was short of memory, attempt $attempt"
+              continue
+            fi
+            cat "$RUNNER_TEMP/hunt.log"
+            [ "$result" -eq 0 ] || exit "$result"
+            break
+          done
+          grep -F '1 passed; 0 failed' "$RUNNER_TEMP/hunt.log"
+        shell: bash
+      - name: Run every other workspace test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast -- --test-threads=1 --skip ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return
+      - name: Verify native 3DS compilation and software graphics
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-emu --test ctr -- --nocapture compiled_ without_vulkan | tee "$RUNNER_TEMP/ctr.log"
+          stats="$(grep -F 'Stats { compiled' "$RUNNER_TEMP/ctr.log")"
+          echo "::notice::$stats"
+      - name: Run Zakuro CPU and GPU release tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          cp Cargo.lock vendor/zakuro/Cargo.lock
+          trap 'rm -f vendor/zakuro/Cargo.lock' EXIT
+          result=0
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-cpu --features jit --release || result=$?
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-gpu --features vulkan --release || result=$?
+          exit "$result"
+      - name: Launch PKLab and verify the test page
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash ci/mac-smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && hashFiles('rust/target/mac-window.png') != '' }}
+        with:
+          name: macos-test-window
+          path: rust/target/mac-window.png
+          retention-days: 1
+
+  macos-app:
+    if: github.ref == 'refs/heads/macos-port'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-aarch64-apple-darwin
+      PKLAB_PAQUET_INCOMPLET: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal -t x86_64-apple-darwin
+      - name: Assemble the incomplete test bundle
+        id: package
+        env:
+          WORK: ${{ runner.temp }}/pkbuild
+          OUT: ${{ runner.temp }}/pkbuild/PKLab-macos-INCOMPLET.zip
+        run: |
+          unset PKLAB_SOCIAL_ENDPOINT_FILE
+          log="$RUNNER_TEMP/package.log"
+          set -o pipefail
+          bash packaging/macos.sh 2>&1 | tee "$log" || {
+            result=$?
+            tail -15 "$log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+            exit "$result"
+          }
+          ditto -x -k "$OUT" "$RUNNER_TEMP/unpacked"
+          app="$RUNNER_TEMP/unpacked/PKLab.app"
+          codesign --verify --deep --strict "$app"
+          codesign --verify --strict "$app/Contents/Frameworks/libMoltenVK.dylib"
+          echo "::notice::Universal bundle: $(lipo -archs "$app/Contents/MacOS/PKLab"), $(wc -c <"$OUT" | tr -d ' ') bytes zipped, $(du -sk "$app" | cut -f1) KiB unpacked"
+          res="$app/Contents/Resources"
+          test -f "$res/PAQUET_INCOMPLET.txt"
+          test -f "$res/pklab.html"
+          test -z "$(find "$res" \( -iname 'social_endpoint*' -o -iname '.env*' -o -iname '*.pem' -o -iname 'profile.json' -o -type l \) -print)"
+          for folder in boxart data/fonds data/hd data/snaps data/sprites; do test ! -e "$res/$folder"; done
+          test ! -d "$res/data/ui" || test -z "$(find "$res/data/ui" -mindepth 1 -maxdepth 1 ! -name balls -print)"
+      - name: Launch the signed bundle on port 8732
+        run: |
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/unpacked/PKLab.app/Contents/MacOS/PKLab"
+          echo "::notice::Verified signed bundle $GITHUB_SHA: $(shasum -a 256 "$RUNNER_TEMP/pkbuild/PKLab-macos-INCOMPLET.zip" | cut -d' ' -f1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PKLab-macos-INCOMPLET
+          path: ${{ runner.temp }}/pkbuild/PKLab-macos-INCOMPLET.zip
+          if-no-files-found: error
+          retention-days: 1
+      - name: Check MoltenVK from the signed archive
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: bash
+        env:
+          PKLAB_EXIGE_PILOTE: MoltenVK 1.4.2
+        run: |
+          log="$RUNNER_TEMP/renderer.log"
+          result=0
+          bash packaging/moltenvk.sh prouver "$RUNNER_TEMP/pkbuild/PKLab-macos-INCOMPLET.zip" 2>&1 | tee "$log" || result=$?
+          if verdict="$(grep '^RENDU : ' "$log" | tail -1)" && [ -n "$verdict" ]; then
+            echo "::notice::${verdict//%/%25}"
+          else
+            tail -15 "$log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+            exit 1
+          fi
+          exit "$result"
+
+  macos-intel-core:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/macos-port'
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install $RUSTUP_TOOLCHAIN --profile minimal
+      - name: Describe this Mac
+        run: |
+          python3 ci/mac-memory.py
+          echo "::notice::$(sw_vers -productVersion), $(sysctl -n machdep.cpu.brand_string), $(system_profiler SPDisplaysDataType 2>/dev/null | grep -E 'Chipset Model|Metal' | xargs)"
+      - id: build
+        run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
+      - name: Run every workspace test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash ci/mac-cargo.sh test --locked --workspace --no-fail-fast -- --test-threads=1
+      - name: Run Zakuro CPU and GPU release tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          cp Cargo.lock vendor/zakuro/Cargo.lock
+          trap 'rm -f vendor/zakuro/Cargo.lock' EXIT
+          result=0
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-cpu --features jit --release || result=$?
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-gpu --features vulkan,jit --release || result=$?
+          exit "$result"
+      - name: Launch PKLab and verify the test page
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash ci/mac-smoke.sh
+
+  macos-intel-app:
+    needs: macos-app
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/download-artifact@v4
+        with:
+          name: PKLab-macos-INCOMPLET
+          path: received
+      - name: Launch the signed bundle on an Intel Mac
+        run: |
+          ditto -x -k ../received/PKLab-macos-INCOMPLET.zip "$RUNNER_TEMP/unpacked"
+          codesign --verify --deep --strict "$RUNNER_TEMP/unpacked/PKLab.app"
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/unpacked/PKLab.app/Contents/MacOS/PKLab"
+      - name: Say what draws 3DS games on this Intel Mac
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/renderer.log"
+          result=0
+          bash packaging/moltenvk.sh prouver "$GITHUB_WORKSPACE/received/PKLab-macos-INCOMPLET.zip" 2>&1 | tee "$log" || result=$?
+          verdict="$(grep '^RENDU : ' "$log" | tail -1 || true)"
+          [ -z "$verdict" ] || echo "::notice::Intel, ${verdict//%/%25}"
+          grep '^ARRET : ' "$log" | awk '{out = out $0 "%0A"} END {if (out) print "::notice::" out}' || true
+          if [ "$result" -ne 0 ]; then
+            tail -15 "$log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
+          fi
+          exit "$result"
+
+  macos-rosetta:
+    needs: macos-app
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1-aarch64-apple-darwin
+      PKLAB_ARCH: x86_64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal -t x86_64-apple-darwin
+      - uses: actions/download-artifact@v4
+        with:
+          name: PKLab-macos-INCOMPLET
+          path: received
+      - run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
+      - name: Launch the Intel half on Apple Silicon
+        run: |
+          ditto -x -k ../received/PKLab-macos-INCOMPLET.zip "$RUNNER_TEMP/unpacked"
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/unpacked/PKLab.app/Contents/MacOS/PKLab"
+      - name: Run the 3DS processor tests translated
+        if: ${{ !cancelled() }}
+        run: |
+          cp Cargo.lock vendor/zakuro/Cargo.lock
+          trap 'rm -f vendor/zakuro/Cargo.lock' EXIT
+          bash ci/mac-cargo.sh test --no-fail-fast --manifest-path vendor/zakuro/Cargo.toml -p zakuro-cpu --features jit --release --target x86_64-apple-darwin
+
+  macos-assemble:
+    needs: macos-app
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      sha256: ${{ steps.assemble.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: PKLab-macos-INCOMPLET
+          path: received
+      - name: Assemble and sign with fake images as on the release PC
+        id: assemble
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool=apple-codesign-0.29.0-x86_64-pc-windows-msvc
+          temp="$(cygpath -m "$RUNNER_TEMP")"
+          curl -fsSL --retry 3 -o "$temp/tool.zip" "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$tool.zip"
+          mkdir "$temp/tool"
+          (cd "$temp/tool" && 7z x -y ../tool.zip >/dev/null)
+          python ci/mac-fake-images.py "$temp/sources"
+          python packaging/macos_assembler.py ../received/PKLab-macos-INCOMPLET.zip --sources "$temp/sources" --sortie "$temp/out/PKLab-macos.zip" --rcodesign "$temp/tool/$tool/rcodesign.exe"
+          mkdir ../carried
+          cp "$temp/out/PKLab-macos.zip" ../carried/fake.zip
+          echo "sha256=$(sha256sum ../carried/fake.zip | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        id: carried
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          lookup-only: true
+      - if: steps.carried.outputs.cache-hit != 'true'
+        run: Start-Sleep 60
+      - if: steps.carried.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+      - uses: actions/cache/restore@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ steps.assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          lookup-only: true
+          fail-on-cache-miss: true
+
+  macos-final:
+    needs: macos-assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: "1.100.1"
+      SHA256: ${{ needs.macos-assemble.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - uses: actions/cache/restore@v4
+        with:
+          path: carried/fake.zip
+          key: macos-fake-${{ needs.macos-assemble.outputs.sha256 }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Extract like a player and verify the rcodesign signature
+        id: extract
+        run: |
+          echo "$SHA256  ../carried/fake.zip" | shasum -a 256 -c
+          ditto -x -k ../carried/fake.zip "$RUNNER_TEMP/player"
+          app="$RUNNER_TEMP/player/PKLab.app"
+          codesign --verify --deep --strict "$app"
+          codesign --verify --strict "$app/Contents/Frameworks/libMoltenVK.dylib"
+          for arch in arm64 x86_64; do codesign --verify --deep --strict --architecture "$arch" "$app"; done
+          test ! -e "$app/Contents/Resources/PAQUET_INCOMPLET.txt"
+          test "$(find "$app/Contents/Resources/data/sprites" -name '*.png' | wc -l)" -ge 1614
+          echo "::notice::Signed by rcodesign on Windows, checked on $(uname -m): $(codesign -dv "$app" 2>&1 | grep -E '^(CodeDirectory|Signature|Sealed)' | tr '\n' ' ')"
+      - name: Launch the package signed by rcodesign and play the handmade cartridge
+        run: |
+          bash ci/mac-smoke.sh "$RUNNER_TEMP/player/PKLab.app/Contents/MacOS/PKLab"
+          codesign --verify --deep --strict "$RUNNER_TEMP/player/PKLab.app"
+          echo "::notice::The package signed by rcodesign started on $(uname -m), played Palette.nds and kept a sound signature"
+      - name: Ask Gatekeeper about the package marked as downloaded
+        if: ${{ !cancelled() && steps.extract.outcome == 'success' }}
+        run: bash ci/mac-gatekeeper.sh "$RUNNER_TEMP/player/PKLab.app"

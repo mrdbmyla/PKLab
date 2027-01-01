@@ -34,6 +34,29 @@ fn default_user_dirs(home: &Path) -> [PathBuf; 3] {
     ["Downloads", "Desktop", "Documents"].map(|name| home.join(name))
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn mac_data_root(home: &Path) -> PathBuf {
+    home.join("Library").join("Application Support")
+}
+
+fn bundle_resources(exe: &Path) -> Option<PathBuf> {
+    exe.ends_with("Contents/MacOS")
+        .then(|| exe.parent().map(|dir| dir.join("Resources")))?
+}
+
+fn resource_dir(exe: &Path, mac: bool) -> PathBuf {
+    let packed = exe.join("pklab_res");
+    if packed.is_dir() {
+        return packed;
+    }
+    if mac {
+        if let Some(res) = bundle_resources(exe).filter(|dir| dir.join("pklab.html").is_file()) {
+            return res;
+        }
+    }
+    exe.to_owned()
+}
+
 #[cfg(not(windows))]
 fn user_dir(line: &str, home: &Path) -> Option<PathBuf> {
     let (_, value) = line.split_once('=')?;
@@ -115,12 +138,19 @@ fn exe_folder() -> PathBuf {
     exe.parent().map(Path::to_path_buf).unwrap_or_default()
 }
 
+#[cfg(windows)]
 fn data_root() -> PathBuf {
-    if cfg!(windows) {
-        variable("LOCALAPPDATA").unwrap_or_else(home)
-    } else {
-        variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share"))
-    }
+    variable("LOCALAPPDATA").unwrap_or_else(home)
+}
+
+#[cfg(target_os = "linux")]
+fn data_root() -> PathBuf {
+    variable("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share"))
+}
+
+#[cfg(target_os = "macos")]
+fn data_root() -> PathBuf {
+    variable("XDG_DATA_HOME").unwrap_or_else(|| mac_data_root(&home()))
 }
 
 impl Paths {
@@ -149,14 +179,8 @@ impl Paths {
                 .map_err(|_| std::io::Error::other("PKLAB_PORT invalide"))?
         };
         let exe = exe_folder();
-        let res = variable("PKLAB_RES_DIR").unwrap_or_else(|| {
-            let packed = exe.join("pklab_res");
-            if packed.is_dir() {
-                packed
-            } else {
-                exe.clone()
-            }
-        });
+        let res = variable("PKLAB_RES_DIR")
+            .unwrap_or_else(|| resource_dir(&exe, cfg!(target_os = "macos")));
         let test = variable("PKLAB_TEST_DATA_DIR").filter(|_| TEST_PORTS.contains(&port));
         if let Some(base) = &test {
             return Self::new(base, &res, port, true);
@@ -196,9 +220,9 @@ impl Paths {
             return vec![roms.clone()];
         }
         let home = home();
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         return default_user_dirs(&home).into();
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
         {
             let config = variable("XDG_CONFIG_HOME")
                 .filter(|path| path.is_absolute())
@@ -215,5 +239,44 @@ impl Paths {
         let key = |path: &str| pklab_live::paths::normal_case(&crate::py::real(path));
         let (folder, target) = (key(&crate::py::text(roms)), key(path));
         Path::new(&target).starts_with(&folder)
+    }
+}
+
+#[cfg(test)]
+mod mac_data_path_tests {
+    use super::{bundle_resources, mac_data_root, resource_dir};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn packed_resources_win_over_a_complete_bundle() {
+        let temp = tempfile::tempdir().unwrap();
+        let contents = temp.path().join("PKLab.app/Contents");
+        let exe = contents.join("MacOS");
+        let resources = contents.join("Resources");
+        std::fs::create_dir_all(&resources).unwrap();
+        assert_eq!(resource_dir(&exe, true), exe);
+        std::fs::write(resources.join("pklab.html"), "page").unwrap();
+        assert_eq!(resource_dir(&exe, true), resources);
+        assert_eq!(resource_dir(&exe, false), exe);
+        let packed = exe.join("pklab_res");
+        std::fs::create_dir_all(&packed).unwrap();
+        assert_eq!(resource_dir(&exe, true), packed);
+    }
+
+    #[test]
+    fn only_a_bundle_uses_contents_resources() {
+        assert_eq!(
+            bundle_resources(Path::new("PKLab.app/Contents/MacOS")),
+            Some(PathBuf::from("PKLab.app/Contents/Resources"))
+        );
+        assert_eq!(bundle_resources(Path::new("target/debug")), None);
+    }
+
+    #[test]
+    fn macos_data_lives_in_user_application_support() {
+        assert_eq!(
+            mac_data_root(Path::new("home")),
+            PathBuf::from("home/Library/Application Support")
+        );
     }
 }

@@ -7,6 +7,39 @@ use pklab_live::tracker::Tracker;
 use pklab_play::Link;
 use std::sync::Arc;
 
+#[cfg(test)]
+#[test]
+fn mac_azahar_requires_the_bundle_executable() {
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("Azahar.app/Contents/MacOS/azahar");
+    std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+    assert!(!mac_azahar_installed(&[temp.path().to_owned()]));
+    std::fs::write(exe, "test").unwrap();
+    assert!(mac_azahar_installed(&[temp.path().to_owned()]));
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn mac_azahar_installed(roots: &[std::path::PathBuf]) -> bool {
+    roots
+        .iter()
+        .any(|root| root.join("Azahar.app/Contents/MacOS/azahar").is_file())
+}
+
+#[cfg(target_os = "macos")]
+pub fn azahar_installed(app: &App) -> bool {
+    mac_azahar_installed(&[
+        app.paths.azahar(),
+        crate::paths::home().join("Applications"),
+        "/Applications".into(),
+    ])
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn azahar_installed(app: &App) -> bool {
+    app.paths.azahar().join(AZAHAR).is_file()
+}
+
+#[cfg(not(target_os = "macos"))]
 pub const AZAHAR: &str = if cfg!(windows) {
     "azahar.exe"
 } else {
@@ -27,7 +60,7 @@ pub struct Launch<'a> {
 }
 
 pub fn no_emulator(app: &App, launch: &Launch) -> Result<String, String> {
-    if launch.engine == "azahar" && !app.paths.azahar().join(AZAHAR).is_file() {
+    if launch.engine == "azahar" && !azahar_installed(app) {
         return Err("AZAHAR_MISSING".into());
     }
     Err("Exécutable introuvable dans l'appli".into())

@@ -11,8 +11,8 @@ const src = fs.readFileSync(process.argv.at(-1), "utf8");
 let html, sent, asked = 0;
 const trade = {id: "t", me: "m", offers: {}, ready: [], done: [], phase: "done", savePending: true, revision: 3, resolution: "proof"};
 const ctx = {tradePanel: {trade, session: "s", peer: "p"}, activePeer: "p", coop: {sessions: []}, $: () => ({}),
-  update: (id, text) => html = text, action: (label, key, id) => key + "#" + id, renderText: x => x, tr: x => x, safe: x => x, I18N: null,
-  confirm: () => (asked++, false), coopApi: async (key, args) => { sent = {key, args}; return {trade}; }};
+  update: (id, text) => html = text, action: (label, key, id) => key + "#" + id, renderText: x => x, tr: x => x, safe: x => x, I18N: null, dialog: {open: true},
+  pklabConfirm: async () => (asked++, false), coopApi: async (key, args) => { sent = {key, args}; return {trade}; }};
 vm.runInNewContext(src.slice(src.indexOf("    function tradeText("), src.indexOf("    async function coopAction(")), ctx);
 (async () => {
   ctx.renderTrade();
@@ -24,7 +24,7 @@ vm.runInNewContext(src.slice(src.indexOf("    function tradeText("), src.indexOf
   assert.equal(asked, 1);
   await ctx.tradeAction("coop_trade_confirm", "other");
   assert.equal(asked, 1);
-  ctx.confirm = () => true;
+  ctx.pklabConfirm = async () => true;
   await ctx.tradeAction("coop_trade_waive", "t");
   assert.equal(JSON.stringify(sent), JSON.stringify({key: "trade_resolve", args: {session: "s", peer: "p", trade: "t", revision: 3, proof: "proof", decision: "waive"}}));
   trade.offers.m = {kind: "money", count: 5, name: "5"};

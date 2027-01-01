@@ -3,6 +3,7 @@ use crate::lang;
 use crate::paths::{Paths, VERSION};
 use crate::server;
 use crate::window::Shell;
+#[cfg(not(target_os = "macos"))]
 use pklab_update::payload::packed_version;
 use pklab_update::{guard, Host, Install, Mode, Source, System, Updater};
 use std::net::TcpListener;
@@ -59,17 +60,31 @@ impl Host for Keeper {
     }
 }
 
+#[cfg(any(test, target_os = "macos"))]
+fn mac_install(paths: &Paths, exe: &std::path::Path) -> Install {
+    let mut install = Install::mac(&paths.base, exe, VERSION);
+    if paths.test_roms.is_some() {
+        install.bundle = None;
+    }
+    install
+}
+
 fn install(paths: &Paths) -> Result<Install, String> {
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    let test = paths.test_roms.is_some();
-    let image = std::env::var_os("APPIMAGE").filter(|_| !cfg!(windows));
-    Ok(if let Some(image) = image {
-        Install::appimage(&paths.base, image.as_ref(), VERSION)
-    } else if cfg!(windows) && packed_version(&exe).is_some() {
-        Install::windows(&paths.base, &exe, VERSION, test)
-    } else {
-        Install::new(&paths.base, &exe, VERSION)
-    })
+    #[cfg(target_os = "macos")]
+    return Ok(mac_install(paths, &exe));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let test = paths.test_roms.is_some();
+        let image = std::env::var_os("APPIMAGE").filter(|_| !cfg!(windows));
+        Ok(if let Some(image) = image {
+            Install::appimage(&paths.base, image.as_ref(), VERSION)
+        } else if cfg!(windows) && packed_version(&exe).is_some() {
+            Install::windows(&paths.base, &exe, VERSION, test)
+        } else {
+            Install::new(&paths.base, &exe, VERSION)
+        })
+    }
 }
 
 fn source() -> Source {
@@ -79,6 +94,18 @@ fn source() -> Source {
         source.site = format!("{site}/site");
     }
     source
+}
+
+#[cfg(test)]
+#[test]
+fn test_launch_cannot_replace_the_host_bundle() {
+    let root = tempfile::tempdir().unwrap();
+    let bundle = root.path().join("PKLab.app");
+    let exe = bundle.join("Contents/MacOS/PKLab");
+    let mut paths = Paths::new(root.path(), root.path(), 8732, true).unwrap();
+    assert!(mac_install(&paths, &exe).bundle.is_none());
+    paths.test_roms = None;
+    assert_eq!(mac_install(&paths, &exe).bundle, Some(bundle));
 }
 
 pub struct Ready {
@@ -96,7 +123,11 @@ pub fn prepare(args: &[String], keeper: Arc<Keeper>) -> Result<Option<Ready>, St
     let install = install(&paths)?;
     match mode {
         Mode::Guard { parent, version } => {
-            install.run_guard(parent, &version, &mut System::default());
+            if install.bundle.is_some() {
+                install.run_bundle_guard(parent, &version, &mut System::default());
+            } else {
+                install.run_guard(parent, &version, &mut System::default());
+            }
             return Ok(None);
         }
         Mode::Start { wait: Some(parent) } => guard::wait_pid(parent),

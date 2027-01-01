@@ -1,11 +1,13 @@
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use pklab_emu::ctr::{native, Nintendo3Ds, Options};
+use pklab_emu::ctr::{graphics, native, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator, Error};
 #[cfg(windows)]
 use std::fs::OpenOptions;
 use std::fs::{create_dir_all, read, read_dir, write};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 use tempfile::TempDir;
+use zakuro_core::{loader, Config};
 use zakuro_fs::testing::ncch;
 
 const TITLE: u64 = 0x0004_0000_0FF3_DE01;
@@ -94,6 +96,57 @@ fn compiled_and_interpreted_runs_agree() {
         (core.cycles(), core.registers(), word(&mut core, COUNTER))
     };
     assert_eq!(run(true), run(false));
+}
+
+#[test]
+fn compiled_code_runs_the_game_on_this_computer() {
+    let folder = TempDir::new().unwrap();
+    let rom = rom(&folder, TITLE);
+    let run = |jit| {
+        let config = Config {
+            jit,
+            hardware_renderer: false,
+            clock: Some(0),
+            data_dir: Some(folder.path().into()),
+            ..Config::default()
+        };
+        let mut system = loader::load(&rom, config).unwrap();
+        let start = Instant::now();
+        (0..30).for_each(|_| {
+            system.run_frame();
+        });
+        (system, start.elapsed())
+    };
+    let ((compiled, fast), (interpreted, slow)) = (run(true), run(false));
+    assert!(interpreted.jit.is_none());
+    let stats = &compiled.jit.as_ref().unwrap().stats;
+    println!("{stats:?}, 30 frames in {fast:?}, interpreted in {slow:?}");
+    assert_eq!(stats.failed, 0);
+    assert!(stats.cycles > compiled.cpu.cycles / 2);
+}
+
+#[test]
+fn a_computer_without_vulkan_draws_in_software_and_says_so() {
+    if let Some(program) = std::env::var_os("PKLAB_ESSAI_CARTE") {
+        graphics::tried_by(program.into());
+    }
+    let folder = TempDir::new().unwrap();
+    let rom = rom(&folder, TITLE);
+    let options = Options {
+        gpu: true,
+        ..options(folder.path())
+    };
+    let mut core = Nintendo3Ds::open(&rom, options).unwrap();
+    let errors = core.take_errors();
+    println!("{errors:?}");
+    let warned = errors.iter().any(|e| e.contains("Vulkan"));
+    println!("draws on the graphics card: {}", core.draws_on_gpu());
+    assert_eq!(warned, !core.draws_on_gpu());
+    assert!(core.draws_on_gpu() || std::env::var_os("PKLAB_EXIGE_PILOTE").is_none());
+    for _ in 0..200 {
+        core.run_frame(0);
+    }
+    assert!(!core.is_stopped() && word(&mut core, COUNTER) > 1000);
 }
 
 fn patch(folder: &Path, offset: u8, word: u32) {

@@ -50,7 +50,23 @@ fn is_private(address: Ipv4Addr) -> bool {
     }
 }
 
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn mac_hostname_has_no_line_breaks() {
+    let name = host_name();
+    assert!(!name.is_empty());
+    assert_eq!(name.trim(), name);
+}
+
 fn host_name() -> String {
+    if cfg!(target_os = "macos") {
+        return std::process::Command::new("/bin/hostname")
+            .output()
+            .ok()
+            .filter(|result| result.status.success())
+            .map(|result| String::from_utf8_lossy(&result.stdout).trim().to_owned())
+            .unwrap_or_default();
+    }
     if cfg!(windows) {
         return String::new();
     }

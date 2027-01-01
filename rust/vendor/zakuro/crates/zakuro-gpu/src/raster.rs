@@ -4839,6 +4839,38 @@ mod tests {
     #[test]
     fn the_gpu_shades_like_the_cpu() {
         let Ok(hardware) = hardware::Hardware::new() else { return };
+        shades_like_the_cpu(hardware);
+    }
+
+    /// says on a line of its own what draws on this computer, "RENDU : matériel" or "RENDU : repli logiciel" and why,
+    /// and compares what the GPU draws to the CPU's only in the first case, a fallback proves nothing about the GPU
+    /// PKLAB_EXIGE_PILOTE set to a driver's name and version, like "MoltenVK 1.4.2", has anything else fail
+    #[cfg(feature = "vulkan")]
+    #[test]
+    fn what_draws_on_this_computer() {
+        let wanted = std::env::var("PKLAB_EXIGE_PILOTE").ok();
+        let device = hardware::own_device().and_then(|device| match hardware::described(&device) {
+            // Vulkan on the CPU, like Mesa's lavapipe
+            described if described.contains("| CPU |") => Err(format!("{described} draws on the CPU")),
+            described => Ok((device, described)),
+        });
+        let (device, described) = match device {
+            Ok(found) => found,
+            Err(reason) => {
+                println!("\nRENDU : repli logiciel, {reason}");
+                assert!(wanted.is_none(), "{wanted:?} wanted, {reason}");
+                return;
+            }
+        };
+        let compared = hardware::Hardware::with_device(std::sync::Arc::new(device), false, None).map(shades_like_the_cpu);
+        let compared = compared.unwrap_or_else(|error| panic!("{described} was chosen and does not start, {error}"));
+        println!("\nRENDU : matériel, {described}, {compared}");
+        assert!(wanted.as_ref().is_none_or(|wanted| described.contains(wanted.as_str())), "{wanted:?} wanted, {described} found");
+    }
+
+    /// draws the same on the CPU and the GPU and says how far apart they are
+    #[cfg(feature = "vulkan")]
+    fn shades_like_the_cpu(hardware: hardware::Hardware) -> String {
         const SIZE: u32 = 32;
         const IDENTITY: u32 = 0x1B << 5 | 0x1B << 14 | 0x1B << 23;
         let mut unit = ShaderUnit::new();
@@ -4952,7 +4984,11 @@ mod tests {
             }
             rasterize(&registers, &mut software, &mut Resources::default(), vertices);
             rasterize(&registers, &mut gpu, &mut resources, vertices);
-            resources.hardware.as_mut().unwrap().flush(&mut gpu).unwrap();
+            // what the GPU drew only gets to memory w/ the flush, what the CPU draws in its place is there already
+            let mut before = vec![0u8; (SIZE * SIZE * 4) as usize];
+            gpu.read(COLOR, &mut before);
+            assert!(before.iter().all(|&byte| byte == 0), "case {case} was drawn in software");
+            resources.hardware.as_mut().expect("the GPU was given up").flush(&mut gpu).unwrap();
             for i in 0..SIZE * SIZE {
                 let (mut a, mut b, mut da, mut db) = ([0u8; 4], [0u8; 4], [0u8; 4], [0u8; 4]);
                 software.read(COLOR + i * 4, &mut a);
@@ -4968,10 +5004,12 @@ mod tests {
                 }
             }
         }
-        eprintln!("{differing} of {drawn} drawn pixels differ, depth by up to {deepest}");
+        let compared = format!("{differing} of {drawn} drawn pixels differ, depth by up to {deepest}");
+        eprintln!("{compared}");
         assert!(drawn > 2000);
         assert!(differing * 100 < drawn, "{differing} of {drawn} pixels differ");
         assert!(deepest < 1 << 8, "depth differs by {deepest}");
+        compared
     }
 
     /// guest memory w/ a stretch of it in one piece from the linear heap's start,

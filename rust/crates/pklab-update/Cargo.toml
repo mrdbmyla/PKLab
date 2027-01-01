@@ -23,6 +23,9 @@ url = "2"
 [target.'cfg(windows)'.dependencies]
 winsafe = { version = "0.0.29", features = ["kernel"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
 [dev-dependencies]
 pklab-net = { path = "../pklab-net", features = ["horloge-essai"] }
 proptest.workspace = true

@@ -44,7 +44,7 @@ fn free_disk(base: &Path) -> u64 {
     asked.map_or(u64::MAX, |disk| disk.f_bavail.saturating_mul(disk.f_frsize))
 }
 
-#[cfg(any(test, not(windows)))]
+#[cfg(any(test, target_os = "linux"))]
 fn available(meminfo: &str) -> Option<u64> {
     let line = meminfo
         .lines()
@@ -53,10 +53,45 @@ fn available(meminfo: &str) -> Option<u64> {
     kilobytes.checked_mul(1024)
 }
 
-#[cfg(not(windows))]
+#[cfg(any(test, target_os = "macos"))]
+fn mac_available(stats: &str) -> Option<u64> {
+    let page_size = stats.lines().find_map(|line| {
+        let value = line.split_once("page size of ")?.1;
+        value
+            .split_once(" bytes")?
+            .0
+            .parse::<u64>()
+            .ok()
+            .filter(|size| *size > 0)
+    })?;
+    let pages = |name: &str| {
+        stats
+            .lines()
+            .find(|line| line.trim().starts_with(name))
+            .and_then(|line| line.split_once(':'))
+            .and_then(|(_, count)| count.trim().trim_end_matches('.').parse::<u64>().ok())
+    };
+    let free = pages("Pages free:")?;
+    free.checked_add(pages("File-backed pages:")?)?
+        .checked_add(pages("Pages purgeable:")?)?
+        .checked_mul(page_size)
+}
+
+#[cfg(target_os = "linux")]
 fn free_ram() -> u64 {
     let read = std::fs::read_to_string("/proc/meminfo").ok();
     read.and_then(|text| available(&text)).unwrap_or(u64::MAX)
+}
+
+#[cfg(target_os = "macos")]
+fn free_ram() -> u64 {
+    std::process::Command::new("/usr/bin/vm_stat")
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .and_then(|output| String::from_utf8(output.stdout).ok())
+        .and_then(|stats| mac_available(&stats))
+        .unwrap_or(0)
 }
 
 pub fn check(base: &Path) -> Result<(), String> {
@@ -85,6 +120,60 @@ mod tests {
         assert_eq!(available(text), Some(2 << 20));
         for broken in ["", "MemAvailable:", "MemAvailable: x kB", "MemFree: 1 kB"] {
             assert_eq!(available(broken), None, "{broken}");
+        }
+    }
+
+    #[test]
+    fn macos_26_runner_52953955138() {
+        let text = concat!(
+            "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n",
+            "Pages free:                                    50001.\n",
+            "Pages inactive:                               150853.\n",
+            "Pages speculative:                              9450.\n",
+            "Pages purgeable:                                3096.\n",
+            "File-backed pages:                            205571.\n",
+        );
+        assert_eq!(mac_available(text), Some(4_238_016_512));
+    }
+
+    #[test]
+    fn macos_memory_stats_include_reclaimable_pages() {
+        let text = concat!(
+            "Mach Virtual Memory Statistics: (page size of 4096 bytes)\n",
+            "Pages free: 10.\n",
+            "File-backed pages: 5.\n",
+            "Pages purgeable: 2.\n",
+            "Pages inactive: 3.\n",
+            "Pages speculative: 4.\n",
+        );
+        assert_eq!(mac_available(text), Some(17 * 4096));
+    }
+
+    #[test]
+    fn file_cache_and_inactive_pages_can_overlap() {
+        let stats = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nPages inactive: 80.\nPages speculative: 5.\nPages purgeable: 6.\n";
+        for (cache, expected) in [(120, 136), (20, 36)] {
+            let text = format!("{stats}File-backed pages: {cache}.\n");
+            assert_eq!(mac_available(&text), Some(expected * 16384));
+        }
+        assert_eq!(
+            mac_available(&format!("{stats}File-backed pages: bad.")),
+            None
+        );
+        assert_eq!(mac_available(stats), None);
+        assert_eq!(mac_available("Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: 10.\nFile-backed pages: 8.\n"), None);
+    }
+
+    #[test]
+    fn malformed_macos_memory_stats_are_refused() {
+        for broken in [
+            "",
+            "Mach Virtual Memory Statistics: (page size of x bytes)\nPages free: 1.\nPages inactive: 2.",
+            "Mach Virtual Memory Statistics: (page size of 4096 bytes)\nPages free: 1.",
+            "Mach Virtual Memory Statistics: (page size of 4096 bytes)\nPages free: 1.\nPages inactive: x.",
+            "Mach Virtual Memory Statistics: (page size of 4096 bytes)\nPages free: 1.\nPages inactive: 2.\nPages speculative: x.",
+        ] {
+            assert_eq!(mac_available(broken), None, "{broken}");
         }
     }
 

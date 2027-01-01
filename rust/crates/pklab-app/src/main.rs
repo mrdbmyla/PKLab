@@ -11,6 +11,20 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 fn main() -> std::process::ExitCode {
+    #[cfg(target_os = "macos")]
+    {
+        use pklab_play::graphics;
+        if std::env::args().nth(1).as_deref() == Some(graphics::TRIAL) {
+            match graphics::try_card() {
+                Ok(()) => println!("PKLab: Vulkan starts on this graphics card"),
+                Err(reason) => println!("PKLab: no Vulkan here, {reason}"),
+            }
+            return std::process::ExitCode::SUCCESS;
+        }
+        if let Ok(program) = std::env::current_exe() {
+            graphics::tried_by(program);
+        }
+    }
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {

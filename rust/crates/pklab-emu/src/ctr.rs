@@ -1,3 +1,4 @@
+pub mod graphics;
 pub mod native;
 
 use crate::{Emulator, Error, Frame};
@@ -203,9 +204,10 @@ impl Nintendo3Ds {
             .ok_or(Error::BadRom)?;
         let in_use = claim(&data_dir, title.program_id())?;
         drop(title);
+        let usable = !options.gpu || graphics::survived();
         let config = Config {
             language: options.language,
-            hardware_renderer: options.gpu,
+            hardware_renderer: options.gpu && usable,
             jit: options.jit,
             clock: Some(options.clock.map_or_else(now, milliseconds)),
             data_dir: Some(data_dir),
@@ -223,7 +225,11 @@ impl Nintendo3Ds {
             position: 0.0,
         }));
         if options.gpu && !system.gpu.draws_on_gpu() {
-            let slow = "no graphics card with Vulkan was found, the game will be very slow";
+            let slow = if usable {
+                "no graphics card with Vulkan was found, the game will be very slow"
+            } else {
+                "Vulkan crashed or hung when tried on this graphics card, the game will be very slow"
+            };
             system.host_errors.push(slow.into());
         }
         Ok(Self {

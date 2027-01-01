@@ -43,15 +43,26 @@ unicode-normalization = "0.1"
 wry = "0.58"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
+[target.'cfg(windows)'.dependencies]
 sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source-static", "no-sdl-camera", "no-sdl-dialog", "no-sdl-gpu", "no-sdl-power", "no-sdl-render", "no-sdl-sensor", "no-sdl-tray", "no-sdl-video"] }
 winsafe = { version = "0.0.29", features = ["gdi", "shell"] }
 
 [target.'cfg(not(windows))'.dependencies]
 gilrs = "0.11.2"
-gtk = "0.19"
 rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22.3", default-features = false }
+objc2 = "0.6.5"
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSWindow", "NSGraphics"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSError", "NSFileManager", "NSProcessInfo", "NSString", "NSURL"] }
+softbuffer = { version = "0.4.8", default-features = false }
 
 [build-dependencies]
 winresource = { version = "0.1", default-features = false }

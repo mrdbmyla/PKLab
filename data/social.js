@@ -1070,8 +1070,14 @@
         if (kind === "confirm" || kind === "waive") {
             const trade = panel.trade;
             if (trade?.id !== id || !trade.savePending || !trade.resolution) return;
-            if (!confirm(tr(kind === "waive" ? "Renoncer définitivement au don ? Ton ami ne sera pas remboursé." :
-                "As-tu vérifié que ta sauvegarde contient bien l’échange ? Cette confirmation est définitive."))) return;
+            const seen = [trade.id, trade.revision, trade.resolution].join();
+            if (!await pklabConfirm(tr(kind === "waive" ? "Renoncer définitivement au don ? Ton ami ne sera pas remboursé." :
+                "As-tu vérifié que ta sauvegarde contient bien l’échange ? Cette confirmation est définitive."),
+                kind === "waive" ? "Renoncer au don" : "Confirmer l'échange")) return;
+            await refreshTrade();
+            const now = panel.trade;
+            if (!dialog.open || tradePanel !== panel || panel.peer !== activePeer || !now?.savePending
+                    || [now.id, now.revision, now.resolution].join() !== seen) return changed();
             Object.assign(args, {trade: id, revision: trade.revision, proof: trade.resolution, decision: kind});
             kind = "resolve";
         }
@@ -1102,6 +1108,43 @@
             if (result.trade?.evolution) panel.evolution = result.trade.evolution;
         }
         renderTrade();
+    }
+
+    function changed() {
+        status("La situation a changé : rien n'a été fait.", true);
+    }
+
+    async function blockPlayer(code) {
+        if (!await pklabConfirm(tr("Bloquer ce joueur ? Il sera retiré de tes amis, vos messages privés seront effacés et tu ne verras plus ses messages dans les groupes."),
+            "Bloquer")) return;
+        if (!ready) return changed();
+        run(() => api("block", {code}));
+    }
+
+    async function reportPlayer(code, room) {
+        const labels = {spam: "Spam", harassment: "Harcèlement", inappropriate: "Contenu inapproprié", other: "Autre"};
+        const reason = await pklabChoose(tr("Pourquoi signaler ce joueur ?"),
+            Object.entries(labels).map(([value, label]) => [value, tr(label)]), "Signaler");
+        if (!reason) return;
+        if (!ready) return changed();
+        run(async () => {
+            await api("report", {code, reason, room});
+            status("Signalement envoyé. Merci.");
+        });
+    }
+
+    async function deleteAccount() {
+        const own = $("socialOwnCode").textContent;
+        if (!await pklabConfirm(tr("Supprimer ton compte Amis ? Ton pseudo, tes amis, tes messages et ta progression partagée seront effacés du serveur. Cette action est définitive."),
+            "Supprimer mon compte Amis")) return;
+        if (!ready || $("socialOwnCode").textContent !== own) return changed();
+        run(async () => {
+            await api("delete_account");
+            ready = false;
+            $("socialContent").hidden = true;
+            $("socialSetup").hidden = false;
+            status("Compte supprimé.");
+        });
     }
 
     async function coopAction(command, id) {
@@ -1143,8 +1186,13 @@
             rememberRom(id, rom);
             return;
         }
-        const latest = await coopApi("list");
-        if (latest.gameOpen && !confirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."))) return;
+        let latest = await coopApi("list");
+        if (latest.gameOpen) {
+            if (!await pklabConfirm(tr("As-tu sauvegardé dans le jeu ? Ta partie actuelle va se fermer."),
+                "Fermer et rejoindre")) return;
+            latest = await coopApi("list");
+            if (!dialog.open || !latest.sessions?.some(entry => entry.id === id)) return changed();
+        }
         const result = await launchGame(coopGames[game].engine, rom, tr(coopGames[game].label), false, game,
             {coopSession: id, coopReplace: latest.gameOpen});
         if (!result.ok) {
@@ -2213,19 +2261,9 @@
             const room = activeRoom;
             run(() => api(command, {room, challenge: id}));
         } else if (command === "block") {
-            if (!confirm(tr("Bloquer ce joueur ? Il sera retiré de tes amis, vos messages privés seront effacés et tu ne verras plus ses messages dans les groupes."))) return;
-            run(() => api("block", {code: id}));
+            blockPlayer(id);
         } else if (command === "report" || command === "report_room") {
-            const reasons = ["spam", "harassment", "inappropriate", "other"];
-            const labels = ["Spam", "Harcèlement", "Contenu inapproprié", "Autre"].map(label => tr(label));
-            const answer = prompt(tr("Pourquoi signaler ce joueur ?") + "\n" + labels.map((label, i) => (i + 1) + ". " + label).join("\n"), "1");
-            const reason = reasons[Number(answer) - 1];
-            if (!reason) return;
-            const room = command === "report_room" ? activeRoom : null;
-            run(async () => {
-                await api("report", {code: id, reason, room});
-                status("Signalement envoyé. Merci.");
-            });
+            reportPlayer(id, command === "report_room" ? activeRoom : null);
         } else if (command === "leave_room" || command === "rotate_invite") {
             const room = activeRoom;
             run(() => api(command, {room}));
@@ -2233,16 +2271,7 @@
             run(() => api(command, {code: id}));
         }
     });
-    $("socialDeleteAccount").addEventListener("click", () => {
-        if (!confirm(tr("Supprimer ton compte Amis ? Ton pseudo, tes amis, tes messages et ta progression partagée seront effacés du serveur. Cette action est définitive."))) return;
-        run(async () => {
-            await api("delete_account");
-            ready = false;
-            $("socialContent").hidden = true;
-            $("socialSetup").hidden = false;
-            status("Compte supprimé.");
-        });
-    });
+    $("socialDeleteAccount").addEventListener("click", deleteAccount);
     for (const [button, code] of [["socialCopyOwn", "socialOwnCode"], ["socialCopyCode", "socialOwnCode"], ["socialHomeCopy", "socialHomeCode"], ["socialCopyInvite", "socialInviteCode"]]) {
         $(button).addEventListener("click", async () => {
             try {

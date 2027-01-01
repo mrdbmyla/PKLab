@@ -23,6 +23,7 @@ struct Entry {
     packed: u64,
     size: u64,
     at: u64,
+    mode: u32,
 }
 
 pub struct Archive<R> {
@@ -119,6 +120,7 @@ impl<R: Read + Seek> Archive<R> {
                 packed: long(&table, at + 20)?.into(),
                 size: long(&table, at + 24)?.into(),
                 at: shift + u64::from(long(&table, at + 42)?),
+                mode: long(&table, at + 38)? >> 16,
                 raw,
             };
             entries.insert(name(&entry.raw, flags)?, entry);
@@ -137,6 +139,10 @@ impl<R: Read + Seek> Archive<R> {
 
     pub fn size(&self, name: &str) -> Option<u64> {
         self.entries.get(name).map(|entry| entry.size)
+    }
+
+    pub fn mode(&self, name: &str) -> Option<u32> {
+        self.entries.get(name).map(|entry| entry.mode)
     }
 
     pub fn read(&mut self, name: &str) -> io::Result<Vec<u8>> {
@@ -189,6 +195,10 @@ impl<W: Write> Writer<W> {
     }
 
     pub fn add(&mut self, name: &str, data: &[u8]) -> io::Result<()> {
+        self.add_mode(name, data, 0)
+    }
+
+    pub fn add_mode(&mut self, name: &str, data: &[u8], mode: u32) -> io::Result<()> {
         let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
         let body = if self.packed {
             encoder.write_all(data)?;
@@ -211,9 +221,11 @@ impl<W: Write> Writer<W> {
         common.extend(named.to_le_bytes());
         common.extend([0; 2]);
         self.table.extend(ENTRY);
-        self.table.extend(20u16.to_le_bytes());
+        let made: u16 = if mode == 0 { 20 } else { 0x0314 };
+        self.table.extend(made.to_le_bytes());
         self.table.extend(&common);
-        self.table.extend([0; 10]);
+        self.table.extend([0; 6]);
+        self.table.extend((mode << 16).to_le_bytes());
         self.table.extend(self.at.to_le_bytes());
         self.table.extend(name.as_bytes());
         self.out.write_all(LOCAL)?;

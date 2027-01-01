@@ -5,6 +5,7 @@ pub mod fetch;
 pub mod guard;
 pub mod install;
 pub mod light;
+pub mod mac;
 pub mod payload;
 pub mod release;
 pub mod updater;

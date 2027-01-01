@@ -3,6 +3,7 @@ use crate::exe::{APPIMAGE_NAME, EXE_NAME};
 use crate::fetch;
 use crate::install::{text, version, Install, MAX_EXE_SIZE};
 use crate::light::{allowed_path, hex, sha256, ALLOWED_DIRS, ALLOWED_FILES, ZIP_NAME};
+use crate::mac::{inspect, MAC_NAME};
 use crate::payload::packed_version;
 use crate::updater::Source;
 use regex::{Regex, RegexBuilder};
@@ -211,6 +212,18 @@ impl Checker<'_> {
                 Some(_) => {}
             }
         }
+        let mac = folder.join(MAC_NAME);
+        if let Ok(data) = mac.metadata() {
+            if !(self.min_exe_size..=MAX_EXE_SIZE).contains(&data.len()) {
+                errors.push(format!(
+                    "{MAC_NAME} : taille refusée ({} octets)",
+                    data.len()
+                ));
+            }
+            if let Err(reason) = inspect(&mac, wanted) {
+                errors.push(format!("{MAC_NAME} : {reason}"));
+            }
+        }
         let zip = folder.join(ZIP_NAME);
         if zip.is_file() {
             errors.extend(check_zip(&zip, wanted));
@@ -232,11 +245,11 @@ pub fn check_online(folder: &Path, wanted: &str, release: &Value) -> Vec<String>
     let empty = Vec::new();
     let assets = release.get("assets").and_then(Value::as_array);
     let assets = assets.unwrap_or(&empty);
-    for name in [EXE_NAME, APPIMAGE_NAME, ZIP_NAME] {
+    for name in [EXE_NAME, APPIMAGE_NAME, ZIP_NAME, MAC_NAME] {
         let local = folder.join(name);
         let mut named = assets.iter().rev();
         let Some(asset) = named.find(|asset| field(asset, "name") == name) else {
-            if name != ZIP_NAME || local.is_file() {
+            if ![ZIP_NAME, MAC_NAME].contains(&name) || local.is_file() {
                 errors.push(format!("release en ligne : {name} manquant"));
             }
             continue;
