@@ -598,7 +598,6 @@ mod canvas {
             });
             match phase {
                 0 => {
-                    parent.set_maximized(false);
                     let width = if size.to_logical::<f64>(parent.scale_factor()).width > 950.0 {
                         900.0
                     } else {

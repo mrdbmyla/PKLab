@@ -2997,6 +2997,7 @@ dependencies = [
  "zakuro-common",
  "zakuro-core",
  "zakuro-fs",
+ "zakuro-gpu",
 ]
 
 [[package]]

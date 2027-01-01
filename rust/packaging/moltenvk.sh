@@ -50,6 +50,25 @@ test_program() {
   printf '%s\n' "$program"
 }
 
+explain_crash() {
+  local report=""
+  for _ in $(seq 15); do
+    report=$(ls -t "$HOME/Library/Logs/DiagnosticReports/"PKLab*.ips 2>/dev/null | head -1)
+    [ -z "$report" ] || break
+    sleep 2
+  done
+  [ -n "$report" ] || return 0
+  python3 - "$report" <<'PY'
+import json, sys
+text = open(sys.argv[1], errors="replace").read().split("\n", 1)[1]
+report = json.loads(text)
+print("ARRET :", report.get("termination"), report.get("asi"))
+images = report.get("usedImages", [])
+for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:25]:
+    print("ARRET :", images[frame["imageIndex"]].get("name"), frame.get("symbol"))
+PY
+}
+
 prove() {
   local package="$1" app="$1" essai="$STAGE/essai.app/Contents" program copied="" verdict status=0
   case "$package" in *.zip)
@@ -75,13 +94,20 @@ prove() {
   program=$(test_program --locked -p pklab-emu --test ctr)
   cp "$program" "$essai/MacOS/console"
 
-  "$essai/MacOS/rendu" --exact raster::tests::what_draws_on_this_computer --nocapture 2>&1 |
-    tee "$STAGE/rendu.txt" || status=$?
-  verdict=$(grep '^RENDU : ' "$STAGE/rendu.txt" || true)
+  "$app/Contents/MacOS/PKLab" --essai-carte-graphique || status=$?
+  if [ "$status" = 0 ]; then
+    "$essai/MacOS/rendu" --exact raster::tests::what_draws_on_this_computer --nocapture 2>&1 |
+      tee "$STAGE/rendu.txt" || status=$?
+    verdict=$(grep '^RENDU : ' "$STAGE/rendu.txt" || true)
+  else
+    verdict="RENDU : repli logiciel, le pilote Vulkan s'arrete au demarrage (code $status)"
+    explain_crash
+    [ -n "${PKLAB_EXIGE_PILOTE:-}" ] || status=0
+  fi
   [ -n "$verdict" ] || fail "aucun verdict de rendu"
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || printf '%s\n' "$verdict" >>"$GITHUB_STEP_SUMMARY"
   [ "$status" = 0 ] || exit "$status"
-  "$essai/MacOS/console" --exact a_computer_without_vulkan_draws_in_software_and_says_so --nocapture
+  PKLAB_ESSAI_CARTE="$app/Contents/MacOS/PKLab" "$essai/MacOS/console" --exact a_computer_without_vulkan_draws_in_software_and_says_so --nocapture
   if [ "${2:-}" = tout ]; then
     "$essai/MacOS/rendu"
   fi

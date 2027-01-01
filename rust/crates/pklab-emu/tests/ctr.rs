@@ -1,5 +1,5 @@
 use chrono::{Local, NaiveDate, NaiveDateTime};
-use pklab_emu::ctr::{native, Nintendo3Ds, Options};
+use pklab_emu::ctr::{graphics, native, Nintendo3Ds, Options};
 use pklab_emu::{key, Emulator, Error};
 #[cfg(windows)]
 use std::fs::OpenOptions;
@@ -127,6 +127,9 @@ fn compiled_code_runs_the_game_on_this_computer() {
 
 #[test]
 fn a_computer_without_vulkan_draws_in_software_and_says_so() {
+    if let Some(program) = std::env::var_os("PKLAB_ESSAI_CARTE") {
+        graphics::tried_by(program.into());
+    }
     let folder = TempDir::new().unwrap();
     let rom = rom(&folder, TITLE);
     let options = Options {
@@ -134,7 +137,9 @@ fn a_computer_without_vulkan_draws_in_software_and_says_so() {
         ..options(folder.path())
     };
     let mut core = Nintendo3Ds::open(&rom, options).unwrap();
-    let warned = core.take_errors().iter().any(|e| e.contains("Vulkan"));
+    let errors = core.take_errors();
+    println!("{errors:?}");
+    let warned = errors.iter().any(|e| e.contains("Vulkan"));
     println!("draws on the graphics card: {}", core.draws_on_gpu());
     assert_eq!(warned, !core.draws_on_gpu());
     assert!(core.draws_on_gpu() || std::env::var_os("PKLAB_EXIGE_PILOTE").is_none());

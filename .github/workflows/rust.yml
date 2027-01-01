@@ -96,7 +96,11 @@ jobs:
         run: bash ci/mac-cargo.sh build --locked -p pklab-app --bin PKLab
       - name: Run the 3DS four-instance Soul Link hunt alone (3.7 GiB required)
         run: |
-          python3 ci/mac-memory.py
+          sudo mdutil -a -i off >/dev/null || true
+          sudo memory_pressure -S -l critical -s 20 >/dev/null &
+          sleep 30
+          sudo pkill memory_pressure || true
+          python3 ci/mac-memory.py 4000
           bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-app --test coop -- --exact ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return --test-threads=1 | tee "$RUNNER_TEMP/hunt.log"
           grep -F '1 passed; 0 failed' "$RUNNER_TEMP/hunt.log"
         shell: bash
