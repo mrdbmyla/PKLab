@@ -72,7 +72,10 @@ fn inventory(ds: &mut NintendoDs, zone: u16) -> (Vec<Vec<u8>>, Vec<u8>) {
         .collect();
     let (offset, stride, n) = game.boxes();
     let b = p + offset as usize;
-    let boxes = bytes[b..b + (stride * n) as usize].to_vec();
+    let boxes: Vec<u8> = bytes[b..b + (stride * n) as usize]
+        .chunks_exact(stride as usize)
+        .flat_map(|x| x[..4080].iter().copied())
+        .collect();
     println!(
         "{zone} ({},{}): {count} Pokémon, {} emplacements",
         place.x,
@@ -124,11 +127,17 @@ fn main() {
     let dir = Path::new(&out);
     fs::create_dir(dir).unwrap();
     let diamond = &rom[12..15] == b"ADA";
-    if diamond {
+    let johto = &rom[12..15] == b"IPG";
+    let (route, inside) = if johto { (33, 61) } else { (343, 419) };
+    if diamond || johto {
         save = with_second_member(
             &save,
             &fs::read(args.next().unwrap()).unwrap(),
-            pklab_save::family::Family::Dp,
+            if johto {
+                pklab_save::family::Family::Hgss
+            } else {
+                pklab_save::family::Family::Dp
+            },
         );
     }
     let mut ds = start(&rom, &save);
@@ -138,7 +147,7 @@ fn main() {
         run(&mut ds, 285, 64);
         run(&mut ds, 50, 0);
     }
-    let initial = inventory(&mut ds, 343);
+    let initial = inventory(&mut ds, route);
     assert_eq!(initial.0.len(), 2);
     capture(&ds, dir, "route");
     assert!(pc::can_open(&ram(&mut ds), &rom));
@@ -151,7 +160,7 @@ fn main() {
     assert!(ds.is_resting());
     let before = ram(&mut ds);
     let mut different = rom.as_ref().clone();
-    if !diamond {
+    if !diamond && !johto {
         let mut localized = before.clone();
         for &language in b"EFIDJSK" {
             different[15] = language;
@@ -161,7 +170,9 @@ fn main() {
         different[15] = rom[15];
         assert!(!pc::can_open(&localized, &different));
     }
-    let (archive, member) = if diamond {
+    let (archive, member) = if johto {
+        ("a/0/1/2", 3)
+    } else if diamond {
         ("fielddata/script/scr_seq_release.narc", 205)
     } else {
         ("fielddata/script/scr_seq.narc", 211)
@@ -173,50 +184,100 @@ fn main() {
     assert!(ram(&mut ds) == before);
     drop(different);
     pc::open(&mut ds, &rom, NintendoDs::is_resting).unwrap();
-    run(&mut ds, 200, 0);
+    run(&mut ds, 210, 0);
     capture(&ds, dir, "pc-route");
     assert!(!pc::can_open(&ram(&mut ds), &rom));
     press(&mut ds, "UUA");
-    run(&mut ds, 40, 0);
-    press(&mut ds, "RADDDA");
-    run(&mut ds, 60, 0);
-    press(&mut ds, "A");
-    run(&mut ds, 120, 0);
-    press(&mut ds, "LAA");
-    run(&mut ds, 30, 0);
-    capture(&ds, dir, "dernier");
-    press(&mut ds, "BB");
-    run(&mut ds, 60, 0);
-    capture(&ds, dir, "depot");
-    press(&mut ds, "BB");
-    run(&mut ds, 210, 0);
-    let deposited = inventory(&mut ds, 343);
+    if johto {
+        run(&mut ds, 60, 0);
+        press(&mut ds, "RAA");
+        run(&mut ds, 50, 0);
+        press(&mut ds, "R");
+        run(&mut ds, 50, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 60, 0);
+        capture(&ds, dir, "depot");
+        press(&mut ds, "LL");
+        run(&mut ds, 50, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 50, 0);
+        press(&mut ds, "RRD");
+        run(&mut ds, 60, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 50, 0);
+        capture(&ds, dir, "dernier");
+        press(&mut ds, "BBBBBBB");
+        run(&mut ds, 240, 0);
+    } else {
+        run(&mut ds, 40, 0);
+        press(&mut ds, "RADDDA");
+        run(&mut ds, 60, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 120, 0);
+        press(&mut ds, "LAA");
+        run(&mut ds, 30, 0);
+        capture(&ds, dir, "dernier");
+        press(&mut ds, "BB");
+        run(&mut ds, 60, 0);
+        capture(&ds, dir, "depot");
+        press(&mut ds, "BB");
+        run(&mut ds, 210, 0);
+    }
+    let deposited = inventory(&mut ds, route);
     assert_eq!(deposited.0, initial.0[..1]);
     assert_eq!(deposited.1[..136], initial.0[1]);
     assert_eq!(deposited.1[136..], initial.1[136..]);
-    run(&mut ds, 10, 128);
-    assert!(!pc::can_open(&ram(&mut ds), &rom));
-    run(&mut ds, 290, 128);
-    run(&mut ds, 30, 0);
-    run(&mut ds, 47, 16);
-    run(&mut ds, 30, 0);
-    run(&mut ds, 55, 64);
-    run(&mut ds, 170, 0);
-    capture(&ds, dir, "boutique");
-    assert!(inventory(&mut ds, 419) == deposited);
+    if johto {
+        run(&mut ds, 10, 16);
+        assert!(!pc::can_open(&ram(&mut ds), &rom));
+        run(&mut ds, 398, 16);
+        run(&mut ds, 45, 0);
+        run(&mut ds, 110, 64);
+        run(&mut ds, 200, 0);
+    } else {
+        run(&mut ds, 10, 128);
+        assert!(!pc::can_open(&ram(&mut ds), &rom));
+        run(&mut ds, 290, 128);
+        run(&mut ds, 30, 0);
+        run(&mut ds, 47, 16);
+        run(&mut ds, 30, 0);
+        run(&mut ds, 55, 64);
+        run(&mut ds, 170, 0);
+    }
+    capture(&ds, dir, if johto { "laboratoire" } else { "boutique" });
+    assert!(inventory(&mut ds, inside) == deposited);
     pc::open(&mut ds, &rom, NintendoDs::is_resting).unwrap();
     run(&mut ds, 200, 0);
-    capture(&ds, dir, "pc-boutique");
-    press(&mut ds, "ADDDA");
-    run(&mut ds, 120, 0);
-    press(&mut ds, "BB");
+    capture(
+        &ds,
+        dir,
+        if johto {
+            "pc-laboratoire"
+        } else {
+            "pc-boutique"
+        },
+    );
+    if johto {
+        press(&mut ds, "AA");
+        run(&mut ds, 60, 0);
+        press(&mut ds, "L");
+        run(&mut ds, 60, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 50, 0);
+        capture(&ds, dir, "retrait");
+        press(&mut ds, "BBBBBB");
+    } else {
+        press(&mut ds, "ADDDA");
+        run(&mut ds, 120, 0);
+        press(&mut ds, "BB");
+    }
     run(&mut ds, 240, 0);
     run(&mut ds, 24, 64);
     run(&mut ds, 50, 0);
-    assert!(inventory(&mut ds, 419) == initial);
+    assert!(inventory(&mut ds, inside) == initial);
     press(&mut ds, "X");
     assert!(pc::open(&mut ds, &rom, NintendoDs::is_resting).is_err());
-    press(&mut ds, "DDDDA");
+    press(&mut ds, if johto { "RA" } else { "DDDDA" });
     run(&mut ds, 200, 0);
     press(&mut ds, "A");
     run(&mut ds, 200, 0);
@@ -228,5 +289,5 @@ fn main() {
     drop(ds);
     let mut restarted = start(&rom, &saved);
     capture(&restarted, dir, "reprise");
-    assert!(inventory(&mut restarted, 419) == initial);
+    assert!(inventory(&mut restarted, inside) == initial);
 }

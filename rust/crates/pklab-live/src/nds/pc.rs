@@ -9,6 +9,7 @@ use pklab_rom::nds::narc;
 enum Edition {
     Platinum,
     Diamond,
+    SoulSilver,
 }
 
 impl Edition {
@@ -16,6 +17,24 @@ impl Edition {
         match self {
             Self::Diamond => 0x2d2,
             Self::Platinum => 0x348,
+            Self::SoulSilver => 0x355,
+        }
+    }
+    fn id(self) -> u16 {
+        if self == Self::SoulSilver {
+            2010
+        } else {
+            PC_ID
+        }
+    }
+    fn storage(self) -> &'static [u8] {
+        if self == Self::SoulSilver {
+            &[
+                96, 0, 234, 2, 174, 0, 6, 0, 1, 0, 0, 0, 0, 0, 175, 0, 158, 0, 2, 150, 0, 174, 0,
+                6, 0, 1, 0, 1, 0, 0, 0, 175, 0, 235, 2, 97, 0, 2, 0,
+            ]
+        } else {
+            STORAGE
         }
     }
 }
@@ -47,7 +66,7 @@ fn pointer(v: View, addr: u32) -> Option<u32> {
 
 fn field_allocation(v: View, address: u32, size: u32) -> bool {
     v.words(address - 32) == Ok([0x5544, size])
-        && v.u32(address - 4) == Ok(11)
+        && v.u8(address - 4) == Ok(11)
         && v.bytes(address, size as usize).is_ok()
 }
 
@@ -56,6 +75,7 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
         match edition {
             Edition::Platinum => (60, 48, 4576, 0xb4, 104, 0xdc, 0x50, 20),
             Edition::Diamond => (56, 44, 4512, 0x2ac, 100, 0xc8, 0x4c, 16),
+            Edition::SoulSilver => (64, 48, 4508, 0xa8, 108, 0x138, 0x50, 16),
         };
     let (Some(process), Some(events), Some(avatar)) = (
         pointer(v, field),
@@ -71,12 +91,22 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     let Ok([zone, _, x, y, _]) = v.words(location) else {
         return false;
     };
-    matches!(zone, 3..=592)
-        && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
+    let johto = edition == Edition::SoulSilver;
+    let allowed = if johto {
+        matches!(zone, 6..=539)
+            && !matches!(zone,96|109|173|174|272..=278|343..=357|487)
+            && pointer(v, field + 116).is_some()
+            && v.u32(field + 172) == Ok(0)
+    } else {
+        matches!(zone, 3..=592)
+            && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
+            && v.u32(field + running + 8) == Ok(0)
+    };
+    allowed
         && v.u32(field + 12) == Ok(party - save_delta)
         && v.u32(field + 16) == Ok(0)
-        && v.u32(field + 28) == Ok(location)
-        && v.words(field + running) == Ok([1, 0, 0])
+        && v.u32(field + if johto { 32 } else { 28 }) == Ok(location)
+        && v.words(field + running) == Ok([1, 0])
         && v.words(field + running + 20) == Ok([0, 0, 0, 0])
         && (edition != Edition::Platinum || v.u32(field + 184) == Ok(0))
         && pointer(v, process).is_some()
@@ -84,7 +114,7 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
         && field_allocation(v, field, field_size)
         && field_allocation(v, process, 0x20)
         && field_allocation(v, avatar, avatar_size)
-        && field_allocation(v, events, 0xad8)
+        && field_allocation(v, events, if johto { 0x9f4 } else { 0xad8 })
         && v.words(avatar + move_at) == Ok([0, 0, 0])
         && v.u32(avatar + 4) == Ok(0)
         && v.u32(avatar).is_ok_and(|flags| flags & !0x12 == 0)
@@ -118,7 +148,7 @@ fn offline_and_visible(v: View, edition: Edition) -> Option<()> {
             28,
             4,
         ),
-        Edition::Platinum => (
+        Edition::Platinum | Edition::SoulSilver => (
             unique(code, b"\x08\xb5\x07\x48\x80\x68\x00\x28\x07\xd0")?,
             26,
             32,
@@ -152,6 +182,7 @@ struct Plan<'a> {
 fn plan(rom: &[u8]) -> Option<Plan<'_>> {
     let (edition, path, member) = match (Game::of_title(rom)?.key, rom.get(12..15)?) {
         ("POKEMON PL", b"CPU") => (Edition::Platinum, "fielddata/script/scr_seq.narc", 211),
+        ("POKEMON SS", b"IPG") => (Edition::SoulSilver, "a/0/1/2", 3),
         ("POKEMON D", b"ADA") => (
             Edition::Diamond,
             "fielddata/script/scr_seq_release.narc",
@@ -164,13 +195,19 @@ fn plan(rom: &[u8]) -> Option<Plan<'_>> {
 }
 
 fn common_script(common: &[u8], edition: Edition) -> Option<Plan<'_>> {
-    let start = &[0x60, 0, 0x49, 0, 12, 6, 26, 0];
-    let storage = [171, 0, 2, 161, 0];
-    let end = usize::from(PC_ID - 2000) * 4 + 4;
+    let (start, storage): (&[u8], _) = if edition == Edition::SoulSilver {
+        (
+            &[97, 2, 96, 0, 73, 0, 11, 6, 26, 0, 14, 0, 0, 0],
+            [158, 0, 2, 150, 0],
+        )
+    } else {
+        (&[0x60, 0, 0x49, 0, 12, 6, 26, 0], [171, 0, 2, 161, 0])
+    };
+    let end = usize::from(edition.id() - 2000) * 4 + 4;
     let offset = end + crate::bytes::u32_at(common, end - 4)? as usize;
     if common.len() > 0x10000
         || !common
-            .get(offset..offset + 2 + STORAGE.len())?
+            .get(offset..offset + 2 + edition.storage().len())?
             .starts_with(start)
         || common.windows(start.len()).filter(|w| *w == start).count() != 1
         || common
@@ -215,7 +252,13 @@ fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
     offline_and_visible(v, edition)?;
     let mut found = v
         .addresses_of(party + game.place.0 as u32)
-        .map(|p| p - 28)
+        .map(|p| {
+            p - if edition == Edition::SoulSilver {
+                32
+            } else {
+                28
+            }
+        })
         .filter(|&f| free(v, f, party, edition));
     let field = found.next()?;
     if found.next().is_some() {
@@ -242,7 +285,7 @@ fn paused_script(v: View, field: u32, p: &Plan) -> Option<u32> {
     if v.u32(task).ok()? != 0
         || v.u32(task + 24).ok()? != field
         || v.u32(manager).ok()? != 0x3643f
-        || v.u16(manager + 10).ok()? != PC_ID
+        || v.u16(manager + 10).ok()? != p.edition.id()
         || v.u16(ctx).ok()? != 0x100
         || v.u32(ctx + 96).ok()? != p.edition.commands()
         || v.u32(ctx + 116).ok()? != task
@@ -283,12 +326,14 @@ pub fn open<C: Emulator + ?Sized>(
     }
     let mut original = [0; 14];
     core.read(field.init, &mut original);
-    core.write(field.init, &TRIGGER);
+    let mut trigger = TRIGGER;
+    trigger[10..12].copy_from_slice(&plan.edition.id().to_le_bytes());
+    core.write(field.init, &trigger);
     for _ in 0..8 {
         core.run_frame(0);
         core.read(BASE, &mut ram);
         let v = View::new(&ram);
-        if v.bytes(field.init, 14) != Ok(&TRIGGER[..])
+        if v.bytes(field.init, 14) != Ok(&trigger[..])
             || pointer(v, field.field + 20) != Some(field.init - 0x820)
         {
             break;
@@ -301,12 +346,13 @@ pub fn open<C: Emulator + ?Sized>(
                 break;
             };
             core.write(field.init, &original);
-            core.write(pos, STORAGE);
-            let mut check = vec![0; STORAGE.len()];
+            let storage = plan.edition.storage();
+            core.write(pos, storage);
+            let mut check = vec![0; storage.len()];
             core.read(pos, &mut check);
             let mut restored = [0; 14];
             core.read(field.init, &mut restored);
-            if check == STORAGE && restored == original {
+            if check == storage && restored == original {
                 return Ok(());
             }
             break;
@@ -391,6 +437,36 @@ mod tests {
             put(&mut ram, addr, old);
         }
         assert!(!ready(&ram[..32]));
+        for (addr, value) in [
+            (field - 28, 0x138),
+            (field + 12, party - 0xa8),
+            (field + 32, party + 4508),
+            (field + 64, avatar),
+            (field + 108, 1),
+            (field + 116, BASE + 0x80000),
+            (events - 28, 0x9f4),
+            (avatar - 4, 0xffffff0b),
+            (party + 4508, 33),
+            (party + 4516, 20),
+            (party + 4520, 21),
+        ] {
+            put(&mut ram, addr, value);
+        }
+        let ready = |b: &[u8]| free(View::new(b), field, party, Edition::SoulSilver);
+        assert!(ready(&ram));
+        for (addr, value) in [
+            (field + 16, field),
+            (field + 112, 1),
+            (field + 172, 1),
+            (avatar + 16, 1),
+            (avatar + 24, 2),
+            (party + 4508, 343),
+        ] {
+            let old = View::new(&ram).u32(addr).unwrap();
+            put(&mut ram, addr, value);
+            assert!(!ready(&ram));
+            put(&mut ram, addr, old);
+        }
     }
 
     #[test]
