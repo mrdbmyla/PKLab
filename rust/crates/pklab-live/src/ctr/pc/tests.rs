@@ -227,7 +227,7 @@ fn launch_in(fake: &mut Fake, title: u64) -> Result<(), &'static str> {
 
 #[test]
 fn every_game_has_its_own_code_in_the_empty_end_of_the_text() {
-    assert_eq!(titles().count(), 5);
+    assert_eq!(titles().count(), 6);
     for title in titles() {
         let (build, game) = Build::of(title).unwrap();
         let end = build.room + build.image.len() as u32;

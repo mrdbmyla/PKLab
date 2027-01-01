@@ -170,7 +170,7 @@ const BUILDS: [Build; 4] = [
         ],
     },
     Build {
-        keys: ["POKEMON Y", "POKEMON Y"],
+        keys: ["POKEMON X", "POKEMON Y"],
         root: 0x005E_9E90,
         manager: 0x18,
         hook: 0x0010_8B08,
