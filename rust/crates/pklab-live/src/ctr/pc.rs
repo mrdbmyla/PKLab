@@ -122,7 +122,7 @@ const BUILDS: [Build; 3] = [
         ],
     },
     Build {
-        keys: ["POKEMON S", "POKEMON S"],
+        keys: ["POKEMON S", "POKEMON M"],
         root: 0x0067_206C,
         manager: 0x20,
         hook: 0x003F_0AB0,
