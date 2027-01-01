@@ -36,7 +36,7 @@ for tool in cargo patchelf curl python3 glib-compile-schemas gdk-pixbuf-query-lo
   PATH="$PATH:$LIB/glib-2.0:$LIB/gdk-pixbuf-2.0" command -v "$tool" >/dev/null || fail "$tool manque"
 done
 
-for name in pklab.html favicon.png mgba_gen2_bridge.lua mgba_gen3_bridge.lua data/fonds boxart; do
+for name in pklab.html favicon.png mgba_gen2_bridge.lua mgba_gen3_bridge.lua data/fonds data/ui/held_items.png boxart; do
   [ -e "$SRC/$name" ] || fail "ressource absente : $name"
 done
 

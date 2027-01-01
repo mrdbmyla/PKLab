@@ -20,7 +20,7 @@ MINIMUMS = {
     "data/sprites": 1614,
     "data/hd": 1614,
     "data/snaps": 25,
-    "data/ui": 460,
+    "data/ui": 461,
 }
 IMAGES = {".png", ".jpg", ".json"}
 RESOURCES = f"{ROOT}/Contents/Resources"
