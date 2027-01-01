@@ -62,16 +62,20 @@ fn inventory(ds: &mut NintendoDs, zone: u16) -> (Vec<Vec<u8>>, Vec<u8>) {
     let game = Game::detect(&bytes).unwrap();
     let reader = Reader::locate(&bytes, game, 8).unwrap();
     let i = (reader.anchor() - BASE) as usize;
-    let party = u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()) + game.party;
+    let party = if game.gen == 5 {
+        reader.anchor()
+    } else {
+        u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()) + game.party
+    };
     let place = reader.location(&bytes, party).unwrap();
     assert_eq!(place.zone, zone);
     let p = (party - BASE) as usize;
     let count = bytes[p - 4] as usize;
     let team = (0..count)
-        .map(|i| bytes[p + 236 * i..p + 236 * i + 136].to_vec())
+        .map(|i| bytes[p + game.slot as usize * i..][..136].to_vec())
         .collect();
     let (offset, stride, n) = game.boxes();
-    let b = p + offset as usize;
+    let b = p.checked_add_signed(offset as isize).unwrap();
     let boxes: Vec<u8> = bytes[b..b + (stride * n) as usize]
         .chunks_exact(stride as usize)
         .flat_map(|x| x[..4080].iter().copied())
@@ -119,6 +123,182 @@ fn with_second_member(save: &[u8], donor: &[u8], family: pklab_save::family::Fam
     game.raw
 }
 
+fn steps(ds: &mut NintendoDs, script: &str) {
+    for step in script.split(' ') {
+        if let Some((n, keys)) = step.split_once(':') {
+            run(ds, n.parse().unwrap(), keys.parse().unwrap());
+        } else if let Ok(n) = step.parse() {
+            run(ds, n, 0);
+        } else {
+            press(ds, step);
+        }
+    }
+}
+
+fn ready(ds: &mut NintendoDs, rom: &[u8]) -> bool {
+    pc::can_open(&ram(ds), rom)
+}
+
+fn marked_copies(save: &[u8]) -> Vec<u8> {
+    use pklab_save::{
+        family::Family,
+        gen5::{bag_block, Gen5},
+        pk::{pk45_pack, pk45_unpack},
+        save::Where,
+    };
+    let (mut game, _) = Gen5::new(save, Family::Bw).unwrap();
+    let model = game.read(Where::Party(1));
+    let marked = |mark: u8| {
+        let mut mon = pk45_unpack(&model).unwrap();
+        mon.parts[0][22] = mark;
+        pk45_pack(&mon).unwrap()
+    };
+    game.write(Where::Party(1), &marked(1)).unwrap();
+    let spots = [(1, 0), (1, 29), (2, 7), (11, 15), (22, 3), (23, 29)];
+    for (i, (b, slot)) in spots.into_iter().enumerate() {
+        let one = marked(i as u8 + 2);
+        game.write(Where::Box(b, slot), &one[..136]).unwrap();
+    }
+    let bag = bag_block(Family::Bw);
+    let keys = bag.0 + 0x4d8;
+    let free = (0..83).find(|i| game.raw[keys + i * 4..][..2] == [0, 0]);
+    let at = keys + free.unwrap() * 4;
+    game.raw[at..at + 4].copy_from_slice(&[0xc2, 1, 1, 0]);
+    game.fix(bag).unwrap();
+    game.finish().unwrap()
+}
+
+fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
+    let save = &marked_copies(save)[..];
+    fs::write(dir.join("depart.sav"), save).unwrap();
+    let mut ds = start(rom, save);
+    let initial = inventory(&mut ds, 317);
+    assert_eq!(initial.0.len(), 2);
+    capture(&ds, dir, "01-route");
+    assert!(ready(&mut ds, rom));
+    steps(&mut ds, "X 60");
+    capture(&ds, dir, "02-menu");
+    assert!(!ready(&mut ds, rom));
+    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    steps(&mut ds, "B 90");
+    assert!(ready(&mut ds, rom));
+    pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
+    for _ in 0..40 {
+        assert!(!ready(&mut ds, rom));
+        run(&mut ds, 5, 0);
+    }
+    capture(&ds, dir, "03-pc-route");
+    steps(&mut ds, "UUUA 60 RAA 40 LL 50 A 50 R 40 LAA 50 LDA 40");
+    capture(&ds, dir, "04-dernier");
+    steps(&mut ds, "B 50 BB 80 BB 200");
+    capture(&ds, dir, "05-retour");
+    let deposited = inventory(&mut ds, 317);
+    assert_eq!(deposited.0.len(), 1);
+    let filled = |boxes: &[u8]| {
+        let used = boxes.chunks(136).filter(|one| one[..8] != [0; 8]);
+        used.count()
+    };
+    println!("boites occupees : {}", filled(&initial.1));
+    assert_eq!(filled(&initial.1), 6);
+    assert_ne!(initial.0[0], initial.0[1]);
+    let moved = initial.0.iter().find(|one| **one != deposited.0[0]);
+    let moved = moved.unwrap();
+    let stored: Vec<_> = (0..720)
+        .filter(|i| deposited.1[i * 136..][..136] != initial.1[i * 136..][..136])
+        .collect();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(&deposited.1[stored[0] * 136..][..136], &moved[..]);
+    run(&mut ds, 10, 128);
+    assert!(!ready(&mut ds, rom));
+    steps(&mut ds, "290:128 40 48:32 40 127:128 30 48:32 40");
+    capture(&ds, dir, "06-porte");
+    let mut closed = 0;
+    for i in 0..60 {
+        run(&mut ds, 4, if i < 12 { 64 } else { 0 });
+        closed += usize::from(!ready(&mut ds, rom));
+    }
+    println!("passage de la porte : {closed}/60 mesures refusent");
+    assert!(closed > 12);
+    capture(&ds, dir, "07-maison");
+    assert!(inventory(&mut ds, 390) == deposited);
+    pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
+    steps(&mut ds, "200");
+    capture(&ds, dir, "08-pc-maison");
+    steps(&mut ds, "RRRRR 40 A 50 A 50 UUA 60 RA 50");
+    capture(&ds, dir, "09-retrait");
+    steps(&mut ds, "BBBBB 220 24:64 60");
+    capture(&ds, dir, "10-marche");
+    let restored = inventory(&mut ds, 390);
+    assert_eq!(restored.0.len(), 2);
+    assert!(restored.1 == initial.1);
+    assert!(initial.0.iter().all(|one| restored.0.contains(one)));
+    steps(&mut ds, "X 60 DDDA 250 A 120");
+    assert!(!ready(&mut ds, rom));
+    steps(&mut ds, "700");
+    capture(&ds, dir, "11-sauvegarde");
+    steps(&mut ds, "BB 200");
+    assert!(ready(&mut ds, rom));
+    let saved = ds.save_data().unwrap();
+    assert_ne!(saved.as_slice(), save);
+    fs::write(dir.join("fin.sav"), &saved).unwrap();
+    drop(ds);
+    let mut ds = start(rom, &saved);
+    capture(&ds, dir, "12-reprise");
+    assert!(inventory(&mut ds, 390) == restored);
+    assert!(ready(&mut ds, rom));
+    println!("cycle complet");
+    drop(ds);
+    unova_refusals(rom, save, dir);
+}
+
+fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
+    let mut ds = start(rom, save);
+    steps(&mut ds, "340:128 40 X 60 DDA 210 L 60 DD 20 A 60 A 300");
+    capture(&ds, dir, "13-velo");
+    assert!(!ready(&mut ds, rom));
+    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    steps(&mut ds, "20:16 60");
+    assert!(!ready(&mut ds, rom));
+    steps(&mut ds, "X 60 DDA 210 A 60 A 300");
+    capture(&ds, dir, "14-descente");
+    assert!(ready(&mut ds, rom));
+    steps(&mut ds, "X 60 DDA 210");
+    assert!(!ready(&mut ds, rom));
+    drop(ds);
+    let mut ds = start(rom, save);
+    steps(&mut ds, "340:128 40 47:32 40 80:128 30 48:32 40 50:64 200");
+    steps(&mut ds, "150:64 40 A 20");
+    capture(&ds, dir, "15-dialogue");
+    for _ in 0..30 {
+        assert!(!ready(&mut ds, rom));
+        run(&mut ds, 2, 0);
+    }
+    drop(ds);
+    let mut ds = start(rom, save);
+    run(&mut ds, 48, 64);
+    let mut streak = 0;
+    for i in 0..1200 {
+        run(&mut ds, 4, if i / 15 % 2 == 0 { 16 } else { 32 });
+        let bytes = ram(&mut ds);
+        let word = |at: u32| {
+            let at = (at - BASE) as usize;
+            u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+        };
+        let fighting = word(word(0x21461e8) + 32) == 0;
+        if fighting {
+            assert!(!pc::can_open(&bytes, rom));
+            streak += 1;
+        }
+        if streak == 150 {
+            break;
+        }
+    }
+    assert_eq!(streak, 150);
+    capture(&ds, dir, "16-combat");
+    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    println!("refus verifies : velo, sac, dialogue, combat");
+}
+
 fn main() {
     let mut args = env::args_os().skip(1);
     let rom = Arc::new(fs::read(args.next().unwrap()).unwrap());
@@ -126,6 +306,10 @@ fn main() {
     let out = args.next().unwrap();
     let dir = Path::new(&out);
     fs::create_dir(dir).unwrap();
+    if &rom[12..15] == b"IRA" {
+        unova(&rom, &save, dir);
+        return;
+    }
     let diamond = &rom[12..15] == b"ADA";
     let johto = &rom[12..15] == b"IPG";
     let (route, inside) = if johto { (33, 61) } else { (343, 419) };
