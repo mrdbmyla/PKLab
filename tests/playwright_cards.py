@@ -1,5 +1,6 @@
 import json
 import unittest
+from itertools import cycle
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
@@ -45,22 +46,31 @@ def longest_items(lang, count=6):
 
 
 def holding(mons, names):
-    return [m and {**m, "item": {"id": 1, "name": n}} for m, n in zip(mons, names * 2)]
+    return [m and {**m, "item": {"id": 1, "name": n}} for m, n in zip(mons, cycle(names))]
 
 
-OUTSIDE = """() => [...document.querySelectorAll('.tb-card .tb-it, .tb-sheet .tb-it')].filter(e => e.offsetWidth).flatMap(e => {
+OUTSIDE = """() => [...document.querySelectorAll('.tb-card .tb-it, .tb-sheet .tb-nm')].filter(e => e.offsetWidth).flatMap(e => {
     const r = e.getBoundingClientRect(), box = e.closest('.tb-card, .tb-sheet'), b = box.getBoundingClientRect();
-    const near = [...box.querySelectorAll('.type-badge, .tb-n, .tb-lv, .tb-pv, .tb-more, .tb-hp, .tb-k')].filter(o => o.offsetWidth).map(o => o.getBoundingClientRect());
-    const over = near.some(o => Math.min(o.right, r.right) - Math.max(o.left, r.left) > 1 && Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > 1);
-    return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom || over ? [e.textContent + (over ? ' chevauche' : ' sort')] : [];
+    const near = [...box.querySelectorAll('.type-badge, .tb-n, .tb-lv, .tb-pv, .tb-more, .tb-hp, .tb-k, .tb-im')].filter(o => o.offsetWidth).map(o => o.getBoundingClientRect());
+    const over = near.some(o => Math.min(o.right, r.right) - Math.max(o.left, r.left) > .5 && Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > .5);
+    return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom || over ? [e.ariaLabel + (over ? ' chevauche' : ' sort')] : [];
 })"""
+LONG_TYPES = (("Spectre", "Tenebres"), ("Electrik", "Spectre"), ("Combat", "Psy"), ("Electrik", "Vol"), ("Insecte", "Electrik"), ("Dragon", "Tenebres"))
+POPUP = """() => {
+    const p = infoPopover.getBoundingClientRect(), el = document.querySelector('.tb-held[aria-describedby]');
+    if (infoPopover.hidden) return el ? 'orpheline' : null;
+    const b = el.closest('.tb-band').getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { name: infoPopoverTitle.textContent, text: infoPopoverText.textContent, image: !!infoPopoverTitle.querySelector('.tb-ib i'),
+             inside: p.left >= b.left && p.right <= b.right && p.top >= 0 && p.bottom <= innerHeight && infoPopover.scrollWidth <= infoPopover.clientWidth,
+             apart: p.top >= r.bottom || p.bottom <= r.top, on: el.closest('.tb-card')?.dataset.i ?? 'fiche' };
+}"""
 CHECK = """ratio => {
     const bad = [], R = e => e.getBoundingClientRect(), ph = R(document.getElementById('gameViewPlaceholder'));
     const a = R(document.getElementById('teamMe')), b = document.getElementById('teamFoe'), right = b.hidden ? ph.right : R(b).left;
     for (const band of document.querySelectorAll('.tb-band:not([hidden])')) {
         const z = R(band);
         for (const e of band.querySelectorAll('.tb-card, .tb-sheet')) { const r = R(e); if (r.width && (r.left < z.left - 1 || r.right > z.right + 1 || r.top < z.top || r.bottom > z.bottom + 1)) bad.push('dehors ' + e.className + ' ' + Math.round(r.bottom - z.bottom)); }
-        for (const e of band.querySelectorAll('.tb-n, .tb-r, .type-badge, .tb-types, .tb-it, .tb-it > span, .tb-more, .section-title, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
+        for (const e of band.querySelectorAll('.tb-n, .tb-r, .type-badge, .tb-types, .tb-it, .tb-nm, .tb-nm b, .tb-more, .section-title, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
         const s = band.querySelector('.tb-sheet'); if (s) { const k = R(s).width / s.offsetWidth; if (13 * k < 9) bad.push('petit ' + (13 * k).toFixed(1)); }
     }
     if (document.scrollingElement.scrollHeight > innerHeight || document.scrollingElement.scrollWidth > innerWidth) bad.push('page');
@@ -206,7 +216,9 @@ class Cards(unittest.TestCase):
         self.state.update(scene)
         count = sum(bool(m.get("item")) for key in ("playerMons", "mons", "foeBench") for m in self.state[key])
         page.wait_for_function("n => document.querySelectorAll('.tb-card .tb-it').length === n", arg=count)
+        page.wait_for_function("!heldData.asked || !heldData.busy")
         page.wait_for_timeout(250)
+        self.covers.clear()
 
     def test_the_longest_held_items_fit_everywhere(self):
         for lang in ("fr", "en", "es"):
@@ -224,19 +236,167 @@ class Cards(unittest.TestCase):
                         self.assertEqual(self.errors, [])
                         page.close()
 
-    def test_held_item_is_named_explained_and_translated(self):
-        for lang, label, name in (("fr", "Objet tenu : Restes", "Restes"), ("en", "Held item: Leftovers", "Leftovers"), ("es", "Objeto equipado: Restos", "Restos")):
+    def test_the_longest_types_fit_beside_the_item(self):
+        for lang in ("fr", "en", "es"):
+            for size in SIZES:
+                for scene, ratio in (("sauvage", "ds"), ("double", "gba"), ("repos", "gb")):
+                    with self.subTest(lang=lang, size=size, scene=scene):
+                        page = self.open(size, scene, RATIOS[ratio], lang=lang)
+                        long = [{**m, "type1": a, "type2": b} for m, (a, b) in zip(self.state["playerMons"], LONG_TYPES)]
+                        self.hold(page, playerMons=holding(long, ["Restes"]), mons=holding(self.state["mons"], ["Casque Brut"]))
+                        self.assertEqual([w for w in page.evaluate(CHECK, RATIOS[ratio]) if not w.startswith("petit")], [])
+                        self.assertEqual(page.evaluate(OUTSIDE), [])
+                        page.close()
+
+    def test_held_item_is_a_picture_explained_and_translated(self):
+        for lang, label, name, text in (("fr", "Objet tenu : Restes", "Restes", "restaurer les PV du porteur"), ("en", "Held item: Leftovers", "Leftovers", "HP is gradually restored"),
+                                        ("es", "Objeto equipado: Restos", "Restos", "Restaura gradualmente los PS")):
             with self.subTest(lang=lang):
                 page = self.open((1920, 1009), "sauvage", lang=lang)
-                self.assertEqual(page.locator(".tb-it").count(), 0)
+                self.assertEqual(page.locator(".tb-held").count(), 0)
+                self.assertFalse(page.evaluate("heldData.asked"))
                 self.hold(page, playerMons=holding(PARTY[:2], ["Restes"]) + PARTY[2:], mons=holding(FOES[:1], ["Restes"]))
                 for side in ("teamMe", "teamFoe"):
                     card = page.locator(f"#{side} .tb-card").first
-                    self.assertEqual(card.locator(".tb-it").inner_text(), name)
-                    self.assertEqual(card.locator(".tb-it").get_attribute("title"), label)
+                    item = card.locator(".tb-types .tb-it")
+                    self.assertEqual(item.inner_text(), "")
+                    self.assertTrue(item.locator(".tb-ib i").is_visible())
+                    self.assertEqual(item.get_attribute("aria-label"), label)
                     self.assertTrue(card.locator(".tb-hit").get_attribute("aria-label").endswith(", " + label))
-                    self.assertEqual(page.locator(f"#{side} .tb-sheet .tb-it").inner_text(), name)
+                    sheet = page.locator(f"#{side} .tb-sheet .tb-nm")
+                    self.assertEqual(sheet.inner_text(), name)
+                    for target, on in ((item, "0"), (sheet, "fiche")):
+                        target.hover()
+                        popup = page.evaluate(POPUP)
+                        self.assertIn(text, popup.pop("text"))
+                        self.assertEqual(popup, {"name": name, "image": True, "inside": True, "apart": True, "on": on})
+                        page.mouse.move(960, 500)
+                        self.assertIsNone(page.evaluate(POPUP))
+                self.assertNotIn(True, self.covers)
+                self.assertEqual(self.errors, [])
                 page.close()
+
+    def test_held_item_text_follows_the_generation(self):
+        page = self.open((1920, 1009), "sauvage")
+        for game, wanted in (("RUBY", "Objet tenu pour monter l'ATQ. SPE. de PIKACHU."), ("POKEMON B2", "son Attaque et son Attaque Spéciale")):
+            self.hold(page, game=game, playerMons=holding(PARTY, ["Balle Lumière"]))
+            page.wait_for_function("g => bandData.game === g", arg=game)
+            page.locator("#teamMe .tb-it").first.hover()
+            self.assertIn(wanted, page.evaluate(POPUP)["text"])
+            page.mouse.move(960, 500)
+
+    def test_popup_stays_inside_its_band_at_every_size(self):
+        longest = "Orbe Frousse"
+        for size in SIZES:
+            for scene, ratio in (("sauvage", "ds"), ("double", "gba")):
+                with self.subTest(size=size, scene=scene):
+                    page = self.open(size, scene, RATIOS[ratio])
+                    self.hold(page, playerMons=holding(self.state["playerMons"], [longest]), mons=holding(self.state["mons"], [longest]))
+                    for item in page.locator(".tb-held").all():
+                        if not item.is_visible():
+                            continue
+                        item.hover()
+                        popup = page.evaluate(POPUP)
+                        self.assertTrue(popup["inside"] and popup["apart"], popup)
+                    page.wait_for_timeout(700)
+                    self.assertNotIn(True, self.covers)
+                    page.close()
+
+    def test_popup_survives_redraws_and_leaves_with_its_item(self):
+        page = self.open((1920, 1009), "sauvage")
+        team = holding(PARTY, ["Restes", "Orbe Vie"])
+        self.hold(page, playerMons=team)
+        page.locator("#teamMe .tb-it").nth(1).hover()
+        page.evaluate("window.blinks = 0; new MutationObserver(() => window.blinks++).observe(infoPopover, { attributes: true, attributeFilter: ['hidden'] })")
+        for hp in (70, 60, 50):
+            self.state["playerMons"] = [team[0], {**team[1], "hpCur": hp}, *team[2:]]
+            page.wait_for_function("hp => document.querySelectorAll('#teamMe .tb-pv')[1].textContent.startsWith(hp + ' ')", arg=str(hp))
+            page.wait_for_timeout(120)
+            self.assertEqual((page.evaluate(POPUP)["name"], page.evaluate("blinks")), ("Orbe Vie", 0))
+        self.state["playerMons"] = [team[0], PARTY[1], *team[2:]]
+        page.wait_for_function("document.querySelectorAll('#teamMe .tb-it').length === 5")
+        self.assertIsNone(page.evaluate(POPUP))
+        page.locator("#teamMe .tb-it").first.hover()
+        self.assertEqual(page.evaluate(POPUP)["name"], "Restes")
+        self.state["playerMons"] = []
+        page.wait_for_function("teamMe.hidden")
+        self.assertIsNone(page.evaluate(POPUP))
+        self.assertEqual(self.errors, [])
+
+    def test_popup_closes_with_escape_and_resize(self):
+        page = self.open((1920, 1009), "sauvage")
+        self.hold(page, playerMons=holding(PARTY, ["Restes"]))
+        items = page.locator("#teamMe .tb-it")
+        items.first.hover()
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(900)
+        self.assertIsNone(page.evaluate(POPUP))
+        items.nth(1).hover()
+        self.assertEqual(page.evaluate(POPUP)["on"], "1")
+        items.first.hover()
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        page.set_viewport_size({"width": 1900, "height": 1009})
+        page.wait_for_timeout(200)
+        self.assertIsNone(page.evaluate(POPUP))
+
+    def test_popup_opens_with_the_keyboard(self):
+        page = self.open((1920, 1009), "sauvage")
+        team = holding(PARTY, ["Restes"])
+        self.hold(page, playerMons=team)
+        page.locator("#teamMe .tb-hit").first.focus()
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        self.assertEqual(page.evaluate("document.activeElement.getAttribute('aria-describedby')"), "infoPopoverText")
+        self.state["playerMons"] = [{**team[0], "hpCur": 99}, *team[1:]]
+        page.wait_for_function("document.querySelector('#teamMe .tb-pv').textContent.startsWith('99 ')")
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        self.assertTrue(page.evaluate("document.activeElement.matches('.tb-it')"))
+        page.keyboard.press("Escape")
+        self.assertIsNone(page.evaluate(POPUP))
+        page.keyboard.press("Enter")
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        self.assertIsNone(page.evaluate("bandPin"))
+        page.keyboard.press("Escape")
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Tab")
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        page.keyboard.press("Tab")
+        self.assertIsNone(page.evaluate(POPUP))
+
+    def test_popup_opens_with_a_finger(self):
+        page = self.open((1920, 1009), "sauvage")
+        self.hold(page, playerMons=holding(PARTY, ["Restes"]))
+        tap = """([x, y]) => { const el = document.elementFromPoint(x, y), o = { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: x, clientY: y, detail: 1 };
+            for (const k of ['pointerover', 'pointerdown', 'pointerup', 'pointerout']) el.dispatchEvent(new PointerEvent(k, o)); el.dispatchEvent(new PointerEvent('click', o)); }"""
+        box = page.locator("#teamMe .tb-it").nth(3).bounding_box()
+        page.evaluate(tap, [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+        page.wait_for_timeout(900)
+        self.assertEqual(page.evaluate(POPUP)["on"], "3")
+        self.assertEqual(self.names(page, "teamMe"), ["Nidoking"])
+        page.evaluate(tap, [960, 600])
+        self.assertIsNone(page.evaluate(POPUP))
+
+    def test_popup_leaves_ability_nature_and_dragging_alone(self):
+        page = self.open((1920, 1009), "repos")
+        self.hold(page, playerMons=[{**m, "key": f"k{i}"} for i, m in enumerate(holding(self.state["playerMons"], ["Restes"]))])
+        items = page.locator("#teamMe .tb-it")
+        items.first.click()
+        self.assertEqual(page.evaluate(POPUP)["on"], "0")
+        page.locator("#teamMe .tb-sheet [data-info-kind=ability]").click()
+        self.assertEqual(page.evaluate("[infoPopover.hidden, 'held' in infoPopover.dataset, infoPopoverTitle.textContent]"), [False, False, "Talent : Régé-Force"])
+        page.locator("#teamMe .tb-sheet [data-info-kind=nature]").click()
+        self.assertEqual(page.evaluate("infoPopoverTitle.textContent"), "Nature : Modeste")
+        items.nth(1).hover()
+        self.assertEqual(page.evaluate(POPUP)["on"], "1")
+        box = items.nth(1).bounding_box()
+        page.mouse.down()
+        page.mouse.move(box["x"] + 5, box["y"] + 130, steps=6)
+        self.assertEqual(page.evaluate("[infoPopover.hidden, bandEls.player.classList.contains('dragging')]"), [True, True])
+        page.wait_for_timeout(700)
+        self.assertTrue(page.evaluate("infoPopover.hidden"))
+        page.keyboard.press("Escape")
+        page.mouse.up()
+        self.assertEqual(self.errors, [])
 
     def test_held_item_follows_the_game_and_stays_clickable(self):
         page = self.open((1920, 1009), "sauvage")
@@ -244,21 +404,30 @@ class Cards(unittest.TestCase):
         page.locator("#teamMe .tb-card .tb-it").click()
         self.assertEqual(self.names(page, "teamMe"), ["Nidoking"])
         self.hold(page, playerMons=PARTY)
-        self.assertEqual(page.locator(".tb-it").count(), 0)
+        self.assertEqual(page.locator(".tb-held").count(), 0)
         self.assertEqual(self.errors, [])
 
-    def test_held_item_icon_marker_and_hostile_name(self):
-        page = self.open((1920, 1009), "sauvage")
+    def test_held_item_picture_fallback_and_hostile_name(self):
         hostile = '"><img src=x onerror="window.hacked=1">'
-        self.hold(page, playerMons=holding(PARTY[:4], ["Hyper Ball", "Restes", hostile, "constructor"]) + PARTY[4:])
-        cards = page.locator("#teamMe .tb-card")
-        self.assertEqual(cards.nth(2).locator(".tb-it").inner_text(), hostile)
-        self.assertIsNone(page.evaluate("window.hacked || null"))
-        self.assertEqual([cards.nth(i).locator(".tb-ib img").count() for i in (1, 2, 3)], [0, 0, 0])
-        page.evaluate("document.querySelectorAll('#teamMe .tb-ib img').forEach(e => e.dispatchEvent(new Event('error')))")
-        self.assertEqual(page.locator("#teamMe .tb-ib img").count(), 0)
         drawn = "e => getComputedStyle(e, '::before').content !== 'none' && e.getBoundingClientRect().width > 8"
-        self.assertTrue(cards.first.locator(".tb-ib").evaluate(drawn))
+        for lost in ((), ("held_items.png",), ("held_items.png", "held_items.json")):
+            with self.subTest(lost=lost):
+                page = self.open((1920, 1009), "sauvage")
+                for name in lost:
+                    page.route(f"**/{name}", lambda route: route.abort())
+                self.hold(page, playerMons=holding(PARTY[:4], ["Hyper Ball", "Restes", hostile, "constructor"]) + PARTY[4:])
+                items = page.locator("#teamMe .tb-card .tb-it")
+                self.assertEqual([items.nth(i).locator("i").count() for i in range(4)], [0, 0, 0, 0] if lost else [1, 1, 0, 0])
+                self.assertEqual([items.nth(i).locator(".tb-ib").evaluate(drawn) for i in range(4)], [True] * 4 if lost else [False, False, True, True])
+                for i, name in ((1, "Restes"), (2, hostile), (3, "constructor")):
+                    items.nth(i).hover()
+                    popup = page.evaluate(POPUP)
+                    self.assertEqual((popup["name"], popup["inside"]), (name, True))
+                    self.assertEqual(popup["text"] == "(description non trouvée)", i > 1 or len(lost) == 2)
+                self.assertIsNone(page.evaluate("window.hacked || null"))
+                self.assertEqual(page.evaluate(OUTSIDE), [])
+                self.assertEqual(self.errors, [])
+                page.close()
 
     def test_capture_and_unseen_pokemon(self):
         page = self.open((1920, 1009), "sauvage")

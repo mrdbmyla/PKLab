@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SITE = ROOT / "site_pklab"
-FILES = ("i18n_en.js", "i18n_es.js", "social.js", "tuto.js", "gamepad.js", "social.css", "dpm.css", "tuto.css", "move_pp.json", "fiche/vg_5.json")
+FILES = ("i18n_en.js", "i18n_es.js", "social.js", "tuto.js", "gamepad.js", "social.css", "dpm.css", "tuto.css", "move_pp.json", "held_items.json", "fiche/vg_5.json")
 FOLDERS = ("fonts", "ui", "hd", "snaps", "fonds", "tuto")
 POLICY = "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self' blob:; object-src 'none'; form-action 'none'"
 HEAD = f"""<head>
