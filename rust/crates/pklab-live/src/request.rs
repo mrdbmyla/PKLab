@@ -8,6 +8,12 @@ pub(crate) const IN_BATTLE: &str = "combat";
 pub(crate) const OUTSIDE: &str = "hors mémoire";
 pub(crate) const CHANGED: &str = "changé";
 
+pub const PC_BUSY: &str =
+    "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
+pub const PC_MISSING: &str = "Le PC de ce jeu n'a pas été trouvé";
+pub const PC_CHALLENGE: &str = "Pas de PC pendant un défi ou un concours";
+pub const PC_NO_TEAM: &str = "Il te faut au moins un Pokémon dans l'équipe";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
     Layout,
@@ -20,6 +26,7 @@ pub enum Request {
     MasterBall,
     RareCandy,
     Money,
+    Pc,
 }
 
 fn is_hex(text: &str) -> bool {
@@ -40,6 +47,7 @@ impl Request {
             "master_ball" => Request::MasterBall,
             "rare_candy" => Request::RareCandy,
             "money" => Request::Money,
+            "pc" => Request::Pc,
             _ => return Self::with_values(&text),
         };
         Some(simple)

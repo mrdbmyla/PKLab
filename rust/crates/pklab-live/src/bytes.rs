@@ -33,6 +33,22 @@ pub fn find(raw: &[u8], needle: &[u8], from: usize) -> Option<usize> {
     Some(from + found)
 }
 
+pub(crate) fn mask(code: &str) -> Vec<Option<u8>> {
+    let digits: Vec<char> = code.chars().filter(|c| !c.is_whitespace()).collect();
+    let (pairs, _) = digits.as_chunks::<2>();
+    let byte = |[high, low]: &[char; 2]| Some(high.to_digit(16)? << 4 | low.to_digit(16)?);
+    pairs
+        .iter()
+        .map(|pair| byte(pair).map(|byte| byte as u8))
+        .collect()
+}
+
+pub(crate) fn find_only(raw: &[u8], pattern: &[Option<u8>]) -> Option<usize> {
+    let first = find_masked(raw, pattern)?;
+    let rest = raw.get(first + 1..)?;
+    find_masked(rest, pattern).is_none().then_some(first)
+}
+
 pub fn find_masked(raw: &[u8], pattern: &[Option<u8>]) -> Option<usize> {
     raw.windows(pattern.len()).position(|part| {
         let mut pairs = part.iter().zip(pattern);

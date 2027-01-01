@@ -3,6 +3,7 @@ mod decode;
 mod look;
 pub mod maps;
 mod order;
+mod pc;
 mod read;
 mod requests;
 
@@ -202,6 +203,7 @@ pub struct Field {
     pub capture_boxes: Option<Vec<crate::mon::Mon>>,
     pub player: Vec<RawMon>,
     pub exp_all: bool,
+    pub pc: Option<bool>,
     pub enemy: Vec<RawMon>,
     pub balls: Option<Vec<(u8, u8)>>,
     pub owned: [u8; 32],
@@ -285,6 +287,8 @@ pub struct Reader {
     frames: u32,
     look: Look,
     exp_sites: Option<Sites>,
+    pc: Option<Option<pc::Sites>>,
+    queued: Option<pc::Queued>,
     capture: CaptureWatch,
     pub budget: Budget,
 }
@@ -293,6 +297,11 @@ impl Reader {
     pub fn frame(&mut self, console: &mut dyn Console, now: f64) -> Option<Snapshot> {
         self.frames = self.frames.wrapping_add(1);
         self.watch_capture(console);
+        if self.queued.is_some() {
+            if let Some(game) = Game::detect(console) {
+                self.watch_pc(console, game.layout());
+            }
+        }
         let due = self.frames.is_multiple_of(SNAPSHOT_EVERY) && self.budget.allows(now);
         let snapshot = due.then(|| self.snapshot(console));
         self.look.follow(console);

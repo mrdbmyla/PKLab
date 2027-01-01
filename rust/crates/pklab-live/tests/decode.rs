@@ -177,6 +177,7 @@ fn snapshot2(raw: &Value) -> gen2::Snapshot {
         capture_boxes: None,
         player: list(raw, "player").map(mon2).collect(),
         exp_all: yes("expAll"),
+        pc: None,
         enemy: list(raw, "enemy").map(mon2).collect(),
         balls: balls(raw),
         owned: bytes(&raw["owned"]),
@@ -239,6 +240,7 @@ fn snapshot3(raw: &Value) -> gen3::Snapshot {
         capture_boxes: None,
         player: list(raw, "player").map(mon3).collect(),
         exp_all: raw["expAll"].as_bool().unwrap(),
+        pc: None,
         enemy: list(raw, "enemy").map(mon3).collect(),
         bag: balls(raw).map(|balls| gen3::Bag {
             balls,
@@ -296,6 +298,7 @@ fn handheld_encounter(battle_ongoing: bool, uncatchable: bool) -> Value {
         capture_boxes: None,
         player: vec![mon(1)],
         exp_all: false,
+        pc: None,
         enemy: vec![],
         bag: None,
     };

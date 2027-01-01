@@ -70,6 +70,7 @@ impl Reader {
             }
             Some(Request::ExpAll(on)) => self.set_exp_all(console, on),
             Some(Request::Heal(list)) => self.heal(console, config, &pp_table(&list), now),
+            Some(Request::Pc) => self.open_pc(console, config, now),
             Some(Request::Repel(steps)) => self.repel(console, config, steps.unwrap_or(250)),
             Some(Request::Money) => {
                 let (first, key) = self.open_bag(console, config)?;

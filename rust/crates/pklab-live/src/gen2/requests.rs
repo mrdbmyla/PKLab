@@ -140,6 +140,9 @@ impl Reader {
         if let Request::ExpAll(on) = request {
             return self.set_exp_all(console, on);
         }
+        if request == Request::Pc {
+            return self.open_pc(console, layout);
+        }
         let ram = &mut Ram(console);
         match &request {
             Request::Layout if in_battle(ram, layout) => return Err(IN_BATTLE.into()),

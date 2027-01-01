@@ -203,6 +203,7 @@ impl Reader {
         self.watch_capture(console);
         let layout = game.layout();
         let exp_all = self.exp_all_on(console);
+        let pc = self.pc_ready(console, layout);
         let frame = console.frame_count();
         let ram = &mut Ram(console);
         let player = read_party(ram, layout);
@@ -227,6 +228,7 @@ impl Reader {
             capture_boxes,
             player,
             exp_all,
+            pc,
             enemy,
             balls: read_balls(ram, layout),
             owned: ram.bytes(layout.caught),

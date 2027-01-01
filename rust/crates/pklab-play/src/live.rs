@@ -9,7 +9,7 @@ use pklab_live::live::{CtrAct, Host, Settings, State};
 use pklab_live::nds::{self, MainRam};
 use pklab_live::order::Wish;
 use pklab_live::preview::Preview;
-use pklab_live::request::heal_request;
+use pklab_live::request::{heal_request, PC_BUSY, PC_MISSING};
 use pklab_save::file::Pending;
 use serde_json::json;
 use std::cell::RefCell;
@@ -30,6 +30,8 @@ pub(crate) const FRESH: f64 = 2.0;
 const EXP_RETRY: f64 = 3.0;
 const ATTEMPTS: usize = 5;
 const REST_LIMIT: Duration = Duration::from_millis(400);
+const PC_LIMIT: Duration = Duration::from_millis(1200);
+const PC_EVERY: Duration = Duration::from_millis(10);
 const NO_GAME: &str = "Aucun jeu détecté";
 const NO_PLAYER: &str = "Partie du joueur non localisée (es-tu bien en jeu ?)";
 const IN_BATTLE: &str = "Pas pendant un combat";
@@ -402,6 +404,43 @@ impl Room {
         }
     }
 
+    fn pc_gb(&self) -> Option<bool> {
+        let (at, reading) = self.target().reading()?;
+        let ready = match reading {
+            Reading::Gen2(snapshot) => snapshot.0?.pc,
+            Reading::Gen3(snapshot) => snapshot.pc,
+        };
+        ready.map(|ready| ready && unix_now() - at <= FRESH)
+    }
+
+    fn open_pc_gb(&self) -> Result<(), String> {
+        self.reading().ok_or(NO_GAME)?;
+        let link = self.target();
+        let end = Instant::now() + PC_LIMIT;
+        loop {
+            match request(&link, "pc".into()) {
+                Err(why) if why == PC_BUSY && Instant::now() < end => std::thread::sleep(PC_EVERY),
+                done => return done,
+            }
+        }
+    }
+
+    fn pc_ds(&self) -> Option<bool> {
+        None
+    }
+
+    fn open_pc_ds(&self) -> Result<(), String> {
+        Err(PC_MISSING.into())
+    }
+
+    fn pc_ctr(&self) -> Option<bool> {
+        None
+    }
+
+    fn open_pc_ctr(&self) -> Result<(), String> {
+        Err(PC_MISSING.into())
+    }
+
     fn act_ds<E: std::fmt::Display>(
         &self,
         act: impl Fn(&mut nds::Reader, &mut Draft, u32) -> Result<(), E>,
@@ -663,6 +702,26 @@ impl Live {
             Cheat::Repel => "repel",
         };
         request(&self.room.target(), text.into())
+    }
+
+    pub fn pc(&self) -> Option<bool> {
+        let ready = match self.room.target().model() {
+            Model::NintendoDs => self.room.pc_ds(),
+            Model::Nintendo3Ds => self.room.pc_ctr(),
+            _ => self.room.pc_gb(),
+        };
+        ready.map(|ready| ready && !locked(&self.room.state).in_battle(unix_now()))
+    }
+
+    pub fn open_pc(&self) -> Result<(), String> {
+        if locked(&self.room.state).in_battle(unix_now()) {
+            return Err(IN_BATTLE.into());
+        }
+        match self.room.target().model() {
+            Model::NintendoDs => self.room.open_pc_ds(),
+            Model::Nintendo3Ds => self.room.open_pc_ctr(),
+            _ => self.room.open_pc_gb(),
+        }
     }
 
     fn exp_game(&self) -> Option<&'static str> {

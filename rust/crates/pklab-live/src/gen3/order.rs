@@ -32,7 +32,7 @@ fn lock_flag(rom: &[u8]) -> Option<u32> {
     (same && (0x0300_0000..0x0300_8000).contains(&flag)).then_some(flag)
 }
 
-fn field_open(console: &mut dyn Console, main: u32) -> bool {
+pub(super) fn field_open(console: &mut dyn Console, main: u32) -> bool {
     let callback = console.load32(main + 4);
     if !(0x0800_0000..0x0A00_0000).contains(&callback) || callback & 1 == 0 {
         return false;

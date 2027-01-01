@@ -8,6 +8,7 @@ mod exp;
 pub mod maps;
 mod order;
 mod party;
+mod pc;
 mod places;
 mod requests;
 mod wild;
@@ -84,6 +85,7 @@ pub struct Snapshot {
     pub capture_boxes: Option<Vec<crate::mon::Mon>>,
     pub player: Vec<Shown>,
     pub exp_all: bool,
+    pub pc: Option<bool>,
     pub enemy: Vec<Shown>,
     pub bag: Option<Bag>,
 }
@@ -161,6 +163,7 @@ pub struct Reader {
     battle_mons: Option<u32>,
     exp_sites: Option<Option<Vec<Site>>>,
     lock: Option<Option<u32>>,
+    pc: Option<Option<pc::Sites>>,
     capture: CaptureWatch,
     pub budget: Budget,
 }
@@ -203,6 +206,7 @@ impl Reader {
             capture_boxes: None,
             player: vec![],
             exp_all: false,
+            pc: None,
             enemy: vec![],
             bag: None,
         };
@@ -210,6 +214,9 @@ impl Reader {
             self.fill(console, config, code, now, &mut out);
         }
         out.exp_all = self.exp_all_on(console);
+        if let Some(config) = config::find(&code) {
+            out.pc = self.pc_ready(console, config, now);
+        }
         out
     }
 

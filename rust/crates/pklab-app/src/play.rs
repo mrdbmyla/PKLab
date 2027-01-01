@@ -47,6 +47,10 @@ const NO_GAME: &str = "Aucun jeu détecté";
 const NOT_IN_HUNT: &str = "Quitte le ×4 avant de changer l'ordre de l'équipe";
 const NOT_IN_COOP: &str = "L'ordre de l'équipe ne se change pas pendant une partie à plusieurs";
 const PAUSED: &str = "Reprends la partie avant de changer l'ordre de l'équipe";
+const PC: (&str, &str) = ("pc", "Accéder au PC");
+const NO_PC_IN_HUNT: &str = "Quitte le ×4 avant d'ouvrir le PC";
+const NO_PC_IN_COOP: &str = "Le PC ne s'ouvre pas pendant une partie à plusieurs";
+const NO_PC_PAUSED: &str = "Reprends la partie avant d'ouvrir le PC";
 const BAD_ORDER: &str = "Ordre d'équipe invalide";
 const CHEATS: [(&str, &str); 6] = [
     ("master_ball", "Master Ball"),
@@ -409,12 +413,46 @@ impl Session {
             "heal" if fighting => json!({"key": key, "label": label, "off": true}),
             _ => json!({"key": key, "label": label}),
         });
-        shown.collect()
+        let pc = self.reader.pc().map(|ready| {
+            let (key, label) = PC;
+            let free = ready && !self.link.is_paused() && self.alone(["", ""]).is_ok();
+            if free {
+                json!({"key": key, "label": label})
+            } else {
+                json!({"key": key, "label": label, "off": true})
+            }
+        });
+        shown.chain(pc).collect()
     }
 
-    fn give(&self, cheat: &str) -> Result<(), String> {
+    fn alone(&self, [in_hunt, in_coop]: [&str; 2]) -> Result<(), String> {
+        if self.seat.hunt().is_some() {
+            return Err(in_hunt.into());
+        }
+        if self.crew.as_ref().is_some_and(Crew::is_open) {
+            return Err(in_coop.into());
+        }
+        Ok(())
+    }
+
+    fn open_pc(&self, app: &App) -> Result<(), String> {
+        if !self.running() {
+            return Err(NOT_PLAYING.into());
+        }
+        self.alone([NO_PC_IN_HUNT, NO_PC_IN_COOP])?;
+        if trades::waiting(app, &self.save) {
+            return Err(trades::SAVE_FIRST.into());
+        }
+        if self.link.is_paused() {
+            return Err(NO_PC_PAUSED.into());
+        }
+        self.reader.open_pc()
+    }
+
+    fn give(&self, app: &App, cheat: &str) -> Result<(), String> {
         self.awake()?;
         let cheat = match cheat {
+            "pc" => return self.open_pc(app),
             "heal" => return self.reader.heal(),
             "exp_share" => return self.reader.toggle_exp_all().map(drop),
             "master_ball" => Cheat::MasterBall,
@@ -432,12 +470,7 @@ impl Session {
             return Err(NOT_PLAYING.into());
         }
         self.awake()?;
-        if self.seat.hunt().is_some() {
-            return Err(NOT_IN_HUNT.into());
-        }
-        if self.crew.as_ref().is_some_and(Crew::is_open) {
-            return Err(NOT_IN_COOP.into());
-        }
+        self.alone([NOT_IN_HUNT, NOT_IN_COOP])?;
         if trades::waiting(app, &self.save) {
             return Err(trades::SAVE_FIRST.into());
         }
@@ -1219,7 +1252,7 @@ impl Player {
             "/api/give-cheat" => {
                 let cheat = data.get("cheat").map_or_else(String::new, py::shown);
                 let session = held(&self.session);
-                let done = session.as_ref()?.give(cheat.trim());
+                let done = session.as_ref()?.give(app, cheat.trim());
                 json!({"ok": done.is_ok(), "error": refusal(app, done)})
             }
             "/api/party-order" => {
