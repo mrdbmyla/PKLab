@@ -803,6 +803,98 @@ fn the_page_changes_the_order_of_the_team() {
     bench.post("stop", json!({}));
 }
 
+fn burn_pc(path: &str) {
+    let mut rom = fs::read(path).unwrap();
+    let codes: [(usize, &[u8]); 10] = [
+        (
+            0x5000,
+            &[
+                0x21, 0x5C, 0xD4, 0x7E, 0xA7, 0xC0, 0x36, 1, 0x23, 0x70, 0x23, 0x73, 0x23, 0x72,
+                0x37, 0xC9,
+            ],
+        ),
+        (
+            0x5040,
+            &[
+                0xFA, 0x5C, 0xD4, 0xA7, 0xC8, 0x21, 0x5E, 0xD4, 0x2A, 0x66, 0x6F, 0xFA, 0x5D, 0xD4,
+                0xCD, 0, 0x26, 0x37,
+            ],
+        ),
+        (
+            0x5080,
+            &[
+                0xAF, 0xEA, 0x32, 0xD4, 0xFA, 0x32, 0xD4, 0x21, 1, 1, 0xEF, 0xFA, 0x32, 0xD4, 0xFE,
+                3, 0x20,
+            ],
+        ),
+        (
+            0x50C0,
+            &[
+                0xAF, 0xFA, 0x38, 0xD4, 0xA7, 0xC0, 0xCD, 1, 1, 0xCD, 1, 1, 0x38, 27, 0xCD, 1, 1,
+                0x38, 22, 0xCD, 1, 1, 0x38,
+            ],
+        ),
+        (0x5100, &[0xF5, 0x3E, 1, 0xEA, 0x37, 0xD4, 0xF1, 0xC9]),
+        (
+            0x5140,
+            &[
+                0xFA, 0xDC, 0xC2, 0xA7, 0x20, 0x24, 0x21, 0x4D, 0xD8, 0xCB, 0x56, 0x28, 10, 0x3E,
+                4, 0x21, 1, 1, 0xCF,
+            ],
+        ),
+        (
+            0x5180,
+            &[
+                0xCD, 1, 1, 0xD8, 0xCD, 1, 1, 0x21, 1, 1, 0xCD, 1, 1, 0x21, 1, 1, 0xCD, 1, 1, 0x21,
+                1, 1, 0xCD, 1, 1, 0xAF, 0xE0, 0xD4, 0xCD, 1, 1, 0xEA, 1, 1, 0xCD, 1, 1, 0x38,
+            ],
+        ),
+        (
+            0x51C0,
+            &[
+                0x21, 0, 0x53, 0x19, 0x19, 0x19, 0x46, 0x23, 0x2A, 0x66, 0x6F, 0x78, 0xCF,
+            ],
+        ),
+        (0x5300 + 28 * 3, &[1, 0x80, 0x51]),
+        (0x6000, &[0x47, 0x0F, 28, 0, 0x49, 0x91]),
+    ];
+    for (at, code) in codes {
+        rom[at..at + code.len()].copy_from_slice(code);
+    }
+    fs::write(path, rom).unwrap();
+}
+
+#[test]
+fn the_page_opens_the_pc_of_the_game() {
+    let bench = Bench::new();
+    let give = || bench.post("give-cheat", json!({"cheat": "pc"}));
+    let shown = || -> Value {
+        let cheats = bench.get("cheats")["cheats"].clone();
+        let pc = cheats.as_array().unwrap().iter();
+        pc.filter(|cheat| cheat["key"] == "pc").cloned().collect()
+    };
+    let rom = crystal_team(&bench);
+    assert_eq!(bench.launch(&rom, false)["ok"], true);
+    until("équipe lue", || bench.team() == [10, 11, 12]);
+    assert_eq!(shown(), json!([]));
+    assert_eq!(give()["error"], "Le PC de ce jeu n'a pas été trouvé");
+    bench.post("stop", json!({}));
+    burn_pc(&rom);
+    assert_eq!(bench.launch(&rom, false)["ok"], true);
+    until("équipe lue", || bench.team() == [10, 11, 12]);
+    let ready = json!([{"key": "pc", "label": "Accéder au PC"}]);
+    until("bouton affiché", || shown() == ready);
+    let link = bench.stage.link().unwrap();
+    link.set_paused(true);
+    let off = json!([{"key": "pc", "label": "Accéder au PC", "off": true}]);
+    assert_eq!(shown(), off);
+    assert_eq!(give()["error"], "Reprends la partie avant d'ouvrir le PC");
+    link.set_paused(false);
+    until("lecture reprise", || shown() == ready);
+    assert_eq!(give(), json!({"ok": true, "error": null}));
+    bench.post("stop", json!({}));
+}
+
 #[test]
 fn a_randomized_game_shows_its_own_cards_and_a_shiny_calls_the_player() {
     let bench = Bench::new();

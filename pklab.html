@@ -7984,14 +7984,16 @@ const refreshCheats = guardedRefresh(async (current, signal) => {
             heal: "Soigner l'équipe (hors combat seulement)",
             repel: "Repousse : 250 pas sans Pokémon sauvages plus faibles que ton premier Pokémon",
             exp_share: "Multi Exp : toute l'équipe gagne de l'expérience (clique pour activer ou désactiver)",
+            pc: "Ouvrir le PC du jeu où que tu sois, pour déposer ou retirer tes Pokémon",
         };
-        const subs = c => c.key === "heal" ? (c.off ? "Hors combat" : "Toute l'équipe") : c.key === "repel" ? "250 pas" : c.key === "exp_share" ? (c.on ? "Activé" : "Désactivé") : "";
-        const btn = c => `<button class="cheat-btn${c.off ? " off" : ""}${c.on ? " on" : ""}"${"on" in c ? ` aria-pressed="${c.on}"` : ""} data-cheat="${c.key}" type="button" title="${tips[c.key] ? tr(tips[c.key]) : c.label}" aria-label="${c.label}"${c.off ? " disabled" : ""}><img src="/data/ui/items/${c.key}.png" alt="" onerror="this.remove()"><span class="cheat-tx"><b>${c.key === "heal" ? "Soigner" : c.label}</b>${subs(c) ? `<small>${subs(c)}</small>` : ""}</span>${"on" in c ? '<span class="cheat-sw"></span>' : ""}</button>`;
+        const icon = key => key === "pc" ? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='16' rx='2.5' fill='%23dfe6ee'/%3E%3Crect x='5.5' y='5.5' width='17' height='11' rx='1' fill='%232b6cb0'/%3E%3Ccircle cx='14' cy='11' r='3.6' fill='%23fff'/%3E%3Cpath d='M10.4 11a3.6 3.6 0 0 1 7.2 0z' fill='%23e5484d'/%3E%3Ccircle cx='14' cy='11' r='1.1' fill='%23fff' stroke='%23222' stroke-width='.7'/%3E%3Cpath d='M11 19h6v3h-6z' fill='%23a9b4c2'/%3E%3Crect x='7' y='22' width='14' height='3' rx='1.2' fill='%23dfe6ee'/%3E%3C/svg%3E" : `/data/ui/items/${key}.png`;
+        const subs = c => c.key === "heal" ? (c.off ? "Hors combat" : "Toute l'équipe") : c.key === "repel" ? "250 pas" : c.key === "exp_share" ? (c.on ? "Activé" : "Désactivé") : c.key === "pc" ? (c.off ? "Impossible en ce moment" : "Boîtes Pokémon du jeu") : "";
+        const btn = c => `<button class="cheat-btn${c.off ? " off" : ""}${c.on ? " on" : ""}"${"on" in c ? ` aria-pressed="${c.on}"` : ""} data-cheat="${c.key}" type="button" title="${tips[c.key] ? tr(tips[c.key]) : c.label}" aria-label="${c.label}"${c.off ? " disabled" : ""}><img src="${icon(c.key)}" alt="" onerror="this.remove()"><span class="cheat-tx"><b>${c.key === "heal" ? "Soigner" : c.label}</b>${subs(c) ? `<small>${subs(c)}</small>` : ""}</span>${"on" in c ? '<span class="cheat-sw"></span>' : ""}</button>`;
         const group = (keys, title, cls) => {
             const list = cheats.filter(c => keys.includes(c.key));
             return list.length ? (title ? `<div class="cheat-lab">${title}</div>` : "") + `<div class="cheat-row ${cls}">${list.map(btn).join("")}</div>` : "";
         };
-        buttonsEl.innerHTML = group(["exp_share"], "", "") + group(["heal", "repel"], "Utiliser maintenant", "") + group(["master_ball", "rare_candy", "money"], "Recevoir", "cheat-get");
+        buttonsEl.innerHTML = group(["exp_share"], "", "") + group(["pc"], "", "") + group(["heal", "repel"], "Utiliser maintenant", "") + group(["master_ball", "rare_candy", "money"], "Recevoir", "cheat-get");
     } catch (e) {  }
 });
 
@@ -8011,7 +8013,7 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
         });
         const data = await res.json();
         btn.classList.add(data.ok ? "ok" : "error");
-        msg.textContent = data.ok ? (btn.dataset.cheat === "heal" ? "Équipe soignée !" : btn.dataset.cheat === "repel" ? "Repousse activé !" : btn.dataset.cheat === "exp_share" ? (btn.classList.contains("on") ? "Multi Exp désactivé" : "Multi Exp activé !") : "Reçu !") : (data.error || "Erreur");
+        msg.textContent = data.ok ? (btn.dataset.cheat === "heal" ? "Équipe soignée !" : btn.dataset.cheat === "repel" ? "Repousse activé !" : btn.dataset.cheat === "exp_share" ? (btn.classList.contains("on") ? "Multi Exp désactivé" : "Multi Exp activé !") : btn.dataset.cheat === "pc" ? "PC ouvert !" : "Reçu !") : (data.error || "Erreur");
         msg.classList.add(data.ok ? "ok" : "error");
     } catch (e) {
         btn.classList.add("error");
