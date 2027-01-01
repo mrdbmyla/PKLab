@@ -42,7 +42,7 @@ fn start(rom: &Arc<Vec<u8>>, save: &[u8]) -> NintendoDs {
     run(&mut ds, 210, 0);
     press(&mut ds, "A");
     run(&mut ds, 600, 0);
-    if &rom[12..15] == b"ADA" {
+    if &rom[12..15] == b"ADA" || &rom[12..15] == b"APA" {
         press(&mut ds, "A");
         run(&mut ds, 180, 0);
         press(&mut ds, "A");
@@ -55,6 +55,17 @@ fn ram(ds: &mut NintendoDs) -> Vec<u8> {
     let mut ram = vec![0; SIZE];
     ds.read(BASE, &mut ram);
     ram
+}
+
+fn without_friendship(raw: &[u8]) -> Vec<u8> {
+    use pklab_save::pk::{pk45_pack, pk45_unpack};
+    if raw[..8] == [0; 8] {
+        return raw.to_vec();
+    }
+    let mut mon = pk45_unpack(raw).unwrap();
+    assert_eq!(pk45_pack(&mon).unwrap(), raw, "somme de contrôle");
+    mon.parts[0][12] = 0;
+    pk45_pack(&mon).unwrap()
 }
 
 fn inventory(ds: &mut NintendoDs, zone: u16) -> (Vec<Vec<u8>>, Vec<u8>) {
@@ -72,13 +83,13 @@ fn inventory(ds: &mut NintendoDs, zone: u16) -> (Vec<Vec<u8>>, Vec<u8>) {
     let p = (party - BASE) as usize;
     let count = bytes[p - 4] as usize;
     let team = (0..count)
-        .map(|i| bytes[p + game.slot as usize * i..][..136].to_vec())
+        .map(|i| without_friendship(&bytes[p + game.slot as usize * i..][..136]))
         .collect();
     let (offset, stride, n) = game.boxes();
     let b = p.checked_add_signed(offset as isize).unwrap();
     let boxes: Vec<u8> = bytes[b..b + (stride * n) as usize]
         .chunks_exact(stride as usize)
-        .flat_map(|x| x[..4080].iter().copied())
+        .flat_map(|x| x[..4080].chunks(136).flat_map(without_friendship))
         .collect();
     println!(
         "{zone} ({},{}): {count} Pokémon, {} emplacements",
@@ -106,20 +117,52 @@ fn capture(ds: &NintendoDs, dir: &Path, name: &str) {
         .unwrap();
 }
 
-fn with_second_member(save: &[u8], donor: &[u8], family: pklab_save::family::Family) -> Vec<u8> {
+fn prepared(
+    save: &[u8],
+    donor: Option<Vec<u8>>,
+    family: pklab_save::family::Family,
+    girl: bool,
+) -> Vec<u8> {
     use pklab_save::{
         family::Family,
-        gen4::{Block, Gen4},
+        gen4::{trainer_at, Block, Gen4},
+        pk::{pk45_pack, pk45_unpack},
+        save::Where,
     };
     let (mut game, _) = Gen4::new(save, family).unwrap();
-    let (pt, _) = Gen4::new(donor, Family::Pt).unwrap();
     let p = game.party_count_at();
-    let src = pt.party_count_at() + 240;
-    assert_eq!(game.raw[p], 1);
-    assert_eq!(pt.raw[pt.party_count_at()], 2);
-    game.raw[p] = 2;
-    game.raw[p + 240..p + 476].copy_from_slice(&pt.raw[src..src + 236]);
+    if let Some(donor) = donor {
+        let (pt, _) = Gen4::new(&donor, Family::Pt).unwrap();
+        let src = pt.party_count_at() + 240;
+        assert!(game.raw[p] >= 1);
+        game.raw[p + 240..p + 4 + 6 * 236].fill(0);
+        assert_eq!(pt.raw[pt.party_count_at()], 2);
+        game.raw[p] = 2;
+        game.raw[p + 240..p + 476].copy_from_slice(&pt.raw[src..src + 236]);
+    }
+    let base = game.block_at(Block::General);
+    let keys = match family {
+        Family::Dp => 0x8b8,
+        Family::Pt => 0x8c4,
+        _ => 0x8d8,
+    } + base;
+    let free = (0..50).find(|i| game.raw[keys + i * 4..][..2] == [0, 0]);
+    let at = keys + free.unwrap() * 4;
+    game.raw[at..at + 4].copy_from_slice(&[0xc2, 1, 1, 0]);
+    if girl {
+        let at = base + trainer_at(family) + 0x18;
+        assert_eq!(game.raw[at], 0);
+        game.raw[at] = 1;
+    }
     game.fix(Block::General).unwrap();
+    let model = game.read(Where::Party(0));
+    let spots = [(1, 0), (1, 29), (2, 7), (11, 15), (16, 3), (17, 29)];
+    for (i, (b, slot)) in spots.into_iter().enumerate() {
+        let mut mon = pk45_unpack(&model).unwrap();
+        mon.parts[0][22] = i as u8 + 1;
+        let one = pk45_pack(&mon).unwrap();
+        game.write(Where::Box(b, slot), &one[..136]).unwrap();
+    }
     game.raw
 }
 
@@ -177,7 +220,7 @@ const WHITE: Tour = Tour {
         "X 60 DDA 210 A 60 A 300",
     ],
     grass: ["48:64", "60:16", "60:32"],
-    talk: "340:128 40 47:32 40 80:128 30 48:32 40 50:64 200 150:64 40 A 20",
+    talk: "48:128 20 48:16 20 24:64 20 A 20",
 };
 
 const BLACK2: Tour = Tour {
@@ -398,20 +441,18 @@ fn main() {
         unova(&rom, &save, dir, tour);
         return;
     }
-    let diamond = &rom[12..15] == b"ADA";
-    let johto = &rom[12..15] == b"IPG";
+    let diamond = matches!(&rom[12..15], b"ADA" | b"APA");
+    let johto = matches!(&rom[12..15], b"IPG" | b"IPK");
     let (route, inside) = if johto { (33, 61) } else { (343, 419) };
-    if diamond || johto {
-        save = with_second_member(
-            &save,
-            &fs::read(args.next().unwrap()).unwrap(),
-            if johto {
-                pklab_save::family::Family::Hgss
-            } else {
-                pklab_save::family::Family::Dp
-            },
-        );
-    }
+    use pklab_save::family::Family;
+    let family = match (diamond, johto) {
+        (true, _) => Family::Dp,
+        (_, true) => Family::Hgss,
+        _ => Family::Pt,
+    };
+    let donor = (family != Family::Pt).then(|| fs::read(args.next().unwrap()).unwrap());
+    save = prepared(&save, donor, family, args.next().is_some());
+    fs::write(dir.join("depart.sav"), &save).unwrap();
     let mut ds = start(&rom, &save);
     if diamond {
         run(&mut ds, 52, 32);
@@ -421,6 +462,8 @@ fn main() {
     }
     let initial = inventory(&mut ds, route);
     assert_eq!(initial.0.len(), 2);
+    let used = initial.1.chunks(136).filter(|one| one[..8] != [0; 8]);
+    assert_eq!(used.count(), 6);
     capture(&ds, dir, "route");
     assert!(pc::can_open(&ram(&mut ds), &rom));
     for _ in 0..4 {

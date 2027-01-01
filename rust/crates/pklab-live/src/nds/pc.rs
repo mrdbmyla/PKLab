@@ -71,6 +71,16 @@ fn field_allocation(v: View, address: u32, size: u32) -> bool {
         && v.bytes(address, size as usize).is_ok()
 }
 
+fn storage_allowed(zone: u32, edition: Edition) -> bool {
+    if edition == Edition::SoulSilver {
+        matches!(zone, 6..=539)
+            && !matches!(zone, 96 | 109 | 173 | 174 | 207 | 265..=278 | 281..=287 | 343..=357 | 412 | 413 | 487 | 516)
+    } else {
+        matches!(zone, 3..=592)
+            && !matches!(zone, 28 | 118 | 223 | 251 | 326..=333 | 466 | 493 | 504..=509 | 558 | 562..=568 | 573..=583 | 586)
+    }
+}
+
 fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     let (avatar_at, object_at, place, save_delta, running, field_size, avatar_size, move_at) =
         match edition {
@@ -94,14 +104,11 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     };
     let johto = edition == Edition::SoulSilver;
     let allowed = if johto {
-        matches!(zone, 6..=539)
-            && !matches!(zone,96|109|173|174|272..=278|343..=357|487)
+        storage_allowed(zone, edition)
             && pointer(v, field + 116).is_some()
             && v.u32(field + 172) == Ok(0)
     } else {
-        matches!(zone, 3..=592)
-            && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
-            && v.u32(field + running + 8) == Ok(0)
+        storage_allowed(zone, edition) && v.u32(field + running + 8) == Ok(0)
     };
     allowed
         && v.u32(field + 12) == Ok(party - save_delta)
@@ -473,6 +480,39 @@ mod tests {
             put(&mut ram, addr, value);
             assert!(!ready(&ram));
             put(&mut ram, addr, old);
+        }
+    }
+
+    #[test]
+    fn refuses_places_with_a_borrowed_team_or_other_players() {
+        for (edition, refused, allowed) in [
+            (
+                Edition::SoulSilver,
+                &[
+                    2, 3, 4, 5, 96, 109, 173, 207, 265, 266, 271, 272, 278, 281, 287, 343, 357,
+                    412, 413, 487, 516, 540,
+                ][..],
+                &[
+                    6, 33, 61, 153, 264, 279, 280, 288, 342, 358, 411, 414, 515, 517, 539,
+                ][..],
+            ),
+            (
+                Edition::Platinum,
+                &[
+                    0, 1, 2, 28, 118, 223, 251, 326, 333, 466, 493, 504, 509, 558, 562, 568, 573,
+                    583, 586, 593,
+                ][..],
+                &[
+                    3, 27, 117, 222, 325, 343, 419, 557, 559, 561, 569, 572, 584, 592,
+                ][..],
+            ),
+        ] {
+            for &zone in refused {
+                assert!(!storage_allowed(zone, edition), "{zone}");
+            }
+            for &zone in allowed {
+                assert!(storage_allowed(zone, edition), "{zone}");
+            }
         }
     }
 
