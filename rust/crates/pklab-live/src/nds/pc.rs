@@ -4,6 +4,7 @@ use super::{
 };
 use pklab_emu::Emulator;
 use pklab_rom::nds::narc;
+mod unova;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Edition {
@@ -271,6 +272,9 @@ fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
 }
 
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
+    if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
+        return unova::plan(rom).is_some() && unova::locate(ram, rom).is_some();
+    }
     plan(rom)
         .and_then(|p| locate(ram, rom, p.edition))
         .is_some()
@@ -303,8 +307,11 @@ pub fn open<C: Emulator + ?Sized>(
     rom: &[u8],
     resting: impl Fn(&C) -> bool,
 ) -> Result<(), &'static str> {
-    let plan = plan(rom).ok_or("PC indisponible pour cette ROM.")?;
     let busy = "PC indisponible : restez immobile à pied, hors menu, dialogue ou combat.";
+    if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
+        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(busy));
+    }
+    let plan = plan(rom).ok_or("PC indisponible pour cette ROM.")?;
     let mut ram = vec![0; SIZE];
     for _ in 0..4 {
         if resting(core) {
