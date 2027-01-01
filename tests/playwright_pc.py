@@ -14,10 +14,18 @@ if os.environ.get("PKLAB_TEST_HTML"):
 INIT = "for (const [k,v] of Object.entries({welcomed:1,langChosen:1,seenVersion:'1.0.7',lang:'%s'})) localStorage.setItem('pklab.'+k,v)"
 BUSY = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie"
 WORDS = {
-    "fr": ("Accéder au PC", "Boîtes Pokémon du jeu", "Impossible en ce moment", "PC ouvert !", BUSY),
-    "en": ("Open the PC", "In-game Pokémon Boxes", "Not available right now", "PC opened!", "The game is busy: finish your step, close the menu or dialogue, then try again"),
-    "es": ("Acceder al PC", "Cajas Pokémon del juego", "No disponible ahora mismo", "¡PC abierto!", "El juego está ocupado: termina el paso, cierra el menú o el diálogo y vuelve a intentarlo"),
+    "fr": ("Accéder au PC", "Boîtes Pokémon du jeu", "Impossible en ce moment", "PC ouvert. Pense à sauvegarder dans le jeu après.", BUSY),
+    "en": ("Open the PC", "In-game Pokémon Boxes", "Not available right now", "PC opened. Remember to save in the game afterwards.", "The game is busy: finish your step, close the menu or dialogue, then try again"),
+    "es": ("Acceder al PC", "Cajas Pokémon del juego", "No disponible ahora mismo", "PC abierto. Acuérdate de guardar en el juego después.", "El juego está ocupado: termina el paso, cierra el menú o el diálogo y vuelve a intentarlo"),
 }
+
+
+OLD = {
+    "fr": "PC ouvert. Sauvegarde dans le jeu juste après, sinon un Pokémon déplacé peut être perdu ou doublé.",
+    "en": "PC opened. Save in the game right afterwards, or a Pokémon you move may be lost or duplicated.",
+    "es": "PC abierto. Guarda en el juego justo después: si no, un Pokémon que muevas puede perderse o duplicarse.",
+}
+SIZES = [(1280, 720), (1366, 768), (1440, 900), (1920, 1009), (2560, 1440)]
 
 
 class PcButton(unittest.TestCase):
@@ -28,16 +36,16 @@ class PcButton(unittest.TestCase):
         cls.browser = pw.chromium.launch(headless=True)
         cls.addClassCleanup(cls.browser.close)
 
-    def open(self, pc, lang="fr", width=1920):
-        self.pc, self.given = pc, []
+    def open(self, pc, lang="fr", width=1920, height=1009, game="POKEMON B2"):
+        self.pc, self.given, self.game = pc, [], game
         self.answer = {"ok": True, "error": None}
-        page = self.browser.new_page(viewport={"width": width, "height": 1009}, locale="fr-FR", service_workers="block")
+        page = self.browser.new_page(viewport={"width": width, "height": height}, locale="fr-FR", service_workers="block")
         self.addCleanup(page.close)
 
         def answer(route):
             path = urlsplit(route.request.url).path
             if path == "/pokemon_battle_data.json":
-                return route.fulfill(json={"game": "POKEMON B2", "romFiche": None, "updated": 1, "tick": 1, "playerMons": PARTY, "gameRatio": 2 / 3, **SCENES["repos"]})
+                return route.fulfill(json={"game": self.game, "romFiche": None, "updated": 1, "tick": 1, "playerMons": PARTY, "gameRatio": 2 / 3, **SCENES["repos"]})
             if path == "/api/cheats":
                 cheats = [{"key": k, "label": label} for k, label in (("master_ball", "Master Ball"), ("rare_candy", "Super Bonbon"), ("money", "Argent"), ("heal", "Soigner l'équipe"), ("repel", "Repousse"))]
                 return route.fulfill(json={"cheats": cheats + [{"key": "exp_share", "label": "Multi Exp", "on": False}] + ([self.pc] if self.pc else [])})
@@ -82,6 +90,50 @@ class PcButton(unittest.TestCase):
                 page.wait_for_function("document.getElementById('cheatMsg').textContent")
                 self.assertEqual(page.locator("#cheatMsg").inner_text(), busy)
                 page.close()
+
+    def test_the_reminder_is_stronger_in_the_old_games_and_stays_readable(self):
+        for lang, wanted in OLD.items():
+            for game in ("GOLD", "SILVER", "CRYSTAL"):
+                with self.subTest(lang=lang, game=game):
+                    page = self.open({"key": "pc", "label": "Accéder au PC"}, lang, game=game)
+                    page.locator("[data-cheat=pc]").click()
+                    page.wait_for_function("document.getElementById('cheatMsg').textContent")
+                    message = page.locator("#cheatMsg")
+                    self.assertEqual(message.inner_text(), wanted)
+                    self.assertEqual(message.get_attribute("aria-live"), "polite")
+                    page.wait_for_timeout(3000)
+                    self.assertEqual(message.inner_text(), wanted)
+                    self.assertFalse(page.locator("[data-cheat=pc]").is_disabled())
+                    page.locator("[data-cheat=heal]").click()
+                    page.wait_for_function("old => ![old, ''].includes(document.getElementById('cheatMsg').innerText)", arg=wanted)
+                    page.wait_for_function("!document.getElementById('cheatMsg').textContent", timeout=4000)
+                    page.close()
+
+    def test_the_card_with_its_message_fits_every_size(self):
+        for width, height in SIZES:
+            for lang in OLD:
+                with self.subTest(size=f"{width}x{height}", lang=lang):
+                    page = self.open({"key": "pc", "label": "Accéder au PC"}, lang, width, height, "CRYSTAL")
+                    page.locator("[data-cheat=pc]").click()
+                    page.wait_for_function("document.getElementById('cheatMsg').textContent")
+                    message = page.locator("#cheatMsg")
+                    message.scroll_into_view_if_needed()
+                    wrong = page.evaluate("""() => {
+                        const card = document.getElementById('cheatPanel'), box = card.getBoundingClientRect(), wrong = [];
+                        for (const el of card.querySelectorAll('.cheat-btn, .cheat-btn b, .cheat-btn small, #cheatMsg')) {
+                            const r = el.getBoundingClientRect();
+                            if (r.left < box.left - 1 || r.right > box.right + 1 || r.bottom > box.bottom + 1 || !el.matches('button') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline') wrong.push([el.className || el.id || el.tagName, el.innerText, el.scrollWidth, el.clientWidth]);
+                        }
+                        if (box.right > innerWidth + 1 || document.documentElement.scrollWidth > innerWidth) wrong.push(['page', box.right, innerWidth]);
+                        return wrong;
+                    }""")
+                    self.assertEqual(wrong, [])
+                    seen = message.bounding_box()
+                    self.assertTrue(0 <= seen["y"] and seen["y"] + seen["height"] <= height, seen)
+                    shots = os.environ.get("PKLAB_SHOTS")
+                    if shots and lang == "fr":
+                        page.screenshot(path=os.path.join(shots, f"carte_{width}x{height}.png"))
+                    page.close()
 
     def test_a_busy_game_disables_the_button_and_an_unknown_one_hides_it(self):
         page = self.open({"key": "pc", "label": "Accéder au PC", "off": True})

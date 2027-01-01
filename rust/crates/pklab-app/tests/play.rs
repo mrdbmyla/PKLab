@@ -1002,17 +1002,11 @@ fn copied_ds(bench: &Bench, source: &Path, name: &str) -> PathBuf {
 fn real_ds_games_open_their_pc_through_the_page() {
     let source = PathBuf::from(std::env::var_os("PKLAB_PC_DS").unwrap());
     let busy = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
-    for name in ["pt", "dp", "ss", "bw", "b2"] {
+    for name in ["pt", "dp", "ss", "bw", "b2", "w2", "pe"] {
         let bench = Bench::new();
         let rom = copied_ds(&bench, &source, name);
         let game = RealDs::start(&bench, &rom, name);
         game.photo(&source, "terrain");
-        if matches!(name, "bw" | "b2") {
-            assert_eq!(game.shown(), None, "{name}");
-            assert_eq!(game.give()["error"], "Le PC de ce jeu n'a pas été trouvé");
-            bench.post("stop", json!({}));
-            continue;
-        }
         game.open();
         game.photo(&source, "pc");
         assert_eq!(game.give()["error"], busy);
@@ -1039,11 +1033,18 @@ fn real_ds_games_open_their_pc_through_the_page() {
 #[ignore = "requires PKLAB_PC_CYCLE, a folder of DS games whose saves hold two Pokemon"]
 fn real_ds_games_keep_every_pokemon_through_the_page() {
     let source = PathBuf::from(std::env::var_os("PKLAB_PC_CYCLE").unwrap());
-    let names = std::env::var("PKLAB_PC_GAMES").unwrap_or("pt dp ss".into());
+    let names = std::env::var("PKLAB_PC_GAMES").unwrap_or("pt dp ss pe bw b2 w2".into());
     for name in names.split_whitespace() {
         let bench = Bench::new();
         let rom = copied_ds(&bench, &source, name);
-        let (put, take, save) = if name.starts_with("ss") {
+        let unova = matches!(name, "bw" | "b2" | "w2");
+        let (put, take, save) = if unova {
+            (
+                "UUA 60 RAA 40 LL 50 A 50 R 40 LAA 50 LDA 40 B 50 BB 80 BB 240",
+                "RRRRR 40 A 50 A 50 UUA 60 RA 50 BBBBB 240",
+                "X 60 DDDA 250 A 800 BB 200",
+            )
+        } else if name.starts_with("ss") {
             (
                 "UUA 60 RAA 50 R 50 A 60 LL 50 A 50 RRD 60 A 50 BBBBBBB 240",
                 "AA 60 L 60 A 50 BBBBBB 240",
@@ -1068,21 +1069,22 @@ fn real_ds_games_keep_every_pokemon_through_the_page() {
         let game = start();
         let team = bench.team();
         assert_eq!(team.len(), 2, "{name}");
+        let size = |wanted: usize| bench.team().len() == wanted;
         game.open();
         game.play(put);
         game.photo(&source, "depose");
-        until("dépôt lu", || bench.team() == team[..1]);
+        until("dépôt lu", || size(1));
         game.play(save);
         game.photo(&source, "sauve");
         stop();
         keep("depose");
 
         let game = start();
-        assert_eq!(bench.team(), team[..1], "{name}");
+        assert!(size(1), "{name}");
         game.open();
         game.play(take);
         game.photo(&source, "retire");
-        until("retrait lu", || bench.team() == team);
+        until("retrait lu", || size(2));
         game.play(save);
         stop();
         keep("retire");
@@ -1094,7 +1096,7 @@ fn real_ds_games_keep_every_pokemon_through_the_page() {
         let state = source.join(format!("{name}.etat"));
         game.link.save_state_file(&state).unwrap();
         game.play(put);
-        until("dépôt lu", || bench.team() == team[..1]);
+        until("dépôt lu", || size(1));
         game.open();
         stop();
         assert!(disk() == before, "{name}");

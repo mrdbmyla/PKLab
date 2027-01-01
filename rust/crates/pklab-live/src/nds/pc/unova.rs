@@ -1,4 +1,4 @@
-use super::{narc, pointer, unique, Emulator, Game, Reader, View, BASE, SIZE};
+use super::{narc, pointer, unique, Emulator, Game, Reader, View, BASE, PC_MISSING, SIZE};
 
 const ID: u16 = 10090;
 const START:&[u8]=b"\x1a\0\0\0\x13\xfd\x28\0\x20\x80\0\0\x28\0\x21\x80\0\0\x28\0\x22\x80\0\0\x28\0\x23\x80\0\0\x2e\0\x28\0\x24\x80\0\0";
@@ -233,7 +233,7 @@ pub(super) fn open<C: Emulator + ?Sized>(
     rom: &[u8],
     resting: impl Fn(&C) -> bool,
 ) -> Result<(), Option<&'static str>> {
-    let plan = plan(rom).ok_or(Some("PC indisponible pour cette ROM."))?;
+    let plan = plan(rom).ok_or(Some(PC_MISSING))?;
     let mut ram = vec![0; SIZE];
     for _ in 0..4 {
         if resting(core) {

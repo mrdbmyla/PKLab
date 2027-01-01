@@ -7997,14 +7997,20 @@ const refreshCheats = guardedRefresh(async (current, signal) => {
     } catch (e) {  }
 });
 
+let cheatMsgTimer = 0;
 document.getElementById("cheatButtons").addEventListener("click", async (e) => {
     const btn = e.target.closest(".cheat-btn");
     if (!btn || btn.disabled) return;
     const msg = document.getElementById("cheatMsg");
     btn.disabled = true;
     btn.classList.remove("ok", "error");
+    clearTimeout(cheatMsgTimer);
     msg.className = "cheat-msg";
     msg.textContent = "";
+    const isPc = btn.dataset.cheat === "pc";
+    const pcOpened = ["GOLD", "SILVER", "CRYSTAL"].includes(currentGameKey)
+        ? "PC ouvert. Sauvegarde dans le jeu juste après, sinon un Pokémon déplacé peut être perdu ou doublé."
+        : "PC ouvert. Pense à sauvegarder dans le jeu après.";
     try {
         const res = await fetch("/api/give-cheat", {
             method: "POST",
@@ -8013,7 +8019,7 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
         });
         const data = await res.json();
         btn.classList.add(data.ok ? "ok" : "error");
-        msg.textContent = data.ok ? (btn.dataset.cheat === "heal" ? "Équipe soignée !" : btn.dataset.cheat === "repel" ? "Repousse activé !" : btn.dataset.cheat === "exp_share" ? (btn.classList.contains("on") ? "Multi Exp désactivé" : "Multi Exp activé !") : btn.dataset.cheat === "pc" ? "PC ouvert !" : "Reçu !") : (data.error || "Erreur");
+        msg.textContent = data.ok ? (btn.dataset.cheat === "heal" ? "Équipe soignée !" : btn.dataset.cheat === "repel" ? "Repousse activé !" : btn.dataset.cheat === "exp_share" ? (btn.classList.contains("on") ? "Multi Exp désactivé" : "Multi Exp activé !") : isPc ? pcOpened : "Reçu !") : (data.error || "Erreur");
         msg.classList.add(data.ok ? "ok" : "error");
     } catch (e) {
         btn.classList.add("error");
@@ -8026,9 +8032,11 @@ document.getElementById("cheatButtons").addEventListener("click", async (e) => {
         refreshCheats.invalidate();
         lastCheatsKey = null;
         refreshCheats();
+    }, 1500);
+    cheatMsgTimer = setTimeout(() => {
         msg.className = "cheat-msg";
         msg.textContent = "";
-    }, 1500);
+    }, isPc ? 12000 : 1500);
 });
 
 document.querySelectorAll("#columns .accordion-section").forEach(section => {

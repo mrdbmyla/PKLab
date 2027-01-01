@@ -2,6 +2,7 @@ use super::{
     ram::{is_pointer, View},
     Battle, Game, Reader, BASE, SIZE,
 };
+use crate::request::{PC_BUSY, PC_MISSING};
 use pklab_emu::Emulator;
 use pklab_rom::nds::narc;
 mod unova;
@@ -314,11 +315,10 @@ pub fn open<C: Emulator + ?Sized>(
     rom: &[u8],
     resting: impl Fn(&C) -> bool,
 ) -> Result<(), &'static str> {
-    let busy = "PC indisponible : restez immobile à pied, hors menu, dialogue ou combat.";
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
-        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(busy));
+        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(PC_BUSY));
     }
-    let plan = plan(rom).ok_or("PC indisponible pour cette ROM.")?;
+    let plan = plan(rom).ok_or(PC_MISSING)?;
     let mut ram = vec![0; SIZE];
     for _ in 0..4 {
         if resting(core) {
@@ -327,16 +327,16 @@ pub fn open<C: Emulator + ?Sized>(
         core.run_frame(0);
     }
     if !resting(core) {
-        return Err(busy);
+        return Err(PC_BUSY);
     }
     core.read(BASE, &mut ram);
-    let field = locate(&ram, rom, plan.edition).ok_or(busy)?;
+    let field = locate(&ram, rom, plan.edition).ok_or(PC_BUSY)?;
     let before = core
         .save_state()
         .map_err(|_| "Impossible de sécuriser l’ouverture du PC.")?;
     core.read(BASE, &mut ram);
     if locate(&ram, rom, plan.edition) != Some(field) || !resting(core) {
-        return Err(busy);
+        return Err(PC_BUSY);
     }
     let mut original = [0; 14];
     core.read(field.init, &mut original);
@@ -374,7 +374,7 @@ pub fn open<C: Emulator + ?Sized>(
     }
     core.load_state(&before)
         .map_err(|_| "Échec de restauration de l’état DS.")?;
-    Err(busy)
+    Err(PC_BUSY)
 }
 
 #[cfg(test)]
