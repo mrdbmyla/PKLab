@@ -169,7 +169,9 @@ impl Reader {
 
     pub(super) fn held_in_battle(&self, console: &mut dyn Console, mon: &RawMon) -> Option<u16> {
         let at = fighter_at(console, self.battle_mons?, mon)?;
-        Some(console.load16(at + 0x2E)).filter(|item| *item <= LAST_ITEM)
+        let is_standing = console.load16(at + 0x28) != 0;
+        let item = Some(console.load16(at + 0x2E)).filter(|_| is_standing);
+        item.filter(|item| *item <= LAST_ITEM)
     }
 
     pub(super) fn announced(

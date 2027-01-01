@@ -182,6 +182,16 @@ fn gen2_follows_the_item_during_the_battle() {
     }
 }
 
+#[test]
+fn gen3_keeps_the_item_of_a_fainted_pokemon() {
+    let mut console = gen3_team();
+    mon3(&mut console, FOES, 2400, 200, false);
+    fighter3(&mut console, 0, 24, 0);
+    console.write(FIGHTERS + 0x28, &[0, 0]);
+    let [mine, _] = seen3(&mut console);
+    assert_eq!(mine[0], "Restes");
+}
+
 const PARTY: u32 = 0x0202_44EC;
 const FOES: u32 = 0x0202_4744;
 const FIGHTERS: u32 = 0x0202_4084;
@@ -207,7 +217,7 @@ fn fighter3(console: &mut Fake, slot: u32, pid: u32, item: u16) {
     let at = FIGHTERS + slot * 0x58;
     console.write(at, &[25, 0]);
     console.write(at + 0x18, &[6; 8]);
-    console.write(at + 0x2C, &[40, 0]);
+    console.write(at + 0x28, &[20, 0, 0, 0, 40, 0]);
     console.write(at + 0x2E, &item.to_le_bytes());
     console.write(at + 0x48, &pid.to_le_bytes());
 }
