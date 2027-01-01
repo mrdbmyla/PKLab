@@ -2,11 +2,11 @@
 setlocal
 set "bin=%LOCALAPPDATA%\Temp\opencode\arm-toolchain-xpack-15.2.1-1.1\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin"
 pushd "%~dp0"
-call :one us gen7.S 0x5b9a00 || exit /b 1
-call :one um gen7.S 0x5b9a00 || exit /b 1
-call :one s gen7.S 0x595800 || exit /b 1
+call :one us gen7.S 0x5b9f00 || exit /b 1
+call :one um gen7.S 0x5b9f00 || exit /b 1
+call :one s gen7.S 0x595f00 || exit /b 1
 call :one x gen6.S 0x53bf00 || exit /b 1
-call :one or gen6.S 0x579700 || exit /b 1
+call :one or gen6.S 0x579f00 || exit /b 1
 popd
 exit /b 0
 :one

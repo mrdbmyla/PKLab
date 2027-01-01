@@ -399,3 +399,49 @@ fn a_patched_game_has_no_button_and_a_busy_one_waits() {
         assert_eq!(see(&mut fake, 1), None);
     }
 }
+
+const LEVEL_CAP: [(&str, u32, u32); 8] = [
+    ("POKEMON X", 0x0053_BEE0, 0xF4),
+    ("POKEMON Y", 0x0053_BEE0, 0xF4),
+    ("POKEMON OR", 0x0057_9610, 0xF4),
+    ("POKEMON AS", 0x0057_9600, 0xF4),
+    ("POKEMON S", 0x0059_57B0, 0x110),
+    ("POKEMON M", 0x0059_57B0, 0x110),
+    ("POKEMON US", 0x005B_9A00, 0x110),
+    ("POKEMON UM", 0x005B_9A00, 0x110),
+];
+
+#[test]
+fn the_level_cap_of_the_randomizer_and_the_pc_live_together() {
+    for (key, at, size) in LEVEL_CAP {
+        let title = Game::of(key).unwrap().title;
+        let (build, _) = Build::of(title).unwrap();
+        let mut fake = free(title, Reply::Starts);
+        for at in (at..at + size).step_by(4) {
+            fake.set(at, 0xE1A0_0000 | at);
+        }
+        if let Some(lender) = &build.lender {
+            fake.set(lender.site, lender.free);
+            assert_eq!(state(&mut fake, title, Fake::has), None);
+            fake.set(lender.site, lender.busy);
+            let to = lender.site + 8 + ((lender.busy & 0xFF_FFFF) << 2);
+            assert_eq!(to, at);
+        } else {
+            assert!(build.room >= at + size, "{key}");
+        }
+        for mode in [Reply::Ignores, Reply::Starts] {
+            fake.mode = mode;
+            let before = fake.words.clone();
+            assert_eq!(launch_in(&mut fake, title).is_ok(), mode == Reply::Starts);
+            let code = |words: &BTreeMap<u32, u32>| -> Vec<_> {
+                let image = build.room..build.room + build.image.len() as u32;
+                let kept = |at: &u32| build.lender.is_some() || !image.contains(at);
+                let code = words.range(..0x0800_0000);
+                code.filter(|(at, _)| kept(at))
+                    .map(|(at, word)| (*at, *word))
+                    .collect()
+            };
+            assert!(code(&fake.words) == code(&before), "{key}");
+        }
+    }
+}

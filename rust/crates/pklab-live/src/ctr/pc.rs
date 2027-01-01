@@ -1,4 +1,4 @@
-use super::memory::{block, exactly, word, Memory, Span};
+use super::memory::{block, exactly, store, word, Memory, Span};
 use super::order::{check_free, EVENT_BACK, EVENT_SIZE};
 use super::reader::{listed, LIST_BACK, LIST_SIZE};
 use super::Game;
@@ -10,10 +10,17 @@ const FAILED: &str = "Le jeu n'a pas ouvert le PC ; la partie a été remise com
 const QUEUED: u32 = 8;
 const STILL: usize = 4;
 const WAIT: usize = 8;
+const FINISH: usize = 2;
 
 enum Player {
     Gen6 { owner: u32, point: u32 },
     Gen7 { point: u32 },
+}
+
+struct Lender {
+    site: u32,
+    busy: u32,
+    free: u32,
 }
 
 struct Build {
@@ -23,6 +30,7 @@ struct Build {
     hook: u32,
     room: u32,
     image: &'static [u8],
+    lender: Option<Lender>,
     event: u32,
     player: Player,
     closed: &'static [u16],
@@ -35,8 +43,9 @@ const BUILDS: [Build; 5] = [
         root: 0x006A_3984,
         manager: 0x20,
         hook: 0x0040_2D28,
-        room: 0x005B_9A00,
+        room: 0x005B_9F00,
         image: include_bytes!("pc/us.bin"),
+        lender: None,
         event: 0x0064_9C88,
         player: Player::Gen7 { point: 0x434 },
         closed: &[318, 319, 320],
@@ -80,8 +89,9 @@ const BUILDS: [Build; 5] = [
         root: 0x006A_3984,
         manager: 0x20,
         hook: 0x0040_2D2C,
-        room: 0x005B_9A00,
+        room: 0x005B_9F00,
         image: include_bytes!("pc/um.bin"),
+        lender: None,
         event: 0x0064_9C88,
         player: Player::Gen7 { point: 0x434 },
         closed: &[318, 319, 320],
@@ -125,8 +135,9 @@ const BUILDS: [Build; 5] = [
         root: 0x0067_206C,
         manager: 0x20,
         hook: 0x003F_0AB0,
-        room: 0x0059_5800,
+        room: 0x0059_5F00,
         image: include_bytes!("pc/s.bin"),
+        lender: None,
         event: 0x0061_AEBC,
         player: Player::Gen7 { point: 0x428 },
         closed: &[
@@ -174,6 +185,11 @@ const BUILDS: [Build; 5] = [
         hook: 0x0010_8B08,
         room: 0x0053_BF00,
         image: include_bytes!("pc/x.bin"),
+        lender: Some(Lender {
+            site: 0x004A_1658,
+            busy: 0xEA02_6A20,
+            free: 0xE92D_4070,
+        }),
         event: 0x0059_8F94,
         player: Player::Gen6 {
             owner: 0xF0,
@@ -240,8 +256,9 @@ const BUILDS: [Build; 5] = [
         root: 0x0062_F7C4,
         manager: 0x18,
         hook: 0x0010_8AC8,
-        room: 0x0057_9700,
+        room: 0x0057_9F00,
         image: include_bytes!("pc/or.bin"),
+        lender: None,
         event: 0x005D_EC34,
         player: Player::Gen6 {
             owner: 0x100,
@@ -321,6 +338,11 @@ impl Build {
         (0xEA00_0000 | ((self.room - self.hook - 8) >> 2)).to_le_bytes()
     }
 
+    fn lender(&self, memory: &mut dyn Memory) -> Option<&Lender> {
+        let lender = self.lender.as_ref()?;
+        (word(memory, lender.site) == lender.busy).then_some(lender)
+    }
+
     fn is_known(&self, memory: &mut dyn Memory) -> bool {
         let mut spans: Vec<Span> = self.signs.iter().map(|(at, _)| (*at, 16)).collect();
         spans.push((self.room, self.image.len()));
@@ -330,7 +352,8 @@ impl Build {
             raw.as_deref() == Some(words.map(u32::to_le_bytes).as_flattened())
         });
         let room = found.next().flatten();
-        same && room.is_some_and(|raw| raw == self.image || raw.iter().all(|byte| *byte == 0))
+        let is_ours = |raw: &[u8]| raw == self.image || raw.iter().all(|byte| *byte == 0);
+        same && room.is_some_and(|raw| is_ours(&raw) || self.lender(memory).is_some())
     }
 
     fn rest(&self, memory: &mut dyn Memory, game: &Game) -> Option<Rest> {
@@ -460,20 +483,38 @@ fn launch<C: Emulator + ?Sized, M: Fn(&C, u32, usize) -> bool>(
     game: &Game,
 ) -> bool {
     let original = word(console, build.hook).to_le_bytes();
-    if !super::memory::store(console, build.room, build.image)
-        || !super::memory::store(console, build.hook, &build.branch())
+    let lender = build.lender(console);
+    let lent = lender.and_then(|_| block(console, build.room, build.image.len()));
+    if !lender.is_none_or(|lender| store(console, lender.site, &lender.free.to_le_bytes()))
+        || !store(console, build.room, build.image)
+        || !store(console, build.hook, &build.branch())
     {
         return false;
     }
     for _ in 0..WAIT {
         console.0.run_frame(0);
         if let Some(has_started) = build.has_started(console, game) {
-            return super::memory::store(console, build.hook, &original)
+            return store(console, build.hook, &original)
                 && has_started
-                && block(console, build.room, build.image.len()).as_deref() == Some(build.image);
+                && block(console, build.room, build.image.len()).as_deref() == Some(build.image)
+                && give_back(console, build, lender.zip(lent));
         }
     }
     false
+}
+
+fn give_back<C: Emulator + ?Sized, M: Fn(&C, u32, usize) -> bool>(
+    console: &mut Console<'_, C, M>,
+    build: &Build,
+    loan: Option<(&Lender, Vec<u8>)>,
+) -> bool {
+    let Some((lender, lent)) = loan else {
+        return true;
+    };
+    for _ in 0..FINISH {
+        console.0.run_frame(0);
+    }
+    store(console, build.room, &lent) && store(console, lender.site, &lender.busy.to_le_bytes())
 }
 
 #[cfg(test)]
