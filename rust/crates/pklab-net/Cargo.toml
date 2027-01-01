@@ -16,11 +16,14 @@ pklab-save = { path = "../pklab-save" }
 pklab-wire = { path = "../pklab-wire" }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
-rustls-native-certs = "0.8"
 tokio = { version = "1.55", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 
+[target.'cfg(not(windows))'.dependencies]
+rustls-native-certs = "0.8"
+
 [target.'cfg(windows)'.dependencies]
+rustls-platform-verifier = "0.7"
 winsafe = { version = "0.0.29", features = ["advapi"] }
 
 [dev-dependencies]

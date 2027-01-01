@@ -4,8 +4,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use pklab_wire::text::b64encode;
+use rustls::client::WantsClientCert;
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, RootCertStore};
+use rustls::{ClientConfig, ConfigBuilder, RootCertStore, WantsVerifier};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Target {
@@ -582,15 +583,38 @@ pub fn head_end(buffer: &[u8]) -> Option<usize> {
     None
 }
 
-pub fn tls_with(roots: RootCertStore) -> io::Result<Arc<ClientConfig>> {
+fn builder() -> io::Result<ConfigBuilder<ClientConfig, WantsVerifier>> {
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut config = ClientConfig::builder_with_provider(provider)
+    ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
-        .map_err(io::Error::other)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        .map_err(io::Error::other)
+}
+
+fn finish(config: ConfigBuilder<ClientConfig, WantsClientCert>) -> Arc<ClientConfig> {
+    let mut config = config.with_no_client_auth();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
-    Ok(Arc::new(config))
+    Arc::new(config)
+}
+
+pub fn tls_with(roots: RootCertStore) -> io::Result<Arc<ClientConfig>> {
+    Ok(finish(builder()?.with_root_certificates(roots)))
+}
+
+#[cfg(windows)]
+fn system_tls() -> io::Result<Arc<ClientConfig>> {
+    use rustls_platform_verifier::BuilderVerifierExt;
+    let config = builder()?.with_platform_verifier();
+    Ok(finish(config.map_err(io::Error::other)?))
+}
+
+#[cfg(not(windows))]
+fn system_tls() -> io::Result<Arc<ClientConfig>> {
+    let mut roots = RootCertStore::empty();
+    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+    if roots.is_empty() {
+        return Err(io::Error::other("no trusted certificate"));
+    }
+    tls_with(roots)
 }
 
 pub fn tls() -> io::Result<Arc<ClientConfig>> {
@@ -598,12 +622,7 @@ pub fn tls() -> io::Result<Arc<ClientConfig>> {
     if let Some(config) = SHARED.get() {
         return Ok(config.clone());
     }
-    let mut roots = RootCertStore::empty();
-    roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-    if roots.is_empty() {
-        return Err(io::Error::other("no trusted certificate"));
-    }
-    let config = tls_with(roots)?;
+    let config = system_tls()?;
     Ok(SHARED.get_or_init(|| config).clone())
 }
 
