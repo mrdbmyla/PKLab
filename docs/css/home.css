@@ -68,6 +68,12 @@ h2 { font-size: clamp(34px, 4.2vw, 60px); }
 .btn.vt svg { width: 22px; height: 22px; flex: none; }
 .btn.vt { flex-direction: row; gap: 10px; }
 .btn.vt small { display: block; }
+.btn.systeme { flex-direction: row; gap: 10px; background: var(--lift); color: var(--text); }
+.btn.systeme:hover { background: #2c459f; }
+.btn.systeme .os { width: 22px; height: 22px; flex: none; }
+.btn.systeme small { display: block; }
+.final .btn.systeme { background: var(--night); }
+.final .btn.systeme:hover { background: var(--deep); }
 .lien { color: var(--link); font-weight: 700; }
 .lien:hover { color: #fff; }
 
@@ -78,7 +84,10 @@ h2 { font-size: clamp(34px, 4.2vw, 60px); }
 .hero h1 i { font-style: normal; }
 .hero h1 span + span { color: #ffd84d; }
 .hero .offre > p { max-width: 36em; font-size: 19px; line-height: 1.5; }
-.hero .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 20px; }
+.hero .actions, .telecharger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hero .actions { margin-top: 20px; }
+.hero .actions .btn, .telecharger .btn { min-height: 60px; padding-inline: 16px; }
+.hero .actions .btn.fonce, .telecharger .btn.fonce { grid-column: 1 / -1; }
 .btn.vt, .carte.royale .btn.vt { background: #15803d; color: #fff; }
 .btn.vt:hover, .carte.royale .btn.vt:hover { background: #166534; }
 .hero .carte-hero { position: relative; overflow: hidden; width: min(100%, 1120px); aspect-ratio: 2.1 / 1; margin: 24px auto 0; border-radius: 26px; background: var(--deep); cursor: pointer; }
@@ -245,6 +254,7 @@ details p { max-width: 66ch; padding: 0 34px 24px 0; color: var(--soft); }
   .langues { margin-left: -8px; }
   .hero .offre > p { font-size: 17px; }
   .hero .actions .btn { width: 100%; }
+  .hero .actions .btn.vt, .hero .actions .btn.contour { grid-column: 1 / -1; }
   .essai { width: 100%; }
   .hero .carte-hero { aspect-ratio: 16 / 10; border-radius: 20px; }
   .carte-hero img[src*="in-game"] { object-position: 78% 0; }
