@@ -255,14 +255,14 @@ fn a_menu_or_the_pc_is_not_a_battle() {
     assert_eq!(battles.unwrap_or_default(), Vec::<Value>::new());
     let told = |logs: &Route| logs.0.iter().filter(|log| log.contains("combat")).count();
     assert_eq!(told(&logs), 0);
-    assert!(state.in_battle(now));
+    assert!(state.in_battle(now) && !state.shows_battle(now));
 
     put_team(&mut ram, duel_foes(), &[10]);
     played(&mut state, &ram, &mut now, 4, &mut logs);
     assert_eq!(told(&logs), 1);
     let battles = state.tracker.battles_of("jeu.nds").unwrap();
     assert_eq!(battles.unwrap_or_default().len(), 1);
-    assert!(state.in_battle(now));
+    assert!(state.shows_battle(now));
 
     put32(&mut ram, duel_flag(), 0);
     played(&mut state, &ram, &mut now, 1, &mut logs);

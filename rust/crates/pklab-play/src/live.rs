@@ -685,13 +685,23 @@ impl Live {
         self.room.target().model() == Model::Nintendo3Ds
     }
 
+    fn out_of_battle(&self) -> Result<(), String> {
+        let state = locked(&self.room.state);
+        let now = unix_now();
+        if state.shows_battle(now) {
+            return Err(IN_BATTLE.into());
+        }
+        if state.in_battle(now) {
+            return Err(PC_BUSY.into());
+        }
+        Ok(())
+    }
+
     pub fn heal(&self) -> Result<(), String> {
         if self.on_3ds() {
             return self.room.act_ctr(CtrAct::Heal).map(drop);
         }
-        if locked(&self.room.state).in_battle(unix_now()) {
-            return Err(IN_BATTLE.into());
-        }
+        self.out_of_battle()?;
         if self.room.target().model() == Model::NintendoDs {
             return self
                 .room
@@ -711,9 +721,7 @@ impl Live {
     }
 
     pub fn reorder(&self, wish: &Wish) -> Result<(), String> {
-        if locked(&self.room.state).in_battle(unix_now()) {
-            return Err(IN_BATTLE.into());
-        }
+        self.out_of_battle()?;
         match self.room.target().model() {
             Model::Nintendo3Ds => self.room.reorder_ctr(wish),
             Model::NintendoDs => self.room.reorder_ds(wish),
@@ -753,9 +761,7 @@ impl Live {
     }
 
     pub fn open_pc(&self) -> Result<(), String> {
-        if locked(&self.room.state).in_battle(unix_now()) {
-            return Err(IN_BATTLE.into());
-        }
+        self.out_of_battle()?;
         match self.room.target().model() {
             Model::NintendoDs => self.room.open_pc_ds(),
             Model::Nintendo3Ds => self.room.open_pc_ctr(),
@@ -1026,7 +1032,8 @@ mod tests {
         let shown = glance.output().unwrap();
         let shown: serde_json::Value = serde_json::from_slice(&shown).unwrap();
         assert_eq!(shown["battleType"], serde_json::Value::Null);
-        assert_eq!(live.heal(), Err(IN_BATTLE.into()));
+        assert_eq!(live.heal(), Err(PC_BUSY.into()));
+        assert_eq!(live.open_pc(), Err(PC_BUSY.into()));
         assert_eq!(glance.faint(&lost), 0);
         assert_eq!(first(), stored5(7, 30));
 

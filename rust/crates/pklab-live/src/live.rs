@@ -448,9 +448,12 @@ impl State {
     }
 
     pub fn in_battle(&self, now: f64) -> bool {
-        let shown = self.battle.map(|(_, seen)| seen);
-        let mut signs = [shown, self.flagged].into_iter().flatten();
-        signs.any(|seen| now - seen < IN_BATTLE_FOR)
+        self.shows_battle(now) || self.flagged.is_some_and(|seen| now - seen < IN_BATTLE_FOR)
+    }
+
+    pub fn shows_battle(&self, now: f64) -> bool {
+        self.battle
+            .is_some_and(|(_, seen)| now - seen < IN_BATTLE_FOR)
     }
 
     pub fn gen2(
