@@ -94,7 +94,7 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     let johto = edition == Edition::SoulSilver;
     let allowed = if johto {
         matches!(zone, 6..=539)
-            && !matches!(zone,96|109|173|174|272..=278|343..=357|487)
+            && !matches!(zone,96|109|173|174|265..=278|284..=287|343..=357|487)
             && pointer(v, field + 116).is_some()
             && v.u32(field + 172) == Ok(0)
     } else {
@@ -461,6 +461,9 @@ mod tests {
             (avatar + 16, 1),
             (avatar + 24, 2),
             (party + 4508, 343),
+            (party + 4508, 265),
+            (party + 4508, 271),
+            (party + 4508, 284),
         ] {
             let old = View::new(&ram).u32(addr).unwrap();
             put(&mut ram, addr, value);
