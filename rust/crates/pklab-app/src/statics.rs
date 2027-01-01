@@ -72,6 +72,11 @@ fn translate(paths: &Paths, target: &str) -> Option<Wanted> {
     })
 }
 
+fn dated(path: &Path, modified: SystemTime) -> bool {
+    const PACKED: Duration = Duration::from_secs(366 * 86400 * 11);
+    kind(path).starts_with("image/") && modified > UNIX_EPOCH + PACKED
+}
+
 fn fresh(call: &Call, modified: SystemTime) -> bool {
     let since = call.since.as_deref().filter(|_| !call.none_match);
     let Some(since) = since.and_then(|since| httpdate::parse_http_date(since).ok()) else {
@@ -108,7 +113,8 @@ pub fn answer(paths: &Paths, call: &Call) -> Reply {
     let read = || {
         let info = std::fs::metadata(&wanted.path)?;
         let modified = info.modified()?;
-        if fresh(call, modified) {
+        let dated = dated(&wanted.path, modified);
+        if dated && fresh(call, modified) {
             return Ok(Reply::empty(304));
         }
         let size = info.len();
@@ -121,7 +127,35 @@ pub fn answer(paths: &Paths, call: &Call) -> Reply {
         if call.method == Method::Head {
             reply = reply.header("content-length", size.to_string());
         }
-        Ok::<_, std::io::Error>(reply.header("last-modified", httpdate::fmt_http_date(modified)))
+        if dated {
+            reply = reply.header("last-modified", httpdate::fmt_http_date(modified));
+        }
+        Ok::<_, std::io::Error>(reply.header("cache-control", "no-cache"))
     };
     read().unwrap_or_else(|_| Reply::missing_file())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(seconds: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(seconds)
+    }
+
+    #[test]
+    fn a_packed_date_never_keeps_an_old_file() {
+        let packed = at(315_532_800);
+        let today = at(1_798_761_600);
+        for name in ["pklab.html", "social.js", "social.css", "held_items.json"] {
+            assert!(!dated(Path::new(name), packed), "{name}");
+            assert!(!dated(Path::new(name), today), "{name}");
+        }
+        assert!(!dated(Path::new("held_items.png"), packed));
+        assert!(!dated(
+            Path::new("held_items.png"),
+            at(315_532_800 + 86_400)
+        ));
+        assert!(dated(Path::new("held_items.png"), today));
+    }
 }

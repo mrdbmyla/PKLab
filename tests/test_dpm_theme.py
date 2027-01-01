@@ -19,8 +19,8 @@ class DpmTheme(unittest.TestCase):
             self.assertIsNone(re.search(r"Space Grotesk|IBM Plex Mono|Barlow Condensed", text))
 
     def test_theme_is_loaded_after_every_other_style(self):
-        link = self.html.index('href="/data/dpm.css"')
-        self.assertGreater(link, self.html.index('href="/data/social.css"'))
+        link = self.html.index('href="/data/dpm.css?v=2"')
+        self.assertGreater(link, self.html.index('href="/data/social.css?v=2"'))
         self.assertGreater(link, self.html[:self.html.index("<body>")].rindex("</style>"))
 
     def test_theme_files_are_shipped(self):
