@@ -155,6 +155,7 @@ impl Emulator for Fake {
 
 fn walker(build: &Build) -> u32 {
     match build.player {
+        Player::Gen6 { point, .. } => point,
         Player::Gen7 { point } => WALKER + point,
     }
 }
@@ -196,6 +197,11 @@ fn free(title: u64, mode: Reply) -> Fake {
     }
     fake.byte(game.party - LIST_BACK + 24, 2);
     match build.player {
+        Player::Gen6 { owner, .. } => {
+            fake.set(ROOT + 0x48, FIELD);
+            fake.set(FIELD + owner, OWNER);
+            fake.set(OWNER + 0x14, ROOT);
+        }
         Player::Gen7 { .. } => {
             fake.set(ROOT + 0x24, FIELD);
             fake.set(FIELD + 0xCC, OWNER);
@@ -221,7 +227,7 @@ fn launch_in(fake: &mut Fake, title: u64) -> Result<(), &'static str> {
 
 #[test]
 fn every_game_has_its_own_code_in_the_empty_end_of_the_text() {
-    assert_eq!(titles().count(), 4);
+    assert_eq!(titles().count(), 5);
     for title in titles() {
         let (build, game) = Build::of(title).unwrap();
         let end = build.room + build.image.len() as u32;
@@ -278,6 +284,9 @@ fn anything_unexpected_closes_the_pc() {
         ];
         wrong.extend(build.signs.iter().map(|(at, words)| (*at, !words[0])));
         wrong.extend(match build.player {
+            Player::Gen6 { owner, .. } => {
+                vec![(ROOT + 0x48, 0), (FIELD + owner, 0), (OWNER + 0x14, FIELD)]
+            }
             Player::Gen7 { .. } => vec![(ROOT + 0x24, 0), (FIELD + 0xCC, 0), (OWNER + 0xC, 0)],
         });
         for (at, value) in wrong {

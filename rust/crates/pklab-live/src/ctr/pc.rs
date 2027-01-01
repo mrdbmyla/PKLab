@@ -14,6 +14,7 @@ const STILL: usize = 4;
 const WAIT: usize = 8;
 
 enum Player {
+    Gen6 { owner: u32, point: u32 },
     Gen7 { point: u32 },
 }
 
@@ -30,7 +31,7 @@ struct Build {
     signs: &'static [(u32, [u32; 4])],
 }
 
-const BUILDS: [Build; 3] = [
+const BUILDS: [Build; 4] = [
     Build {
         keys: ["POKEMON US", "POKEMON US"],
         root: 0x006A_3984,
@@ -168,6 +169,74 @@ const BUILDS: [Build; 3] = [
             ),
         ],
     },
+    Build {
+        keys: ["POKEMON Y", "POKEMON Y"],
+        root: 0x005E_9E90,
+        manager: 0x18,
+        hook: 0x0010_8B08,
+        room: 0x0053_BF00,
+        image: include_bytes!("pc/x.bin"),
+        event: 0x0059_8F94,
+        player: Player::Gen6 {
+            owner: 0xF0,
+            point: 0x08C6_7190,
+        },
+        closed: &[],
+        signs: &[
+            (
+                0x0010_8B08,
+                [0xE1A0_0004, 0xE320_F000, 0xEB00_1610, 0xE350_0000],
+            ),
+            (
+                0x0012_B27C,
+                [0xE3A0_0008, 0xE1A0_0000, 0xE92D_4010, 0xE59F_403C],
+            ),
+            (
+                0x0012_2920,
+                [0xE92D_4070, 0xE1A0_5000, 0xE591_0000, 0xE1A0_4001],
+            ),
+            (
+                0x003B_32D8,
+                [0xE92D_4010, 0xE1A0_4001, 0xEBF5_586C, 0xE3A0_1000],
+            ),
+            (
+                0x0010_8CF0,
+                [0xE590_2000, 0xE581_2004, 0xE580_1000, 0xE12F_FF1E],
+            ),
+            (
+                0x003B_2A00,
+                [0xE92D_41F0, 0xE1A0_4000, 0xE1A0_5002, 0xE1A0_6001],
+            ),
+            (
+                0x0059_8FA4,
+                [0x003B_3004, 0x003B_2FD4, 0x0000_0000, 0x0057_E68C],
+            ),
+            (
+                0x003B_3004,
+                [0xE92D_4070, 0xE1A0_4000, 0xE590_004C, 0xE1A0_5001],
+            ),
+            (
+                0x003B_2A5C,
+                [0xE92D_41F0, 0xE3A0_6001, 0xE3A0_7000, 0xED2D_8B02],
+            ),
+            (
+                0x003B_2AB4,
+                [0xE5D4_0024, 0xE3A0_1030, 0xE350_0000, 0x0A00_00D3],
+            ),
+            (
+                0x003B_274C,
+                [0xE594_1020, 0xE1A0_0005, 0xE8BD_4070, 0xEAFE_750F],
+            ),
+            (
+                0x0034_FB9C,
+                [0xE92D_4070, 0xE1A0_4000, 0xE28F_0038, 0xE1A0_5001],
+            ),
+            (
+                0x0014_EB04,
+                [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x005E_9E90],
+            ),
+        ],
+    },
 ];
 
 #[derive(Debug, PartialEq, Eq)]
@@ -215,6 +284,11 @@ impl Build {
             return None;
         }
         let at = match self.player {
+            Player::Gen6 { owner, point } => {
+                let field = pointer(memory, root + 0x48)?;
+                let owner = pointer(memory, field + owner)?;
+                (word(memory, owner + 0x14) == root).then_some(point)?
+            }
             Player::Gen7 { point } => {
                 let field = pointer(memory, root + 0x24)?;
                 let walker = pointer(memory, field + 0xCC)?;
