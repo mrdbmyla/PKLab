@@ -15,7 +15,7 @@ memory = subprocess.check_output(["/usr/sbin/sysctl", "hw.memsize"], text=True).
 wanted = int(sys.argv[1]) << 20 if len(sys.argv) > 1 else 0
 head, pages, available = read()
 before = available
-for _ in range(20):
+for _ in range(8):
     if available >= wanted:
         break
     time.sleep(15)

@@ -53,12 +53,12 @@ test_program() {
 explain_crash() {
   local report=""
   for _ in $(seq 15); do
-    report=$(ls -t "$HOME/Library/Logs/DiagnosticReports/"PKLab*.ips 2>/dev/null | head -1)
+    report=$(ls -t "$HOME/Library/Logs/DiagnosticReports/"PKLab*.ips 2>/dev/null | head -1 || true)
     [ -z "$report" ] || break
     sleep 2
   done
   [ -n "$report" ] || return 0
-  python3 - "$report" <<'PY'
+  python3 - "$report" <<'PY' || true
 import json, sys
 text = open(sys.argv[1], errors="replace").read().split("\n", 1)[1]
 report = json.loads(text)

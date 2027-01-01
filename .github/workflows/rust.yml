@@ -100,8 +100,18 @@ jobs:
           sudo memory_pressure -S -l critical -s 20 >/dev/null &
           sleep 30
           sudo pkill memory_pressure || true
-          python3 ci/mac-memory.py 4000
-          bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-app --test coop -- --exact ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return --test-threads=1 | tee "$RUNNER_TEMP/hunt.log"
+          for attempt in 1 2 3 4 5; do
+            python3 ci/mac-memory.py 3850
+            result=0
+            bash ci/mac-cargo.sh test --locked --no-fail-fast -p pklab-app --test coop -- --exact ctr::a_3ds_soul_link_lives_through_a_hunt_and_a_return --test-threads=1 >"$RUNNER_TEMP/hunt.log" 2>&1 || result=$?
+            if [ "$result" -ne 0 ] && [ "$attempt" -lt 5 ] && grep -Fq 'Pas assez de mémoire' "$RUNNER_TEMP/hunt.log"; then
+              echo "::notice::This runner was short of memory, attempt $attempt"
+              continue
+            fi
+            cat "$RUNNER_TEMP/hunt.log"
+            [ "$result" -eq 0 ] || exit "$result"
+            break
+          done
           grep -F '1 passed; 0 failed' "$RUNNER_TEMP/hunt.log"
         shell: bash
       - name: Run every other workspace test
@@ -258,6 +268,7 @@ jobs:
           bash packaging/moltenvk.sh prouver "$GITHUB_WORKSPACE/received/PKLab-macos-INCOMPLET.zip" 2>&1 | tee "$log" || result=$?
           verdict="$(grep '^RENDU : ' "$log" | tail -1 || true)"
           [ -z "$verdict" ] || echo "::notice::Intel, ${verdict//%/%25}"
+          grep '^ARRET : ' "$log" | awk '{out = out $0 "%0A"} END {if (out) print "::notice::" out}' || true
           if [ "$result" -ne 0 ]; then
             tail -15 "$log" | while IFS= read -r line; do echo "::error::${line//%/%25}"; done
           fi

@@ -593,7 +593,7 @@ mod canvas {
                 };
             eprintln!("PKLab: geometry {label} parent={origin:?}/{size:?} game={pos:?}/{game:?} children={children} visible={visible} minimized={minimized} activity={} keyboard={keyboard} ok={ok}",self.activity.is_some());
             self.geometry = (phase < 7).then(|| {
-                let pause = Duration::from_secs(if phase < 5 { 1 } else { 3 });
+                let pause = Duration::from_secs(if phase < 3 { 1 } else { 4 });
                 (phase + 1, Instant::now() + pause, original)
             });
             match phase {
