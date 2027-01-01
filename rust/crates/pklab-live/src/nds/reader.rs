@@ -361,7 +361,7 @@ impl Reader {
                 foes.extend(self.second_team(view, at));
             }
         }
-        let in_battle = !foes.is_empty();
+        let in_battle = fighting.unwrap_or(!foes.is_empty());
         match foes_at.filter(|_| !foes.is_empty()) {
             None => self.leave_battle(),
             Some(_) if self.game.gen == 4 => self.follow_live4(view, &mut foes, &mut party, now),

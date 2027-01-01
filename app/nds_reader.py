@@ -603,7 +603,8 @@ class NdsReader:
             opponents = self.read_party(enemy) or []
             if self.gen == 4 and len(opponents) == 1:
                 opponents += self._second_wild4(enemy)
-        in_battle = bool(opponents)
+        if in_battle is None:
+            in_battle = bool(opponents)
         if opponents and self.gen == 5:
             self._apply_live_hp5(enemy, opponents, party_addr, party)
             slot_count = self._mark_active5(party_addr, enemy, opponents)

@@ -815,7 +815,7 @@ mod tests {
     use pklab_live::ctr::Memory;
     use pklab_live::live::{Odds, Place, Throw};
     use pklab_live::maps::SharedBundle;
-    use pklab_save::pk::pk6_encrypt;
+    use pklab_save::pk::{pk45_pack, pk6_encrypt, Unpacked};
 
     const BASE: u32 = 0x0800_0000;
     const PARTY: u32 = 0x08CE_1CE8;
@@ -895,8 +895,12 @@ mod tests {
     }
 
     fn started(ram: Vec<(u32, Vec<u8>)>) -> Game {
+        started_as(Model::Nintendo3Ds, ram)
+    }
+
+    fn started_as(model: Model, ram: Vec<(u32, Vec<u8>)>) -> Game {
         let build = move || Ok(Box::new(Toy(ram.clone())) as Box<dyn Core>);
-        let cartridge = Cartridge::with_core(Model::Nintendo3Ds, build);
+        let cartridge = Cartridge::with_core(model, build);
         Game::start(&cartridge, None).unwrap()
     }
 
@@ -951,6 +955,87 @@ mod tests {
         game_writes(link, event, &[0, 0x3D, 0x80, 8]);
         assert_eq!(faint_in(link, &ids(&[7])), Some(ids(&[])));
         assert_eq!(hp(), stats(7, 40));
+    }
+
+    fn stored5(pid: u32, hp: u8) -> Vec<u8> {
+        let mut pk = Unpacked {
+            head: [pid.to_le_bytes(), [0; 4]].concat(),
+            parts: std::array::from_fn(|_| vec![0; 32]),
+            tail: vec![0; 84],
+        };
+        pk.parts[0][0] = 25;
+        (pk.tail[4], pk.tail[6], pk.tail[8]) = (50, hp, 40);
+        pk45_pack(&pk).unwrap()
+    }
+
+    #[test]
+    fn nothing_is_written_while_a_ds_battle_is_only_announced() {
+        let game = nds::Game::of("POKEMON W").unwrap();
+        let nds::Battle::Fixed {
+            flag: Some(flag), ..
+        } = game.battle
+        else {
+            panic!("5G");
+        };
+        let mut ram = vec![0; nds::SIZE];
+        let mut put = |at: u32, data: &[u8]| {
+            let at = (at - nds::BASE) as usize;
+            ram[at..at + data.len()].copy_from_slice(data);
+        };
+        let (field, system) = (nds::BASE + 0x29_0000, nds::BASE + 0x29_1000);
+        for (at, word) in [
+            (field + 4, system),
+            (field + 8, system + 0x200),
+            (system + 0x14, field),
+            (system + 0x1C, system + 0x200),
+            (system + 0x20, field),
+            (game.root - 4, 2),
+            (flag, 1),
+        ] {
+            put(at, &word.to_le_bytes());
+        }
+        put(0x023F_FE00, b"POKEMON W");
+        put(game.root, &stored5(7, 30));
+        put(game.root + game.slot, &stored5(8, 30));
+        let toy = started_as(Model::NintendoDs, vec![(nds::BASE, ram)]);
+        let link = toy.link();
+        let lost: BTreeSet<String> = ["p7".to_owned()].into();
+        let first = || link.read(game.root, 220).unwrap();
+
+        assert_eq!(faint_in(link, &lost), None);
+        assert_eq!(first(), stored5(7, 30));
+
+        let folder = tempfile::tempdir().unwrap();
+        let live = Live::start(
+            link,
+            State::new(pklab_live::tracker::Tracker::new(folder.path())),
+            Box::new(Silent),
+            Setup::default(),
+            &folder.path().join("multi_exp.json"),
+        )
+        .unwrap();
+        let glance = live.glance();
+        let until = |done: &dyn Fn() -> bool| {
+            let end = Instant::now() + Duration::from_secs(10);
+            while !done() {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        until(&|| glance.output().is_some());
+        let shown = glance.output().unwrap();
+        let shown: serde_json::Value = serde_json::from_slice(&shown).unwrap();
+        assert_eq!(shown["battleType"], serde_json::Value::Null);
+        assert_eq!(live.heal(), Err(IN_BATTLE.into()));
+        assert_eq!(glance.faint(&lost), 0);
+        assert_eq!(first(), stored5(7, 30));
+
+        game_writes(link, flag, &[0]);
+        until(&|| !glance.in_battle());
+        assert_eq!(live.heal(), Ok(()));
+        assert_eq!(first(), stored5(7, 40));
+        assert_eq!(glance.faint(&lost), 1);
+        assert_eq!(first(), stored5(7, 0));
     }
 
     struct Silent;

@@ -6853,9 +6853,10 @@ class State:
         party_addr, party, opponents, in_battle = snap
         self.nds_party_addr = party_addr
 
-        if in_battle != self.nds_in_battle:
-            self.nds_in_battle = in_battle
-            self.log("[NDS] début de combat" if in_battle else "[NDS] fin de combat")
+        fighting = bool(opponents)
+        if fighting != self.nds_in_battle:
+            self.nds_in_battle = fighting
+            self.log("[NDS] début de combat" if fighting else "[NDS] fin de combat")
 
         player_entries = []
         for slot, mon in enumerate(party):

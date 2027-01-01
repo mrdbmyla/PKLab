@@ -71,8 +71,9 @@ impl Watch {
         };
         self.lost = None;
         self.party = Some(snapshot.party_at);
-        if snapshot.in_battle != self.fighting {
-            self.fighting = snapshot.in_battle;
+        let fighting = !snapshot.foes.is_empty();
+        if fighting != self.fighting {
+            self.fighting = fighting;
             host.log(if self.fighting {
                 "[NDS] début de combat"
             } else {
