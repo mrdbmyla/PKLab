@@ -359,6 +359,15 @@ def _make_shiny_ctr(src, out, value, azahar_dir, used_tids):
     import randomizer_gen6 as R6
     import rom_finder
     ips, p = ctr_patch(ctr_rom.exefs_code(src), value)
+    try:
+        with open(os.path.join(src + ".exefsdir", "code.ips"), "rb") as f:
+            old = f.read()
+    except FileNotFoundError:
+        pass
+    else:
+        if not old.startswith(b"PATCH") or not old.endswith(b"EOF"):
+            raise ValueError("Correctif code.ips existant invalide")
+        ips = old[:-3] + ips[5:]
     tid = R6.pick_tid(rom_finder.base_tid(R6.read_tid(src)), azahar_dir, set(used_tids))
     R6.copy_with_tid(src, out, tid)
     folder = out + ".exefsdir"
