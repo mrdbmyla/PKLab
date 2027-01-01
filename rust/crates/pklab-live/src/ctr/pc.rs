@@ -238,7 +238,7 @@ const BUILDS: [Build; 5] = [
         ],
     },
     Build {
-        keys: ["POKEMON OR", "POKEMON OR"],
+        keys: ["POKEMON OR", "POKEMON AS"],
         root: 0x0062_F7C4,
         manager: 0x18,
         hook: 0x0010_8AC8,

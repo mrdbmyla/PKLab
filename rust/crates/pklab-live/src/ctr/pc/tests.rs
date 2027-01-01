@@ -227,7 +227,7 @@ fn launch_in(fake: &mut Fake, title: u64) -> Result<(), &'static str> {
 
 #[test]
 fn every_game_has_its_own_code_in_the_empty_end_of_the_text() {
-    assert_eq!(titles().count(), 7);
+    assert_eq!(titles().count(), 8);
     for title in titles() {
         let (build, game) = Build::of(title).unwrap();
         let end = build.room + build.image.len() as u32;
@@ -311,6 +311,7 @@ fn festival_plaza_and_the_open_sky_are_refused() {
         ("POKEMON S", 281..=282),
         ("POKEMON M", 281..=282),
         ("POKEMON OR", 535..=535),
+        ("POKEMON AS", 535..=535),
     ] {
         let game = Game::of(key).unwrap();
         for zone in zones.chain([u16::MAX]) {
