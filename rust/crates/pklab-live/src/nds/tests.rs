@@ -218,6 +218,18 @@ fn seen4(reader: &mut Reader, ram: &[u8], now: f64) -> [Vec<(u32, bool)>; 2] {
 }
 
 #[test]
+fn a_menu_or_the_pc_is_not_a_battle() {
+    let (ram, mut reader) = duel4(1, &[10], &[]);
+    let seen = |reader: &mut Reader, ram: &[u8]| {
+        let snapshot = reader.snapshot(ram, &mut || unreachable!(), 10.0);
+        snapshot.unwrap().in_battle
+    };
+    assert!(seen(&mut reader, &ram));
+    let (ram, mut reader) = duel4(1, &[], &[]);
+    assert!(!seen(&mut reader, &ram));
+}
+
+#[test]
 fn a_second_trainer_brings_a_second_team() {
     for (kind, both) in [(0x13, true), (0x4B, true), (0x4A, true), (0x03, false)] {
         let (mut ram, mut reader) = duel4(kind, &[10, 11], &[20, 21]);

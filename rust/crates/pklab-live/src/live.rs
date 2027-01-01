@@ -609,7 +609,7 @@ impl State {
         let (game, at, foes) = (reader.game, snapshot.party_at, snapshot.foes);
         let nobody = snapshot.party.is_empty();
         let players = players(snapshot.party, settings);
-        let fighting = snapshot.in_battle && !foes.is_empty();
+        let fighting = snapshot.in_battle;
         let alone = matches!(foes.as_slice(), [foe] if foe.active && foe.announced.is_none());
         let battle = fighting.then(|| {
             if reader.is_wild(ram, &foes, at).unwrap_or(alone) {
