@@ -6,6 +6,7 @@ mod dialogue;
 pub mod maps;
 mod memory;
 mod order;
+pub mod pc;
 mod reader;
 #[cfg(test)]
 mod tests;
