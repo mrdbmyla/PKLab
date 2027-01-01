@@ -122,6 +122,7 @@ const SILVER: Old = Old {
     ..GOLD
 };
 const FLAGS: u32 = 0xD572;
+const FEET: u32 = 0xD682;
 const SCRIPT: usize = 0xBC1A9;
 const QUEUED: [u8; 4] = [1, 0x2F, 0xA9, 0x41];
 
@@ -133,7 +134,14 @@ fn old_game(game: &Old) -> Fake {
     let ([q, r], [b, _], [a, _]) = (word(queue), word(queue + 1), word(queue + 2));
     let ([m, n], [s, t], [u, v]) = (word(status), word(status + 6), word(status + 5));
     let ([l, k], [f, g]) = (word(game.link), word(FLAGS));
-    let codes: [(usize, &[u8]); 9] = [
+    let [w, x] = word(FEET);
+    let codes: [(usize, &[u8]); 10] = [
+        (
+            0x3ECF,
+            &[
+                0xFA, w, x, 0xFE, 4, 0x28, 18, 0xFE, 8, 0x28, 14, 0xFA, f, g, 0xCB, 0x57, 0x20,
+            ],
+        ),
         (
             0x97C50,
             &[
@@ -224,6 +232,10 @@ fn the_old_games_refuse_when_busy_and_write_nothing() {
         (status + 6, 0xFF, PC_BUSY),
         (status + 42, 1, PC_BUSY),
         (FLAGS, 4, PC_CHALLENGE),
+        (FEET, 1, PC_BUSY),
+        (FEET, 2, PC_BUSY),
+        (FEET, 4, PC_BUSY),
+        (FEET, 8, PC_BUSY),
         (CRYSTAL.party, 0, PC_NO_TEAM),
     ] {
         let mut fake = old_game(&CRYSTAL);
@@ -269,6 +281,8 @@ fn a_queued_pc_never_opens_late_in_the_old_games() {
 fn an_unknown_or_doubtful_old_rom_has_no_pc() {
     for (at, code) in [
         (0x97C50, &[0; 1][..]),
+        (0x3ECF, &[0]),
+        (0x3EDB, &[0x73]),
         (0x97C32, &[0x10]),
         (0x1559A, &[0]),
         (SCRIPT, &[0]),
@@ -326,6 +340,11 @@ const CONTEXT: u32 = 0x0300_0E40;
 const SECOND: u32 = 0x0202_0000;
 const PALETTE: u32 = 0x0202_E000;
 const STORY: u32 = 0x0203_ADFA;
+const AVATAR: u32 = 0x0203_7590;
+const FEET_CODE: usize = 0x8_BCD0;
+const FIRST: u32 = 0x0201_0000;
+const KANTO_FIRST: u32 = 0x0202_6000;
+const RUBY_FIRST: u32 = 0x0202_5734;
 const SETUP: usize = 0x304;
 const SHOW: usize = 0x400;
 const COMMANDS: u32 = 0x081D_B39C;
@@ -368,6 +387,16 @@ fn new_rom(game: &New) -> Fake {
             0xC9, 0, 0x89, 0x18, 0, 0x20, 8, 0x81, 0x48, 0x81, 0, 0, 0, 0, 1, 0xBC, 0, 0x47,
         ],
     );
+    fake.burn(
+        FEET_CODE,
+        &[2, 0x49, 9, 0x78, 1, 0x40, 8, 0x1C, 0x70, 0x47, 0, 0],
+    );
+    for (at, load) in [(12, 0), (24, 0x78), (36, 0x79)] {
+        fake.burn32(FEET_CODE + at, AVATAR);
+        if load != 0 {
+            fake.burn(FEET_CODE + at - 8, &[1, 0x48, 0, load, 0x70, 0x47, 0, 0]);
+        }
+    }
     fake.call(SHOW + 6, 0x2A0);
     fake.call(SHOW + 0x1E, 0x200);
     if game.kanto {
@@ -397,11 +426,16 @@ fn new_rom(game: &New) -> Fake {
 }
 
 fn new_game(game: &New, mut fake: Fake) -> (Fake, gen3::Reader) {
-    fake.put32(0x0300_5D8C, 0x0201_0000);
+    fake.put32(0x0300_5D8C, FIRST);
+    if game.kanto {
+        fake.put32(0x0300_5308, KANTO_FIRST);
+        fake.put(KANTO_FIRST, &[13, 0, 32, 0, 3, 19]);
+    }
     fake.put32(0x0300_5D90, SECOND);
     fake.put32(MAIN, 0x0800_1235);
     fake.put32(MAIN + 4, 0x0800_2345);
     fake.put(STATUS, &[2]);
+    fake.put(AVATAR, &[0x21]);
     fake.put(game.count, &[1]);
     fake.put(game.party, &new_mon());
     let mut reader = gen3::Reader::default();
@@ -455,6 +489,21 @@ fn gen3_refuses_when_busy_and_writes_nothing() {
         (&FIRE_RED, STORY, 2, PC_BUSY),
         (&FIRE_RED, STORY, 3, PC_BUSY),
         (&RUBY, LOCK, 1, PC_BUSY),
+        (&EMERALD, AVATAR, 0x22, PC_BUSY),
+        (&EMERALD, AVATAR, 0x24, PC_BUSY),
+        (&RUBY, AVATAR, 0x28, PC_BUSY),
+        (&RUBY, AVATAR, 0x30, PC_BUSY),
+        (&EMERALD, AVATAR, 0x61, PC_BUSY),
+        (&EMERALD, AVATAR, 0, PC_BUSY),
+        (&EMERALD, FIRST + 0x1381, 0x10, PC_CHALLENGE),
+        (&RUBY, RUBY_FIRST + 0x1325, 0x10, PC_CHALLENGE),
+        (&EMERALD, FIRST + 4, 25, PC_CHALLENGE),
+        (&EMERALD, FIRST + 4, 26, PC_CHALLENGE),
+        (&RUBY, RUBY_FIRST + 4, 26, PC_CHALLENGE),
+        (&FIRE_RED, KANTO_FIRST + 4, 0, PC_CHALLENGE),
+        (&FIRE_RED, KANTO_FIRST + 0xFE0, 1, PC_CHALLENGE),
+        (&LEAF_GREEN, KANTO_FIRST + 0xFE0, 1, PC_CHALLENGE),
+        (&EMERALD, 0x0300_5D8F, 0, PC_BUSY),
     ] {
         let (mut fake, mut reader) = new_game(game, new_rom(game));
         fake.put(at, &[value]);
@@ -475,6 +524,8 @@ fn an_unknown_or_doubtful_gen3_rom_has_no_pc() {
     };
     for (at, code) in [
         (SETUP, vec![0; 4]),
+        (FEET_CODE, vec![0; 4]),
+        (FEET_CODE + 24, vec![0; 4]),
         (SHOW, vec![0; 4]),
         (SHOW + 0x1E, vec![0; 4]),
         (SETUP + 0x24, vec![0; 4]),

@@ -805,7 +805,14 @@ fn the_page_changes_the_order_of_the_team() {
 
 fn burn_pc(path: &str) {
     let mut rom = fs::read(path).unwrap();
-    let codes: [(usize, &[u8]); 10] = [
+    let codes: [(usize, &[u8]); 11] = [
+        (
+            0x5200,
+            &[
+                0xFA, 0x5D, 0xD9, 0xFE, 4, 0x28, 18, 0xFE, 8, 0x28, 14, 0xFA, 0x4D, 0xD8, 0xCB,
+                0x57, 0x20,
+            ],
+        ),
         (
             0x5000,
             &[

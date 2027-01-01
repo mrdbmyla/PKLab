@@ -50,6 +50,7 @@ pub(super) struct Config {
     pub enemy_from_party: Option<i32>,
     pub money: u32,
     pub repel: u32,
+    pub safari: (u32, u8),
     pub items: Pocket,
     pub balls: Pocket,
     pub count_from_party: i32,
@@ -72,6 +73,7 @@ const KANTO: Config = Config {
     enemy_from_party: Some(-0x258),
     money: 0x290,
     repel: 0x1040,
+    safari: (0xFE0, 1),
     items: Pocket {
         at: 0x310,
         slots: 42,
@@ -100,6 +102,7 @@ const HOENN: Config = Config {
     enemy_from_party: Some(0x260),
     money: 0x490,
     repel: 0x1382,
+    safari: (0x1325, 1 << 4),
     items: Pocket {
         at: 0x560,
         slots: 20,
@@ -130,6 +133,7 @@ static CONFIGS: [Config; 5] = [
         enemy_from_party: None,
         money: 0x490,
         repel: 0x13DE,
+        safari: (0x1381, 1 << 4),
         items: Pocket {
             at: 0x560,
             slots: 30,
