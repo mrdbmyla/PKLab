@@ -28,6 +28,7 @@ pub fn finalize(raw: &RawMon) -> Mon {
         trainer: raw.trainer.map(|trainer| (trainer, 0)),
         original_trainer: raw.original_trainer,
         egg: raw.egg,
+        item: raw.item.into(),
         ..Mon::default()
     }
 }

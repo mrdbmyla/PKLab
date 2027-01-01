@@ -1,4 +1,4 @@
-use crate::data::{exp_for_level, level_for_exp, ItemPockets, SpeciesTable, GROWTH};
+use crate::data::{exp_for_level, is_known_item, level_for_exp, ItemPockets, SpeciesTable, GROWTH};
 use crate::error::Result;
 use crate::family::{dex_max, Family};
 use crate::gen2;
@@ -16,11 +16,6 @@ pub fn move_max(gen: u8, family: Family) -> u16 {
         _ if family == Family::Sm => 719,
         _ => 728,
     }
-}
-
-fn is_held_z(family: Family, item: u16) -> bool {
-    matches!(item, 776..=794 | 798..=806 | 836)
-        || (family != Family::Sm && (921..927).contains(&item))
 }
 
 pub fn unknown_species() -> crate::error::Error {
@@ -61,9 +56,7 @@ fn mon_warnings(
         out.push("attaque inconnue dans ce jeu".into());
     }
     if let Some(pockets) = pockets.filter(|_| mon.item != 0) {
-        let known =
-            pockets.contains_key(&u32::from(mon.item)) || (gen == 7 && is_held_z(family, mon.item));
-        if !known {
+        if !is_known_item(family, pockets, mon.item) {
             out.push("objet tenu inconnu dans ce jeu".into());
         }
     }

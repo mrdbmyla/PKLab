@@ -28,6 +28,7 @@ pub struct RawMon {
     pub pp: [u8; 4],
     pub status: u32,
     pub egg: bool,
+    pub item: u16,
 }
 
 impl RawMon {
@@ -134,7 +135,7 @@ pub(super) fn decode(console: &mut dyn Console, at: u32) -> Option<RawMon> {
     if raw.checksum() != console.load16(at.wrapping_add(0x1C)) {
         return None;
     }
-    let [internal, ..] = raw.growth;
+    let [internal, item, ..] = raw.growth;
     let species = gen3_national(internal)?;
     let [m1, m2, m3, m4, ..] = raw.attacks;
     let [_, _, low, high, ..] = raw.misc;
@@ -176,6 +177,7 @@ pub(super) fn decode(console: &mut dyn Console, at: u32) -> Option<RawMon> {
         pp: raw.pp(),
         status: console.load32(at.wrapping_add(0x50)),
         egg: genes & (1 << 30) != 0,
+        item,
     })
 }
 

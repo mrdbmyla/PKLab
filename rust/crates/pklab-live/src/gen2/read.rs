@@ -108,8 +108,8 @@ pub(super) fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
     }
     let fighter: Option<[u8; 14]> = in_battle(ram, layout).then(|| ram.bytes(layout.battle_mon));
     let mut fighter = fighter.map(|raw| {
-        let [species, _, _, _, _, _, dv_a, dv_b, _, _, _, _, _, level] = raw;
-        (species, level, dv_a, dv_b)
+        let [species, item, _, _, _, _, dv_a, dv_b, _, _, _, _, _, level] = raw;
+        ((species, level, dv_a, dv_b), item)
     });
     let mut out = vec![];
     for slot in 0..u32::from(ram.u8(count_at)) {
@@ -127,9 +127,9 @@ pub(super) fn read_party(ram: &mut Ram, layout: &Layout) -> Vec<RawMon> {
             mon.attack_defence,
             mon.speed_special,
         );
-        if fighter == Some(seen) {
+        if let Some((_, item)) = fighter.take_if(|(known, _)| *known == seen) {
             mon.stages = read_stages(ram, layout.stages);
-            fighter = None;
+            mon.item = item;
         }
         out.push(mon);
     }

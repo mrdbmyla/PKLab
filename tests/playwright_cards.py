@@ -1,3 +1,4 @@
+import json
 import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -31,13 +32,35 @@ SCENES = {
     "double": dict(battleType="trainer", mons=FOES, foeBench=[], foeUnseen=4, playerMons=[{**m, "active": i < 2} for i, m in enumerate(PARTY)]),
     "repos": dict(battleType=None, mons=[], foeBench=[], foeUnseen=0, playerMons=[{**m, "active": False} for m in PARTY]),
 }
+
+
+def longest_items(lang, count=6):
+    data = Path(__file__).resolve().parents[1] / "data"
+    names = {n for f in data.glob("fiche/vg_*.json") for n in json.loads(f.read_text("utf-8"))["items"].values()}
+    if lang != "fr":
+        text = (data / f"i18n_{lang}.js").read_text("utf-8")
+        known = json.loads(text[text.index("{"):text.rindex("}") + 1])["exact"]
+        return sorted(names, key=lambda n: (len(known[n]), n))[-count:]
+    return sorted(names, key=lambda n: (len(n), n))[-count:]
+
+
+def holding(mons, names):
+    return [m and {**m, "item": {"id": 1, "name": n}} for m, n in zip(mons, names * 2)]
+
+
+OUTSIDE = """() => [...document.querySelectorAll('.tb-card .tb-it, .tb-sheet .tb-it')].filter(e => e.offsetWidth).flatMap(e => {
+    const r = e.getBoundingClientRect(), box = e.closest('.tb-card, .tb-sheet'), b = box.getBoundingClientRect();
+    const near = [...box.querySelectorAll('.type-badge, .tb-n, .tb-lv, .tb-pv, .tb-more, .tb-hp, .tb-k')].filter(o => o.offsetWidth).map(o => o.getBoundingClientRect());
+    const over = near.some(o => Math.min(o.right, r.right) - Math.max(o.left, r.left) > 1 && Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top) > 1);
+    return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom || over ? [e.textContent + (over ? ' chevauche' : ' sort')] : [];
+})"""
 CHECK = """ratio => {
     const bad = [], R = e => e.getBoundingClientRect(), ph = R(document.getElementById('gameViewPlaceholder'));
     const a = R(document.getElementById('teamMe')), b = document.getElementById('teamFoe'), right = b.hidden ? ph.right : R(b).left;
     for (const band of document.querySelectorAll('.tb-band:not([hidden])')) {
         const z = R(band);
         for (const e of band.querySelectorAll('.tb-card, .tb-sheet')) { const r = R(e); if (r.width && (r.left < z.left - 1 || r.right > z.right + 1 || r.top < z.top || r.bottom > z.bottom + 1)) bad.push('dehors ' + e.className + ' ' + Math.round(r.bottom - z.bottom)); }
-        for (const e of band.querySelectorAll('.tb-n, .tb-r, .type-badge, .tb-types, .tb-more, .section-title, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
+        for (const e of band.querySelectorAll('.tb-n, .tb-r, .type-badge, .tb-types, .tb-it, .tb-it > span, .tb-more, .section-title, .tb-two b, .tb-st b, .tb-sheet h3 span')) if (e.scrollWidth > e.clientWidth + 1 && e.clientWidth) bad.push('coupe ' + e.textContent);
         const s = band.querySelector('.tb-sheet'); if (s) { const k = R(s).width / s.offsetWidth; if (13 * k < 9) bad.push('petit ' + (13 * k).toFixed(1)); }
     }
     if (document.scrollingElement.scrollHeight > innerHeight || document.scrollingElement.scrollWidth > innerWidth) bad.push('page');
@@ -178,6 +201,64 @@ class Cards(unittest.TestCase):
         page.wait_for_function("document.getElementById('teamMe').hidden")
         page.wait_for_timeout(300)
         self.assertEqual(self.sent[-1]["band"], 0)
+
+    def hold(self, page, **scene):
+        self.state.update(scene)
+        count = sum(bool(m.get("item")) for key in ("playerMons", "mons", "foeBench") for m in self.state[key])
+        page.wait_for_function("n => document.querySelectorAll('.tb-card .tb-it').length === n", arg=count)
+        page.wait_for_timeout(250)
+
+    def test_the_longest_held_items_fit_everywhere(self):
+        for lang in ("fr", "en", "es"):
+            names = longest_items(lang)
+            for size in SIZES:
+                for scene, ratio in (("sauvage", "ds"), ("dresseur", "gba"), ("double", "3ds"), ("double", "gba"), ("repos", "gb")):
+                    with self.subTest(lang=lang, size=size, scene=scene, game=ratio):
+                        page = self.open(size, scene, RATIOS[ratio], lang=lang)
+                        already = any(w.startswith("petit") for w in page.evaluate(CHECK, RATIOS[ratio]))
+                        self.hold(page, playerMons=holding(self.state["playerMons"], names), mons=holding(self.state["mons"], names[::-1]),
+                                  foeBench=holding(self.state["foeBench"], names))
+                        page.screenshot(path=str(OUT / f"objets_{lang}_{scene}_{ratio}_{size[0]}x{size[1]}.png"))
+                        self.assertEqual([w for w in page.evaluate(CHECK, RATIOS[ratio]) if not (already and w.startswith("petit"))], [])
+                        self.assertEqual(page.evaluate(OUTSIDE), [])
+                        self.assertEqual(self.errors, [])
+                        page.close()
+
+    def test_held_item_is_named_explained_and_translated(self):
+        for lang, label, name in (("fr", "Objet tenu : Restes", "Restes"), ("en", "Held item: Leftovers", "Leftovers"), ("es", "Objeto equipado: Restos", "Restos")):
+            with self.subTest(lang=lang):
+                page = self.open((1920, 1009), "sauvage", lang=lang)
+                self.assertEqual(page.locator(".tb-it").count(), 0)
+                self.hold(page, playerMons=holding(PARTY[:2], ["Restes"]) + PARTY[2:], mons=holding(FOES[:1], ["Restes"]))
+                for side in ("teamMe", "teamFoe"):
+                    card = page.locator(f"#{side} .tb-card").first
+                    self.assertEqual(card.locator(".tb-it").inner_text(), name)
+                    self.assertEqual(card.locator(".tb-it").get_attribute("title"), label)
+                    self.assertTrue(card.locator(".tb-hit").get_attribute("aria-label").endswith(", " + label))
+                    self.assertEqual(page.locator(f"#{side} .tb-sheet .tb-it").inner_text(), name)
+                page.close()
+
+    def test_held_item_follows_the_game_and_stays_clickable(self):
+        page = self.open((1920, 1009), "sauvage")
+        self.hold(page, playerMons=PARTY[:3] + holding(PARTY[3:4], ["Baie Oran"]) + PARTY[4:])
+        page.locator("#teamMe .tb-card .tb-it").click()
+        self.assertEqual(self.names(page, "teamMe"), ["Nidoking"])
+        self.hold(page, playerMons=PARTY)
+        self.assertEqual(page.locator(".tb-it").count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_held_item_icon_marker_and_hostile_name(self):
+        page = self.open((1920, 1009), "sauvage")
+        hostile = '"><img src=x onerror="window.hacked=1">'
+        self.hold(page, playerMons=holding(PARTY[:4], ["Hyper Ball", "Restes", hostile, "constructor"]) + PARTY[4:])
+        cards = page.locator("#teamMe .tb-card")
+        self.assertEqual(cards.nth(2).locator(".tb-it").inner_text(), hostile)
+        self.assertIsNone(page.evaluate("window.hacked || null"))
+        self.assertEqual([cards.nth(i).locator(".tb-ib img").count() for i in (1, 2, 3)], [0, 0, 0])
+        page.evaluate("document.querySelectorAll('#teamMe .tb-ib img').forEach(e => e.dispatchEvent(new Event('error')))")
+        self.assertEqual(page.locator("#teamMe .tb-ib img").count(), 0)
+        drawn = "e => getComputedStyle(e, '::before').content !== 'none' && e.getBoundingClientRect().width > 8"
+        self.assertTrue(cards.first.locator(".tb-ib").evaluate(drawn))
 
     def test_capture_and_unseen_pokemon(self):
         page = self.open((1920, 1009), "sauvage")

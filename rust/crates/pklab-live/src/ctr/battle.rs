@@ -14,6 +14,7 @@ const MOVES: usize = 56;
 const BATTLE_MON: usize = STATS + STATS_SIZE;
 pub(super) const POINTERS: std::ops::Range<u32> = 0x0800_0000..0x4000_0000;
 const HORDE: u8 = 4;
+const LAST_ITEM: u16 = 959;
 
 type Moves = ([u16; 4], [u8; 4]);
 
@@ -63,6 +64,7 @@ struct Head {
     species: u16,
     hp_max: u16,
     hp: u16,
+    item: Option<u16>,
 }
 
 impl Head {
@@ -70,6 +72,7 @@ impl Head {
         let (holder, zero) = (u32_at(&raw, 0)?, u32_at(&raw, 4)?);
         let [species, hp_max, hp] = [12, 14, 16].map(|at| u16_at(&raw, at));
         let (species, hp_max, hp) = (species?, hp_max?, hp?);
+        let item = u16_at(&raw, 18).filter(|item| *item <= LAST_ITEM);
         let sound = zero == 0
             && POINTERS.contains(&holder)
             && (1..=LAST_SPECIES).contains(&species)
@@ -81,6 +84,7 @@ impl Head {
             species,
             hp_max,
             hp,
+            item,
         })
     }
 }
@@ -125,6 +129,7 @@ fn mons(memory: &mut dyn Memory, game: &Game, places: &[u32]) -> Vec<Option<Mon>
         let (moves, pp) = extra(0).and_then(moves).unzip();
         Some(Mon {
             hp: head.hp,
+            item: head.item.unwrap_or(mon.item),
             status: status(&head.raw, new)?,
             moves,
             pp,
@@ -265,6 +270,7 @@ pub(super) fn refresh(party: &mut [Mon], mine: Vec<Mon>) {
         };
         known.active |= mon.active;
         (known.hp, known.hp_max, known.status) = (mon.hp, mon.hp_max, mon.status);
+        known.item = mon.item;
         known.level = known.level.max(mon.level);
         if mon.moves.is_some() {
             (known.moves, known.pp) = (mon.moves, mon.pp);

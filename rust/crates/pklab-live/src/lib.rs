@@ -18,6 +18,7 @@ pub mod engine;
 mod faint;
 pub mod gen2;
 pub mod gen3;
+pub mod held;
 pub mod json;
 pub mod live;
 pub mod maps;

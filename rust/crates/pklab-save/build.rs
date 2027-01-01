@@ -100,9 +100,18 @@ fn trades(entry: &Value, items: &BTreeMap<String, u16>) -> Vec<(u64, u16)> {
 
 fn sheets(out: &mut String, data: &Path) {
     let mut names = String::from("pub static NAMES: &[(u8, &[(u32, &str)])] = &[\n");
+    let mut held = String::from("pub static ITEM_NAMES: &[(u8, &[(u16, &str)])] = &[\n");
     let mut rules = String::from("pub static TRADES: &[(u8, &[(u32, &[(u32, u16)])])] = &[\n");
     for group in [4, 6, 9, 14, 15, 16, 17, 18] {
         let sheet = load(&data.join("fiche").join(format!("vg_{group}.json")));
+        let items: BTreeMap<u16, &str> = sheet["items"]
+            .as_object()
+            .expect("objet attendu")
+            .iter()
+            .map(|(id, name)| (key(id), name.as_str().expect("texte attendu")))
+            .collect();
+        let rows: Vec<_> = items.iter().collect();
+        writeln!(held, "({group}, &{rows:?}),").unwrap();
         let items: BTreeMap<String, u16> = sheet["items"]
             .as_object()
             .expect("objet attendu")
@@ -129,6 +138,8 @@ fn sheets(out: &mut String, data: &Path) {
         rules.push_str("]),\n");
     }
     out.push_str(&names);
+    out.push_str("];\n");
+    out.push_str(&held);
     out.push_str("];\n");
     out.push_str(&rules);
     out.push_str("];\n");
