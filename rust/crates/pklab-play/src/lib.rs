@@ -29,6 +29,7 @@ pub use host::Station;
 pub use hunt::Hunt;
 pub use keymap::{Button, Keymap};
 pub use live::{Cheat, Live, Setup};
+pub use pklab_emu::ctr::graphics;
 pub use sound::{Speakers, Track};
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
