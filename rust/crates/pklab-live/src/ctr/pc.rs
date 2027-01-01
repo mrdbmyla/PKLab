@@ -30,7 +30,7 @@ struct Build {
     signs: &'static [(u32, [u32; 4])],
 }
 
-const BUILDS: [Build; 2] = [
+const BUILDS: [Build; 3] = [
     Build {
         keys: ["POKEMON US", "POKEMON US"],
         root: 0x006A_3984,
@@ -118,6 +118,53 @@ const BUILDS: [Build; 2] = [
             (
                 0x0010_48B4,
                 [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x006A_3984],
+            ),
+        ],
+    },
+    Build {
+        keys: ["POKEMON S", "POKEMON S"],
+        root: 0x0067_206C,
+        manager: 0x20,
+        hook: 0x003F_0AB0,
+        room: 0x0059_5800,
+        image: include_bytes!("pc/s.bin"),
+        event: 0x0061_AEBC,
+        player: Player::Gen7 { point: 0x428 },
+        closed: &[
+            281, 282, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294,
+        ],
+        signs: &[
+            (
+                0x003F_0AB0,
+                [0xE92D_4070, 0xE1A0_4000, 0xE590_0000, 0xE350_0000],
+            ),
+            (
+                0x0037_4C8C,
+                [0xE92D_40F8, 0xE1A0_4001, 0xE1A0_7002, 0xE590_6020],
+            ),
+            (
+                0x002D_7E0C,
+                [0xE92D_41F0, 0xE590_5020, 0xE1A0_0005, 0xEB04_6366],
+            ),
+            (
+                0x0061_AECC,
+                [0x0038_3888, 0x0038_3844, 0x003F_4674, 0x0000_0000],
+            ),
+            (
+                0x0061_71F8,
+                [0x002D_80C4, 0x002D_7F78, 0x0042_1A10, 0x0042_1A18],
+            ),
+            (
+                0x0038_3888,
+                [0xE92D_41F0, 0xE1A0_4000, 0xE24D_D018, 0xE590_004C],
+            ),
+            (
+                0x002D_80C4,
+                [0xE92D_5FF0, 0xE1A0_4000, 0xE1A0_5001, 0xE3A0_0005],
+            ),
+            (
+                0x0010_48B4,
+                [0xE59F_0004, 0xE590_0000, 0xE12F_FF1E, 0x0067_206C],
             ),
         ],
     },

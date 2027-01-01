@@ -4,6 +4,7 @@ set "bin=%LOCALAPPDATA%\Temp\opencode\arm-toolchain-xpack-15.2.1-1.1\xpack-arm-n
 pushd "%~dp0"
 call :one us gen7.S 0x5b9a00 || exit /b 1
 call :one um gen7.S 0x5b9a00 || exit /b 1
+call :one s gen7.S 0x595800 || exit /b 1
 popd
 exit /b 0
 :one
