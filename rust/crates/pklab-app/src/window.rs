@@ -266,12 +266,17 @@ fn grant(window: &Window, app: &App, wish: Wish) -> bool {
 }
 
 fn page(app: &App) -> String {
-    let info = std::fs::metadata(app.paths.resource("pklab.html"));
-    let version = info
-        .and_then(|info| py::modified(&info))
-        .unwrap_or_else(|_| py::now());
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut version = DefaultHasher::new();
+    match std::fs::read(app.paths.resource("pklab.html")) {
+        Ok(page) => page.hash(&mut version),
+        Err(_) => py::now().to_bits().hash(&mut version),
+    }
     let port = app.paths.port;
-    format!("http://localhost:{port}/pklab.html?v={}", version as i64)
+    format!(
+        "http://localhost:{port}/pklab.html?v={:016x}",
+        version.finish()
+    )
 }
 
 fn view(
