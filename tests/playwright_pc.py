@@ -25,6 +25,7 @@ OLD = {
     "en": "PC opened. Save in the game right afterwards, or a Pokémon you move may be lost or duplicated.",
     "es": "PC abierto. Guarda en el juego justo después: si no, un Pokémon que muevas puede perderse o duplicarse.",
 }
+CTR = ("POKEMON Y", "POKEMON OR", "POKEMON M", "POKEMON US")
 SIZES = [(1280, 720), (1366, 768), (1440, 900), (1920, 1009), (2560, 1440)]
 
 
@@ -45,7 +46,7 @@ class PcButton(unittest.TestCase):
         def answer(route):
             path = urlsplit(route.request.url).path
             if path == "/pokemon_battle_data.json":
-                return route.fulfill(json={"game": self.game, "romFiche": None, "updated": 1, "tick": 1, "playerMons": PARTY, "gameRatio": 2 / 3, **SCENES["repos"]})
+                return route.fulfill(json={"game": self.game, "romFiche": None, "updated": 1, "tick": 1, "playerMons": PARTY, "gameRatio": 5 / 6 if game in CTR else 2 / 3, **SCENES["repos"]})
             if path == "/api/cheats":
                 cheats = [{"key": k, "label": label} for k, label in (("master_ball", "Master Ball"), ("rare_candy", "Super Bonbon"), ("money", "Argent"), ("heal", "Soigner l'équipe"), ("repel", "Repousse"))]
                 return route.fulfill(json={"cheats": cheats + [{"key": "exp_share", "label": "Multi Exp", "on": False}] + ([self.pc] if self.pc else [])})
@@ -135,13 +136,42 @@ class PcButton(unittest.TestCase):
                         page.screenshot(path=os.path.join(shots, f"carte_{width}x{height}.png"))
                     page.close()
 
+    def test_a_3ds_game_has_the_same_button_and_fits(self):
+        for game, (width, height) in zip(CTR, SIZES):
+            for lang, (label, _, off, opened, busy) in WORDS.items():
+                with self.subTest(game=game, lang=lang):
+                    page = self.open({"key": "pc", "label": "Accéder au PC"}, lang, width, height, game)
+                    button = page.locator("[data-cheat=pc]")
+                    self.assertEqual(button.locator("b").inner_text(), label)
+                    self.assertEqual(button.get_attribute("aria-label"), label)
+                    button.click()
+                    page.wait_for_function("document.getElementById('cheatMsg').textContent")
+                    self.assertEqual(page.locator("#cheatMsg").inner_text(), opened)
+                    self.assertEqual(self.given, [{"cheat": "pc"}])
+                    card, inside = page.locator("#cheatPanel").bounding_box(), button.bounding_box()
+                    self.assertGreaterEqual(inside["x"], card["x"])
+                    self.assertLessEqual(inside["x"] + inside["width"], card["x"] + card["width"])
+                    self.assertFalse(page.evaluate("document.documentElement.scrollWidth > innerWidth"))
+                    shots = os.environ.get("PKLAB_SHOTS")
+                    if shots and lang == "fr":
+                        page.screenshot(path=os.path.join(shots, f"ctr_{width}x{height}.png"))
+                    page.wait_for_timeout(1700)
+                    self.answer = {"ok": False, "error": BUSY}
+                    button.click()
+                    page.wait_for_function("document.getElementById('cheatMsg').textContent")
+                    self.assertEqual(page.locator("#cheatMsg").inner_text(), busy)
+                    self.pc = {"key": "pc", "label": "Accéder au PC", "off": True}
+                    page.wait_for_function("document.querySelector('[data-cheat=pc].off')", timeout=8000)
+                    self.assertEqual(button.locator("small").inner_text(), off)
+                    page.close()
+
     def test_a_busy_game_disables_the_button_and_an_unknown_one_hides_it(self):
         page = self.open({"key": "pc", "label": "Accéder au PC", "off": True})
         button = page.locator("[data-cheat=pc]")
         self.assertTrue(button.is_disabled())
         self.assertEqual(button.locator("small").inner_text(), WORDS["fr"][2])
         self.pc = {"key": "pc", "label": "Accéder au PC"}
-        page.wait_for_function("!document.querySelector('[data-cheat=pc]').disabled", timeout=8000)
+        page.wait_for_function("!document.querySelector('[data-cheat=pc].off')", timeout=8000)
         self.pc = None
         page.wait_for_function("!document.querySelector('[data-cheat=pc]')", timeout=8000)
         self.assertEqual(page.locator("[data-cheat=exp_share]").count(), 1)
