@@ -427,6 +427,14 @@ pub fn ctr_resolve(value: &str) -> Res<CtrOdds> {
 }
 
 pub fn ctr_patch(code: &[u8], value: &str) -> Res<(Vec<u8>, CtrOdds)> {
+    ctr_patch_with_existing(code, value, None)
+}
+
+fn ctr_patch_with_existing(
+    code: &[u8],
+    value: &str,
+    old: Option<&[u8]>,
+) -> Res<(Vec<u8>, CtrOdds)> {
     let odds = ctr_resolve(value)?;
     if count(code, CTR_TEST) != 1 {
         return refuse("Chance de shiny : test introuvable dans le code du jeu");
@@ -455,7 +463,7 @@ pub fn ctr_patch(code: &[u8], value: &str) -> Res<(Vec<u8>, CtrOdds)> {
             vec![(roll, jump.to_le_bytes().to_vec())]
         }
     };
-    Ok((ips(None, &records)?, odds))
+    Ok((ips(old, &records)?, odds))
 }
 
 fn write_side(src: &Path, out: &Path, value: &str, threshold: u32, tid: Option<u64>) -> Res<()> {
@@ -483,7 +491,13 @@ fn write_side(src: &Path, out: &Path, value: &str, threshold: u32, tid: Option<u
 
 fn make_ctr(src: &Path, out: &Path, value: &str, azahar: &Azahar) -> Res<String> {
     let mut disk = Disk::open(src)?;
-    let (patch, odds) = ctr_patch(&exefs_code(&disk)?, value)?;
+    let old = match std::fs::read(with_suffix(src, ".exefsdir").join("code.ips")) {
+        Ok(data) if data.starts_with(b"PATCH") && data.ends_with(b"EOF") => Some(data),
+        Ok(_) => return refuse("Correctif code.ips existant invalide"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let (patch, odds) = ctr_patch_with_existing(&exefs_code(&disk)?, value, old.as_deref())?;
     let tid = read_tid(&disk.read(0, 0x200)?).unwrap_or(0);
     let tid = azahar.pick_tid(base_tid(tid))?;
     rename(&mut disk, tid)?;

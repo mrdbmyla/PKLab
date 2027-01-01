@@ -27,6 +27,58 @@ impl Drop for Folder {
     }
 }
 
+#[test]
+fn shiny_copy_keeps_the_existing_ctr_hooks() {
+    use pklab_rom::ctr::{code::ips, Azahar};
+    use pklab_rom::shiny_patch::make_shiny_rom;
+    use std::fs;
+
+    let dir = Folder::new("shiny-ctr");
+    let src = dir.0.join("cap.cxi");
+    let out = dir.0.join("shiny.cxi");
+    let azahar = Azahar {
+        folder: &dir.0,
+        used: &[],
+    };
+    let mut cart = vec![0; 0x1000];
+    cart[0x100..0x104].copy_from_slice(b"NCCH");
+    cart[0x18f] = 4;
+    cart[0x1a0] = 2;
+    cart[0x1b0] = 4;
+    cart[0x400..0x405].copy_from_slice(b".code");
+    cart[0x40c] = 128;
+    cart[0x603] = 0x0a;
+    cart[0x618..0x624].copy_from_slice(&unhex("2300d4e50050a0e3000050e3"));
+    cart[0x624..0x630].copy_from_slice(&unhex("2300d4e5015085e2050050e1"));
+    cart[0x630..0x64c].copy_from_slice(&unhex(
+        "7030ffe6200823e07120ffe6210820e0020020e0100050e30100a033",
+    ));
+    cart[0x800..0x804].copy_from_slice(b"IVFC");
+    cart[0x86c] = 0x28;
+    cart[0x870] = 0x18;
+    cart[0x890..0x898].fill(0xff);
+    fs::write(&src, cart).unwrap();
+    let folder = dir.0.join("cap.cxi.exefsdir");
+    fs::create_dir(&folder).unwrap();
+    let hooks = ips(None, &[(80, vec![1, 2, 3, 4]), (100, vec![12, 25])]).unwrap();
+    fs::write(folder.join("code.ips"), &hooks).unwrap();
+
+    make_shiny_rom(&src, &out, "512", &azahar).unwrap();
+    let roll = 0xe3a0_0008_u32.to_le_bytes().to_vec();
+    let expected = ips(Some(&hooks), &[(24, roll.clone()), (36, roll)]).unwrap();
+    assert_eq!(
+        fs::read(dir.0.join("shiny.cxi.exefsdir/code.ips")).unwrap(),
+        expected
+    );
+    assert_eq!(fs::read(folder.join("code.ips")).unwrap(), hooks);
+    let another = dir.0.join("another.cxi");
+    assert!(make_shiny_rom(&out, &another, "256", &azahar).is_err());
+    assert!(make_shiny_rom(&out, &another, "4096", &azahar).is_err());
+    fs::write(folder.join("code.ips"), b"PATCH").unwrap();
+    assert!(make_shiny_rom(&src, &another, "512", &azahar).is_err());
+    assert!(!another.exists());
+}
+
 fn golden(name: &str) -> Value {
     let path = root().join("rust/crates/pklab-rom/tests/golden").join(name);
     serde_json::from_slice(&std::fs::read(path).expect("golden")).expect("json")
