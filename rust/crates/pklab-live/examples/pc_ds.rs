@@ -139,27 +139,90 @@ fn ready(ds: &mut NintendoDs, rom: &[u8]) -> bool {
     pc::can_open(&ram(ds), rom)
 }
 
-fn marked_copies(save: &[u8]) -> Vec<u8> {
+struct Tour {
+    family: pklab_save::family::Family,
+    system: u32,
+    script: (&'static str, usize),
+    route: u16,
+    inside: u16,
+    empty_slot: bool,
+    deposit: &'static str,
+    last: &'static str,
+    leave: &'static str,
+    approach: &'static str,
+    door: u32,
+    withdraw: &'static str,
+    done: &'static str,
+    bike: [&'static str; 2],
+    grass: [&'static str; 3],
+    talk: &'static str,
+}
+
+const WHITE: Tour = Tour {
+    family: pklab_save::family::Family::Bw,
+    system: 0x21461e8,
+    script: ("a/0/5/7", 868),
+    route: 317,
+    inside: 390,
+    empty_slot: false,
+    deposit: "UUUA 60 RAA 40 LL 50 A 50 R 40",
+    last: "LAA 50 LDA 40",
+    leave: "B 50 BB 80 BB 200",
+    approach: "290:128 40 48:32 40 127:128 30 48:32 40",
+    door: 64,
+    withdraw: "RRRRR 40 A 50 A 50 UUA 60 RA 50",
+    done: "BBBBB 220 24:64 60",
+    bike: [
+        "340:128 40 X 60 DDA 210 L 60 DD 20 A 60 A 300",
+        "X 60 DDA 210 A 60 A 300",
+    ],
+    grass: ["48:64", "60:16", "60:32"],
+    talk: "340:128 40 47:32 40 80:128 30 48:32 40 50:64 200 150:64 40 A 20",
+};
+
+const BLACK2: Tour = Tour {
+    family: pklab_save::family::Family::B2w2,
+    system: 0x2141114,
+    script: ("a/0/5/6", 1244),
+    route: 437,
+    inside: 438,
+    empty_slot: true,
+    approach: "70:32 30 65:128 45 45:16 30",
+    door: 128,
+    done: "BBBBB 220 24:128 60",
+    bike: [
+        "X 60 DDA 210 LL 60 DDD 20 A 60 A 300",
+        "X 60 DDA 210 A 60 A 300",
+    ],
+    grass: ["70:16", "60:16", "60:32"],
+    talk: "30:32 20 20:64 20 A 20",
+    ..WHITE
+};
+
+fn marked_copies(save: &[u8], tour: &Tour) -> Vec<u8> {
     use pklab_save::{
-        family::Family,
         gen5::{bag_block, Gen5},
         pk::{pk45_pack, pk45_unpack},
         save::Where,
     };
-    let (mut game, _) = Gen5::new(save, Family::Bw).unwrap();
-    let model = game.read(Where::Party(1));
+    let (mut game, _) = Gen5::new(save, tour.family).unwrap();
+    let model = game.read(Where::Party(0));
     let marked = |mark: u8| {
         let mut mon = pk45_unpack(&model).unwrap();
         mon.parts[0][22] = mark;
         pk45_pack(&mon).unwrap()
     };
+    if tour.empty_slot {
+        assert_eq!(game.raw[0x18e04], 1);
+        game.raw[0x18e04] = 2;
+    }
     game.write(Where::Party(1), &marked(1)).unwrap();
     let spots = [(1, 0), (1, 29), (2, 7), (11, 15), (22, 3), (23, 29)];
     for (i, (b, slot)) in spots.into_iter().enumerate() {
         let one = marked(i as u8 + 2);
         game.write(Where::Box(b, slot), &one[..136]).unwrap();
     }
-    let bag = bag_block(Family::Bw);
+    let bag = bag_block(tour.family);
     let keys = bag.0 + 0x4d8;
     let free = (0..83).find(|i| game.raw[keys + i * 4..][..2] == [0, 0]);
     let at = keys + free.unwrap() * 4;
@@ -168,11 +231,11 @@ fn marked_copies(save: &[u8]) -> Vec<u8> {
     game.finish().unwrap()
 }
 
-fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
-    let save = &marked_copies(save)[..];
+fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
+    let save = &marked_copies(save, tour)[..];
     fs::write(dir.join("depart.sav"), save).unwrap();
     let mut ds = start(rom, save);
-    let initial = inventory(&mut ds, 317);
+    let initial = inventory(&mut ds, tour.route);
     assert_eq!(initial.0.len(), 2);
     capture(&ds, dir, "01-route");
     assert!(ready(&mut ds, rom));
@@ -182,17 +245,31 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
     assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
     steps(&mut ds, "B 90");
     assert!(ready(&mut ds, rom));
+    while !ds.is_resting() {
+        run(&mut ds, 1, 0);
+    }
+    let before = ram(&mut ds);
+    let mut different = rom.as_ref().clone();
+    let (archive, member) = tour.script;
+    let (bank, _) = pklab_rom::nds::narc::spans(rom, archive).unwrap()[member];
+    different[bank + 0x300] ^= 1;
+    assert!(pc::can_open(&before, &different));
+    assert!(pc::open(&mut ds, &different, NintendoDs::is_resting).is_err());
+    assert!(ram(&mut ds) == before);
+    println!("echec force : memoire identique");
+    drop(different);
     pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
     for _ in 0..40 {
         assert!(!ready(&mut ds, rom));
         run(&mut ds, 5, 0);
     }
     capture(&ds, dir, "03-pc-route");
-    steps(&mut ds, "UUUA 60 RAA 40 LL 50 A 50 R 40 LAA 50 LDA 40");
+    steps(&mut ds, tour.deposit);
+    steps(&mut ds, tour.last);
     capture(&ds, dir, "04-dernier");
-    steps(&mut ds, "B 50 BB 80 BB 200");
+    steps(&mut ds, tour.leave);
     capture(&ds, dir, "05-retour");
-    let deposited = inventory(&mut ds, 317);
+    let deposited = inventory(&mut ds, tour.route);
     assert_eq!(deposited.0.len(), 1);
     let filled = |boxes: &[u8]| {
         let used = boxes.chunks(136).filter(|one| one[..8] != [0; 8]);
@@ -210,25 +287,25 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
     assert_eq!(&deposited.1[stored[0] * 136..][..136], &moved[..]);
     run(&mut ds, 10, 128);
     assert!(!ready(&mut ds, rom));
-    steps(&mut ds, "290:128 40 48:32 40 127:128 30 48:32 40");
+    steps(&mut ds, tour.approach);
     capture(&ds, dir, "06-porte");
     let mut closed = 0;
     for i in 0..60 {
-        run(&mut ds, 4, if i < 12 { 64 } else { 0 });
+        run(&mut ds, 4, if i < 12 { tour.door } else { 0 });
         closed += usize::from(!ready(&mut ds, rom));
     }
     println!("passage de la porte : {closed}/60 mesures refusent");
     assert!(closed > 12);
     capture(&ds, dir, "07-maison");
-    assert!(inventory(&mut ds, 390) == deposited);
+    assert!(inventory(&mut ds, tour.inside) == deposited);
     pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
     steps(&mut ds, "200");
     capture(&ds, dir, "08-pc-maison");
-    steps(&mut ds, "RRRRR 40 A 50 A 50 UUA 60 RA 50");
+    steps(&mut ds, tour.withdraw);
     capture(&ds, dir, "09-retrait");
-    steps(&mut ds, "BBBBB 220 24:64 60");
+    steps(&mut ds, tour.done);
     capture(&ds, dir, "10-marche");
-    let restored = inventory(&mut ds, 390);
+    let restored = inventory(&mut ds, tour.inside);
     assert_eq!(restored.0.len(), 2);
     assert!(restored.1 == initial.1);
     assert!(initial.0.iter().all(|one| restored.0.contains(one)));
@@ -244,30 +321,29 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
     drop(ds);
     let mut ds = start(rom, &saved);
     capture(&ds, dir, "12-reprise");
-    assert!(inventory(&mut ds, 390) == restored);
+    assert!(inventory(&mut ds, tour.inside) == restored);
     assert!(ready(&mut ds, rom));
     println!("cycle complet");
     drop(ds);
-    unova_refusals(rom, save, dir);
+    unova_refusals(rom, save, dir, tour);
 }
 
-fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
+fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     let mut ds = start(rom, save);
-    steps(&mut ds, "340:128 40 X 60 DDA 210 L 60 DD 20 A 60 A 300");
+    steps(&mut ds, tour.bike[0]);
     capture(&ds, dir, "13-velo");
     assert!(!ready(&mut ds, rom));
     assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
     steps(&mut ds, "20:16 60");
     assert!(!ready(&mut ds, rom));
-    steps(&mut ds, "X 60 DDA 210 A 60 A 300");
+    steps(&mut ds, tour.bike[1]);
     capture(&ds, dir, "14-descente");
     assert!(ready(&mut ds, rom));
     steps(&mut ds, "X 60 DDA 210");
     assert!(!ready(&mut ds, rom));
     drop(ds);
     let mut ds = start(rom, save);
-    steps(&mut ds, "340:128 40 47:32 40 80:128 30 48:32 40 50:64 200");
-    steps(&mut ds, "150:64 40 A 20");
+    steps(&mut ds, tour.talk);
     capture(&ds, dir, "15-dialogue");
     for _ in 0..30 {
         assert!(!ready(&mut ds, rom));
@@ -275,16 +351,17 @@ fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path) {
     }
     drop(ds);
     let mut ds = start(rom, save);
-    run(&mut ds, 48, 64);
+    steps(&mut ds, tour.grass[0]);
     let mut streak = 0;
     for i in 0..1200 {
-        run(&mut ds, 4, if i / 15 % 2 == 0 { 16 } else { 32 });
+        let (_, keys) = tour.grass[1 + i / 15 % 2].split_once(':').unwrap();
+        run(&mut ds, 4, keys.parse().unwrap());
         let bytes = ram(&mut ds);
         let word = |at: u32| {
             let at = (at - BASE) as usize;
             u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
         };
-        let fighting = word(word(0x21461e8) + 32) == 0;
+        let fighting = word(word(tour.system) + 32) == 0;
         if fighting {
             assert!(!pc::can_open(&bytes, rom));
             streak += 1;
@@ -306,8 +383,13 @@ fn main() {
     let out = args.next().unwrap();
     let dir = Path::new(&out);
     fs::create_dir(dir).unwrap();
-    if &rom[12..15] == b"IRA" {
-        unova(&rom, &save, dir);
+    let tour = match &rom[12..15] {
+        b"IRA" => Some(&WHITE),
+        b"IRE" => Some(&BLACK2),
+        _ => None,
+    };
+    if let Some(tour) = tour {
+        unova(&rom, &save, dir, tour);
         return;
     }
     let diamond = &rom[12..15] == b"ADA";

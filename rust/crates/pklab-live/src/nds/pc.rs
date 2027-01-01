@@ -273,7 +273,7 @@ fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
 
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
-        return unova::plan(rom).is_some() && unova::locate(ram, rom).is_some();
+        return unova::can_open(ram, rom);
     }
     plan(rom)
         .and_then(|p| locate(ram, rom, p.edition))
