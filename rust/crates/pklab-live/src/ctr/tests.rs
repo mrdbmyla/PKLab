@@ -345,7 +345,12 @@ fn the_item_follows_the_battle_then_the_team() {
             battle.add('x', foe);
             battle.groups(&["a", "x"], 0);
             let seen = battle.read(11.0);
-            assert_eq!(names(&seen.foes), [name.clone()], "{} {fighting}", layout.0);
+            assert_eq!(
+                names(&seen.foes),
+                std::slice::from_ref(&name),
+                "{} {fighting}",
+                layout.0
+            );
             let held = [name, json!("Restes"), none.clone(), none.clone()];
             assert_eq!(names(&seen.party), held, "{} {fighting}", layout.0);
         }
