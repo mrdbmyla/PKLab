@@ -94,7 +94,7 @@
                 { nav: "Amigos", title: "Léa te envía una invitación", text: "Crea tu perfil en «Amigos» y añade a tus amigos con su código.", todo: "Únete a su partida.",
                   fb: { non: "No pasa nada, puedes rechazar. Aquí, acepta para ver lo que sigue.", ok: "Cada uno juega con su ROM y conserva su partida. Las actividades dependen del juego." } },
                 { nav: "Equipo", title: "Reordena tu equipo", text: "Arrastra una banda para cambiar el orden. También puedes usar Alt + ↑ o ↓.", todo: "Encuentra las bandas del equipo." },
-                { nav: "Ficha", title: "Abre la ficha técnica", text: "El botón «Ficha» de una banda muestra estadísticas, habilidad, naturaleza y tipos.", todo: "Encuentra el botón «Ficha»." },
+                { nav: "Ficha", title: "Abre la ficha técnica", text: "El botón «Ficha» de una banda muestra estadísticas, habilidad, naturaleza, objeto equipado y tipos.", todo: "Encuentra el botón «Ficha»." },
                 { nav: "Trucos", title: "Usa un truco", text: "El panel Trucos de PKLab ofrece objetos como Caramelo Raro. Este recorrido muestra dónde están; no aplica nada al juego.", todo: "Encuentra Caramelo Raro." },
                 { nav: "Velocidad", title: "Ajusta la velocidad", text: "El control de arriba acelera las partes lentas. Este recorrido no cambia la velocidad del juego.", todo: "Encuentra el control y el ajuste ×1." },
                 { nav: "Controles", title: "Teclado y mando", text: "Los atajos de teclado están junto a los botones de estado rápido. El botón «?» vuelve a mostrar esta ayuda.", todo: "Encuentra las teclas junto a «Crear un estado rápido»." },
