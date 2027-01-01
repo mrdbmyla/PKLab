@@ -21,6 +21,5 @@ Ajouts et corrections :
 13. `System::clock` et `set_clock`, `Memory::peek` et `poke`, `host::fast_cores` (cœurs rapides de Windows).
 14. Une ROM plus courte que ses données (`RomFS` coupé) est refusée au chargement (`zakuro-fs/src/lib.rs`).
 15. Carte graphique perdue en route (pilote redémarré) : plus aucun appel vers elle (`check` dans `raster/hardware.rs`), dessin en logiciel, puis le cœur `ctr.rs` en rouvre une. Sans cela, le pilote NVIDIA fermait le programme.
-16. Mémoire du code compilé plafonnée à 192 Mio par console (`MOST_BYTES`, `jit/mod.rs`). Au-delà, les blocs exécutés il y a le plus longtemps sont rendus au système un seizième du plafond à la fois ; un bloc utilisé depuis moins d'une seconde de jeu reste, et le nouveau code attend, interprété. 512 régions au plus attendent le compilateur. Une région sans code rend son numéro quand elle est jetée.
 
 `#![allow(warnings)]` est en tête de chaque caisse. Un état sauvegardé dépend de la version `0.2.33` : ne pas la changer sans raison.

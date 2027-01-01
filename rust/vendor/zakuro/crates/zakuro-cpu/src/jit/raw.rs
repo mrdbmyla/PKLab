@@ -8,8 +8,6 @@
 //! - code runs only from an Executable the caller holds, at an offset the compiler gave for it
 
 use std::ffi::c_void;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Arc;
 
 use super::JitBus;
 use crate::{arm, thumb, Cpu, Exit, PC};
@@ -136,38 +134,18 @@ unsafe extern "C" fn interpret<B: JitBus>(ctx: *mut Context, op: u32, addr: u32)
     branched as u32
 }
 
-/// what the host gives memory out by, 16 KiB on Apple's own chips
-const PAGE: usize = if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { 0x4000 } else { 0x1000 };
-
 /// host code in memory that can run and can't be written anymore
-pub(super) struct Executable {
-    code: memmap2::Mmap,
-    /// cycle its code last ran at
-    ran: AtomicU64,
-    /// host memory all of a JIT's code takes, this one's in it as long as it lives
-    held: Arc<AtomicUsize>,
-}
+pub(super) struct Executable(memmap2::Mmap);
 
 impl Executable {
-    pub fn new(code: &[u8], now: u64, held: &Arc<AtomicUsize>) -> std::io::Result<Executable> {
-        let mut map = memmap2::MmapMut::map_anon(code.len().next_multiple_of(PAGE))?;
-        map[..code.len()].copy_from_slice(code);
-        let code = map.make_exec()?;
-        held.fetch_add(code.len(), Ordering::Relaxed);
-        Ok(Executable { code, ran: AtomicU64::new(now), held: held.clone() })
+    pub fn new(code: &[u8]) -> std::io::Result<Executable> {
+        let mut map = memmap2::MmapMut::map_anon(code.len())?;
+        map.copy_from_slice(code);
+        Ok(Executable(map.make_exec()?))
     }
 
-    /// the memory it takes, in whole pages
     pub fn len(&self) -> usize {
-        self.code.len()
-    }
-
-    pub fn ran_at(&self, cycle: u64) {
-        self.ran.store(cycle, Ordering::Relaxed);
-    }
-
-    pub fn last_ran(&self) -> u64 {
-        self.ran.load(Ordering::Relaxed)
+        self.0.len()
     }
 
     /// runs the code at offset, gives why it came back and what ended the run if smth did
@@ -176,21 +154,15 @@ impl Executable {
     ///
     /// offset must be where a func translate::compile made for this kind of bus starts
     pub unsafe fn run<B: JitBus>(&self, offset: usize, cpu: &mut Cpu, bus: &mut B, limit: u64) -> (u32, Option<Exit>) {
-        debug_assert!(offset < self.code.len());
+        debug_assert!(offset < self.0.len());
         let (read, write) = bus.tables();
         let mut context = Context { cpu, read, write, limit, bus: bus as *mut B as *mut c_void, svc: 0, exit: None, panic: None };
-        let code = std::mem::transmute::<*const u8, Code>(self.code.as_ptr().add(offset));
+        let code = std::mem::transmute::<*const u8, Code>(self.0.as_ptr().add(offset));
         let why = code(&mut context);
         if let Some(panic) = context.panic.take() {
             std::panic::resume_unwind(panic);
         }
         let exit = if why == SVC { Some(Exit::Supervisor(context.svc)) } else { context.exit };
         (why, exit)
-    }
-}
-
-impl Drop for Executable {
-    fn drop(&mut self) {
-        self.held.fetch_sub(self.code.len(), Ordering::Relaxed);
     }
 }

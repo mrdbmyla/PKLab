@@ -12,7 +12,6 @@ mod tests;
 mod translate;
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -60,14 +59,6 @@ const CHANGES_WITHIN: u64 = 268_111_856;
 const MOST_FAILED: u32 = 64;
 /// regions put in memory together
 const MOST_TOGETHER: usize = 32;
-/// host memory a console's code may take, past that the code that ran longest ago goes, a sixteenth at a time to not hold up a frame
-/// four consoles can run at once, each w/ its own, and what a game uses within 5 seconds takes up to 155 MiB w/ 16 KiB pages
-const MOST_BYTES: usize = 192 << 20;
-/// code that ran within so many cycles (a second) stays, w/ nothing older to drop new code waits instead,
-/// dropping what's in use would only have it compiled over and over
-const IN_USE: u64 = 268_111_856;
-/// regions waiting for the compiler at most, they all still need memory once compiled
-const MOST_WAITING: usize = 512;
 
 /// what the JIT did so far
 #[derive(Debug, Clone, Default)]
@@ -76,8 +67,6 @@ pub struct Stats {
     pub compiled: u64,
     pub dropped: u64,
     pub failed: u64,
-    /// regions dropped to make room, out of dropped
-    pub evicted: u64,
     /// time spent compiling, on its thread
     pub compiling: Duration,
     pub longest: Duration,
@@ -92,8 +81,6 @@ pub struct Stats {
 struct Request {
     id: usize,
     region: Region,
-    /// cycle it was asked for at
-    now: u64,
 }
 
 struct Compiled {
@@ -109,8 +96,6 @@ struct Live {
     thumb: bool,
     mode: Option<u32>,
     pages: Vec<u32>,
-    /// the compiler gave it no code
-    failed: bool,
 }
 
 pub struct Jit {
@@ -130,12 +115,6 @@ pub struct Jit {
     requests: Option<Sender<Request>>,
     results: Receiver<Compiled>,
     waiting: usize,
-    /// host memory the code takes, the compiler's thread adds to it
-    held: Arc<AtomicUsize>,
-    /// what held may get to
-    pub most_bytes: usize,
-    /// cycle to look for code to drop again at, when all of it was in use
-    full_till: u64,
     /// regions in a row that got no code
     failing: u32,
     /// the compiler's thread is gone
@@ -158,16 +137,14 @@ fn host() -> Result<OwnedTargetIsa, String> {
     Ok(isa)
 }
 
-fn compiler(isa: &dyn TargetIsa, helpers: Helpers, requests: Receiver<Request>, results: Sender<Compiled>, held: Arc<AtomicUsize>) {
+fn compiler(isa: &dyn TargetIsa, helpers: Helpers, requests: Receiver<Request>, results: Sender<Compiled>) {
     let mut context = cranelift_codegen::Context::new();
     let mut functions = FunctionBuilderContext::new();
     while let Ok(first) = requests.recv() {
         let mut together: Vec<u8> = Vec::new();
         let mut done = Vec::new();
-        let mut asked = 0;
-        for Request { id, region, now } in std::iter::once(first).chain(requests.try_iter().take(MOST_TOGETHER - 1)) {
+        for Request { id, region } in std::iter::once(first).chain(requests.try_iter().take(MOST_TOGETHER - 1)) {
             let at = Instant::now();
-            asked = asked.max(now);
             // a region Cranelift can't take mustn't take the game down, the interpreter has it
             let code = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| translate::compile(&region, &helpers, isa, &mut context, &mut functions)))
                 .unwrap_or_else(|_| {
@@ -183,7 +160,7 @@ fn compiler(isa: &dyn TargetIsa, helpers: Helpers, requests: Receiver<Request>, 
             });
             done.push((id, code, at.elapsed()));
         }
-        let memory = if together.is_empty() { Err("no code".into()) } else { Executable::new(&together, asked, &held).map(Arc::new).map_err(|error| error.to_string()) };
+        let memory = if together.is_empty() { Err("no code".into()) } else { Executable::new(&together).map(Arc::new).map_err(|error| error.to_string()) };
         for (id, code, took) in done {
             let code = code.and_then(|offset| memory.clone().map(|memory| (memory, offset)));
             if results.send(Compiled { id, code, took }).is_err() {
@@ -197,16 +174,14 @@ impl Jit {
     /// a JIT for code running on B, which is the only kind of bus it may be given
     pub fn new<B: JitBus>() -> Result<Jit, String> {
         let isa = host()?;
-        let held = Arc::new(AtomicUsize::new(0));
         // a host that lets no memory made here run says so now
-        Executable::new(&[0xC3], 0, &held).map_err(|error| format!("no memory code can run from, {error}"))?;
+        Executable::new(&[0xC3]).map_err(|error| format!("no memory code can run from, {error}"))?;
         let (requests, received) = channel();
         let (sender, results) = channel();
         let helpers = Helpers::of::<B>();
-        let counted = held.clone();
         std::thread::Builder::new()
             .name("jit".into())
-            .spawn(move || compiler(&*isa, helpers, received, sender, counted))
+            .spawn(move || compiler(&*isa, helpers, received, sender))
             .map_err(|error| error.to_string())?;
         Ok(Jit {
             index: [vec![0; 1 << 20], vec![0; 1 << 20]],
@@ -220,9 +195,6 @@ impl Jit {
             requests: Some(requests),
             results,
             waiting: 0,
-            held,
-            most_bytes: MOST_BYTES,
-            full_till: 0,
             failing: 0,
             gone: false,
             wait: false,
@@ -236,17 +208,17 @@ impl Jit {
             index.fill(0);
         }
         self.slots.clear();
-        self.stats.dropped += self.live.len() as u64;
-        for (id, live) in self.live.drain() {
+        for (index, code) in self.ready.iter_mut().enumerate() {
             // one still being compiled is given back when it comes
-            if self.ready[id - FIRST_REGION].take().is_some() || live.failed {
-                self.free.push(id);
+            if code.take().is_some() {
+                self.free.push(index + FIRST_REGION);
             }
         }
+        self.stats.dropped += self.live.len() as u64;
+        self.live.clear();
         self.by_page.clear();
         self.changes.clear();
         self.variants.clear();
-        self.full_till = 0;
     }
 
     fn slot(&mut self, pc: u32, thumb: bool) -> &mut usize {
@@ -320,7 +292,6 @@ impl Jit {
         let mut variant = false;
         loop {
             let (code, offset) = self.ready.get(id.wrapping_sub(FIRST_REGION))?.as_ref()?;
-            code.ran_at(started);
             // safe bc the offset is what the compiler gave for that code, and new only takes this kind of bus
             let (why, exit) = unsafe { code.run(*offset, cpu, bus, limit) };
             if why != raw::MODE {
@@ -344,8 +315,7 @@ impl Jit {
     }
 
     fn request<B: JitBus>(&mut self, pc: u32, thumb: bool, fpscr: u32, bus: &mut B, variant: bool, now: u64) {
-        let found = if self.has_room(now) { self.discover(pc, thumb, fpscr & MODE_MASK, bus, now) } else { None };
-        let id = match found {
+        let id = match self.discover(pc, thumb, fpscr & MODE_MASK, bus, now) {
             Some(region) => {
                 let id = self.free.pop().unwrap_or_else(|| {
                     self.ready.push(None);
@@ -358,13 +328,13 @@ impl Jit {
                     self.by_page.entry(page).or_default().push(id);
                 }
                 self.stats.ops += region.blocks.values().map(|ops| ops.len() as u64).sum::<u64>();
-                self.live.insert(id, Live { entry: pc, thumb, mode: region.mode.filter(|_| variant), pages: pages.into_iter().collect(), failed: false });
-                let sent = self.requests.as_ref().is_some_and(|requests| requests.send(Request { id, region, now }).is_ok());
+                self.live.insert(id, Live { entry: pc, thumb, mode: region.mode.filter(|_| variant), pages: pages.into_iter().collect() });
+                let sent = self.requests.as_ref().is_some_and(|requests| requests.send(Request { id, region }).is_ok());
                 self.waiting += sent as usize;
                 self.gone |= !sent;
                 id
             }
-            // its page is busy changing or there's no room, it's tried again when it got as hot as this time
+            // its page is busy changing, it's tried again when it got as hot as this time
             None => {
                 if !variant {
                     *self.slot(pc, thumb) = 0;
@@ -459,7 +429,7 @@ impl Jit {
             self.stats.compiling += took;
             self.stats.longest = self.stats.longest.max(took);
             // gone when its page changed meanwhile
-            let Some(live) = self.live.get_mut(&id) else {
+            let Some(live) = self.live.get(&id) else {
                 self.free.push(id);
                 continue;
             };
@@ -472,7 +442,6 @@ impl Jit {
                 // it stays interpreted till its page changes
                 Err(why) => {
                     log::warn!("no code for 0x{:08X}, {why}", live.entry);
-                    live.failed = true;
                     self.stats.failed += 1;
                     self.failing += 1;
                 }
@@ -495,64 +464,8 @@ impl Jit {
 
     /// host memory the code takes now
     pub fn code_bytes(&self) -> usize {
-        self.held.load(Ordering::Relaxed)
-    }
-
-    /// can another region be compiled, once old code went if there's too much
-    fn has_room(&mut self, now: u64) -> bool {
-        if self.waiting >= MOST_WAITING {
-            return false;
-        }
-        if self.code_bytes() < self.most_bytes {
-            return true;
-        }
-        if now < self.full_till {
-            return false;
-        }
-        // regions put in memory together only give it back together
-        let mut blocks: HashMap<*const Executable, (u64, usize, Vec<usize>)> = HashMap::new();
-        for (index, code) in self.ready.iter().enumerate() {
-            if let Some((code, _)) = code {
-                blocks.entry(Arc::as_ptr(code)).or_insert_with(|| (code.last_ran(), code.len(), Vec::new())).2.push(index + FIRST_REGION);
-            }
-        }
-        let mut old: Vec<_> = blocks.into_values().filter(|(ran, ..)| now.saturating_sub(*ran) > IN_USE).collect();
-        old.sort_unstable_by_key(|(ran, ..)| *ran);
-        let mut left = self.code_bytes();
-        for (_, len, ids) in old {
-            if left <= self.most_bytes / 16 * 15 {
-                break;
-            }
-            left = left.saturating_sub(len);
-            self.stats.evicted += ids.len() as u64;
-            ids.into_iter().for_each(|id| self.forget(id));
-        }
-        let room = self.code_bytes() < self.most_bytes;
-        if !room {
-            self.full_till = now + IN_USE / 4;
-        }
-        room
-    }
-
-    /// drops a region, its start counts as cold again
-    fn forget(&mut self, id: usize) {
-        let Some(live) = self.live.remove(&id) else { return };
-        // one still being compiled is given back when it comes
-        if self.ready[id - FIRST_REGION].take().is_some() || live.failed {
-            self.free.push(id);
-        }
-        self.stats.dropped += 1;
-        match live.mode {
-            Some(mode) => {
-                self.variants.remove(&(live.entry, live.thumb, mode));
-            }
-            None => *self.slot(live.entry, live.thumb) = 0,
-        }
-        for page in &live.pages {
-            if let Some(ids) = self.by_page.get_mut(page) {
-                ids.retain(|&other| other != id);
-            }
-        }
+        let blocks: HashMap<_, _> = self.ready.iter().flatten().map(|(code, _)| (Arc::as_ptr(code), code.len())).collect();
+        blocks.values().sum()
     }
 
     fn drop_pages(&mut self, pages: &[u32], now: u64) {
@@ -563,7 +476,23 @@ impl Jit {
             }
             *changes += 1;
             for id in self.by_page.remove(page).unwrap_or_default() {
-                self.forget(id);
+                let Some(live) = self.live.remove(&id) else { continue };
+                // one still being compiled is given back when it comes
+                if self.ready[id - FIRST_REGION].take().is_some() {
+                    self.free.push(id);
+                }
+                self.stats.dropped += 1;
+                match live.mode {
+                    Some(mode) => {
+                        self.variants.remove(&(live.entry, live.thumb, mode));
+                    }
+                    None => *self.slot(live.entry, live.thumb) = 0,
+                }
+                for other in live.pages.iter().filter(|other| *other != page) {
+                    if let Some(ids) = self.by_page.get_mut(other) {
+                        ids.retain(|&other| other != id);
+                    }
+                }
             }
         }
     }
