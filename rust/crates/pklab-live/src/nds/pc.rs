@@ -190,7 +190,7 @@ struct Plan<'a> {
 fn plan(rom: &[u8]) -> Option<Plan<'_>> {
     let (edition, path, member) = match (Game::of_title(rom)?.key, rom.get(12..15)?) {
         ("POKEMON PL", b"CPU") => (Edition::Platinum, "fielddata/script/scr_seq.narc", 211),
-        ("POKEMON SS", b"IPG") => (Edition::SoulSilver, "a/0/1/2", 3),
+        ("POKEMON SS", b"IPG") | ("POKEMON HG", b"IPK") => (Edition::SoulSilver, "a/0/1/2", 3),
         ("POKEMON D", b"ADA") | ("POKEMON P", b"APA") => (
             Edition::Diamond,
             "fielddata/script/scr_seq_release.narc",
