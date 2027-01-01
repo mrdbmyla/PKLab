@@ -45,7 +45,7 @@ pub(super) struct Plan<'a> {
 pub(super) fn plan(rom: &[u8]) -> Option<Plan<'_>> {
     let layout = match (Game::of_title(rom)?.key, rom.get(12..15)?) {
         ("POKEMON W", b"IRA") | ("POKEMON B", b"IRB") => &FIRST,
-        ("POKEMON B2", b"IRE") => &SEQUEL,
+        ("POKEMON B2", b"IRE") | ("POKEMON W2", b"IRD") => &SEQUEL,
         _ => return None,
     };
     let spans = narc::spans(rom, layout.archive).ok()?;

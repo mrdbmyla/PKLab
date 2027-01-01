@@ -199,6 +199,11 @@ const BLACK2: Tour = Tour {
     ..WHITE
 };
 
+const WHITE2: Tour = Tour {
+    system: 0x2141134,
+    ..BLACK2
+};
+
 fn marked_copies(save: &[u8], tour: &Tour) -> Vec<u8> {
     use pklab_save::{
         gen5::{bag_block, Gen5},
@@ -386,6 +391,7 @@ fn main() {
     let tour = match &rom[12..15] {
         b"IRA" => Some(&WHITE),
         b"IRE" => Some(&BLACK2),
+        b"IRD" => Some(&WHITE2),
         _ => None,
     };
     if let Some(tour) = tour {
