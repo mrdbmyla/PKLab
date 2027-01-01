@@ -124,6 +124,30 @@ fn special_map(game: Game, group: u8, map: u8) -> bool {
     }
 }
 
+const HOENN_MAPS: [u8; 34] = [
+    54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2,
+    1, 13, 1, 1, 3, 1,
+];
+const EMERALD_MAPS: [u8; 34] = [
+    57, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2,
+    1, 13, 1, 1, 3, 1,
+];
+const KANTO_MAPS: [u8; 43] = [
+    5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1,
+    1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1,
+];
+
+fn known_map(game: Game, group: u8, map: u8) -> bool {
+    let groups: &[u8] = match game {
+        Game::FireRed | Game::LeafGreen => &KANTO_MAPS,
+        Game::Emerald => &EMERALD_MAPS,
+        Game::Ruby | Game::Sapphire => &HOENN_MAPS,
+    };
+    groups
+        .get(usize::from(group))
+        .is_some_and(|maps| map < *maps)
+}
+
 fn script(show: u32) -> [u8; 16] {
     let [a, b, c, d] = show.to_le_bytes();
     [
@@ -180,6 +204,9 @@ impl Reader {
         let (group, map) = (byte(console, first + 4), byte(console, first + 5));
         if byte(console, first + safari) & bit != 0 || special_map(config.game, group, map) {
             return Err(PC_CHALLENGE);
+        }
+        if !known_map(config.game, group, map) {
+            return Err(PC_MISSING);
         }
         if config.game == Game::Emerald {
             let (_, second) = self
@@ -244,5 +271,31 @@ impl Reader {
         console.write(sites.lock, &[1]);
         console.write(sites.status, &[0]);
         Ok(String::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_map_added_by_a_hack_is_refused() {
+        for (game, groups, maps) in [
+            (Game::Ruby, 34, 394),
+            (Game::Sapphire, 34, 394),
+            (Game::Emerald, 34, 518),
+            (Game::FireRed, 43, 425),
+            (Game::LeafGreen, 43, 425),
+        ] {
+            let all = (0..=u8::MAX).flat_map(|group| (0..=u8::MAX).map(move |map| (group, map)));
+            let known: Vec<_> = all
+                .filter(|(group, map)| known_map(game, *group, *map))
+                .collect();
+            assert_eq!(known.len(), maps, "{game:?}");
+            assert_eq!(known.last().unwrap().0 + 1, groups, "{game:?}");
+        }
+        assert!(known_map(Game::Emerald, 0, 56) && !known_map(Game::Emerald, 0, 57));
+        assert!(known_map(Game::Ruby, 0, 53) && !known_map(Game::Ruby, 0, 54));
+        assert!(known_map(Game::FireRed, 3, 65) && !known_map(Game::FireRed, 3, 66));
     }
 }

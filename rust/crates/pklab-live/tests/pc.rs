@@ -504,6 +504,11 @@ fn gen3_refuses_when_busy_and_writes_nothing() {
         (&FIRE_RED, KANTO_FIRST + 0xFE0, 1, PC_CHALLENGE),
         (&LEAF_GREEN, KANTO_FIRST + 0xFE0, 1, PC_CHALLENGE),
         (&EMERALD, 0x0300_5D8F, 0, PC_BUSY),
+        (&EMERALD, FIRST + 4, 34, PC_MISSING),
+        (&EMERALD, FIRST + 5, 200, PC_MISSING),
+        (&RUBY, RUBY_FIRST + 5, 200, PC_MISSING),
+        (&FIRE_RED, KANTO_FIRST + 5, 66, PC_MISSING),
+        (&LEAF_GREEN, KANTO_FIRST + 4, 43, PC_MISSING),
     ] {
         let (mut fake, mut reader) = new_game(game, new_rom(game));
         fake.put(at, &[value]);
