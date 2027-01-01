@@ -904,7 +904,7 @@ fn photo(bench: &Bench, folder: &Path, name: &str) {
 
 #[test]
 #[ignore = "requires PKLAB_PC_DS, a folder of DS games with their saves"]
-fn a_real_platinum_opens_its_pc_through_the_page() {
+fn real_ds_games_open_their_pc_through_the_page() {
     const A: u32 = 1;
     const B: u32 = 2;
     const DOWN: u32 = 128;
@@ -943,14 +943,20 @@ fn a_real_platinum_opens_its_pc_through_the_page() {
         };
         assert_eq!(shown(), None, "{name}");
         wait(1000);
-        let rests: &[u64] = match name {
-            "pt" => &[25, 155, 235, 700],
-            _ => &[150; 14],
-        };
-        rests.iter().for_each(|rest| press(A, *rest));
+        if name == "pt" {
+            for rest in [25, 155, 235, 700] {
+                press(A, rest);
+            }
+        } else {
+            let pressed = (0..14).find(|_| {
+                press(A, 150);
+                shown().is_some()
+            });
+            println!("{name} bouton apres {pressed:?} appuis");
+        }
         photo(&bench, &source, &format!("{name}_terrain"));
         println!("{name} équipe {:?} bouton {:?}", bench.team(), shown());
-        if name != "pt" {
+        if matches!(name, "bw" | "b2") {
             assert_eq!(shown(), None, "{name}");
             assert_eq!(give()["error"], "Le PC de ce jeu n'a pas été trouvé");
             bench.post("stop", json!({}));
@@ -964,27 +970,29 @@ fn a_real_platinum_opens_its_pc_through_the_page() {
         assert_eq!(give(), json!({"ok": true, "error": null}));
         println!("ouverture en {:?}", start.elapsed());
         wait(200);
-        photo(&bench, &source, "pt_pc");
+        photo(&bench, &source, &format!("{name}_pc"));
         assert_eq!(give()["error"], busy);
         for _ in 0..6 {
             press(B, 60);
         }
         until("bouton revenu", || shown() == Some(true));
-        photo(&bench, &source, "pt_retour");
+        photo(&bench, &source, &format!("{name}_retour"));
         link.keys().hold(DOWN);
         wait(48);
         link.keys().release();
         wait(60);
-        photo(&bench, &source, "pt_marche");
-        println!("seconde ouverture {}", give());
-        wait(200);
-        photo(&bench, &source, "pt_pc2");
-        (0..6).for_each(|_| press(B, 60));
-        until("bouton revenu", || shown() == Some(true));
+        photo(&bench, &source, &format!("{name}_marche"));
         press(X, 60);
         assert_eq!(give()["error"], busy);
         until("bouton éteint", || shown() == Some(false));
-        photo(&bench, &source, "pt_menu");
+        photo(&bench, &source, &format!("{name}_menu"));
+        press(B, 60);
+        until("bouton revenu", || shown() == Some(true));
+        assert_eq!(give(), json!({"ok": true, "error": null}));
+        wait(200);
+        photo(&bench, &source, &format!("{name}_pc2"));
+        (0..6).for_each(|_| press(B, 60));
+        until("bouton revenu", || shown() == Some(true));
         bench.post("stop", json!({}));
     }
 }
