@@ -42,6 +42,12 @@ fn start(rom: &Arc<Vec<u8>>, save: &[u8]) -> NintendoDs {
     run(&mut ds, 210, 0);
     press(&mut ds, "A");
     run(&mut ds, 600, 0);
+    if &rom[12..15] == b"ADA" {
+        press(&mut ds, "A");
+        run(&mut ds, 180, 0);
+        press(&mut ds, "A");
+        run(&mut ds, 500, 0);
+    }
     ds
 }
 
@@ -93,14 +99,45 @@ fn capture(ds: &NintendoDs, dir: &Path, name: &str) {
         .unwrap();
 }
 
+fn with_second_member(save: &[u8], donor: &[u8], family: pklab_save::family::Family) -> Vec<u8> {
+    use pklab_save::{
+        family::Family,
+        gen4::{Block, Gen4},
+    };
+    let (mut game, _) = Gen4::new(save, family).unwrap();
+    let (pt, _) = Gen4::new(donor, Family::Pt).unwrap();
+    let p = game.party_count_at();
+    let src = pt.party_count_at() + 240;
+    assert_eq!(game.raw[p], 1);
+    assert_eq!(pt.raw[pt.party_count_at()], 2);
+    game.raw[p] = 2;
+    game.raw[p + 240..p + 476].copy_from_slice(&pt.raw[src..src + 236]);
+    game.fix(Block::General).unwrap();
+    game.raw
+}
+
 fn main() {
     let mut args = env::args_os().skip(1);
     let rom = Arc::new(fs::read(args.next().unwrap()).unwrap());
-    let save = fs::read(args.next().unwrap()).unwrap();
+    let mut save = fs::read(args.next().unwrap()).unwrap();
     let out = args.next().unwrap();
     let dir = Path::new(&out);
     fs::create_dir(dir).unwrap();
+    let diamond = &rom[12..15] == b"ADA";
+    if diamond {
+        save = with_second_member(
+            &save,
+            &fs::read(args.next().unwrap()).unwrap(),
+            pklab_save::family::Family::Dp,
+        );
+    }
     let mut ds = start(&rom, &save);
+    if diamond {
+        run(&mut ds, 52, 32);
+        run(&mut ds, 25, 0);
+        run(&mut ds, 285, 64);
+        run(&mut ds, 50, 0);
+    }
     let initial = inventory(&mut ds, 343);
     assert_eq!(initial.0.len(), 2);
     capture(&ds, dir, "route");
@@ -114,8 +151,22 @@ fn main() {
     assert!(ds.is_resting());
     let before = ram(&mut ds);
     let mut different = rom.as_ref().clone();
-    let (a, _) =
-        pklab_rom::nds::narc::spans(&different, "fielddata/script/scr_seq.narc").unwrap()[211];
+    if !diamond {
+        let mut localized = before.clone();
+        for &language in b"EFIDJSK" {
+            different[15] = language;
+            localized[0x3ffe0f] = language;
+            assert!(pc::can_open(&localized, &different));
+        }
+        different[15] = rom[15];
+        assert!(!pc::can_open(&localized, &different));
+    }
+    let (archive, member) = if diamond {
+        ("fielddata/script/scr_seq_release.narc", 205)
+    } else {
+        ("fielddata/script/scr_seq.narc", 211)
+    };
+    let (a, _) = pklab_rom::nds::narc::spans(&different, archive).unwrap()[member];
     different[a] ^= 1;
     assert!(pc::can_open(&before, &different));
     assert!(pc::open(&mut ds, &different, NintendoDs::is_resting).is_err());

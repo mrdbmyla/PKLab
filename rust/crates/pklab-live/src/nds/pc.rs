@@ -5,7 +5,20 @@ use super::{
 use pklab_emu::Emulator;
 use pklab_rom::nds::narc;
 
-const PLACE: u32 = 4576;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Edition {
+    Platinum,
+    Diamond,
+}
+
+impl Edition {
+    fn commands(self) -> u32 {
+        match self {
+            Self::Diamond => 0x2d2,
+            Self::Platinum => 0x348,
+        }
+    }
+}
 const PC_ID: u16 = 2018;
 const TRIGGER: [u8; 14] = [
     1,
@@ -38,36 +51,41 @@ fn field_allocation(v: View, address: u32, size: u32) -> bool {
         && v.bytes(address, size as usize).is_ok()
 }
 
-fn free(v: View, field: u32, party: u32) -> bool {
+fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
+    let (avatar_at, object_at, place, save_delta, running, field_size, avatar_size, move_at) =
+        match edition {
+            Edition::Platinum => (60, 48, 4576, 0xb4, 104, 0xdc, 0x50, 20),
+            Edition::Diamond => (56, 44, 4512, 0x2ac, 100, 0xc8, 0x4c, 16),
+        };
     let (Some(process), Some(events), Some(avatar)) = (
         pointer(v, field),
         pointer(v, field + 20),
-        pointer(v, field + 60),
+        pointer(v, field + avatar_at),
     ) else {
         return false;
     };
-    let Some(object) = pointer(v, avatar + 48) else {
+    let Some(object) = pointer(v, avatar + object_at) else {
         return false;
     };
-    let location = party + PLACE;
+    let location = party + place;
     let Ok([zone, _, x, y, _]) = v.words(location) else {
         return false;
     };
     matches!(zone, 3..=592)
         && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
-        && v.u32(field + 12) == Ok(party - 0xb4)
+        && v.u32(field + 12) == Ok(party - save_delta)
         && v.u32(field + 16) == Ok(0)
         && v.u32(field + 28) == Ok(location)
-        && v.words(field + 104) == Ok([1, 0, 0])
-        && v.words(field + 124) == Ok([0, 0, 0, 0])
-        && v.u32(field + 184) == Ok(0)
+        && v.words(field + running) == Ok([1, 0, 0])
+        && v.words(field + running + 20) == Ok([0, 0, 0, 0])
+        && (edition != Edition::Platinum || v.u32(field + 184) == Ok(0))
         && pointer(v, process).is_some()
         && v.words(process + 4) == Ok([0, 0, 0])
-        && field_allocation(v, field, 0xdc)
+        && field_allocation(v, field, field_size)
         && field_allocation(v, process, 0x20)
-        && field_allocation(v, avatar, 0x50)
+        && field_allocation(v, avatar, avatar_size)
         && field_allocation(v, events, 0xad8)
-        && v.words(avatar + 20) == Ok([0, 0, 0])
+        && v.words(avatar + move_at) == Ok([0, 0, 0])
         && v.u32(avatar + 4) == Ok(0)
         && v.u32(avatar).is_ok_and(|flags| flags & !0x12 == 0)
         && v.u32(object + 8) == Ok(255)
@@ -87,47 +105,65 @@ fn unique(code: &[u8], pattern: &[u8]) -> Option<u32> {
     hits.next().is_none().then_some(BASE + i as u32)
 }
 
-fn offline_and_visible(v: View) -> Option<()> {
+fn offline_and_visible(v: View, edition: Edition) -> Option<()> {
     let code = v.bytes(BASE, 0x80000).ok()?;
     let fade = unique(
         code,
         b"\x03\x48\x80\x89\x00\x28\x01\xd1\x01\x20\x70\x47\x00\x20\x70\x47",
     )?;
-    let comm = unique(code, b"\x08\xb5\x07\x48\x80\x68\x00\x28\x07\xd0")?;
-    let hi = v.u16(comm + 26).ok()?;
-    let lo = v.u16(comm + 28).ok()?;
+    let (comm, call, global, slot) = match edition {
+        Edition::Diamond => (
+            unique(code, b"\x08\xb5\x06\x48\x40\x68\x00\x28\x05\xd0")?,
+            22,
+            28,
+            4,
+        ),
+        Edition::Platinum => (
+            unique(code, b"\x08\xb5\x07\x48\x80\x68\x00\x28\x07\xd0")?,
+            26,
+            32,
+            8,
+        ),
+    };
+    let hi = v.u16(comm + call).ok()?;
+    let lo = v.u16(comm + call + 2).ok()?;
     if hi & 0xf800 != 0xf000 || lo & 0xf800 != 0xf800 {
         return None;
     }
     let distance = ((i32::from(hi & 2047) << 21) >> 9) + i32::from(lo & 2047) * 2;
-    let server = (comm + 30).checked_add_signed(distance)?;
+    let server = (comm + call + 4).checked_add_signed(distance)?;
     if v.bytes(server, 16).ok()?
         != b"\x03\x48\x80\x68\x00\x28\x01\xd0\x01\x20\x70\x47\x00\x20\x70\x47"
     {
         return None;
     }
     (v.u16(pointer(v, fade + 16)? + 12).ok()? == 0
-        && v.u32(pointer(v, comm + 32)? + 8).ok()? == 0
+        && v.u32(pointer(v, comm + global)? + slot).ok()? == 0
         && v.u32(pointer(v, server + 16)? + 8).ok()? == 0)
         .then_some(())
 }
 
 struct Plan<'a> {
+    edition: Edition,
     common: &'a [u8],
     offset: usize,
 }
 
 fn plan(rom: &[u8]) -> Option<Plan<'_>> {
-    if Game::of_title(rom)?.key != "POKEMON PL" || rom.get(12..15)? != b"CPU" {
-        return None;
-    }
-    let (a, b) = *narc::spans(rom, "fielddata/script/scr_seq.narc")
-        .ok()?
-        .get(211)?;
-    common_script(rom.get(a..b)?)
+    let (edition, path, member) = match (Game::of_title(rom)?.key, rom.get(12..15)?) {
+        ("POKEMON PL", b"CPU") => (Edition::Platinum, "fielddata/script/scr_seq.narc", 211),
+        ("POKEMON D", b"ADA") => (
+            Edition::Diamond,
+            "fielddata/script/scr_seq_release.narc",
+            205,
+        ),
+        _ => return None,
+    };
+    let (a, b) = *narc::spans(rom, path).ok()?.get(member)?;
+    common_script(rom.get(a..b)?, edition)
 }
 
-fn common_script(common: &[u8]) -> Option<Plan<'_>> {
+fn common_script(common: &[u8], edition: Edition) -> Option<Plan<'_>> {
     let start = &[0x60, 0, 0x49, 0, 12, 6, 26, 0];
     let storage = [171, 0, 2, 161, 0];
     let end = usize::from(PC_ID - 2000) * 4 + 4;
@@ -145,7 +181,11 @@ fn common_script(common: &[u8]) -> Option<Plan<'_>> {
     {
         return None;
     }
-    Some(Plan { common, offset })
+    Some(Plan {
+        common,
+        offset,
+        edition,
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -154,7 +194,7 @@ struct Field {
     init: u32,
 }
 
-fn locate(ram: &[u8], rom: &[u8]) -> Option<Field> {
+fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
     let game = Game::detect(ram)?;
     let v = View::new(ram);
     if v.bytes(0x023f_fe00, 16).ok()? != rom.get(..16)? {
@@ -172,11 +212,11 @@ fn locate(ram: &[u8], rom: &[u8]) -> Option<Field> {
     if !reader.is_player(v, party, false) {
         return None;
     }
-    offline_and_visible(v)?;
+    offline_and_visible(v, edition)?;
     let mut found = v
-        .addresses_of(party + PLACE)
+        .addresses_of(party + game.place.0 as u32)
         .map(|p| p - 28)
-        .filter(|&f| free(v, f, party));
+        .filter(|&f| free(v, f, party, edition));
     let field = found.next()?;
     if found.next().is_some() {
         return None;
@@ -188,7 +228,9 @@ fn locate(ram: &[u8], rom: &[u8]) -> Option<Field> {
 }
 
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
-    plan(rom).is_some() && locate(ram, rom).is_some()
+    plan(rom)
+        .and_then(|p| locate(ram, rom, p.edition))
+        .is_some()
 }
 
 fn paused_script(v: View, field: u32, p: &Plan) -> Option<u32> {
@@ -201,8 +243,8 @@ fn paused_script(v: View, field: u32, p: &Plan) -> Option<u32> {
         || v.u32(task + 24).ok()? != field
         || v.u32(manager).ok()? != 0x3643f
         || v.u16(manager + 10).ok()? != PC_ID
-        || v.u32(ctx).ok()? != 0x100
-        || v.u32(ctx + 96).ok()? != 0x348
+        || v.u16(ctx).ok()? != 0x100
+        || v.u32(ctx + 96).ok()? != p.edition.commands()
         || v.u32(ctx + 116).ok()? != task
         || v.u32(ctx + 128).ok()? != field
         || v.u32(ctx + 8).ok()? != pos
@@ -231,12 +273,12 @@ pub fn open<C: Emulator + ?Sized>(
         return Err(busy);
     }
     core.read(BASE, &mut ram);
-    let field = locate(&ram, rom).ok_or(busy)?;
+    let field = locate(&ram, rom, plan.edition).ok_or(busy)?;
     let before = core
         .save_state()
         .map_err(|_| "Impossible de sécuriser l’ouverture du PC.")?;
     core.read(BASE, &mut ram);
-    if locate(&ram, rom) != Some(field) || !resting(core) {
+    if locate(&ram, rom, plan.edition) != Some(field) || !resting(core) {
         return Err(busy);
     }
     let mut original = [0; 14];
@@ -323,7 +365,7 @@ mod tests {
         ] {
             put(&mut ram, addr, v);
         }
-        let ready = |b: &[u8]| free(View::new(b), field, party);
+        let ready = |b: &[u8]| free(View::new(b), field, party, Edition::Platinum);
         assert!(ready(&ram));
         for (addr, v) in [
             (process + 4, field),
@@ -357,13 +399,14 @@ mod tests {
         bank[72..76].copy_from_slice(&52u32.to_le_bytes());
         bank[128..136].copy_from_slice(&[96, 0, 73, 0, 12, 6, 26, 0]);
         bank[168..173].copy_from_slice(&[171, 0, 2, 161, 0]);
-        assert_eq!(common_script(&bank).unwrap().offset, 128);
-        assert!(common_script(&bank[..169]).is_none());
+        assert_eq!(common_script(&bank, Edition::Platinum).unwrap().offset, 128);
+        assert_eq!(common_script(&bank, Edition::Diamond).unwrap().offset, 128);
+        assert!(common_script(&bank[..169], Edition::Platinum).is_none());
         bank.copy_within(128..136, 176);
-        assert!(common_script(&bank).is_none());
+        assert!(common_script(&bank, Edition::Diamond).is_none());
         bank[176] = 0;
         bank[72..76].fill(255);
-        assert!(common_script(&bank).is_none());
+        assert!(common_script(&bank, Edition::Platinum).is_none());
         assert!(!can_open(&[], &[]));
     }
 
@@ -376,6 +419,7 @@ mod tests {
         let ctx = BASE + 1024;
         let scripts = BASE + 2048;
         let plan = Plan {
+            edition: Edition::Platinum,
             common: &[96, 0, 73, 0],
             offset: 0,
         };
@@ -428,13 +472,14 @@ mod tests {
         for (i, p) in [(16, 256), (96, 512), (144, 768)] {
             put(&mut ram, BASE + i, BASE + p);
         }
-        assert!(offline_and_visible(View::new(&ram)).is_some());
+        assert!(offline_and_visible(View::new(&ram), Edition::Platinum).is_some());
+        assert!(offline_and_visible(View::new(&ram), Edition::Diamond).is_none());
         for i in [268, 520, 776] {
             ram[i] = 1;
-            assert!(offline_and_visible(View::new(&ram)).is_none());
+            assert!(offline_and_visible(View::new(&ram), Edition::Platinum).is_none());
             ram[i] = 0;
         }
         ram.copy_within(0..16, 1024);
-        assert!(offline_and_visible(View::new(&ram)).is_none());
+        assert!(offline_and_visible(View::new(&ram), Edition::Platinum).is_none());
     }
 }
