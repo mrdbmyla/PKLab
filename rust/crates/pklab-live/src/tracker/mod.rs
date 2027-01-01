@@ -535,7 +535,7 @@ impl Tracker {
                 let met = if battle.species_met.is_empty() {
                     battle.species == mon.species
                 } else {
-                    battle.species_met.contains(&mon.species)
+                    battle.known.contains(&mon_key(mon))
                 };
                 let since = now - battle.end.unwrap_or(now);
                 battle.kind == BattleKind::Wild && met && since < CAPTURE_WINDOW
