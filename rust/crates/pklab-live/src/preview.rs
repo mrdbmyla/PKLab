@@ -3,6 +3,7 @@ use crate::ctr;
 use crate::engine::{serialize_mon, Chart};
 use crate::gen2;
 use crate::gen3;
+use crate::held::held_item;
 use crate::live::{game_ratio, players, Settings};
 use crate::mon::Mon;
 use crate::nds;
@@ -128,7 +129,10 @@ impl Preview {
         let mons = players(party(&save, game, settings.shiny_threshold)?, settings);
         let mons = mons.iter().filter(|player| player.is_known());
         let mons = mons.filter_map(|player| {
-            serialize_mon(&player.label, &player.mon, chart, settings.types, None)
+            let mon = &player.mon;
+            let mut row = serialize_mon(&player.label, mon, chart, settings.types, None)?;
+            row.extend(held_item(game, mon).map(|item| ("item".into(), item)));
+            Some(row)
         });
         let mons: Vec<Value> = mons.map(Value::Object).collect();
         (!mons.is_empty()).then(|| Self {

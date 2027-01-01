@@ -16,6 +16,7 @@ const FIGHTER: usize = 0x13C;
 const MOVES_AT: usize = 0x104;
 const MOVE_SIZE: usize = 14;
 const LAST_MOVE: u16 = 1000;
+const LAST_ITEM: u16 = 638;
 const MOST_PP: u8 = 64;
 const MOST_MISSES: u32 = 3;
 const SCAN_EVERY: f64 = 1.0;
@@ -48,6 +49,7 @@ type Moves = ([u16; 4], [u8; 4], [u8; 4]);
 
 struct Live {
     hp: u16,
+    item: Option<u16>,
     status: u32,
     moves: Option<Moves>,
     stages: Option<Stages>,
@@ -103,6 +105,7 @@ fn is_mon(raw: &[u8], mon: &Mon) -> bool {
 fn live(raw: &[u8]) -> Option<Live> {
     Some(Live {
         hp: u16_at(raw, 0x10)?,
+        item: u16_at(raw, 0x12).filter(|item| *item <= LAST_ITEM),
         status: live_status(raw)?,
         moves: live_moves(raw),
         stages: live_stages(raw),
@@ -111,6 +114,7 @@ fn live(raw: &[u8]) -> Option<Live> {
 
 fn put(mon: &mut Mon, live: Live) {
     (mon.hp, mon.status) = (live.hp, live.status);
+    mon.item = live.item.unwrap_or(mon.item);
     if let Some((moves, pp, most)) = live.moves {
         (mon.moves, mon.pp, mon.pp_max) = (Some(moves), Some(pp), Some(most));
     }

@@ -1,5 +1,6 @@
 use crate::ctr::{self, Game as CtrGame};
 use crate::engine::{serialize_mon, species_data, species_name, Chart, Player, TypeOverrides};
+use crate::held::held_item;
 use crate::json::dumps;
 use crate::maps::SharedBundle;
 use crate::mon::{mon_key, Mon};
@@ -980,7 +981,9 @@ impl State {
         self.written = now;
         self.tick += 1;
         let show = |label: &str, mon: &Mon, players: Option<&[Player]>| {
-            serialize_mon(label, mon, settings.chart, settings.types, players)
+            let mut row = serialize_mon(label, mon, settings.chart, settings.types, players)?;
+            row.extend(held_item(game, mon).map(|item| ("item".into(), item)));
+            Some(row)
         };
         let mut mons: Vec<_> = visible
             .iter()

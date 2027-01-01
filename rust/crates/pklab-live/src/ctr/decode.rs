@@ -69,6 +69,7 @@ pub fn decode(raw: &[u8], stats_at: usize) -> Option<Mon> {
             _ => None,
         },
         egg: genes & EGG != 0,
+        item: u16_at(&pk, 0x0A)?,
         ..Mon::default()
     })
 }

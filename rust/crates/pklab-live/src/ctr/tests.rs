@@ -85,6 +85,8 @@ struct Sample {
     evs: [u8; 6],
     name: &'static str,
     egg: bool,
+    item: u16,
+    fighting: u16,
 }
 
 const MON: Sample = Sample {
@@ -98,6 +100,8 @@ const MON: Sample = Sample {
     evs: [0; 6],
     name: "Pikachu",
     egg: false,
+    item: 0,
+    fighting: 0,
 };
 
 fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
@@ -105,6 +109,7 @@ fn stored(mon: Sample, stats_at: usize) -> Vec<u8> {
     let mut pk = vec![0; 232];
     pk[..4].copy_from_slice(&key.to_le_bytes());
     pk[8..10].copy_from_slice(&mon.species.to_le_bytes());
+    pk[0x0A..0x0C].copy_from_slice(&mon.item.to_le_bytes());
     pk[0x0C..0x0E].copy_from_slice(&mon.trainer.0.to_le_bytes());
     pk[0x0E..0x10].copy_from_slice(&mon.trainer.1.to_le_bytes());
     pk[0x18..0x1C].copy_from_slice(&mon.pid.to_le_bytes());
@@ -224,8 +229,8 @@ impl Battle {
         self.ram.put(pk, &stored(mon, super::decode::STATS));
         self.ram.put32(holder, &[0, pk]);
         let body = u32::from(mon.species) | u32::from(mon.most) << 16;
-        self.ram
-            .put32(place, &[holder, 0, 0, body, u32::from(mon.hp)]);
+        let state = u32::from(mon.hp) | u32::from(mon.fighting) << 16;
+        self.ram.put32(place, &[holder, 0, 0, body, state]);
         self.mons.insert(name, place);
     }
 
@@ -292,6 +297,58 @@ fn an_egg_of_the_party_is_known_as_one() {
         let eggs: Vec<bool> = party.iter().map(|mon| mon.egg).collect();
         assert_eq!(eggs, [false, true]);
         assert_eq!(party[0].genes, party[1].genes);
+    }
+}
+
+#[test]
+fn the_item_follows_the_battle_then_the_team() {
+    for layout in LAYOUTS {
+        let names = |mons: &[Mon]| -> Vec<Value> {
+            let names = mons.iter().map(|mon| crate::held::held_item(layout.0, mon));
+            names
+                .map(|item| item.map_or(Value::Null, |item| item["name"].clone()))
+                .collect()
+        };
+        let none = Value::Null;
+        for (fighting, name) in [
+            (155, json!("Baie Oran")),
+            (0, none.clone()),
+            (9999, json!("Restes")),
+        ] {
+            let mut battle = Battle::new(layout);
+            let mine = Sample { item: 234, ..MON };
+            let team = [
+                mine,
+                Sample { pid: 2, ..mine },
+                Sample {
+                    pid: 3,
+                    egg: true,
+                    ..mine
+                },
+                Sample {
+                    pid: 4,
+                    item: 9999,
+                    ..MON
+                },
+            ];
+            battle.party(&team);
+            let held = [json!("Restes"), json!("Restes"), none.clone(), none.clone()];
+            assert_eq!(names(&battle.read(10.0).party), held, "{}", layout.0);
+            let foe = Sample {
+                species: 92,
+                pid: 11,
+                trainer: FOE,
+                fighting,
+                ..mine
+            };
+            battle.add('a', Sample { fighting, ..mine });
+            battle.add('x', foe);
+            battle.groups(&["a", "x"], 0);
+            let seen = battle.read(11.0);
+            assert_eq!(names(&seen.foes), [name.clone()], "{} {fighting}", layout.0);
+            let held = [name, json!("Restes"), none.clone(), none.clone()];
+            assert_eq!(names(&seen.party), held, "{} {fighting}", layout.0);
+        }
     }
 }
 

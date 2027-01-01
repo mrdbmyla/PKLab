@@ -213,6 +213,7 @@ fn mon3(raw: &Value) -> gen3::Shown {
             pp: numbers(&raw["pp"]),
             status: number(&raw["status"]),
             egg: false,
+            item: 0,
         },
         stages: raw.get("stages").map(numbers),
         announced: raw.get("announced").is_some(),
@@ -275,6 +276,7 @@ fn handheld_encounter(battle_ongoing: bool, uncatchable: bool) -> Value {
             pp: [0; 4],
             status: 0,
             egg: false,
+            item: 0,
         },
         stages: None,
         announced: false,
@@ -449,8 +451,9 @@ fn differences(path: &str, wanted: &Value, found: &Value, out: &mut Vec<String>)
 }
 
 fn without_keys(text: &str) -> String {
-    let key = regex::Regex::new(r#", ?"key": ?"[0-9a-f]{16}""#).unwrap();
-    key.replace_all(text, "").into_owned()
+    let added = r#", ?"key": ?"[0-9a-f]{16}"|, ?"item": ?\{[^{}]*\}"#;
+    let added = regex::Regex::new(added).unwrap();
+    added.replace_all(text, "").into_owned()
 }
 
 fn without_the_one_sent(text: &str) -> String {

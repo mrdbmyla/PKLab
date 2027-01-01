@@ -305,6 +305,7 @@ fn raw3(status: u32, evs: Spread) -> gen3::Shown {
             pp: [0; 4],
             status,
             egg: false,
+            item: 0,
         },
         stages: None,
         announced: false,

@@ -639,6 +639,81 @@ fn a_busy_or_unknown_game_is_left_alone() {
     }
 }
 
+#[test]
+fn every_ds_game_reads_the_item_of_the_team_and_the_one_in_battle() {
+    for key in DS_KEYS {
+        let World {
+            mut ram,
+            mut reader,
+            party,
+            ..
+        } = world(key);
+        let game = reader.game;
+        let give = |pid, species, item: u16, is_egg| {
+            let mut raw = stored(pid, species, 40, |pk| {
+                pk.parts[0][2..4].copy_from_slice(&item.to_le_bytes());
+                pk.parts[1][19] |= u8::from(is_egg) << 6;
+            });
+            raw.resize(game.slot as usize, 0);
+            raw
+        };
+        put(&mut ram, party, &give(100, 25, 234, false));
+        put(&mut ram, party + game.slot, &give(101, 25, 234, true));
+        put(&mut ram, party + 2 * game.slot, &give(102, 25, 9999, false));
+        let foes = match game.battle {
+            Battle::Pointed {
+                foes, inside, flag, ..
+            } => {
+                put32(&mut ram, ROOT4 + foes, DUEL);
+                put32(&mut ram, ROOT4 + flag, 1);
+                DUEL + inside
+            }
+            Battle::Fixed { foes, flag, .. } => {
+                if let Some(flag) = flag {
+                    put32(&mut ram, flag, 1);
+                }
+                party.wrapping_add_signed(foes)
+            }
+        };
+        put32(&mut ram, foes - 4, 1);
+        put(&mut ram, foes, &give(77, 25, 234, false));
+        let mut names = |ram: &[u8], now| {
+            let seen = reader.snapshot(ram, &mut Arc::default, now).unwrap();
+            [seen.party, seen.foes].map(|mons| -> Vec<Value> {
+                let names = mons.iter().map(|mon| crate::held::held_item(key, mon));
+                names
+                    .map(|item| item.map_or(Value::Null, |item| item["name"].clone()))
+                    .collect()
+            })
+        };
+        let none = Value::Null;
+        let [mine, other] = names(&ram, 10.0);
+        let wanted = [json!("Restes"), none.clone(), none.clone(), none.clone()];
+        assert_eq!(mine, wanted, "{key}");
+        assert_eq!(other, [json!("Restes")], "{key}");
+        for (turn, held, name) in [
+            (1.0, 155_u16, json!("Baie Oran")),
+            (2.0, 0, none),
+            (3.0, 9999, json!("Restes")),
+        ] {
+            for (slot, (owner, pid)) in (0..).zip([(party, 100), (foes, 77)]) {
+                let at = FIGHTERS + slot * 0x200;
+                if game.gen == 4 {
+                    put_fighter(&mut ram, slot, pid);
+                    put(&mut ram, FIGHTERS + slot * 0xC0 + 0x78, &held.to_le_bytes());
+                } else {
+                    put32(&mut ram, at, owner);
+                    for (by, half) in [(0xC, 25), (0xE, 40), (0x10, 40), (0x12, held)] {
+                        put(&mut ram, at + by, &half.to_le_bytes());
+                    }
+                }
+            }
+            let [mine, other] = names(&ram, 10.0 + 2.0 * turn);
+            assert_eq!([&mine[0], &other[0]], [&name; 2], "{key} {held}");
+        }
+    }
+}
+
 struct Route;
 
 impl Host for Route {

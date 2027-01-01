@@ -83,13 +83,18 @@ impl MainProbe {
 
 const BATTLE_MONS: [u32; 3] = [0x0202_4084, 0x0202_3BE4, 0x0202_4A80];
 const BATTLE_MON_SIZE: u32 = 0x58;
+const LAST_ITEM: u16 = 376;
 
-fn stages_at(console: &mut dyn Console, base: u32, mon: &RawMon) -> Option<Option<Stages>> {
-    let at = (0..4).map(|i| base + i * BATTLE_MON_SIZE).find(|at| {
+fn fighter_at(console: &mut dyn Console, base: u32, mon: &RawMon) -> Option<u32> {
+    (0..4).map(|i| base + i * BATTLE_MON_SIZE).find(|at| {
         console.load32(at + 0x48) == mon.pid
             && console.load16(*at) == mon.internal
             && console.load16(at + 0x2C) == mon.hp_max
-    })?;
+    })
+}
+
+fn stages_at(console: &mut dyn Console, base: u32, mon: &RawMon) -> Option<Option<Stages>> {
+    let at = fighter_at(console, base, mon)?;
     let mut raw = [0_u8; 7];
     console.read(at + 0x19, &mut raw);
     let sound = raw.iter().all(|value| *value <= 12);
@@ -160,6 +165,11 @@ impl Reader {
             }
         }
         None
+    }
+
+    pub(super) fn held_in_battle(&self, console: &mut dyn Console, mon: &RawMon) -> Option<u16> {
+        let at = fighter_at(console, self.battle_mons?, mon)?;
+        Some(console.load16(at + 0x2E)).filter(|item| *item <= LAST_ITEM)
     }
 
     pub(super) fn announced(

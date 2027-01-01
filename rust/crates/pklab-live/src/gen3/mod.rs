@@ -257,10 +257,15 @@ impl Reader {
         }
         let mut shown = |party: Vec<RawMon>, announced: Option<usize>| -> Vec<Shown> {
             let mons = party.into_iter().enumerate();
-            mons.map(|(slot, mon)| Shown {
-                stages: battling.then(|| self.stages(console, &mon)).flatten(),
-                announced: announced == Some(slot),
-                mon,
+            mons.map(|(slot, mut mon)| {
+                let stages = battling.then(|| self.stages(console, &mon)).flatten();
+                let held = stages.and_then(|_| self.held_in_battle(console, &mon));
+                mon.item = held.unwrap_or(mon.item);
+                Shown {
+                    stages,
+                    announced: announced == Some(slot),
+                    mon,
+                }
             })
             .collect()
         };

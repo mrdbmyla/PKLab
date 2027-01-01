@@ -99,6 +99,26 @@ pub fn species_name(gen: u8, family: Family, species: u32) -> Result<&'static st
         .ok_or_else(|| Error::key(format!("'{species}'")))
 }
 
+fn is_held_z(family: Family, item: u16) -> bool {
+    let is_first = matches!(item, 776..=794 | 798..=806 | 836);
+    match family {
+        Family::Sm => is_first,
+        Family::Usum => is_first || (921..927).contains(&item),
+        _ => false,
+    }
+}
+
+pub fn is_known_item(family: Family, pockets: &ItemPockets, item: u16) -> bool {
+    pockets.contains_key(&u32::from(item)) || is_held_z(family, item)
+}
+
+pub fn held_item_name(gen: u8, family: Family, item: u16) -> Option<&'static str> {
+    let pockets = listed(built::ITEM_POCKETS, &family.as_str())?;
+    let is_known = by_key(pockets, item).is_some() || is_held_z(family, item);
+    let names = listed(built::ITEM_NAMES, &version_group(gen, family)).filter(|_| is_known)?;
+    by_key(names, item).copied()
+}
+
 pub fn trade_evolution_rules_default(gen: u8, family: Family) -> TradeRules {
     listed(built::TRADES, &version_group(gen, family))
         .unwrap_or_default()

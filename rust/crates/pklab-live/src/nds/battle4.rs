@@ -5,7 +5,9 @@ use crate::bytes::{array, u16_at, u32_at};
 use crate::mon::{Mon, Stages};
 use std::collections::BTreeSet;
 
-const FIGHTER: usize = 0x70;
+const FIGHTER: usize = 0x7A;
+const ITEM_AT: usize = 0x78;
+const LAST_ITEM: u16 = 536;
 const PID_AT: u32 = 0x68;
 const LAST_MOVE: u16 = 467;
 const MOST_PP: u8 = 64;
@@ -43,6 +45,8 @@ fn follow(view: View, at: u32, mon: &mut Mon) -> bool {
     if let Some((moves, pp)) = live_moves(raw) {
         (mon.moves, mon.pp) = (Some(moves), Some(pp));
     }
+    let held = u16_at(raw, ITEM_AT).filter(|item| *item <= LAST_ITEM);
+    mon.item = held.unwrap_or(mon.item);
     mon.stages = array(raw, 0x19).and_then(stages).or(mon.stages);
     mon.active = true;
     true
