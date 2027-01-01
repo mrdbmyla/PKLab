@@ -1,0 +1,7 @@
+The Ultra Sun and Ultra Moon method (EventAppCall, then BoxEvent between the
+field closing and reopening) was documented by USUM One Screen, tylergraydev
+https://github.com/tylergraydev/usum-onescreen, docs/PC-ANYWHERE.md
+License: GPL-3.0-only, the license of PKLab.
+
+The code in this folder was written for PKLab. The other games were found by
+matching the same event classes in each executable.

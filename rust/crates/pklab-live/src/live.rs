@@ -193,6 +193,7 @@ pub struct State {
     empty: u32,
     order: Vec<String>,
     battle: Option<(BattleKind, f64)>,
+    flagged: Option<f64>,
     minimap: Minimap,
     pub watch: Watch,
     trainer: Option<Trainer>,
@@ -361,6 +362,7 @@ impl State {
             empty: 0,
             order: vec![],
             battle: None,
+            flagged: None,
             minimap: Minimap::default(),
             watch: Watch::default(),
             trainer: None,
@@ -446,6 +448,10 @@ impl State {
     }
 
     pub fn in_battle(&self, now: f64) -> bool {
+        self.shows_battle(now) || self.flagged.is_some_and(|seen| now - seen < IN_BATTLE_FOR)
+    }
+
+    pub fn shows_battle(&self, now: f64) -> bool {
         self.battle
             .is_some_and(|(_, seen)| now - seen < IN_BATTLE_FOR)
     }
@@ -609,7 +615,8 @@ impl State {
         let (game, at, foes) = (reader.game, snapshot.party_at, snapshot.foes);
         let nobody = snapshot.party.is_empty();
         let players = players(snapshot.party, settings);
-        let fighting = snapshot.in_battle && !foes.is_empty();
+        self.flagged = snapshot.in_battle.then_some(now);
+        let fighting = !foes.is_empty();
         let alone = matches!(foes.as_slice(), [foe] if foe.active && foe.announced.is_none());
         let battle = fighting.then(|| {
             if reader.is_wild(ram, &foes, at).unwrap_or(alone) {

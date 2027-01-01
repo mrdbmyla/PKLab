@@ -734,6 +734,62 @@ fn folders_are_never_listed() {
 }
 
 #[test]
+fn only_a_dated_image_is_kept_by_the_browser() {
+    const PACKED: &str = "Tue, 01 Jan 1980 00:00:00 GMT";
+    let (bench, port, _runtime) = served();
+    let now = SystemTime::now();
+    let packed = SystemTime::UNIX_EPOCH + Duration::from_secs(315_532_800);
+    for (name, date) in [
+        ("page.html", now),
+        ("code.js", now),
+        ("liste.json", now),
+        ("vieille.html", packed),
+        ("vieux.js", packed),
+        ("vieille.png", packed),
+        ("neuve.png", now),
+    ] {
+        let path = bench.folder.path().join(name);
+        fs::write(&path, b"contenu").unwrap();
+        let file = fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(date).unwrap();
+        let dated = name == "neuve.png";
+        let ask = |since: &str| {
+            let request = format!(
+                "GET /{name} HTTP/1.1\r\nHost: localhost:{port}\r\n{since}Connection: close\r\n\r\n"
+            );
+            let reply = send(port, request.as_bytes());
+            let (head, body) = reply.split_once("\r\n\r\n").unwrap();
+            (head.to_lowercase(), body.to_string())
+        };
+        let (head, body) = ask("");
+        assert!(head.starts_with("http/1.1 200 "), "{name} : {head}");
+        assert!(
+            head.contains("\r\ncache-control: no-cache"),
+            "{name} : {head}"
+        );
+        assert_eq!(
+            head.contains("\r\nlast-modified: "),
+            dated,
+            "{name} : {head}"
+        );
+        assert_eq!(body, "contenu", "{name}");
+
+        let today = httpdate::fmt_http_date(now);
+        let (head, body) = ask(&format!("If-Modified-Since: {today}\r\n"));
+        let status = if dated { "304" } else { "200" };
+        assert!(
+            head.starts_with(&format!("http/1.1 {status} ")),
+            "{name} : {head}"
+        );
+        assert_eq!(body.is_empty(), dated, "{name}");
+
+        let (head, body) = ask(&format!("If-Modified-Since: {PACKED}\r\n"));
+        assert!(head.starts_with("http/1.1 200 "), "{name} : {head}");
+        assert_eq!(body, "contenu", "{name}");
+    }
+}
+
+#[test]
 fn bad_lengths_never_change_anything() {
     let (bench, port, _runtime) = served();
     let send_with = |length: &str, body: &str| {

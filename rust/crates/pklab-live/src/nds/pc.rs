@@ -2,6 +2,7 @@ use super::{
     ram::{is_pointer, View},
     Battle, Game, Reader, BASE, SIZE,
 };
+use crate::request::{PC_BUSY, PC_MISSING};
 use pklab_emu::Emulator;
 use pklab_rom::nds::narc;
 mod unova;
@@ -71,6 +72,16 @@ fn field_allocation(v: View, address: u32, size: u32) -> bool {
         && v.bytes(address, size as usize).is_ok()
 }
 
+fn storage_allowed(zone: u32, edition: Edition) -> bool {
+    if edition == Edition::SoulSilver {
+        matches!(zone, 6..=539)
+            && !matches!(zone, 96 | 109 | 173 | 174 | 207 | 265..=278 | 281..=287 | 343..=357 | 412 | 413 | 487 | 516)
+    } else {
+        matches!(zone, 3..=592)
+            && !matches!(zone, 28 | 118 | 223 | 251 | 326..=333 | 466 | 493 | 504..=509 | 558 | 562..=568 | 573..=583 | 586)
+    }
+}
+
 fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     let (avatar_at, object_at, place, save_delta, running, field_size, avatar_size, move_at) =
         match edition {
@@ -94,14 +105,11 @@ fn free(v: View, field: u32, party: u32, edition: Edition) -> bool {
     };
     let johto = edition == Edition::SoulSilver;
     let allowed = if johto {
-        matches!(zone, 6..=539)
-            && !matches!(zone,96|109|173|174|272..=278|343..=357|487)
+        storage_allowed(zone, edition)
             && pointer(v, field + 116).is_some()
             && v.u32(field + 172) == Ok(0)
     } else {
-        matches!(zone, 3..=592)
-            && !matches!(zone,28|118|223|251|326..=333|466|493|504..=509|562..=568|573..=583|586)
-            && v.u32(field + running + 8) == Ok(0)
+        storage_allowed(zone, edition) && v.u32(field + running + 8) == Ok(0)
     };
     allowed
         && v.u32(field + 12) == Ok(party - save_delta)
@@ -183,8 +191,8 @@ struct Plan<'a> {
 fn plan(rom: &[u8]) -> Option<Plan<'_>> {
     let (edition, path, member) = match (Game::of_title(rom)?.key, rom.get(12..15)?) {
         ("POKEMON PL", b"CPU") => (Edition::Platinum, "fielddata/script/scr_seq.narc", 211),
-        ("POKEMON SS", b"IPG") => (Edition::SoulSilver, "a/0/1/2", 3),
-        ("POKEMON D", b"ADA") => (
+        ("POKEMON SS", b"IPG") | ("POKEMON HG", b"IPK") => (Edition::SoulSilver, "a/0/1/2", 3),
+        ("POKEMON D", b"ADA") | ("POKEMON P", b"APA") => (
             Edition::Diamond,
             "fielddata/script/scr_seq_release.narc",
             205,
@@ -273,7 +281,7 @@ fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
 
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
-        return unova::plan(rom).is_some() && unova::locate(ram, rom).is_some();
+        return unova::can_open(ram, rom);
     }
     plan(rom)
         .and_then(|p| locate(ram, rom, p.edition))
@@ -307,11 +315,10 @@ pub fn open<C: Emulator + ?Sized>(
     rom: &[u8],
     resting: impl Fn(&C) -> bool,
 ) -> Result<(), &'static str> {
-    let busy = "PC indisponible : restez immobile à pied, hors menu, dialogue ou combat.";
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
-        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(busy));
+        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(PC_BUSY));
     }
-    let plan = plan(rom).ok_or("PC indisponible pour cette ROM.")?;
+    let plan = plan(rom).ok_or(PC_MISSING)?;
     let mut ram = vec![0; SIZE];
     for _ in 0..4 {
         if resting(core) {
@@ -320,16 +327,16 @@ pub fn open<C: Emulator + ?Sized>(
         core.run_frame(0);
     }
     if !resting(core) {
-        return Err(busy);
+        return Err(PC_BUSY);
     }
     core.read(BASE, &mut ram);
-    let field = locate(&ram, rom, plan.edition).ok_or(busy)?;
+    let field = locate(&ram, rom, plan.edition).ok_or(PC_BUSY)?;
     let before = core
         .save_state()
         .map_err(|_| "Impossible de sécuriser l’ouverture du PC.")?;
     core.read(BASE, &mut ram);
     if locate(&ram, rom, plan.edition) != Some(field) || !resting(core) {
-        return Err(busy);
+        return Err(PC_BUSY);
     }
     let mut original = [0; 14];
     core.read(field.init, &mut original);
@@ -367,7 +374,7 @@ pub fn open<C: Emulator + ?Sized>(
     }
     core.load_state(&before)
         .map_err(|_| "Échec de restauration de l’état DS.")?;
-    Err(busy)
+    Err(PC_BUSY)
 }
 
 #[cfg(test)]
@@ -468,11 +475,47 @@ mod tests {
             (avatar + 16, 1),
             (avatar + 24, 2),
             (party + 4508, 343),
+            (party + 4508, 265),
+            (party + 4508, 271),
+            (party + 4508, 284),
         ] {
             let old = View::new(&ram).u32(addr).unwrap();
             put(&mut ram, addr, value);
             assert!(!ready(&ram));
             put(&mut ram, addr, old);
+        }
+    }
+
+    #[test]
+    fn refuses_places_with_a_borrowed_team_or_other_players() {
+        for (edition, refused, allowed) in [
+            (
+                Edition::SoulSilver,
+                &[
+                    2, 3, 4, 5, 96, 109, 173, 207, 265, 266, 271, 272, 278, 281, 287, 343, 357,
+                    412, 413, 487, 516, 540,
+                ][..],
+                &[
+                    6, 33, 61, 153, 264, 279, 280, 288, 342, 358, 411, 414, 515, 517, 539,
+                ][..],
+            ),
+            (
+                Edition::Platinum,
+                &[
+                    0, 1, 2, 28, 118, 223, 251, 326, 333, 466, 493, 504, 509, 558, 562, 568, 573,
+                    583, 586, 593,
+                ][..],
+                &[
+                    3, 27, 117, 222, 325, 343, 419, 557, 559, 561, 569, 572, 584, 592,
+                ][..],
+            ),
+        ] {
+            for &zone in refused {
+                assert!(!storage_allowed(zone, edition), "{zone}");
+            }
+            for &zone in allowed {
+                assert!(storage_allowed(zone, edition), "{zone}");
+            }
         }
     }
 

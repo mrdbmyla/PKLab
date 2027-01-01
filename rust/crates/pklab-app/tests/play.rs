@@ -3,10 +3,11 @@ use pklab_app::http::{Call, Method};
 use pklab_app::paths::Paths;
 use pklab_app::play::Player;
 use pklab_app::stage::Stage;
-use pklab_app::{gate, py, routes, App};
-use pklab_emu::{Emulator, Error, Frame};
+use pklab_app::{gate, py, routes, states, App};
+use pklab_emu::{key, Emulator, Error, Frame};
 use pklab_net::client::{SocialClient, Transport};
-use pklab_play::{Cartridge, Core, Keymap, Model};
+use pklab_play::{Cartridge, Core, Keymap, Link, Model};
+use pklab_save::{ctr::Ctr, pk::pk6_decrypt, save::Where};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -805,7 +806,14 @@ fn the_page_changes_the_order_of_the_team() {
 
 fn burn_pc(path: &str) {
     let mut rom = fs::read(path).unwrap();
-    let codes: [(usize, &[u8]); 10] = [
+    let codes: [(usize, &[u8]); 11] = [
+        (
+            0x5200,
+            &[
+                0xFA, 0x5D, 0xD9, 0xFE, 4, 0x28, 18, 0xFE, 8, 0x28, 14, 0xFA, 0x4D, 0xD8, 0xCB,
+                0x57, 0x20,
+            ],
+        ),
         (
             0x5000,
             &[
@@ -895,97 +903,477 @@ fn the_page_opens_the_pc_of_the_game() {
     bench.post("stop", json!({}));
 }
 
-fn photo(bench: &Bench, folder: &Path, name: &str) {
-    let image = bench.stage.link().unwrap().image();
-    let pixels = image.pixels.iter();
-    let raw: Vec<u8> = pixels.flat_map(|pixel| pixel.to_le_bytes()).collect();
-    fs::write(folder.join(format!("{name}.raw")), raw).unwrap();
+struct RealDs<'a> {
+    bench: &'a Bench,
+    link: Link,
+    name: &'a str,
+}
+
+impl<'a> RealDs<'a> {
+    fn start(bench: &'a Bench, rom: &Path, name: &'a str) -> Self {
+        let begun = bench.post("launch", json!({"engine": "melonds", "rom": py::text(rom)}));
+        assert_eq!(begun["ok"], true, "{begun}");
+        let link = bench.stage.link().unwrap();
+        let game = Self { bench, link, name };
+        assert_eq!(game.shown(), None, "{name}");
+        game.wait(1000);
+        if name.starts_with("pt") {
+            for rest in [25, 155, 235, 700] {
+                game.press(1, rest);
+            }
+        } else {
+            let found = (0..14).find(|_| {
+                game.press(1, 150);
+                game.shown().is_some()
+            });
+            println!("{name} bouton après {found:?} appuis");
+        }
+        game
+    }
+
+    fn wait(&self, frames: u64) {
+        let end = self.link.image().number + frames;
+        until("images du jeu", || self.link.image().number >= end);
+        assert!(self.bench.page()["battleType"].is_null(), "{}", self.name);
+    }
+
+    fn steps(&self, script: &str) {
+        for step in script.split_whitespace() {
+            let (name, rest) = step.split_at(1);
+            let key = match name {
+                "A" => key::A,
+                "B" => key::B,
+                "X" => key::X,
+                "Y" => key::Y,
+                "L" => key::LEFT,
+                "R" => key::RIGHT,
+                _ => key::DOWN,
+            };
+            self.press(key, rest.parse().unwrap_or(36));
+        }
+    }
+
+    fn leave(&self) {
+        let found = (0..40).any(|_| {
+            let ready = self.shown() == Some(true);
+            if !ready {
+                self.press(key::B, 60);
+            }
+            ready
+        });
+        assert!(found, "{} toujours pas sur le terrain", self.name);
+    }
+
+    fn start_ctr(bench: &'a Bench, rom: &str, name: &'a str) -> Self {
+        let begun = bench.post("launch", json!({"engine": "azahar", "rom": rom}));
+        assert_eq!(begun["ok"], true, "{begun}");
+        let link = bench.stage.link().unwrap();
+        let game = Self { bench, link, name };
+        game.wait(600);
+        game.press(key::START, 600);
+        game.press(key::A, 600);
+        game.press(key::A, 600);
+        game.leave();
+        game.wait(120);
+        game.leave();
+        game
+    }
+
+    fn press(&self, key: u32, rest: u64) {
+        self.link.keys().hold(key);
+        self.wait(5);
+        self.link.keys().release();
+        self.wait(rest);
+    }
+
+    fn play(&self, script: &str) {
+        for word in script.split_whitespace() {
+            if let Ok(frames) = word.parse() {
+                self.wait(frames);
+                continue;
+            }
+            for key in word.chars() {
+                let key = match key {
+                    'A' => 1,
+                    'B' => 2,
+                    'R' => 16,
+                    'L' => 32,
+                    'U' => 64,
+                    'D' => 128,
+                    _ => 1024,
+                };
+                self.press(key, 25);
+            }
+        }
+    }
+
+    fn give(&self) -> Value {
+        self.bench.post("give-cheat", json!({"cheat": "pc"}))
+    }
+
+    fn open(&self) {
+        until("bouton prêt", || self.shown() == Some(true));
+        assert_eq!(self.give(), json!({"ok": true, "error": null}));
+        self.wait(250);
+    }
+
+    fn shown(&self) -> Option<bool> {
+        let cheats = self.bench.get("cheats")["cheats"].clone();
+        let mut cheats = cheats.as_array().unwrap().iter();
+        let pc = cheats.find(|cheat| cheat["key"] == "pc");
+        pc.map(|pc| pc.get("off").is_none())
+    }
+
+    fn photo(&self, folder: &Path, step: &str) {
+        let image = self.link.image();
+        let pixels = image.pixels.iter();
+        let raw: Vec<u8> = pixels.flat_map(|pixel| pixel.to_le_bytes()).collect();
+        fs::write(folder.join(format!("{}_{step}.raw", self.name)), raw).unwrap();
+    }
+}
+
+fn copied_ds(bench: &Bench, source: &Path, name: &str) -> PathBuf {
+    let rom = bench.file(&format!("{name}.nds"));
+    for kind in ["nds", "sav"] {
+        let copy = rom.with_extension(kind);
+        fs::copy(source.join(format!("{name}.{kind}")), copy).unwrap();
+    }
+    rom
 }
 
 #[test]
 #[ignore = "requires PKLAB_PC_DS, a folder of DS games with their saves"]
-fn a_real_platinum_opens_its_pc_through_the_page() {
-    const A: u32 = 1;
-    const B: u32 = 2;
-    const DOWN: u32 = 128;
-    const X: u32 = 1024;
+fn real_ds_games_open_their_pc_through_the_page() {
     let source = PathBuf::from(std::env::var_os("PKLAB_PC_DS").unwrap());
     let busy = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
-    for name in ["pt", "dp", "ss", "bw", "b2"] {
+    for name in ["pt", "dp", "ss", "bw", "b2", "w2", "pe"] {
         let bench = Bench::new();
-        let rom = bench.file(&format!("{name}.nds"));
-        for kind in ["nds", "sav"] {
-            let copy = rom.with_extension(kind);
-            fs::copy(source.join(format!("{name}.{kind}")), copy).unwrap();
-        }
-        let begun = bench.post(
-            "launch",
-            json!({"engine": "melonds", "rom": py::text(&rom)}),
-        );
-        assert_eq!(begun["ok"], true, "{begun}");
-        let link = bench.stage.link().unwrap();
-        let wait = |frames: u64| {
-            let end = link.image().number + frames;
-            until("images du jeu", || link.image().number >= end);
-        };
-        let press = |key: u32, rest: u64| {
-            link.keys().hold(key);
-            wait(5);
-            link.keys().release();
-            wait(rest);
-        };
-        let give = || bench.post("give-cheat", json!({"cheat": "pc"}));
-        let shown = || {
-            let cheats = bench.get("cheats")["cheats"].clone();
-            let mut cheats = cheats.as_array().unwrap().iter();
-            let pc = cheats.find(|cheat| cheat["key"] == "pc");
-            pc.map(|pc| pc.get("off").is_none())
-        };
-        assert_eq!(shown(), None, "{name}");
-        wait(1000);
-        let rests: &[u64] = match name {
-            "pt" => &[25, 155, 235, 700],
-            _ => &[150; 14],
-        };
-        rests.iter().for_each(|rest| press(A, *rest));
-        photo(&bench, &source, &format!("{name}_terrain"));
-        println!("{name} équipe {:?} bouton {:?}", bench.team(), shown());
-        if name != "pt" {
-            assert_eq!(shown(), None, "{name}");
-            assert_eq!(give()["error"], "Le PC de ce jeu n'a pas été trouvé");
-            bench.post("stop", json!({}));
-            continue;
-        }
-        until("bouton prêt", || shown() == Some(true));
-        let start = Instant::now();
-        (0..200).for_each(|_| assert!(shown().is_some()));
-        println!("200 lectures de la liste : {:?}", start.elapsed());
-        let start = Instant::now();
-        assert_eq!(give(), json!({"ok": true, "error": null}));
-        println!("ouverture en {:?}", start.elapsed());
-        wait(200);
-        photo(&bench, &source, "pt_pc");
-        assert_eq!(give()["error"], busy);
-        for _ in 0..6 {
-            press(B, 60);
-        }
-        until("bouton revenu", || shown() == Some(true));
-        photo(&bench, &source, "pt_retour");
-        link.keys().hold(DOWN);
-        wait(48);
-        link.keys().release();
-        wait(60);
-        photo(&bench, &source, "pt_marche");
-        println!("seconde ouverture {}", give());
-        wait(200);
-        photo(&bench, &source, "pt_pc2");
-        (0..6).for_each(|_| press(B, 60));
-        until("bouton revenu", || shown() == Some(true));
-        press(X, 60);
-        assert_eq!(give()["error"], busy);
-        until("bouton éteint", || shown() == Some(false));
-        photo(&bench, &source, "pt_menu");
+        let rom = copied_ds(&bench, &source, name);
+        let game = RealDs::start(&bench, &rom, name);
+        game.photo(&source, "terrain");
+        game.open();
+        game.photo(&source, "pc");
+        assert_eq!(game.give()["error"], busy);
+        game.play("BBBBBB 120");
+        until("bouton revenu", || game.shown() == Some(true));
+        game.link.keys().hold(128);
+        game.wait(48);
+        game.link.keys().release();
+        game.wait(60);
+        game.photo(&source, "marche");
+        game.play("X 60");
+        assert_eq!(game.give()["error"], busy);
+        until("bouton éteint", || game.shown() == Some(false));
+        game.play("B 60");
+        game.open();
+        game.photo(&source, "pc2");
+        game.play("BBBBBB 120");
+        until("bouton revenu", || game.shown() == Some(true));
         bench.post("stop", json!({}));
+    }
+}
+
+#[test]
+#[ignore = "requires PKLAB_PC_CYCLE, a folder of DS games whose saves hold two Pokemon"]
+fn real_ds_games_keep_every_pokemon_through_the_page() {
+    let source = PathBuf::from(std::env::var_os("PKLAB_PC_CYCLE").unwrap());
+    let names = std::env::var("PKLAB_PC_GAMES").unwrap_or("pt dp ss pe bw b2 w2".into());
+    for name in names.split_whitespace() {
+        let bench = Bench::new();
+        let rom = copied_ds(&bench, &source, name);
+        let unova = matches!(name, "bw" | "b2" | "w2");
+        let (put, take, save) = if unova {
+            (
+                "UUA 60 RAA 40 LL 50 A 50 R 40 LAA 50 LDA 40 B 50 BB 80 BB 240",
+                "RRRRR 40 A 50 A 50 UUA 60 RA 50 BBBBB 240",
+                "X 60 DDDA 250 A 800 BB 200",
+            )
+        } else if name.starts_with("ss") {
+            (
+                "UUA 60 RAA 50 R 50 A 60 LL 50 A 50 RRD 60 A 50 BBBBBBB 240",
+                "AA 60 L 60 A 50 BBBBBB 240",
+                "X RA 200 A 200 A 800 800 BB 60",
+            )
+        } else {
+            (
+                "UUA 40 RADDDA 60 A 120 LAA 30 BB 60 BB 210",
+                "ADDDA 120 BB 240",
+                "X DDDDA 200 A 200 A 800 800 BB 60",
+            )
+        };
+        let disk = || fs::read(rom.with_extension("sav")).unwrap();
+        let keep = |step: &str| {
+            fs::write(source.join(format!("{name}_{step}.sav")), disk()).unwrap();
+        };
+        let start = || RealDs::start(&bench, &rom, name);
+        let stop = || {
+            bench.post("stop", json!({}));
+        };
+
+        let game = start();
+        let team = bench.team();
+        assert_eq!(team.len(), 2, "{name}");
+        let size = |wanted: usize| bench.team().len() == wanted;
+        game.open();
+        game.play(put);
+        game.photo(&source, "depose");
+        until("dépôt lu", || size(1));
+        game.play(save);
+        game.photo(&source, "sauve");
+        stop();
+        keep("depose");
+
+        let game = start();
+        assert!(size(1), "{name}");
+        game.open();
+        game.play(take);
+        game.photo(&source, "retire");
+        until("retrait lu", || size(2));
+        game.play(save);
+        stop();
+        keep("retire");
+
+        let before = disk();
+        let game = start();
+        assert_eq!(bench.team(), team, "{name}");
+        game.open();
+        let state = source.join(format!("{name}.etat"));
+        game.link.save_state_file(&state).unwrap();
+        game.play(put);
+        until("dépôt lu", || size(1));
+        game.open();
+        stop();
+        assert!(disk() == before, "{name}");
+
+        let game = start();
+        game.link.load_state_file(&state).unwrap();
+        game.wait(60);
+        game.photo(&source, "etat");
+        assert_ne!(game.shown(), Some(true), "{name}");
+        assert_eq!(bench.team(), team, "{name}");
+        game.play("BBBBBB 120");
+        until("bouton revenu", || game.shown() == Some(true));
+        game.play(save);
+        game.photo(&source, "etat_sauve");
+        stop();
+        keep("etat");
+
+        start();
+        assert_eq!(bench.team(), team, "{name}");
+        stop();
+        println!("{name} cycle complet");
+    }
+}
+
+fn plain(raw: &[u8]) -> Vec<u8> {
+    let mut mon = pk6_decrypt(&raw[..232]);
+    if mon[8..10] == [0; 2] {
+        return vec![];
+    }
+    for at in [0xA2, 0xCA] {
+        mon[at] = 0;
+    }
+    mon[6..8].fill(0);
+    mon
+}
+
+fn stored(save: &[u8], gen: u8) -> [Vec<Vec<u8>>; 2] {
+    let (save, notes) = Ctr::open(save, gen, None).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    let party = 0..save.party_count().unwrap();
+    let mut party: Vec<_> = party.map(|i| plain(&save.read(Where::Party(i)))).collect();
+    party.sort();
+    let boxes = (0..save.boxes).flat_map(|b| (0..30).map(move |slot| (b, slot)));
+    let boxes = boxes.map(|(b, slot)| plain(&save.read(Where::Box(b, slot))));
+    [party, boxes.collect()]
+}
+
+fn with_two_left(save: &[u8], gen: u8) -> Vec<u8> {
+    let (mut save, _) = Ctr::open(save, gen, None).unwrap();
+    let empty = save.empty_slot().unwrap();
+    save.set_party_count(2).unwrap();
+    for i in 2..6 {
+        let mut raw = empty.clone();
+        raw.resize(save.read(Where::Party(i)).len(), 0);
+        save.write(Where::Party(i), &raw).unwrap();
+    }
+    for b in 0..save.boxes {
+        save.write(Where::Box(b, 0), &empty).unwrap();
+    }
+    save.finish().unwrap()
+}
+
+fn linked(from: &Path, to: &Path) {
+    if from.is_file() {
+        fs::hard_link(from, to).unwrap();
+    } else if from.is_dir() {
+        fs::create_dir(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            linked(&entry.path(), &to.join(entry.file_name()));
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires PKLAB_PC_CTR, a folder with roms and saves of 3DS games"]
+fn real_3ds_games_keep_every_pokemon_through_the_page() {
+    let source = PathBuf::from(std::env::var_os("PKLAB_PC_CTR").unwrap());
+    let names = std::env::var("PKLAB_PC_GAMES").unwrap();
+    let busy = "Le jeu est occupé : finis ton pas, ferme le menu ou le dialogue, puis réessaie";
+    for name in names.split_whitespace() {
+        let bench = Bench::new();
+        let file = bench.file(&format!("{name}.3ds"));
+        let model = source.join(format!("roms/{name}.3ds"));
+        linked(&model, &file);
+        for side in [".exefsdir", ".romfsdir"] {
+            let beside = |path: &Path| PathBuf::from(format!("{}{side}", path.display()));
+            linked(&beside(&model), &beside(&file));
+        }
+        let rom = py::text(&file);
+        let kind = name.split('-').next().unwrap();
+        let (from, gen) = match kind {
+            "X" | "Y" => ("Y", 6),
+            "RO" | "AS" => ("RO", 6),
+            "S" | "M" => ("S", 7),
+            _ => ("US", 7),
+        };
+        let raw = fs::read(source.join(format!("saves/{from}.main"))).unwrap();
+        let first = with_two_left(&raw, gen);
+        let wanted = stored(&first, gen);
+        let save = states::battery(&bench.app, "azahar", &rom).unwrap();
+        fs::create_dir_all(save.parent().unwrap()).unwrap();
+        fs::write(&save, &first).unwrap();
+        let note = save.parent().unwrap().with_extension("metadata");
+        fs::copy(source.join(format!("saves/{from}.format")), note).unwrap();
+        let pids = || {
+            let page = bench.page();
+            let mons = page["playerMons"].as_array().into_iter().flatten();
+            let mut pids: Vec<_> = mons.map(|mon| mon["pid"].as_u64()).collect();
+            pids.sort();
+            pids
+        };
+        let journal = || {
+            let told = bench.post("journal", json!({"rom": rom, "nuzlocke": true}));
+            let told = &told["journal"];
+            let kept = [
+                "captures",
+                "encounters",
+                "trainers",
+                "routes",
+                "events",
+                "deaths",
+            ];
+            assert_eq!(told["captures"], 0, "{told}");
+            kept.map(|key| told[key].clone())
+        };
+        let stop = || {
+            bench.post("stop", json!({}));
+        };
+
+        let game = RealDs::start_ctr(&bench, &rom, name);
+        until("équipe lue", || pids().len() == 2);
+        let (team, before) = (pids(), journal());
+        game.photo(&source, "terrain");
+        game.open();
+        assert_eq!(game.shown(), Some(false), "{name}");
+        assert_eq!(game.give()["error"], busy, "{name}");
+        let put = |photo: bool| {
+            if gen == 6 {
+                game.steps("A120 A120 A150 A60 A90 A90");
+            } else {
+                game.steps("R R R R R R A60 A60 L L L L L L A60");
+            }
+            if photo {
+                game.photo(&source, "depose");
+            }
+            game.leave();
+            until("dépôt lu", || pids().len() == 1);
+        };
+        put(true);
+        game.link.keys().hold(key::STICK_DOWN);
+        game.wait(20);
+        let walking = game.give();
+        game.link.keys().release();
+        if walking["ok"] == false {
+            assert_eq!(walking["error"], busy, "{name}");
+            assert_eq!(game.give()["ok"], true, "{name}");
+        } else {
+            println!("{name} ouvert contre un mur");
+        }
+        game.wait(300);
+        if gen == 6 {
+            game.steps("A120 A120 D20 A150 A60 A90");
+        } else {
+            game.steps("A60 A60 R R R R R R R A60");
+        }
+        game.photo(&source, "retire");
+        game.leave();
+        until("retrait lu", || pids() == team);
+
+        game.open();
+        let state = source.join(format!("{name}.etat"));
+        game.link.save_state_file(&state).unwrap();
+        put(false);
+        game.link.load_state_file(&state).unwrap();
+        game.wait(60);
+        game.photo(&source, "etat");
+        assert_eq!(game.shown(), Some(false), "{name}");
+        until("équipe de l'état", || pids() == team);
+        game.leave();
+        game.open();
+        game.leave();
+
+        game.wait(60);
+        game.steps("X90");
+        assert_eq!(game.shown(), Some(false), "{name}");
+        assert_eq!(game.give()["error"], busy, "{name}");
+        let touch = |x, y| {
+            game.link.set_touch(Some((x, y)));
+            game.wait(8);
+            game.link.set_touch(None);
+            game.wait(120);
+        };
+        match kind {
+            "US" | "UM" => game.steps("Y120"),
+            "S" | "M" => touch(240, 115),
+            _ => touch(80, 185),
+        }
+        game.steps("A300 A300");
+        game.leave();
+        assert_eq!(journal(), before, "{name}");
+        stop();
+        let after = fs::read(&save).unwrap();
+        assert!(after != first, "{name} sans sauvegarde");
+        assert!(stored(&after, gen) == wanted, "{name}");
+
+        let game = RealDs::start_ctr(&bench, &rom, name);
+        until("équipe relue", || pids() == team);
+        game.open();
+        game.photo(&source, "reprise");
+        game.leave();
+        assert_eq!(journal(), before, "{name}");
+        let rate = |ask: bool| {
+            let (from, began) = (game.link.image().number, Instant::now());
+            while began.elapsed() < Duration::from_secs(10) {
+                if ask {
+                    assert!(game.shown().is_some());
+                }
+                std::thread::sleep(Duration::from_millis(if ask { 1 } else { 50 }));
+            }
+            (game.link.image().number - from) as f64 / began.elapsed().as_secs_f64()
+        };
+        bench.post("fast-forward", json!({"speed": 100}));
+        let speeds = [false, true, false, true].map(rate);
+        bench.post("fast-forward", json!({"speed": 1}));
+        let asked = Instant::now();
+        (0..100).for_each(|_| assert!(game.shown().is_some()));
+        println!(
+            "{name} images/s sans, avec : {speeds:.1?} ; 100 lectures {:?}",
+            asked.elapsed()
+        );
+        stop();
+        println!("{name} cycle complet, {} cases", wanted[1].len());
     }
 }
 

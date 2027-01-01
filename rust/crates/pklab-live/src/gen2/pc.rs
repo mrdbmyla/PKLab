@@ -20,6 +20,7 @@ const MODE_CODE: &str = "f5 3e01 ea____ f1 c9";
 const TIME_CODE: &str = "fa____ a7 20__ 21____ cb56 28__ 3e__ 21____ cf";
 const CENTER_CODE: &str =
     "cd____ d8 cd____ 21____ cd____ 21____ cd____ 21____ cd____ af e0__ cd____ ea____ cd____ 38";
+const FEET_CODE: &str = "fa____ fe04 28__ fe08 28__ fa____ cb57 20";
 const SPECIAL_CODE: &str = "21____ 19 19 19 46 23 2a 66 6f 78";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +30,7 @@ pub(super) struct Sites {
     script_running: u32,
     script_mode: u32,
     flags: u32,
+    ride: u32,
     script: [u8; 3],
 }
 
@@ -66,12 +68,14 @@ pub(super) fn sites(rom: &[u8], layout: &Layout) -> Option<Sites> {
     let only = |code: &str| find_only(rom, &mask(code));
     let (queue, take) = (only(QUEUE_CODE)?, only(TAKE_CODE)?);
     let (turn, time) = (only(LOOP_CODE)?, only(TIME_CODE)?);
+    let feet = only(FEET_CODE)?;
     let found = Sites {
         queue: work_ram(rom, queue + 1)?,
         map_status: work_ram(rom, turn + 2)?,
         script_running: work_ram(rom, only(EVENTS_CODE)? + 2)?,
         script_mode: work_ram(rom, only(MODE_CODE)? + 4)?,
         flags: work_ram(rom, time + 7)?,
+        ride: work_ram(rom, feet + 1)?,
         script: center_script(rom)?,
     };
     let same = work_ram(rom, take + 1) == Some(found.queue)
@@ -79,6 +83,7 @@ pub(super) fn sites(rom: &[u8], layout: &Layout) -> Option<Sites> {
         && work_ram(rom, take + 12) == Some(found.queue + 1)
         && work_ram(rom, turn + 5) == Some(found.map_status)
         && work_ram(rom, turn + 12) == Some(found.map_status)
+        && work_ram(rom, feet + 12) == Some(found.flags)
         && work_ram(rom, time + 1) == Some(layout.link);
     same.then_some(found)
 }
@@ -89,6 +94,7 @@ fn check(ram: &mut Ram, layout: &Layout, sites: &Sites) -> Result<(), &'static s
         sites.script_running,
         sites.script_mode,
         sites.queue,
+        sites.ride,
     ];
     if in_battle(ram, layout)
         || ram.u8(sites.map_status) != HANDLE_MAP

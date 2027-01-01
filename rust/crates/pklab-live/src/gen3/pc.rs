@@ -1,3 +1,4 @@
+use super::blocks::FIRST_BLOCK;
 use super::config::{Config, Game};
 use super::order::field_open;
 use super::party::{byte, read_party};
@@ -26,7 +27,12 @@ const SHOW_CODE: &str = "00b5 0948 5021 ____ ____ 0006 000e 074a 8100 0918 c900 
 const INPUT_CODE: &str = "00b5 __4a 5168 __48 8142";
 const KANTO_INPUT_CODE: &str =
     "10b5 __4c 6168 __48 8142 __d1 ____ ____ 0006 000e 0128 __d0 __48 0078 0228";
+const AVATAR_CODE: &str =
+    "0249 0978 0140 081c 7047 0000 ________ 0148 0078 7047 0000 ________ 0148 0079 7047 0000";
 const PLAYBACK: [u8; 2] = [2, 3];
+const ON_FOOT: u8 = 1;
+const RIDES: u8 = 0x1E;
+const FORCED: u8 = 0x40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Sites {
@@ -35,6 +41,7 @@ pub(super) struct Sites {
     lock: u32,
     commands: [u32; 2],
     show: u32,
+    avatar: u32,
 }
 
 fn literal(code: &[u8], at: usize) -> Option<u32> {
@@ -59,7 +66,13 @@ pub(super) fn sites(rom: &[u8]) -> Option<Sites> {
     if branch(rom, show + 0x1E)? != lock_code {
         return None;
     }
+    let feet = find_only(rom, &mask(AVATAR_CODE))?;
+    let avatar = literal(rom, feet)?;
+    if [feet + 16, feet + 28].map(|at| literal(rom, at)) != [Some(avatar); 2] {
+        return None;
+    }
     let found = Sites {
+        avatar,
         context: literal(rom, setup)?,
         status: literal(rom, setup + 0x18)?,
         lock: literal(rom, lock_code)?,
@@ -68,7 +81,8 @@ pub(super) fn sites(rom: &[u8]) -> Option<Sites> {
     };
     let inner = 0x0300_0000..0x0300_7F00;
     let [first, last] = found.commands;
-    let sound = inner.contains(&found.context)
+    let sound = (0x0200_0000..0x0204_0000).contains(&avatar)
+        && inner.contains(&found.context)
         && found.context.is_multiple_of(4)
         && inner.contains(&found.status)
         && inner.contains(&found.lock)
@@ -95,6 +109,43 @@ fn plain_field(console: &mut dyn Console, main: u32) -> bool {
         !starts(INPUT_CODE)
     };
     !retelling && literal(&code, 2) == Some(main) && literal(&code, 6) == Some(shown)
+}
+
+fn on_foot(avatar: u8) -> bool {
+    avatar & (ON_FOOT | RIDES | FORCED) == ON_FOOT
+}
+
+fn special_map(game: Game, group: u8, map: u8) -> bool {
+    match game {
+        Game::FireRed | Game::LeafGreen => {
+            matches!((group, map), (0, _) | (1, 63..=71) | (2, 1..=11))
+        }
+        _ => matches!(group, 25 | 26),
+    }
+}
+
+const HOENN_MAPS: [u8; 34] = [
+    54, 5, 5, 6, 7, 7, 8, 7, 7, 13, 8, 17, 10, 24, 13, 13, 14, 2, 2, 2, 3, 1, 1, 1, 86, 44, 12, 2,
+    1, 13, 1, 1, 3, 1,
+];
+const EMERALD_MAPS: [u8; 34] = [
+    57, 5, 5, 6, 7, 8, 9, 7, 7, 14, 8, 17, 10, 23, 13, 15, 15, 2, 2, 2, 3, 1, 1, 1, 108, 61, 89, 2,
+    1, 13, 1, 1, 3, 1,
+];
+const KANTO_MAPS: [u8; 43] = [
+    5, 123, 60, 66, 4, 6, 8, 10, 6, 8, 20, 10, 8, 2, 10, 4, 2, 2, 2, 1, 1, 2, 2, 3, 2, 3, 2, 1, 1,
+    1, 1, 7, 5, 5, 8, 8, 5, 5, 1, 1, 1, 2, 1,
+];
+
+fn known_map(game: Game, group: u8, map: u8) -> bool {
+    let groups: &[u8] = match game {
+        Game::FireRed | Game::LeafGreen => &KANTO_MAPS,
+        Game::Emerald => &EMERALD_MAPS,
+        Game::Ruby | Game::Sapphire => &HOENN_MAPS,
+    };
+    groups
+        .get(usize::from(group))
+        .is_some_and(|maps| map < *maps)
 }
 
 fn script(show: u32) -> [u8; 16] {
@@ -139,12 +190,24 @@ impl Reader {
         let busy = self.in_battle(console, config) != Some(false)
             || byte(console, sites.lock) != 0
             || byte(console, sites.status) != SHUTDOWN
+            || !on_foot(byte(console, sites.avatar))
             || !field_open(console, main)
             || !plain_field(console, main);
         if busy {
             return Err(PC_BUSY);
         }
         let first = self.first_block(console, config);
+        if !FIRST_BLOCK.contains(&first) {
+            return Err(PC_BUSY);
+        }
+        let (safari, bit) = config.safari;
+        let (group, map) = (byte(console, first + 4), byte(console, first + 5));
+        if byte(console, first + safari) & bit != 0 || special_map(config.game, group, map) {
+            return Err(PC_CHALLENGE);
+        }
+        if !known_map(config.game, group, map) {
+            return Err(PC_MISSING);
+        }
         if config.game == Game::Emerald {
             let (_, second) = self
                 .resolve_bag(console, config, first, now)
@@ -208,5 +271,31 @@ impl Reader {
         console.write(sites.lock, &[1]);
         console.write(sites.status, &[0]);
         Ok(String::new())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_map_added_by_a_hack_is_refused() {
+        for (game, groups, maps) in [
+            (Game::Ruby, 34, 394),
+            (Game::Sapphire, 34, 394),
+            (Game::Emerald, 34, 518),
+            (Game::FireRed, 43, 425),
+            (Game::LeafGreen, 43, 425),
+        ] {
+            let all = (0..=u8::MAX).flat_map(|group| (0..=u8::MAX).map(move |map| (group, map)));
+            let known: Vec<_> = all
+                .filter(|(group, map)| known_map(game, *group, *map))
+                .collect();
+            assert_eq!(known.len(), maps, "{game:?}");
+            assert_eq!(known.last().unwrap().0 + 1, groups, "{game:?}");
+        }
+        assert!(known_map(Game::Emerald, 0, 56) && !known_map(Game::Emerald, 0, 57));
+        assert!(known_map(Game::Ruby, 0, 53) && !known_map(Game::Ruby, 0, 54));
+        assert!(known_map(Game::FireRed, 3, 65) && !known_map(Game::FireRed, 3, 66));
     }
 }

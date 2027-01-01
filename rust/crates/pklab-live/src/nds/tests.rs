@@ -207,6 +207,20 @@ fn duel4(kind: u32, foes: &[u32], second: &[u32]) -> (Vec<u8>, Reader) {
     (ram, Reader::new(game, 8))
 }
 
+fn duel_foes() -> u32 {
+    let Battle::Pointed { inside, .. } = Game::of("POKEMON PL").unwrap().battle else {
+        panic!("4G");
+    };
+    DUEL + inside
+}
+
+fn duel_flag() -> u32 {
+    let Battle::Pointed { flag, .. } = Game::of("POKEMON PL").unwrap().battle else {
+        panic!("4G");
+    };
+    ROOT4 + flag
+}
+
 fn seen4(reader: &mut Reader, ram: &[u8], now: f64) -> [Vec<(u32, bool)>; 2] {
     let shown = reader
         .snapshot(ram, &mut || unreachable!(), now)
@@ -215,6 +229,44 @@ fn seen4(reader: &mut Reader, ram: &[u8], now: f64) -> [Vec<(u32, bool)>; 2] {
         let rows = mons.iter().map(|mon| (mon.pid.unwrap(), mon.active));
         rows.collect()
     })
+}
+
+#[test]
+fn a_menu_or_the_pc_is_not_a_battle() {
+    let (ram, mut reader) = duel4(1, &[10], &[]);
+    let seen = |reader: &mut Reader, ram: &[u8]| {
+        let snapshot = reader.snapshot(ram, &mut || unreachable!(), 10.0);
+        let snapshot = snapshot.unwrap();
+        (snapshot.in_battle, snapshot.foes.len())
+    };
+    assert_eq!(seen(&mut reader, &ram), (true, 1));
+    let (mut ram, mut reader) = duel4(1, &[], &[]);
+    assert_eq!(seen(&mut reader, &ram), (true, 0));
+
+    put(&mut ram, TITLE, b"POKEMON PL");
+    let folder = tempfile::tempdir().unwrap();
+    let mut state = State::new(Tracker::new(folder.path()));
+    let (mut now, mut logs) = (1000.0, Route::default());
+    played(&mut state, &ram, &mut now, 4, &mut logs);
+    let shown: Value = serde_json::from_slice(state.output().unwrap()).unwrap();
+    assert_eq!(shown["battleType"], Value::Null);
+    assert_eq!(shown["playerMons"].as_array().unwrap().len(), 3);
+    let battles = state.tracker.battles_of("jeu.nds").unwrap();
+    assert_eq!(battles.unwrap_or_default(), Vec::<Value>::new());
+    let told = |logs: &Route| logs.0.iter().filter(|log| log.contains("combat")).count();
+    assert_eq!(told(&logs), 0);
+    assert!(state.in_battle(now) && !state.shows_battle(now));
+
+    put_team(&mut ram, duel_foes(), &[10]);
+    played(&mut state, &ram, &mut now, 4, &mut logs);
+    assert_eq!(told(&logs), 1);
+    let battles = state.tracker.battles_of("jeu.nds").unwrap();
+    assert_eq!(battles.unwrap_or_default().len(), 1);
+    assert!(state.shows_battle(now));
+
+    put32(&mut ram, duel_flag(), 0);
+    played(&mut state, &ram, &mut now, 1, &mut logs);
+    assert!(!state.in_battle(now));
 }
 
 #[test]
@@ -714,7 +766,8 @@ fn every_ds_game_reads_the_item_of_the_team_and_the_one_in_battle() {
     }
 }
 
-struct Route;
+#[derive(Default)]
+struct Route(Vec<String>);
 
 impl Host for Route {
     fn gen2_map(&mut self, _: &str, _: Place, _: u8) -> Result<Option<SharedBundle>, String> {
@@ -742,10 +795,15 @@ impl Host for Route {
 
     fn log(&mut self, message: &str) {
         assert!(message.contains("[NDS]"), "{message}");
+        self.0.push(message.into());
     }
 }
 
 fn plays(state: &mut State, ram: &[u8], now: &mut f64, times: usize) -> Value {
+    played(state, ram, now, times, &mut Route::default())
+}
+
+fn played(state: &mut State, ram: &[u8], now: &mut f64, times: usize, host: &mut Route) -> Value {
     let types = TypeOverrides::new();
     let settings = Settings {
         rom: Some("jeu.nds"),
@@ -758,7 +816,7 @@ fn plays(state: &mut State, ram: &[u8], now: &mut f64, times: usize) -> Value {
     };
     for _ in 0..times {
         *now += 0.5;
-        state.nds(ram, &settings, &mut Route, *now);
+        state.nds(ram, &settings, host, *now);
     }
     let ask = SoulAsk {
         active: true,

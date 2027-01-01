@@ -420,7 +420,8 @@ class Tracker:
             if i not in d["seen"]:
                 d["seen"].append(i)
                 wild = self.battle if self.battle and self.battle["type"] == "wild" else self.last_battle
-                caught = (wild is not None and wild["type"] == "wild" and m["species"] in (wild.get("sps") or [wild["species"]])
+                met = wild is not None and (mon_key(m) in wild["known"] if wild.get("known") else m["species"] in (wild.get("sps") or [wild["species"]]))
+                caught = (met and wild["type"] == "wild"
                           and now - wild.get("end", now) < CAPTURE_WINDOW)
                 if caught:
                     self._record_capture(m, i, wild)

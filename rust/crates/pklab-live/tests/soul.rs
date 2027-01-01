@@ -135,6 +135,52 @@ fn boxes_first_read_after_the_capture_prove_nothing() {
     assert_eq!(play.met(), json!([]));
 }
 
+#[test]
+fn a_pokemon_taken_from_the_pc_after_a_battle_is_not_a_capture() {
+    for (foe, stored) in [(mon(77, 13), mon(88, 13)), (old_mon(13, 3), old_mon(13, 9))] {
+        let folder = tempfile::tempdir().unwrap();
+        let mut play = Play::new(folder.path());
+        play.tracker.edit(ROM, Some(true), None, play.now).unwrap();
+        assert_eq!(play.met(), json!([]));
+        play.sees(Some(&foe));
+        for _ in 0..10 {
+            play.sees(None);
+        }
+        let team = play.party.clone();
+        play.party.push(stored.clone());
+        play.sees(None);
+        let count = |play: &Play| play.tracker.get(ROM).unwrap().unwrap()["captures"].clone();
+        assert_eq!(count(&play), 0);
+        assert!(play
+            .met()
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|met| met["status"] != "alive"));
+        play.party = team;
+        play.sees(None);
+        play.party.push(stored);
+        play.sees(None);
+        assert_eq!(count(&play), 0);
+        assert_eq!(play.tracker.get(ROM).unwrap().unwrap()["kos"], 0);
+        play.party.push(foe);
+        play.sees(None);
+        assert_eq!(count(&play), 1);
+        let (linked, party) = (play.met(), play.party.clone());
+        assert_eq!(linked[0]["status"], "alive");
+        for _ in 0..3 {
+            play.party.pop();
+            play.sees(None);
+            assert_eq!(play.met(), linked);
+            play.party = party.clone();
+            play.sees(None);
+            assert_eq!(play.met(), linked);
+        }
+        assert_eq!(count(&play), 1);
+        assert_eq!(play.tracker.get(ROM).unwrap().unwrap()["kos"], 0);
+    }
+}
+
 fn old_mon(species: u16, dv: u8) -> Mon {
     let mut trainer = [0x50; 11];
     trainer[0] = 0x80;
