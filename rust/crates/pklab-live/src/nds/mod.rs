@@ -7,6 +7,7 @@ pub mod maps4;
 pub mod maps5;
 mod nitro;
 mod order;
+pub mod pc;
 mod places4;
 mod ram;
 mod reader;
