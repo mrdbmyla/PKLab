@@ -2,8 +2,20 @@ import hashlib
 import os
 import sys
 import time
+import urllib.error
 
 import vt_site as vt
+
+
+def analyse_again(key, sha):
+    for left in range(15, -1, -1):
+        try:
+            return vt.call("POST", f"{vt.API}/files/{sha}/analyse", key, b"")
+        except urllib.error.HTTPError as error:
+            if error.code != 409 or not left:
+                raise
+            print("409, previous analysis still active, waiting", flush=True)
+            time.sleep(60)
 
 
 def main():
@@ -18,7 +30,7 @@ def main():
             stats = vt.scan_stats(path, key, sha)
         else:
             time.sleep(60)
-            again = vt.call("POST", f"{vt.API}/files/{sha}/analyse", key, b"")
+            again = analyse_again(key, sha)
             stats = vt.wait(again["data"]["id"], key)
         time.sleep(20)
         report = vt.call("GET", f"{vt.API}/files/{sha}", key)["data"]["attributes"]

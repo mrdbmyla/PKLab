@@ -22,9 +22,11 @@ jobs:
           ASSET: ${{ inputs.tag }}
         run: |
           set -eu
-          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > "$RUNNER_TEMP/PKLab.exe"
-          sha256sum "$RUNNER_TEMP/PKLab.exe"
+          NAME=$(basename "$(gh api "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" --jq .name)")
+          mkdir "$RUNNER_TEMP/scan"
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET" > "$RUNNER_TEMP/scan/$NAME"
+          sha256sum "$RUNNER_TEMP/scan/$NAME"
       - name: Scan three times
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: python .github/scripts/vt_check.py "$RUNNER_TEMP/PKLab.exe" 3
+        run: python .github/scripts/vt_check.py "$RUNNER_TEMP"/scan/* 3
