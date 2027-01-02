@@ -286,6 +286,20 @@ pub fn supports(rom: &[u8]) -> bool {
     plan(rom).is_some()
 }
 
+#[cfg(test)]
+pub(crate) fn code_is_known(rom: &[u8]) -> bool {
+    let (code, _) = pklab_rom::nds::code::arm9_read(rom).unwrap();
+    let mut ram = vec![0; SIZE];
+    let start = u32::from_le_bytes(rom[0x28..0x2C].try_into().unwrap());
+    let start = (start - BASE) as usize;
+    ram[start..start + code.len()].copy_from_slice(&code);
+    let v = View::new(&ram);
+    match plan(rom) {
+        Some(plan) => offline_and_visible(v, plan.edition).is_some(),
+        None => unova::code_is_known(v),
+    }
+}
+
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
         return unova::can_open(ram, rom);
@@ -317,32 +331,38 @@ fn paused_script(v: View, field: u32, p: &Plan) -> Option<u32> {
     Some(pos)
 }
 
+fn settled<C: Emulator + ?Sized, T>(
+    core: &mut C,
+    ram: &mut [u8],
+    find: impl Fn(&[u8]) -> Option<T>,
+) -> Option<T> {
+    (0..4).find_map(|_| {
+        core.read(BASE, ram);
+        let found = find(ram);
+        if found.is_none() {
+            core.run_frame(0);
+        }
+        found
+    })
+}
+
 pub fn open<C: Emulator + ?Sized>(
     core: &mut C,
     rom: &[u8],
-    resting: impl Fn(&C) -> bool,
+    rest: impl Fn(&mut C) -> bool,
 ) -> Result<(), &'static str> {
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
-        return unova::open(core, rom, resting).map_err(|e| e.unwrap_or(PC_BUSY));
+        return unova::open(core, rom, rest).map_err(|e| e.unwrap_or(PC_BUSY));
     }
     let plan = plan(rom).ok_or(PC_MISSING)?;
     let mut ram = vec![0; SIZE];
-    for _ in 0..4 {
-        if resting(core) {
-            break;
-        }
-        core.run_frame(0);
-    }
-    if !resting(core) {
-        return Err(PC_BUSY);
-    }
-    core.read(BASE, &mut ram);
-    let field = locate(&ram, rom, plan.edition).ok_or(PC_BUSY)?;
+    let field = settled(core, &mut ram, |ram| locate(ram, rom, plan.edition)).ok_or(PC_BUSY)?;
     let before = core
         .save_state()
         .map_err(|_| "Impossible de sécuriser l’ouverture du PC.")?;
+    let rested = (0..4).any(|_| rest(core));
     core.read(BASE, &mut ram);
-    if locate(&ram, rom, plan.edition) != Some(field) || !resting(core) {
+    if !rested || locate(&ram, rom, plan.edition) != Some(field) {
         return Err(PC_BUSY);
     }
     let mut original = [0; 14];
@@ -352,6 +372,7 @@ pub fn open<C: Emulator + ?Sized>(
     core.write(field.init, &trigger);
     for _ in 0..8 {
         core.run_frame(0);
+        let rested = rest(core);
         core.read(BASE, &mut ram);
         let v = View::new(&ram);
         if v.bytes(field.init, 14) != Ok(&trigger[..])
@@ -362,7 +383,7 @@ pub fn open<C: Emulator + ?Sized>(
         let context = pointer(v, field.field + 16)
             .and_then(|task| pointer(v, task + 12))
             .and_then(|manager| pointer(v, manager + 56));
-        if context.is_some() && resting(core) {
+        if context.is_some() && rested {
             let Some(pos) = paused_script(v, field.field, &plan) else {
                 break;
             };

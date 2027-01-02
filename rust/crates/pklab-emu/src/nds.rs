@@ -38,6 +38,7 @@ pub struct NintendoDs {
     drawing: Arc<AtomicBool>,
     eager: Arc<AtomicBool>,
     drew: bool,
+    midway: bool,
     touch: Option<(u8, u8)>,
     lid_closed: bool,
     cartridge: u32,
@@ -255,6 +256,7 @@ impl NintendoDs {
             drawing,
             eager,
             drew: true,
+            midway: false,
             touch: None,
             lid_closed: false,
             cartridge: id,
@@ -286,6 +288,16 @@ impl NintendoDs {
 
     pub fn is_resting(&self) -> bool {
         self.core.arm9.irqs.halted()
+    }
+
+    pub fn rest(&mut self) -> bool {
+        if self.stopped || self.is_resting() {
+            return !self.stopped;
+        }
+        let output = catch_unwind(AssertUnwindSafe(|| self.core.run_to_rest()));
+        self.midway = matches!(output, Ok(RunOutput::Rested));
+        self.stopped = !self.midway && !matches!(output, Ok(RunOutput::FrameFinished));
+        self.midway
     }
 
     pub fn set_lid_closed(&mut self, closed: bool) {
@@ -328,7 +340,9 @@ impl Emulator for NintendoDs {
             None if self.core.spi.tsc.pen_down() => self.core.end_touch(),
             None => {}
         }
-        lock(&self.scene).lines = 0;
+        if !std::mem::take(&mut self.midway) {
+            lock(&self.scene).lines = 0;
+        }
         let draws = self.drawing.load(Ordering::Relaxed);
         self.eager.store(draws && self.drew, Ordering::Relaxed);
         self.drew = draws;

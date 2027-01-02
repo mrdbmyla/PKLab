@@ -290,7 +290,7 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     steps(&mut ds, "X 60");
     capture(&ds, dir, "02-menu");
     assert!(!ready(&mut ds, rom));
-    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, rom, NintendoDs::rest).is_err());
     steps(&mut ds, "B 90");
     assert!(ready(&mut ds, rom));
     while !ds.is_resting() {
@@ -302,11 +302,11 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     let (bank, _) = pklab_rom::nds::narc::spans(rom, archive).unwrap()[member];
     different[bank + 0x300] ^= 1;
     assert!(pc::can_open(&before, &different));
-    assert!(pc::open(&mut ds, &different, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, &different, NintendoDs::rest).is_err());
     assert!(ram(&mut ds) == before);
     println!("echec force : memoire identique");
     drop(different);
-    pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
+    pc::open(&mut ds, rom, NintendoDs::rest).unwrap();
     for _ in 0..40 {
         assert!(!ready(&mut ds, rom));
         run(&mut ds, 5, 0);
@@ -346,7 +346,7 @@ fn unova(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     assert!(closed > 12);
     capture(&ds, dir, "07-maison");
     assert!(inventory(&mut ds, tour.inside) == deposited);
-    pc::open(&mut ds, rom, NintendoDs::is_resting).unwrap();
+    pc::open(&mut ds, rom, NintendoDs::rest).unwrap();
     steps(&mut ds, "200");
     capture(&ds, dir, "08-pc-maison");
     steps(&mut ds, tour.withdraw);
@@ -381,7 +381,7 @@ fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     steps(&mut ds, tour.bike[0]);
     capture(&ds, dir, "13-velo");
     assert!(!ready(&mut ds, rom));
-    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, rom, NintendoDs::rest).is_err());
     steps(&mut ds, "20:16 60");
     assert!(!ready(&mut ds, rom));
     steps(&mut ds, tour.bike[1]);
@@ -420,7 +420,7 @@ fn unova_refusals(rom: &Arc<Vec<u8>>, save: &[u8], dir: &Path, tour: &Tour) {
     }
     assert_eq!(streak, 150);
     capture(&ds, dir, "16-combat");
-    assert!(pc::open(&mut ds, rom, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, rom, NintendoDs::rest).is_err());
     println!("refus verifies : velo, sac, dialogue, combat");
 }
 
@@ -495,10 +495,10 @@ fn main() {
     let (a, _) = pklab_rom::nds::narc::spans(&different, archive).unwrap()[member];
     different[a] ^= 1;
     assert!(pc::can_open(&before, &different));
-    assert!(pc::open(&mut ds, &different, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, &different, NintendoDs::rest).is_err());
     assert!(ram(&mut ds) == before);
     drop(different);
-    pc::open(&mut ds, &rom, NintendoDs::is_resting).unwrap();
+    pc::open(&mut ds, &rom, NintendoDs::rest).unwrap();
     run(&mut ds, 210, 0);
     capture(&ds, dir, "pc-route");
     assert!(!pc::can_open(&ram(&mut ds), &rom));
@@ -561,7 +561,7 @@ fn main() {
     }
     capture(&ds, dir, if johto { "laboratoire" } else { "boutique" });
     assert!(inventory(&mut ds, inside) == deposited);
-    pc::open(&mut ds, &rom, NintendoDs::is_resting).unwrap();
+    pc::open(&mut ds, &rom, NintendoDs::rest).unwrap();
     run(&mut ds, 200, 0);
     capture(
         &ds,
@@ -591,7 +591,7 @@ fn main() {
     run(&mut ds, 50, 0);
     assert!(inventory(&mut ds, inside) == initial);
     press(&mut ds, "X");
-    assert!(pc::open(&mut ds, &rom, NintendoDs::is_resting).is_err());
+    assert!(pc::open(&mut ds, &rom, NintendoDs::rest).is_err());
     press(&mut ds, if johto { "RA" } else { "DDDDA" });
     run(&mut ds, 200, 0);
     press(&mut ds, "A");

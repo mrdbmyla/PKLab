@@ -281,3 +281,8 @@ impl Reader {
         out.bag = self.read_bag(console, config, first, now);
     }
 }
+
+#[cfg(test)]
+pub(crate) fn pc_is_known(rom: &[u8]) -> bool {
+    pc::sites(rom).is_some()
+}

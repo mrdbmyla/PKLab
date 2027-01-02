@@ -236,6 +236,23 @@ fn a_halted_processor_is_at_rest() {
 }
 
 #[test]
+fn a_busy_processor_is_followed_until_it_rests() {
+    let mut busy = Program::default();
+    busy.set(0, 400_000);
+    busy.0.extend([0xE250_0001, 0x1AFF_FFFD, 0xEE07_0F90]);
+    let mut core = start(rom(b"ADAF", &busy, &Program::default(), &[]));
+    core.run_frame(0);
+    assert!(!core.is_resting());
+    let waits = (0..600).position(|_| core.rest());
+    assert!(waits.is_some_and(|waits| waits > 0), "{waits:?}");
+    assert!(core.is_resting() && core.rest());
+    core.run_frame(0);
+    assert!(core.is_resting() && !core.is_stopped());
+    let mut core = start(idle());
+    assert!(!(0..3).any(|_| core.rest()) && !core.is_stopped());
+}
+
+#[test]
 fn screens_audio_and_memory() {
     let mut core = start(idle());
     let mut audio = vec![];

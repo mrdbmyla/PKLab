@@ -52,6 +52,10 @@ impl Opts {
         self.0.get(key).unwrap_or(&Value::Null)
     }
 
+    pub fn entries(&self) -> impl Iterator<Item = (&String, &Value)> {
+        self.0.iter()
+    }
+
     pub fn set(&mut self, key: &str, value: Value) {
         self.0.insert(key.to_string(), value);
     }

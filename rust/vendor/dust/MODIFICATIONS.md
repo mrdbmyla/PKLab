@@ -31,6 +31,7 @@ Ajout et réglages :
 15. Image sautée en vitesse accélérée (`render/soft-2d/src/sync.rs`) : la 2D n'est pas dessinée, sauf l'écran A pendant une capture d'image. La 3D (`threaded.rs`) ne démarre alors que si une ligne est lue ; elle repart d'avance après deux images dessinées de suite.
 
 16. Assembleur AArch64 de `cpu/interpreter/alu_utils` retiré : `lsl_reg` et `lsr_reg` comparaient le registre entier au lieu de l'octet bas, donc un décalage par 0x101 donnait 0 sur Apple Silicon. Le code Rust `all` le remplace ; un test le compare à l'assembleur x86 sur toutes les quantités de décalage.
+17. `Emu::run_to_rest` : avance jusqu'à ce que l'ARM9 attende une interruption, au plus jusqu'à la fin de l'image (`RunOutput::Rested`). `run` termine ensuite l'image entamée.
 
 Fonctions du BIOS non écrites : 12h, 13h et 15h. Elles lisent leurs données en appelant des fonctions du jeu, ce que le BIOS remplacé par dust ne sait pas faire.
 

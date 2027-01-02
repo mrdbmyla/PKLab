@@ -308,3 +308,8 @@ impl Reader {
         snapshot
     }
 }
+
+#[cfg(test)]
+pub(crate) fn pc_is_known(rom: &[u8], game: Game) -> bool {
+    pc::sites(rom, game.layout()).is_some()
+}

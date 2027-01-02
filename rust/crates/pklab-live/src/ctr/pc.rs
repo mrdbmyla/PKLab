@@ -322,6 +322,25 @@ const BUILDS: [Build; 5] = [
     },
 ];
 
+#[cfg(test)]
+pub(crate) fn program_is_known(title: u64, code: Vec<u8>) -> bool {
+    struct Program(Vec<u8>);
+    impl Memory for Program {
+        fn read(&mut self, spans: &[Span]) -> Vec<Option<Vec<u8>>> {
+            let byte = |at| self.0.get(at).copied().unwrap_or_default();
+            let read = |(at, size): &Span| {
+                let at = (at - 0x0010_0000) as usize;
+                Some((at..at + size).map(byte).collect())
+            };
+            spans.iter().map(read).collect()
+        }
+        fn write(&mut self, _: u32, _: &[u8]) -> bool {
+            false
+        }
+    }
+    Build::of(title).is_some_and(|(build, _)| build.is_known(&mut Program(code)))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Rest {
     point: Vec<u8>,

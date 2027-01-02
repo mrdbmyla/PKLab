@@ -366,6 +366,7 @@ bitflags::bitflags! {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunOutput {
     FrameFinished,
+    Rested,
     Shutdown,
     #[cfg(feature = "debugger-hooks")]
     StoppedByDebugHook,
@@ -715,6 +716,16 @@ impl<E: cpu::Engine> Emu<E> {
             return output;
         }
         loop {
+            run!(self, E);
+        }
+    }
+
+    #[inline(never)]
+    pub fn run_to_rest(&mut self) -> RunOutput {
+        loop {
+            if self.arm9.irqs.halted() {
+                return RunOutput::Rested;
+            }
             run!(self, E);
         }
     }

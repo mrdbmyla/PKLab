@@ -32,6 +32,7 @@ struct Seen {
     warned: Mutex<Vec<String>>,
     choice: Mutex<Option<bool>>,
     attracted: Mutex<u32>,
+    picked: Mutex<Option<String>>,
 }
 
 #[derive(Clone, Default)]
@@ -43,7 +44,7 @@ impl Desktop for Fake {
     }
 
     fn open_file(&self, _ask: Ask) -> Option<String> {
-        None
+        self.0.picked.lock().unwrap().clone()
     }
 
     fn save_file(&self, _ask: Ask) -> Option<String> {
@@ -1081,12 +1082,12 @@ fn real_ds_games_keep_every_pokemon_through_the_page() {
     for name in names.split_whitespace() {
         let bench = Bench::new();
         let rom = copied_ds(&bench, &source, name);
-        let unova = matches!(name, "bw" | "b2" | "w2");
+        let unova = ["bw", "b2", "w2"].iter().any(|game| name.starts_with(game));
         let (put, take, save) = if unova {
             (
                 "UUA 60 RAA 40 LL 50 A 50 R 40 LAA 50 LDA 40 B 50 BB 80 BB 240",
                 "RRRRR 40 A 50 A 50 UUA 60 RA 50 BBBBB 240",
-                "X 60 DDDA 250 A 800 BB 200",
+                "X 60 DDDA 250 A 1000 1000 1000 500 BB 200",
             )
         } else if name.starts_with("ss") {
             (
@@ -1174,6 +1175,7 @@ fn plain(raw: &[u8]) -> Vec<u8> {
         mon[at] = 0;
     }
     mon[6..8].fill(0);
+    mon[0x62..0x66].fill(0);
     mon
 }
 
@@ -1801,4 +1803,105 @@ fn a_quick_state_waits_for_the_real_team() {
     assert_eq!(bench.team(), [LEVEL]);
     assert_eq!(bench.post("shiny4-start", json!({}))["ok"], true);
     assert!(bench.team().is_empty());
+}
+
+#[test]
+#[ignore = "requires PKLAB_PC_SHINY, a folder of games with their saves, and PKLAB_PC_GAMES"]
+fn randomized_and_shiny_games_open_their_pc() {
+    let source = PathBuf::from(std::env::var_os("PKLAB_PC_SHINY").unwrap());
+    let kept = std::env::var_os("PKLAB_PC_KEEP").map(PathBuf::from);
+    let options = include_str!("../../pklab-live/src/pc_options.json");
+    let mut options: Value = serde_json::from_str(options).unwrap();
+    options["seed"] = json!(2027);
+    for word in std::env::var("PKLAB_PC_GAMES").unwrap().split_whitespace() {
+        let (name, tools) = word.split_once(':').unwrap();
+        let (stem, kind) = name.split_once('.').unwrap();
+        let bench = Bench::new();
+        let mut rom = bench.file(name);
+        linked(&source.join(name), &rom);
+        if kind != "3ds" {
+            let save = source.join(name).with_extension("sav");
+            fs::copy(save, rom.with_extension("sav")).unwrap();
+        }
+        for (i, tool) in tools.chars().enumerate() {
+            *bench.fake.0.picked.lock().unwrap() = Some(py::text(&rom));
+            let (pick, list, make) = match tool {
+                's' => ("shiny-pick", "shiny-roms", "shiny-make"),
+                _ => ("rando-pick", "rando-roms", "randomize"),
+            };
+            let picked = bench.post(pick, json!({}));
+            assert_eq!(picked["ok"], true, "{word} {picked}");
+            let listed = bench.get(list)["roms"].clone();
+            let file = rom.file_name().unwrap().to_str().unwrap();
+            let mut paths = listed.as_array().unwrap().iter();
+            let path =
+                paths.find_map(|rom| rom["path"].as_str().filter(|path| path.ends_with(file)));
+            let made = bench.post(
+                make,
+                json!({
+                    "path": path, "value": "100", "options": options,
+                    "name": format!("{stem}-{i}"), "copySave": true,
+                }),
+            );
+            assert_eq!(made["ok"], true, "{word} {made}");
+            rom = PathBuf::from(made["out"].as_str().unwrap());
+        }
+        if let Some(kept) = &kept {
+            let copy = kept.join(format!("{stem}-{tools}.{kind}"));
+            linked(&rom, &copy);
+            for side in [".exefsdir", ".romfsdir"] {
+                let beside = |path: &Path| PathBuf::from(format!("{}{side}", path.display()));
+                linked(&beside(&rom), &beside(&copy));
+            }
+        }
+        let engine = match kind {
+            "nds" => "melonds",
+            "3ds" => "azahar",
+            _ => "mgba",
+        };
+        if kind == "3ds" {
+            let (from, gen) = match stem {
+                "X" | "Y" => ("Y", 6),
+                "RO" | "AS" => ("RO", 6),
+                "S" | "M" => ("S", 7),
+                _ => ("US", 7),
+            };
+            let saves = source.parent().unwrap().join("saves");
+            let raw = fs::read(saves.join(format!("{from}.main"))).unwrap();
+            let save = states::battery(&bench.app, engine, &py::text(&rom)).unwrap();
+            fs::create_dir_all(save.parent().unwrap()).unwrap();
+            fs::write(&save, with_two_left(&raw, gen)).unwrap();
+            let note = save.parent().unwrap().with_extension("metadata");
+            fs::copy(saves.join(format!("{from}.format")), note).unwrap();
+        }
+        let begun = bench.post("launch", json!({"engine": engine, "rom": py::text(&rom)}));
+        assert_eq!(begun["ok"], true, "{word} {begun}");
+        bench.post("fast-forward", json!({"speed": "max"}));
+        let link = bench.stage.link().unwrap();
+        let game = RealDs {
+            bench: &bench,
+            link,
+            name: stem,
+        };
+        game.wait(1000);
+        if kind != "nds" {
+            game.press(key::START, 600);
+        }
+        let ready = (0..40).any(|i| {
+            game.press(if i < 9 { key::A } else { key::B }, 200);
+            std::thread::sleep(Duration::from_millis(1100));
+            game.shown() == Some(true)
+        });
+        assert!(ready, "{word} : bouton {:?}", game.shown());
+        let team = bench.team();
+        game.open();
+        assert_eq!(game.shown(), Some(false), "{word}");
+        if let Some(kept) = &kept {
+            game.photo(kept, &format!("{tools}_pc"));
+        }
+        game.leave();
+        assert_eq!(bench.team(), team, "{word}");
+        println!("{word} PC ouvert et refermé, équipe {team:?}");
+        bench.post("stop", json!({}));
+    }
 }

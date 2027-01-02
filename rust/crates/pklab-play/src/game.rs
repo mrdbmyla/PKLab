@@ -652,7 +652,7 @@ impl Cabin {
         let rom = self.shared.rom.clone().ok_or(PC_MISSING)?;
         let opened = self
             .core
-            .protect(|core| nds::pc::open(core, &rom, |core| core.is_resting()))?;
+            .protect(|core| nds::pc::open(core, &rom, |core| core.rest()))?;
         opened.map_err(str::to_owned)
     }
 

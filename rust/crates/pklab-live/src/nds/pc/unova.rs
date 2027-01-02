@@ -1,4 +1,4 @@
-use super::{narc, pointer, unique, Emulator, Game, Reader, View, BASE, PC_MISSING, SIZE};
+use super::{narc, pointer, settled, unique, Emulator, Game, Reader, View, BASE, PC_MISSING, SIZE};
 
 const ID: u16 = 10090;
 const START:&[u8]=b"\x1a\0\0\0\x13\xfd\x28\0\x20\x80\0\0\x28\0\x21\x80\0\0\x28\0\x22\x80\0\0\x28\0\x23\x80\0\0\x2e\0\x28\0\x24\x80\0\0";
@@ -78,13 +78,22 @@ pub(super) struct Field {
     state: u32,
 }
 
+fn radio_rests(v: View, f: Field) -> bool {
+    match v.words(f.comm + 4) {
+        Ok([0, 0, 0, 0, 0, 0, 0]) => true,
+        Ok([0x10100, 0, 0, 2, owner, beacon, 0]) => owner == f.gs && v.u8(beacon).is_ok(),
+        Ok([0x10000, 0, 0, 0x105, owner, 0, 0]) => owner == f.gs,
+        _ => false,
+    }
+}
+
 fn idle(v: View, f: Field, l: &Layout) -> bool {
     v.u32(f.gs + 24) == Ok(0)
         && v.u32(f.gs + l.pending) == Ok(0)
         && v.u32(f.field + l.request) == Ok(0)
         && v.u32(f.status) == Ok(0)
         && v.u32(f.status + 16) == Ok(0)
-        && v.words(f.comm + 4) == Ok([0; 7])
+        && radio_rests(v, f)
         && v.words(f.core + 16) == Ok([0, 0])
         && v.u32(f.core + 32) == Ok(0x90009)
         && matches!(
@@ -141,6 +150,14 @@ fn field_at(v: View, gs: u32, data: u32, l: &Layout) -> Option<Field> {
     Some(f)
 }
 
+pub(super) fn code_is_known(v: View) -> bool {
+    let Ok(code) = v.bytes(BASE, 0x80000) else {
+        return false;
+    };
+    unique(code, b"\x80\x79\x70\x47\x01\x81\x70\x47\0\x89\x70\x47\x41\x82\x70\x47\x40\x8a\x70\x47\x42\x7c\x41\x74\x10\x1c\x70\x47\x40\x7c\x70\x47").is_some()
+        && unique(code, b"\x6e\x21\x89\0\x40\x58\x70\x47").is_some()
+}
+
 pub(super) fn locate(ram: &[u8], rom: &[u8], l: &Layout) -> Option<Field> {
     let v = View::new(ram);
     if v.bytes(0x23ffe00, 16).ok()? != rom.get(..16)? {
@@ -156,9 +173,9 @@ pub(super) fn locate(ram: &[u8], rom: &[u8], l: &Layout) -> Option<Field> {
     if !reader.is_player(v, party, false) {
         return None;
     }
-    let code = v.bytes(BASE, 0x80000).ok()?;
-    unique(code,b"\x80\x79\x70\x47\x01\x81\x70\x47\0\x89\x70\x47\x41\x82\x70\x47\x40\x8a\x70\x47\x42\x7c\x41\x74\x10\x1c\x70\x47\x40\x7c\x70\x47")?;
-    unique(code, b"\x6e\x21\x89\0\x40\x58\x70\x47")?;
+    if !code_is_known(v) {
+        return None;
+    }
     let mut found = v.addresses_of(party - 8).filter_map(|at| {
         let data = at - 0x194;
         if v.words(data - 44) != Ok([0x5544, l.sizes[2]]) {
@@ -231,36 +248,27 @@ fn paused(v: View, f: Field, p: &Plan) -> Option<u32> {
 pub(super) fn open<C: Emulator + ?Sized>(
     core: &mut C,
     rom: &[u8],
-    resting: impl Fn(&C) -> bool,
+    rest: impl Fn(&mut C) -> bool,
 ) -> Result<(), Option<&'static str>> {
     let plan = plan(rom).ok_or(Some(PC_MISSING))?;
     let mut ram = vec![0; SIZE];
-    for _ in 0..4 {
-        if resting(core) {
-            break;
-        }
-        core.run_frame(0);
-    }
-    core.read(BASE, &mut ram);
-    let f = locate(&ram, rom, plan.layout).ok_or(None)?;
-    if !resting(core) {
-        return Err(None);
-    }
+    let f = settled(core, &mut ram, |ram| locate(ram, rom, plan.layout)).ok_or(None)?;
     let before = core
         .save_state()
         .map_err(|_| Some("Impossible de sécuriser l’ouverture du PC."))?;
+    let rested = (0..4).any(|_| rest(core));
     core.read(BASE, &mut ram);
-    if locate(&ram, rom, plan.layout) != Some(f) || !resting(core) {
+    if !rested || locate(&ram, rom, plan.layout) != Some(f) {
         return Err(None);
     }
     core.write(f.status + 18, &ID.to_le_bytes());
     for _ in 0..8 {
         core.run_frame(0);
+        if !rest(core) {
+            continue;
+        }
         core.read(BASE, &mut ram);
         if let Some(pos) = paused(View::new(&ram), f, &plan) {
-            if !resting(core) {
-                continue;
-            }
             let fade = plan.layout.fade;
             let commands = [
                 50,
@@ -328,7 +336,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_activity_in_the_field() {
+    fn only_a_resting_field_is_free_with_the_c_gear_on_or_off() {
         for layout in [&FIRST, &SEQUEL] {
             refuses_activity(layout);
         }
@@ -402,6 +410,28 @@ mod tests {
         }
         put(&mut bytes, core + 36, 0);
         put(&mut bytes, core + 44, 0);
+        for (words, rests) in [
+            ([0x10100, 0, 0, 2, gs, BASE + 0xcc, 0], true),
+            ([0x10000, 0, 0, 0x105, gs, 0, 0], true),
+            ([0x100, 0, 0, 0, gs, 0, 0], false),
+            ([0x10100, 0, 0, 0x101, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 1, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 1, 1, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 1, 0x102, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 0x103, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 0x104, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 4, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 2, gs, 0, 0], false),
+            ([0x10100, 0, 0, 2, field, BASE + 0xcc, 0], false),
+            ([0x10200, 0, 0, 2, gs, BASE + 0xcc, 0], false),
+            ([0x10100, 0, 0, 2, gs, BASE + 0xcc, 1], false),
+            ([0x10000, 0, 0, 0x105, field, 0, 0], false),
+        ] {
+            for (at, word) in (comm + 4..).step_by(4).zip(words) {
+                put(&mut bytes, at, word);
+            }
+            assert_eq!(check(&bytes), rests, "{words:x?}");
+        }
         assert!(!check(&bytes[..1000]));
     }
 }

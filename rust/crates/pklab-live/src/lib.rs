@@ -27,6 +27,8 @@ pub mod mon;
 pub mod nds;
 pub mod order;
 pub mod paths;
+#[cfg(test)]
+mod pc_tests;
 pub mod preview;
 pub mod request;
 mod tables;
