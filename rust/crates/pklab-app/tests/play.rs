@@ -924,7 +924,7 @@ impl<'a> RealDs<'a> {
         } else {
             let found = (0..14).find(|_| {
                 game.press(1, 150);
-                game.shown().is_some()
+                game.shown() == Some(true)
             });
             println!("{name} bouton après {found:?} appuis");
         }

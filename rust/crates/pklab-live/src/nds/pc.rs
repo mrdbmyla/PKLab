@@ -279,6 +279,13 @@ fn locate(ram: &[u8], rom: &[u8], edition: Edition) -> Option<Field> {
     })
 }
 
+pub fn supports(rom: &[u8]) -> bool {
+    if Game::of_title(rom).is_some_and(|game| game.gen == 5) {
+        return unova::plan(rom).is_some();
+    }
+    plan(rom).is_some()
+}
+
 pub fn can_open(ram: &[u8], rom: &[u8]) -> bool {
     if Game::of_title(rom).is_some_and(|g| g.gen == 5) {
         return unova::can_open(ram, rom);

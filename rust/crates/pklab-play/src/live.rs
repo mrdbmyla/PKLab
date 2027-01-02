@@ -221,6 +221,7 @@ impl ExpGames {
 struct PcSeen {
     link: Link,
     at: f64,
+    supported: bool,
     ready: bool,
 }
 
@@ -330,7 +331,7 @@ impl Room {
             true
         });
         draft.apply(link)?;
-        self.look_for_pc(link, &draft.ram, now);
+        self.look_for_pc(link, &draft.ram, located == Some(true), now);
         Ok(if located == Some(false) {
             LOCATE_EVERY
         } else {
@@ -434,27 +435,30 @@ impl Room {
         }
     }
 
-    fn look_for_pc(&self, link: &Link, ram: &[u8], now: f64) {
+    fn look_for_pc(&self, link: &Link, ram: &[u8], has_player: bool, now: f64) {
         let mut seen = locked(&self.pc);
         let known = seen.as_ref().filter(|seen| seen.link.is(link));
         if known.is_some_and(|seen| (0.0..PC_LOOK).contains(&(now - seen.at))) {
             return;
         }
-        let ready = link.rom().is_some_and(|rom| nds::pc::can_open(ram, rom));
-        if ready || known.is_some() {
-            *seen = Some(PcSeen {
-                link: link.clone(),
-                at: now,
-                ready,
-            });
-        }
+        let supported = match known {
+            Some(seen) => seen.supported,
+            None if !has_player => return,
+            None => link.rom().is_some_and(|rom| nds::pc::supports(rom)),
+        };
+        *seen = Some(PcSeen {
+            link: link.clone(),
+            at: now,
+            supported,
+            ready: supported && link.rom().is_some_and(|rom| nds::pc::can_open(ram, rom)),
+        });
     }
 
     fn pc_ds(&self) -> Option<bool> {
         let link = self.target();
         let seen = locked(&self.pc);
         let seen = seen.as_ref().filter(|seen| seen.link.is(&link))?;
-        Some(seen.ready)
+        seen.supported.then_some(seen.ready)
     }
 
     fn open_pc_ds(&self) -> Result<(), String> {
@@ -981,8 +985,7 @@ mod tests {
         pk45_pack(&pk).unwrap()
     }
 
-    #[test]
-    fn nothing_is_written_while_a_ds_battle_is_only_announced() {
+    fn white_game() -> (Vec<u8>, &'static nds::Game, u32) {
         let game = nds::Game::of("POKEMON W").unwrap();
         let nds::Battle::Fixed {
             flag: Some(flag), ..
@@ -1010,6 +1013,105 @@ mod tests {
         put(0x023F_FE00, b"POKEMON W");
         put(game.root, &stored5(7, 30));
         put(game.root + game.slot, &stored5(8, 30));
+        (ram, game, flag)
+    }
+
+    fn white_rom() -> Vec<u8> {
+        let mut script = vec![0; 0x44c];
+        let start = b"\x1a\0\0\0\x13\xfd\x28\0\x20\x80\0\0\x28\0\x21\x80\0\0\x28\0\x22\x80\0\0\x28\0\x23\x80\0\0\x2e\0\x28\0\x24\x80\0\0";
+        let parts: [(usize, &[u8]); 7] = [
+            (0, start),
+            (84, &[48, 1]),
+            (0x226, &[50, 1]),
+            (0x23c, &[0x30, 0, 0x2f, 0, 2, 0]),
+            (0x3a7, &[0xae, 1, 0xb1, 1]),
+            (0x3fc, &[0x4f, 1, 0x29, 0x80, 2, 0]),
+            (0x446, &[49, 1, 0xad, 1, 0xb1, 1]),
+        ];
+        for (at, part) in parts {
+            script[at..at + part.len()].copy_from_slice(part);
+        }
+        let words = |words: &[u32]| -> Vec<u8> {
+            words.iter().flat_map(|word| word.to_le_bytes()).collect()
+        };
+        let size = script.len() as u32;
+        let narc = [
+            b"NARC".to_vec(),
+            words(&[0x0100_FFFE, 0x3C + 8 + size - 16, 0x0003_0010]),
+            b"BTAF".to_vec(),
+            words(&[20, 1, 0, size]),
+            b"BTNF".to_vec(),
+            words(&[16, 4, 0x1_0000]),
+            b"GMIF".to_vec(),
+            words(&[8 + size]),
+            script,
+        ]
+        .concat();
+        let mut names = vec![];
+        let folders = [
+            (40, 5),
+            (44, 0xF000),
+            (48, 0xF001),
+            (52, 0xF002),
+            (56, 0xF003),
+        ];
+        for (at, up) in folders {
+            names.extend(words(&[at, up << 16]));
+        }
+        for (name, id) in [(b'a', 0xF001_u16), (b'0', 0xF002), (b'5', 0xF003)] {
+            let [low, high] = id.to_le_bytes();
+            names.extend([0x81, name, low, high, 0]);
+        }
+        names.extend([1, b'7', 0]);
+        let mut at = 40_u32;
+        for (i, size) in [5, 5, 5, 3].into_iter().enumerate() {
+            names[8 * i..8 * i + 4].copy_from_slice(&at.to_le_bytes());
+            at += size;
+        }
+        names.truncate(at as usize);
+        let mut rom = vec![0; 0x400];
+        rom[..16].copy_from_slice(b"POKEMON W\0\0\0IRAF");
+        rom[0x40..0x50].copy_from_slice(&words(&[0x200, names.len() as u32, 0x300, 8]));
+        rom[0x200..0x200 + names.len()].copy_from_slice(&names);
+        rom[0x300..0x308].copy_from_slice(&words(&[0x400, 0x400 + narc.len() as u32]));
+        rom.extend(narc);
+        rom
+    }
+
+    #[test]
+    fn the_ds_button_waits_greyed_as_soon_as_a_player_is_seen() {
+        let rom = white_rom();
+        let mut patched = rom.clone();
+        *patched.last_mut().unwrap() ^= 1;
+        for (rom, shown) in [(rom, Some(false)), (patched, None)] {
+            let (ram, _, _) = white_game();
+            let build = move || Ok(Box::new(Toy(vec![(nds::BASE, ram.clone())])) as Box<dyn Core>);
+            let mut cartridge = Cartridge::with_core(Model::NintendoDs, build);
+            cartridge.rom = Some(Arc::new(rom));
+            let game = Game::start(&cartridge, None).unwrap();
+            let folder = tempfile::tempdir().unwrap();
+            let live = Live::start(
+                game.link(),
+                State::new(pklab_live::tracker::Tracker::new(folder.path())),
+                Box::new(Silent),
+                Setup::default(),
+                &folder.path().join("multi_exp.json"),
+            )
+            .unwrap();
+            let glance = live.glance();
+            let end = Instant::now() + Duration::from_secs(10);
+            while glance.output().is_none() {
+                assert!(Instant::now() < end);
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::thread::sleep(2 * EVERY);
+            assert_eq!(live.pc(), shown);
+        }
+    }
+
+    #[test]
+    fn nothing_is_written_while_a_ds_battle_is_only_announced() {
+        let (ram, game, flag) = white_game();
         let toy = started_as(Model::NintendoDs, vec![(nds::BASE, ram)]);
         let link = toy.link();
         let lost: BTreeSet<String> = ["p7".to_owned()].into();
