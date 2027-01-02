@@ -1,6 +1,8 @@
 use crate::bytes::{off_at, pack16, u16_at, words_at};
 use crate::error::{Res, RomError};
+use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 pub type Chars = Vec<u16>;
 
@@ -200,7 +202,8 @@ impl Messages {
         head
     }
 
-    pub fn names(&self, charmap: &Charmap) -> Vec<String> {
+    pub fn names(&self) -> Vec<String> {
+        let charmap = Charmap::gen4();
         self.lines
             .iter()
             .map(|line| {
@@ -212,39 +215,38 @@ impl Messages {
     }
 }
 
-#[derive(Default, Clone)]
+const GLYPHS: &str = include_str!("../../../../../data/gen4_save_charset.json");
+const COMMANDS: [u16; 5] = [0x100, 0x400, 0x600, 0x602, 0x603];
+const BREAKS: [(u16, &str); 4] = [
+    (0, r"\x0000"),
+    (0x25BC, r"\r"),
+    (0x25BD, r"\f"),
+    (0xE000, r"\n"),
+];
+
 pub struct Charmap(Vec<(u16, String)>, HashMap<u16, usize>);
 
 impl Charmap {
-    pub fn parse(text: &str) -> Self {
-        let mut map = Self::default();
-        for line in text.lines() {
-            let Some((code, shown)) = line.trim_start().split_once('=') else {
-                continue;
-            };
-            if code.len() != 4 || !code.bytes().all(|b| b.is_ascii_hexdigit()) {
-                continue;
-            }
-            let Ok(code) = u16::from_str_radix(code, 16) else {
-                continue;
-            };
-            match map.1.get(&code) {
-                Some(at) => map.0[*at].1 = shown.to_string(),
-                None => {
-                    map.1.insert(code, map.0.len());
-                    map.0.push((code, shown.to_string()));
-                }
-            }
-        }
-        map
-    }
-
-    pub fn get(&self, code: u16) -> Option<&str> {
-        self.1.get(&code).map(|at| self.0[*at].1.as_str())
+    pub fn gen4() -> &'static Self {
+        static MAP: LazyLock<Charmap> = LazyLock::new(|| {
+            let glyphs: Map<String, Value> =
+                serde_json::from_str(GLYPHS).expect("table des caractères 4G");
+            let glyphs = glyphs.iter().map(|(code, glyph)| {
+                let code = code.parse().expect("code de caractère 4G");
+                (code, glyph.as_str().expect("caractère 4G").to_string())
+            });
+            let breaks = BREAKS.map(|(code, text)| (code, text.to_string()));
+            let rows = glyphs.filter(|(code, _)| !COMMANDS.contains(code));
+            let rows: Vec<_> = rows.chain(breaks).collect();
+            let places = rows.iter().enumerate().map(|(at, (code, _))| (*code, at));
+            let places = places.collect();
+            Charmap(rows, places)
+        });
+        &MAP
     }
 
     fn shown(&self, code: u16) -> Option<&str> {
-        self.get(code).filter(|text| !text.starts_with('{'))
+        self.1.get(&code).map(|at| self.0[*at].1.as_str())
     }
 
     pub fn encode_last(&self, word: &str) -> Option<Chars> {
@@ -268,5 +270,34 @@ impl Charmap {
                     .map(|(code, _)| *code)
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Charmap;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn the_4g_characters_are_those_of_the_game() {
+        let map = Charmap::gen4();
+        let mut rows = map.0.clone();
+        rows.sort();
+        let mut sum = Sha256::new();
+        for (code, text) in &rows {
+            sum.update(format!("{code:04X}={text}\n"));
+        }
+        let sum = format!("{:x}", sum.finalize());
+        let whole = "9cfd6f27d7630d079e08d132a9c3759ae71537366eba28b5f86b34a581a361a6";
+        assert_eq!((rows.len(), map.1.len(), sum.as_str()), (2871, 2871, whole));
+        assert_eq!(map.shown(0x100), None);
+        let word = |codes: Vec<u16>| {
+            codes
+                .iter()
+                .filter_map(|c| map.shown(*c))
+                .collect::<String>()
+        };
+        assert_eq!(word(map.encode("FEUÉ").unwrap()), "FEUÉ");
+        assert_eq!(word(map.encode_last("PIKACHU").unwrap()), "PIKACHU");
     }
 }

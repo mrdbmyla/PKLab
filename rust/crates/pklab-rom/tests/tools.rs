@@ -1,6 +1,7 @@
 mod support;
 
 use pklab_rom::ctr::{self, code::exefs_code, disk::Disk, Azahar};
+use pklab_rom::nds::text::Charmap;
 use pklab_rom::rom_read::{self, RawName, SpeciesNames};
 use pklab_rom::{bw2_coop_rom, rom_finder, shiny_patch, trade_rom, RomError};
 use serde_json::{json, Value};
@@ -87,7 +88,7 @@ fn names(names: Option<SpeciesNames>) -> Value {
 }
 
 fn pikachu() -> Option<Vec<u16>> {
-    resources("fr").charmap.encode_last("PIKACHU")
+    Charmap::gen4().encode_last("PIKACHU")
 }
 
 fn run(case: &Value, code: &[u8], work: &Path) -> (Made, Option<Value>) {

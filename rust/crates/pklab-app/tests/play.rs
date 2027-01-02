@@ -1905,3 +1905,29 @@ fn randomized_and_shiny_games_open_their_pc() {
         bench.post("stop", json!({}));
     }
 }
+
+#[test]
+fn the_names_of_a_4g_game_are_found_without_any_download() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let source = source.ancestors().nth(3).unwrap();
+    for name in ["dp", "pt", "ss"] {
+        let source = source.join(format!("_3dstest/exe2m/ds_walk/{name}.nds"));
+        if !source.is_file() {
+            continue;
+        }
+        let bench = Bench::new();
+        let rom = bench.file(&format!("{name}.nds"));
+        fs::copy(source, &rom).unwrap();
+        let options = json!({"seed": 7, "shuffleTrainerNames": true, "shuffleClassNames": true});
+        *bench.fake.0.picked.lock().unwrap() = Some(py::text(&rom));
+        assert_eq!(bench.post("rando-pick", json!({}))["ok"], true, "{name}");
+        let path = bench.get("rando-roms")["roms"][0]["path"].clone();
+        let made = bench.post("randomize", json!({"path": path, "options": options}));
+        assert_eq!(made["ok"], true, "{made}");
+        let told = made["changes"].to_string();
+        for names in ["noms des dresseurs (", "noms des classes ("] {
+            assert!(told.contains(names), "{name} : {told}");
+        }
+        assert!(!bench.folder.path().join("map_cache").exists(), "{name}");
+    }
+}

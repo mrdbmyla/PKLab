@@ -1,6 +1,6 @@
 use crate::{ctr, gen2, gen3, nds};
 use pklab_rom::ctr::{code, disk::Disk, Azahar};
-use pklab_rom::{i18n::Lang, nds::text::Charmap, opts, randomize_bytes, shiny_patch, Resources};
+use pklab_rom::{i18n::Lang, opts, randomize_bytes, shiny_patch, Resources};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -48,7 +48,6 @@ fn resources() -> Resources {
     let data = root().join("data");
     Resources {
         lang: Lang::load(&data, "fr").unwrap(),
-        charmap: Charmap::parse(""),
         data,
     }
 }

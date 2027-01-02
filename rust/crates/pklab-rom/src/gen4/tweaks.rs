@@ -90,7 +90,7 @@ pub fn shuffle_names(g: &mut Rom4, run: &mut Run) -> Res<()> {
     }
     let mut narc = Narc::open(&g.rom, g.p.msg)?;
     let trainers = spans(&g.rom, g.p.trdata)?.len();
-    let classes = class_bank(run, narc.members.iter(), false).map(|(bank, _)| bank);
+    let classes = class_bank(narc.members.iter(), false).map(|(bank, _)| bank);
     let banks = [classes.and_then(|b| b.checked_sub(1)), classes];
     let mut done = Vec::new();
     for (i, label) in ["dresseurs", "classes"].into_iter().enumerate() {

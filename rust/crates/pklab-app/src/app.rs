@@ -164,15 +164,9 @@ impl App {
     }
 
     pub fn rom_resources(&self) -> Resources {
-        let charmap = self.paths.resource("map_cache/pokeplatinum/charmap.txt");
-        let charmap = std::fs::read_to_string(charmap).unwrap_or_else(|error| {
-            self.log.ignored(&error);
-            String::new()
-        });
         Resources {
             data: self.paths.resource("data"),
             lang: self.speech.dictionary(&self.log),
-            charmap: pklab_rom::nds::text::Charmap::parse(&charmap),
         }
     }
 }

@@ -53,12 +53,11 @@ impl Trainer {
 }
 
 pub fn class_bank<'a>(
-    run: &Run,
     members: impl Iterator<Item = &'a Vec<u8>>,
     short: bool,
 ) -> Option<(usize, Vec<String>)> {
     let title = |n: &String| matches!(n.as_str(), "Conseil 4" | "Elite Four");
-    let names = members.map(|m| Some(Messages::parse(m).ok()?.names(&run.res.charmap)));
+    let names = members.map(|m| Some(Messages::parse(m).ok()?.names()));
     let mut banks = names.enumerate().filter_map(|(i, n)| Some((i, n?)));
     banks.find(|(_, names)| {
         (60..=200).contains(&names.len())
@@ -67,9 +66,9 @@ pub fn class_bank<'a>(
     })
 }
 
-fn class_names(g: &Rom4, run: &Run) -> Vec<String> {
+fn class_names(g: &Rom4) -> Vec<String> {
     let narc = Narc::open(&g.rom, g.p.msg).ok();
-    let bank = narc.and_then(|n| class_bank(run, n.members.iter(), true));
+    let bank = narc.and_then(|n| class_bank(n.members.iter(), true));
     bank.map(|(_, names)| names).unwrap_or_default()
 }
 
@@ -93,7 +92,7 @@ fn trainers(g: &Rom4) -> Res<Vec<(usize, Trainer, Span)>> {
 }
 
 pub fn categories(g: &Rom4, run: &Run) -> Res<Cats> {
-    let classes = class_names(g, run);
+    let classes = class_names(g);
     let lines = run.family.lines(g.starters);
     let mut out = Cats::new();
     for (t, trainer, (start, end)) in trainers(g)? {
@@ -134,7 +133,7 @@ pub fn randomize_trainers(
             new_lines.push(starter_line(g, *new)?);
         }
     }
-    let classes = class_names(g, run);
+    let classes = class_names(g);
     let mut draw = TeamDraw::new(g, run)?;
     let mut order = trainers(g)?;
     if opts.on("e4Unique") {
@@ -256,7 +255,7 @@ pub fn enlarge(g: &mut Rom4, run: &mut Run, cats: &Cats, mut hc: Option<&mut Har
     }
     let natures = hc.is_some() && nature_ds::patch(&mut g.rom, &g.key, &mut run.log);
     let classes = if hc.is_some() {
-        class_names(g, run)
+        class_names(g)
     } else {
         Vec::new()
     };

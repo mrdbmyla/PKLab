@@ -2,7 +2,6 @@ use crate::base::Base;
 use crate::error::Res;
 use crate::game::Game;
 use crate::i18n::Lang;
-use crate::nds::text::Charmap;
 use crate::opts::Opts;
 use crate::pick::{Family, Picker, Set};
 use crate::py::or_first;
@@ -13,7 +12,6 @@ use std::path::PathBuf;
 pub struct Resources {
     pub data: PathBuf,
     pub lang: Lang,
-    pub charmap: Charmap,
 }
 
 pub struct Run<'a> {

@@ -1,7 +1,6 @@
 #![allow(dead_code)]
 
 use pklab_rom::i18n::Lang;
-use pklab_rom::nds::text::Charmap;
 use pklab_rom::Resources;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -32,10 +31,8 @@ pub fn hex(data: &[u8]) -> String {
 
 pub fn resources(lang: &str) -> Resources {
     let data = root().join("data");
-    let charmap = std::fs::read_to_string(root().join("map_cache/pokeplatinum/charmap.txt"));
     Resources {
         lang: Lang::load(&data, lang).expect("dictionnaire"),
-        charmap: Charmap::parse(&charmap.unwrap_or_default()),
         data,
     }
 }

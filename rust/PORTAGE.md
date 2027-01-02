@@ -173,7 +173,6 @@ Vérifications : `python C:\pkmn\rust\cargo.py check` (fmt, clippy, tests). Réf
 - 7G : le nom de sortie par défaut d'une ROM créée n'est pas numéroté et peut écraser une copie existante.
 - 2G/3G : sur une ROM « tous réglages », la lecture des évolutions par échange (et de la table des espèces en 3G) échoue ; `app.py` se rabat sur les données d'origine.
 - 2G : `starterText` sur une ROM non française échouerait (lu dans le code, NON essayé).
-- 4G : sans `map_cache/pokeplatinum/charmap.txt`, les boss ne sont pas reconnus.
 - Images 3DS : une `bflim` pivotée non carrée sort décalée.
 - 4G/5G, `nds_reader.py:932` : `KeyError` sur `nickname` si l'adversaire a une somme de contrôle fausse mais le même PID ; toute la lecture échoue.
 - `app.py`, `request_redetect` : ne remet pas à zéro `hist_trainer`, `tr5_try` ni `game_clock`.

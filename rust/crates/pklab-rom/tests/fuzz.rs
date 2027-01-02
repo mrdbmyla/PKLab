@@ -268,8 +268,10 @@ fn missing_empty_and_foreign_files_are_refused() {
             }
             assert!(rom_read::species_table(&path).is_err());
             let _ = rom_read::item_pockets(&path, &res.data);
-            let _ =
-                rom_read::species_names_raw(&path, res.charmap.encode_last("PIKACHU").as_deref());
+            let _ = rom_read::species_names_raw(
+                &path,
+                nds_text::Charmap::gen4().encode_last("PIKACHU").as_deref(),
+            );
             for generation in 2..=7 {
                 let _ = rom_read::trade_evolution_rules(&path, generation);
             }

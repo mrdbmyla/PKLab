@@ -7,7 +7,7 @@ use crate::gen3::rom::to4_type;
 use crate::nds::code::{self, Place};
 use crate::nds::narc::Narc;
 use crate::nds::replace_file;
-use crate::nds::text::{Chars, Messages};
+use crate::nds::text::{Charmap, Chars, Messages};
 use crate::run::Run;
 
 const SPACE: u16 = 478;
@@ -66,7 +66,7 @@ pub fn randomize_starters(g: &mut Rom4, run: &mut Run) -> Res<Option<Map>> {
     }
     let sites = replace_in_scripts(g, &map)?;
     let shown = sprites(g, &map)?;
-    let texts = write_texts(g, run, &map)?;
+    let texts = write_texts(g, &map)?;
     let shown = match (shown, g.is_johto()) {
         (true, _) => "oui",
         (false, true) => "table ARM9",
@@ -164,7 +164,7 @@ impl Bank {
     }
 }
 
-fn write_texts(g: &mut Rom4, run: &Run, map: &Map) -> Res<usize> {
+fn write_texts(g: &mut Rom4, map: &Map) -> Res<usize> {
     let (path, bank) = g.p.texts;
     let mut narc = Narc::open(&g.rom, path)?;
     let mut screen = Messages::parse(narc.member(bank)?)?;
@@ -185,7 +185,7 @@ fn write_texts(g: &mut Rom4, run: &Run, map: &Map) -> Res<usize> {
     };
     let others = big.iter().enumerate().filter(|(i, _)| *i != at);
     let kinds = others.map(|(_, b)| b).find(|b| describes(b));
-    let words = TYPES.map(|w| run.res.charmap.encode(w));
+    let words = TYPES.map(|w| Charmap::gen4().encode(w));
     let words: Option<Vec<Chars>> = words.into_iter().collect();
     let words = words.filter(|_| g.is_johto());
     let mut changed = 0;

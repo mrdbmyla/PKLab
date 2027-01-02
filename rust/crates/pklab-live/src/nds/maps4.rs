@@ -13,7 +13,7 @@ use crate::tables::{
 use pklab_rom::bytes::clip;
 use pklab_rom::nds::code::arm9_read;
 use pklab_rom::nds::narc::Narc;
-use pklab_rom::nds::text::{Charmap, Messages};
+use pklab_rom::nds::text::Messages;
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 use std::collections::HashMap;
@@ -264,22 +264,12 @@ impl Maps {
         };
     }
 
-    fn charmap(&self) -> Result<Charmap> {
-        let game = MapGame::of("POKEMON PL").ok_or("jeu inconnu")?;
-        let raw = self
-            .0
-            .sources
-            .cached(game, "tools/msgenc/charmap.txt", "charmap.txt")?;
-        let text = String::from_utf8(raw.unwrap_or_default()).map_err(shown)?;
-        Ok(Charmap::parse(&text))
-    }
-
     fn names(&self, game: &MapGame, rom: &[u8]) -> Result<Vec<String>> {
         let (path, bank) = game.names;
         let banks = members(rom, path)?;
         let bank = banks.get(bank).ok_or("textes absents")?;
         let messages = Messages::parse(bank).map_err(shown)?;
-        Ok(messages.names(&self.charmap()?))
+        Ok(messages.names())
     }
 
     fn platinum_wild(&self, game: &MapGame, rom: &[u8], count: usize) -> Option<Vec<u16>> {
